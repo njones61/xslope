@@ -128,6 +128,15 @@ class TraceField:
         # merges them, and so does the trace (the split pairs are not a valid
         # triangulation, and water crosses the joint).
         seep_data, solution = _merge_joint_split(seep_data, solution)
+        # Boundary values bound to a time series: the steady solve applied them
+        # at t = 0 (seep_data's own arrays leave those nodes free), and so the
+        # trace reads its inflow and exits from what the solve applied.
+        from .seep import steady_series_bc
+        applied = steady_series_bc(seep_data)
+        if applied is not None:
+            seep_data = dict(seep_data, bc_type=applied[0], bc_values=applied[1],
+                             flux_nodal=applied[2], head_series_bindings=[],
+                             flux_series_bindings=[])
         from .plot_seep import _head_is_flat
         if _head_is_flat(seep_data, solution):
             raise NoFlowError(
@@ -258,7 +267,8 @@ class TraceField:
         (a drain or well line inside the mesh, a drain of one boundary node with
         no-flow edges either side) are kept as segments: every interior edge
         between two sink nodes, and each sink node not on an open edge as a
-        point. ``sink_tri`` marks the triangles that touch one; a particle there
+        point, and so is a sink node where an open edge meets a no-flow one at a
+        re-entrant corner (:meth:`_reentrant_exit_corners`). ``sink_tri`` marks the triangles that touch one; a particle there
         ends its path on the sink when its next step would reach it.
 
         A sink node's nodal velocity is an average over elements whose flow
@@ -306,6 +316,7 @@ class TraceField:
         ed = np.array([e for e in ed[both].tolist()
                        if (min(e), max(e)) not in bnd], dtype=int).reshape(-1, 2)
         pts = np.nonzero(sink & ~on_open)[0]
+        pts = np.union1d(pts, self._reentrant_exit_corners(sink, on_open))
         a = np.concatenate([ed[:, 0], pts])
         b = np.concatenate([ed[:, 1], pts])
         if a.size == 0:
@@ -324,6 +335,35 @@ class TraceField:
             tv[c] = np.repeat(other, c.sum(1), axis=0)
             self._tvel = self._tvel.copy()
             self._tvel[mixed] = tv
+
+    def _reentrant_exit_corners(self, sink, on_open):
+        """Sink nodes where an open (outflow) boundary meets a no-flow one at a
+        re-entrant corner (the inside angle over 180 degrees: a step face rising
+        from a shelf, a ground surface meeting a sheet pile). Their nodal
+        velocity averages the flow on both sides of the corner; along the
+        no-flow edge beside it the interpolated flow turns back short of the
+        corner, and particles sliding along that edge stall there. They are
+        sinks to end on, like a drain inside the mesh."""
+        closed = ~self.bnd_open
+        on_closed = np.zeros(len(self.nodes), bool)
+        on_closed[self.bnd_a[closed]] = True
+        on_closed[self.bnd_b[closed]] = True
+        cand = np.nonzero(sink & on_open & on_closed)[0]
+        out = []
+        for k in cand:
+            into = np.nonzero(self.bnd_b == k)[0]
+            away = np.nonzero(self.bnd_a == k)[0]
+            if len(into) != 1 or len(away) != 1:
+                out.append(k)              # a slit's end or a pinched node
+                continue
+            # The boundary runs with the domain on its left (counterclockwise
+            # triangles): a right turn at the node is a re-entrant corner.
+            d_in = self.bnd_pb[into[0]] - self.bnd_pa[into[0]]
+            d_out = self.bnd_pb[away[0]] - self.bnd_pa[away[0]]
+            cross = d_in[0] * d_out[1] - d_in[1] * d_out[0]
+            if cross < -1e-9 * np.hypot(*d_in) * np.hypot(*d_out):
+                out.append(k)
+        return np.asarray(out, dtype=int)
 
     def nearest_sink(self, pts):
         """The nearest point on the sinks to each point, and its distance."""

@@ -69,6 +69,19 @@ above and below the row at mid-height can carry different k.
      what it holds is under a quarter of the frames' raw RGB size (it held all
      of it before). A Cancel raised from the progress callback writes no file
      (before, the partial GIF was written).
+  N. HEADS SET BY A TIME SERIES. The drawdown tutorial (Tutorial SEEP-3,
+     docs/tutorials/files/xslope_earth_dam_drawdown.xlsx, tri3 at its default
+     size): its pool face is a reservoir bound to the 'pool' series, so
+     seep_data's bc_type leaves that face free and the steady solve applies it
+     at t = 0. The trace reads what the solve applied: the inflow it finds is
+     the flowrate (to 1e-9; it found 1e-15 before), every release point is on
+     the pool face below the t = 0 pool level, and every inflow particle ends on
+     the downstream exit face or toe head boundary.
+  O. RE-ENTRANT EXIT CORNER. Rocscience GW-5 (gw005.xlsx, tri3 at 0.5): the
+     step face's head boundary rises from a no-flow shelf at the corner (30, 2).
+     Every inflow particle ends on an outflow boundary; before the fix 122 of
+     525, those released low on the left face, slid along the underside of the
+     shelf and stalled 0.3 m short of the corner.
 """
 import contextlib
 import io
@@ -290,6 +303,8 @@ def run():
     failures += _no_flow_check()
     failures += _flux_check()
     failures += _gif_memory_checks(seep, sol)
+    failures += _series_check()
+    failures += _reentrant_corner_check()
     failures += _transient_checks()
     return failures
 
@@ -424,6 +439,84 @@ def _flux_check():
     if not (top.sum() == on.sum() and np.allclose(deep[:, 0], 10.0, atol=1e-9)):
         failures.append("L. the flux edge's particles do not all end on the outflow face")
     return failures
+
+
+def _meshed(path, target=None):
+    """A workbook meshed tri3 as the suite meshes it and solved (steady)."""
+    from xslope.fileio import load_slope_data
+    from xslope.mesh import (build_mesh_from_polygons, extract_size_regions,
+                             get_material_polygons)
+    from xslope.seep import build_seep_data, run_seepage_analysis
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        sd = load_slope_data(path)
+        if target is None:                     # the suite's default: width / 120
+            xs = [x for x, _ in sd["ground_surface"].coords]
+            target = (max(xs) - min(xs)) / 120
+        mesh = build_mesh_from_polygons(get_material_polygons(sd), target, "tri3",
+                                        size_regions=extract_size_regions(sd))
+        seep = build_seep_data(mesh, sd)
+        sol = run_seepage_analysis(seep, tol=1e-4)
+    return seep, sol
+
+
+def _dist_to_polyline(pts, poly):
+    poly = np.asarray(poly, dtype=float)
+    best = np.full(len(pts), np.inf)
+    for A, B in zip(poly[:-1], poly[1:]):
+        d = B - A
+        s = np.clip(((pts - A) * d).sum(1) / (d * d).sum(), 0, 1)
+        best = np.minimum(best, np.hypot(*(A + d * s[:, None] - pts).T))
+    return best
+
+
+def _series_check():
+    from xslope.flow_trace import build_flow_trace
+    seep, sol = _meshed(os.path.join(_REPO, "docs/tutorials/files/xslope_earth_dam_drawdown.xlsx"))
+    tr = build_flow_trace(seep, sol, n_particles=1500)
+    q, qin = sol["flowrate"], tr.field.inflow_total_q
+    pids = np.unique(tr.path_id[tr.kind == "inflow"])
+    starts, ends = tr._XY[tr._first[pids]], tr._XY[tr._last[pids]]
+    d_up = _dist_to_polyline(starts, [(0.0, 0.0), (42.0, 18.0)])
+    below = starts[:, 1].max() <= 18.0 + 1e-9
+    d_down = _dist_to_polyline(ends, [(59.0, 22.0), (105.0, 2.0), (110.0, 0.0)])
+    left = tr.info["inflow_exited"] == tr.info["n_release"]
+    print(f"  N. series-bound pool face: inflow found {qin:.9g} vs flowrate {q:.9g}; "
+          f"release points within {d_up.max():.1e} of the pool face (below the pool: "
+          f"{below}); {tr.info['inflow_exited']} of {tr.info['n_release']} left, ending "
+          f"within {d_down.max():.1e} of the downstream face")
+    failures = []
+    if not abs(qin - q) < 1e-9 * q:
+        failures.append(f"N. inflow found {qin:.6g}, flowrate {q:.6g}")
+    if not (d_up.max() < 1e-2 and below):
+        failures.append(f"N. a release point lies {d_up.max():.3g} off the pool face")
+    if not (left and d_down.max() < 1e-6 * 110):
+        failures.append(f"N. {tr.info['inflow_exited']} of {tr.info['n_release']} left; "
+                        f"an end lies {d_down.max():.3g} off the downstream face")
+    return failures
+
+
+def _reentrant_corner_check():
+    from xslope.flow_trace import build_flow_trace
+    seep, sol = _meshed(os.path.join(_REPO, "docs/verification/files/rocscience_gw/gw005.xlsx"), 0.5)
+    tr = build_flow_trace(seep, sol, n_particles=1500)
+    f = tr.field
+    pids = np.unique(tr.path_id[tr.kind == "inflow"])
+    ends = tr._XY[tr._last[pids]]
+    # Distance to the nearest OPEN boundary edge (the corner node is on both
+    # the head face and the shelf).
+    off = np.full(len(ends), np.inf)
+    for A, B in zip(f.bnd_pa[f.bnd_open], f.bnd_pb[f.bnd_open]):
+        d = B - A
+        s = np.clip(((ends - A) * d).sum(1) / (d * d).sum(), 0, 1)
+        off = np.minimum(off, np.hypot(*(A + d * s[:, None] - ends).T))
+    on_exit = off < 1e-6 * f.width
+    print(f"  O. GW-5 step corner: {tr.info['inflow_exited']} of {tr.info['n_release']} "
+          f"inflow particles left; {on_exit.sum()} of {len(ends)} paths end on an "
+          f"outflow boundary")
+    if not (on_exit.all() and tr.info["inflow_exited"] == tr.info["n_release"]):
+        return [f"O. GW-5: {tr.info['inflow_exited']} of {tr.info['n_release']} left, "
+                f"{(~on_exit).sum()} paths end off an outflow boundary"]
+    return []
 
 
 def _gif_memory_checks(seep, sol):

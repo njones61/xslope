@@ -214,6 +214,7 @@ class TraceField:
         self._boundary(seep_data)
         self.bnd_inflow = self._edge_inflow(seep_data, solution, elements, et)
         self._sinks(seep_data, solution)
+        self._tips()
 
         wet_nodes = np.unique(tris[self.wet]) if self.wet.any() else np.unique(tris)
         speed = np.linalg.norm(self.vel[wet_nodes], axis=1)
@@ -245,6 +246,13 @@ class TraceField:
         self.bnd_a, self.bnd_b = a, b
         self.bnd_pa, self.bnd_pb, self.bnd_len, self.bnd_n = pa, pb, L, nrm
         self.bnd_tri = ti
+        on_bnd = np.zeros(len(self.nodes), bool)
+        on_bnd[a] = True
+        on_bnd[b] = True
+        # Triangles with a corner on the boundary: only a step that starts or
+        # ends in one can cross a boundary edge with both its ends in the mesh
+        # (through a thin sheet pile, across a slit).
+        self.bnd_adj_tri = on_bnd[tris].any(axis=1)
 
         bc_type = seep_data.get("bc_type")
         flux = seep_data.get("flux_nodal")
@@ -335,6 +343,50 @@ class TraceField:
             tv[c] = np.repeat(other, c.sum(1), axis=0)
             self._tvel = self._tvel.copy()
             self._tvel[mixed] = tv
+
+    def _tips(self):
+        """A sharp tip of the boundary (a sheet pile's toe: the inside angle
+        over ``_TIP_ANGLE``) has a nodal velocity averaged over the flow down
+        one face and up the other, which points nowhere useful, and particles
+        jam against the face beside it. In the triangles touching a tip, the
+        tip corner takes the mean velocity of the triangle's other corners, as
+        a sink corner does, so the flow turns under the toe."""
+        n = len(self.nodes)
+        cnt_in = np.bincount(self.bnd_b, minlength=n)
+        cnt_out = np.bincount(self.bnd_a, minlength=n)
+        into = np.full(n, -1)
+        away = np.full(n, -1)
+        into[self.bnd_b] = np.arange(len(self.bnd_b))
+        away[self.bnd_a] = np.arange(len(self.bnd_a))
+        k = np.nonzero((cnt_in == 1) & (cnt_out == 1))[0]
+        d_in = self.bnd_pb[into[k]] - self.bnd_pa[into[k]]
+        d_out = self.bnd_pb[away[k]] - self.bnd_pa[away[k]]
+        cross = d_in[:, 0] * d_out[:, 1] - d_in[:, 1] * d_out[:, 0]
+        # The boundary runs with the domain on its left: a left turn is convex.
+        inside = np.pi - np.arctan2(cross, (d_in * d_out).sum(1))
+        tip = np.zeros(n, bool)
+        sharp = inside > np.deg2rad(_TIP_ANGLE)
+        tip[k[sharp]] = True
+        k, d_in, d_out = k[sharp], d_in[sharp], d_out[sharp]
+        self.tip_nodes = tip
+        # Each tip's way out into the mesh: away from the wall, along the
+        # bisector of its two faces.
+        self.tip_dir = np.zeros((n, 2))
+        u_in = d_in / np.hypot(*d_in.T)[:, None]
+        u_out = d_out / np.hypot(*d_out.T)[:, None]
+        b = u_in - u_out
+        b /= np.maximum(np.hypot(*b.T), 1e-300)[:, None]
+        self.tip_dir[k] = b
+        corner = tip[self.tris]
+        mixed = corner.any(axis=1) & ~corner.all(axis=1)
+        if not mixed.any():
+            return
+        tv = self._tvel[mixed].copy()
+        c = corner[mixed]
+        other = np.where(c[..., None], 0.0, tv).sum(1) / (~c).sum(1)[:, None]
+        tv[c] = np.repeat(other, c.sum(1), axis=0)
+        self._tvel = self._tvel.copy()
+        self._tvel[mixed] = tv
 
     def _reentrant_exit_corners(self, sink, on_open):
         """Sink nodes where an open (outflow) boundary meets a no-flow one at a
@@ -615,6 +667,17 @@ def _nearest_edge(field, pts):
     return out
 
 
+#: A boundary corner sharper than this (inside angle, degrees) is a tip (a sheet
+#: pile's toe) for :meth:`TraceField._tips`.
+_TIP_ANGLE = 300.0
+
+#: The no-progress rule of :func:`trace_paths`: over this many steps ...
+_JITTER_STEPS = 12
+#: ... a particle whose net move is under this share of the arc it ran is
+#: reversing in place.
+_JITTER_NET = 0.2
+
+
 def trace_paths(field, starts, speed_scale="sqrt", u_ref=1.0, max_tau=np.inf,
                 ds_frac=0.3, max_steps=20000):
     """Trace every start point forward through the field, all at once.
@@ -630,8 +693,13 @@ def trace_paths(field, starts, speed_scale="sqrt", u_ref=1.0, max_tau=np.inf,
     velocity). On a no-flow wall the step's normal part is dropped and the
     particle slides along it.
 
+    No step crosses a boundary edge, even one whose both ends land in the mesh
+    (through a thin sheet pile). A particle that keeps reversing in place (its
+    net move over ``_JITTER_STEPS`` steps under ``_JITTER_NET`` of the arc it
+    ran) ends where that began; ``jammed`` marks them.
+
     Returns a dict: ``xy`` (list of (m, 2) arrays), ``tau`` (list of (m,)),
-    ``exited`` (bool array).
+    ``exited`` (bool array), ``jammed`` (bool array).
     """
     starts = np.asarray(starts, dtype=float)
     n = len(starts)
@@ -640,6 +708,14 @@ def trace_paths(field, starts, speed_scale="sqrt", u_ref=1.0, max_tau=np.inf,
     alive = field.locate(pos) >= 0
     exited = np.zeros(n, bool)
     stall = np.zeros(n, int)
+    # No-progress watch: where each particle was _JITTER_STEPS steps ago, and the
+    # arc it has run since. A particle that ran that far but got almost nowhere
+    # is reversing in place (against a sheet pile's face at its tip, where the
+    # interpolated flow turns back): its path ends where the watch began.
+    anc_pos, anc_tau = pos.copy(), tau.copy()
+    anc_n = np.zeros(n, int)
+    anc_arc = np.zeros(n)
+    cut_tau = np.full(n, np.inf)
     rec_i, rec_xy, rec_tau = [np.arange(n)], [pos.copy()], [tau.copy()]
     for _ in range(max_steps):
         idx = np.nonzero(alive)[0]
@@ -659,6 +735,14 @@ def trace_paths(field, starts, speed_scale="sqrt", u_ref=1.0, max_tau=np.inf,
         vm = field.velocity_at(xm, tm)
         spm = np.hypot(vm[:, 0], vm[:, 1])
         use0 = (tm < 0) | ~(spm > 0)
+        # A midpoint across a thin sheet pile reads the flow on its far face
+        # (up where this side flows down): take the start's velocity instead.
+        mid_x = (tm >= 0) & (tm != ti) & (field.bnd_adj_tri[np.maximum(ti, 0)]
+                                          | field.bnd_adj_tri[np.maximum(tm, 0)])
+        if mid_x.any():
+            k = np.nonzero(mid_x)[0]
+            e_k, t_k = _first_crossing(field, x[k], xm[k])
+            use0[k[(e_k >= 0) & (t_k < 1.0 - 1e-9)]] = True
         vm[use0], spm[use0] = v0[use0], sp0[use0]
         with np.errstate(invalid="ignore", divide="ignore"):
             dm = vm / spm[:, None]
@@ -667,6 +751,17 @@ def trace_paths(field, starts, speed_scale="sqrt", u_ref=1.0, max_tau=np.inf,
         tn = field.locate(xn)
 
         out = (tn < 0) & ~bad
+        # A step that lands inside the mesh may still have crossed its boundary:
+        # through a thin sheet pile or across a slit, from one face to the other.
+        # It is handled as a step that left: a wall slides it, an open edge lets
+        # it out. Only a step into another triangle beside the boundary can.
+        thru = (~bad & (tn >= 0) & (tn != ti)
+                & (field.bnd_adj_tri[np.maximum(ti, 0)]
+                   | field.bnd_adj_tri[np.maximum(tn, 0)]))
+        if thru.any():
+            k = np.nonzero(thru)[0]
+            e_k, t_k = _first_crossing(field, x[k], xn[k])
+            out[k[(e_k >= 0) & (t_k < 1.0 - 1e-9)]] = True
         step_len = ds.copy()
         if out.any():
             o = np.nonzero(out)[0]
@@ -692,6 +787,27 @@ def trace_paths(field, starts, speed_scale="sqrt", u_ref=1.0, max_tau=np.inf,
                 d = xn[wo] - x[wo]
                 d_t = d - (d * nrm).sum(1)[:, None] * nrm
                 cand = x[wo] + d_t - nrm * (1e-6 * field.h[field.bnd_tri[ew]])[:, None]
+                # At a pile's toe the wall blocks a step that would turn under
+                # it: a particle within a step of the tip, heading past it,
+                # rounds the tip (to a point just beyond it on its bisector).
+                if field.tip_nodes.any():
+                    ta, tb = field.bnd_a[ew], field.bnd_b[ew]
+                    tk = np.where(field.tip_nodes[ta], ta,
+                                  np.where(field.tip_nodes[tb], tb, -1))
+                    r = np.nonzero(tk >= 0)[0]
+                    if r.size:
+                        tp = field.nodes[tk[r]]
+                        bis = field.tip_dir[tk[r]]
+                        # Heading past it here or at the step's midpoint
+                        # (which may lie under the toe, where the flow
+                        # already turns up the far face).
+                        with np.errstate(invalid="ignore"):
+                            past = (((d0[wo[r]] * bis).sum(1) > 0)
+                                    | ((d[r] * bis).sum(1) > 0))
+                        near = (np.hypot(*(tp - x[wo[r]]).T) <= ds[wo[r]]) & past
+                        r = r[near]
+                        cand[r] = (field.nodes[tk[r]] + field.tip_dir[tk[r]]
+                                   * (1e-3 * field.h[field.bnd_tri[ew[r]]])[:, None])
                 ok = field.locate(cand) >= 0
                 # Sliding off the wall's end (a corner): out through an open edge
                 # there means the particle leaves the mesh.
@@ -703,6 +819,13 @@ def trace_paths(field, starts, speed_scale="sqrt", u_ref=1.0, max_tau=np.inf,
                     gone[bad_c] = field.bnd_open[near]
                     exited[idx[wo[gone]]] = True
                 cand[~ok] = x[wo][~ok]
+                # The slide itself must not cross the boundary either (off a
+                # pile's tip onto its other face): it then stays put.
+                if ok.any():
+                    s_ok = np.nonzero(ok)[0]
+                    e3, t3 = _first_crossing(field, x[wo[s_ok]], cand[s_ok])
+                    hit3 = (e3 >= 0) & (t3 > 1e-9) & (t3 < 1.0 - 1e-9)
+                    cand[s_ok[hit3]] = x[wo[s_ok[hit3]]]
                 moved = np.hypot(*(cand - x[wo]).T)
                 frac = np.where(ds[wo] > 0, moved / ds[wo], 0)
                 xn[wo] = cand
@@ -753,6 +876,17 @@ def trace_paths(field, starts, speed_scale="sqrt", u_ref=1.0, max_tau=np.inf,
         rec_i.append(g)
         rec_xy.append(pos[g].copy())
         rec_tau.append(tau[g].copy())
+        anc_n[g] += 1
+        anc_arc[g] += step_len[good]
+        due = g[(anc_n[g] >= _JITTER_STEPS) & ~exited[g]]
+        if due.size:
+            net = np.hypot(*(pos[due] - anc_pos[due]).T)
+            stuck = net < _JITTER_NET * anc_arc[due]
+            cut_tau[due[stuck]] = anc_tau[due[stuck]]
+            stall[due[stuck]] = 99
+            fresh = due[~stuck]
+            anc_pos[fresh], anc_tau[fresh] = pos[fresh], tau[fresh]
+            anc_n[fresh], anc_arc[fresh] = 0, 0.0
         done = exited[idx] | (stall[idx] >= 5) | ~np.isfinite(tau[idx]) | (tau[idx] > max_tau)
         alive[idx[done]] = False
 
@@ -765,7 +899,7 @@ def trace_paths(field, starts, speed_scale="sqrt", u_ref=1.0, max_tau=np.inf,
     xy_list, tau_list = [], []
     for k in range(n):
         xs, ts = XY[cuts[k]:cuts[k + 1]], T[cuts[k]:cuts[k + 1]]
-        fin = np.isfinite(ts)
+        fin = np.isfinite(ts) & (ts <= cut_tau[k])
         xs, ts = xs[fin], ts[fin]
         # Keep display time strictly increasing (a stalled repeat adds nothing).
         if ts.size > 1:
@@ -773,7 +907,8 @@ def trace_paths(field, starts, speed_scale="sqrt", u_ref=1.0, max_tau=np.inf,
             xs, ts = xs[keep], ts[keep]
         xy_list.append(xs)
         tau_list.append(ts)
-    return {"xy": xy_list, "tau": tau_list, "exited": exited}
+    return {"xy": xy_list, "tau": tau_list, "exited": exited,
+            "jammed": np.isfinite(cut_tau)}
 
 
 # ---------------------------------------------------------------------------
@@ -957,6 +1092,7 @@ def build_flow_trace(seep_data, solution, n_particles=1500, inflow_share=0.35,
                     s0.append(rng.random() * max(room, 0.0))
                     kind.append("inflow")
             info.update(inflow_exited=int(np.sum(res["exited"])),
+                        inflow_jammed=int(np.sum(res["jammed"])),
                         inflow_dropped=n_short)
 
     # Area: each slot lives L_a = P/m, m lives per loop, each life from a fresh

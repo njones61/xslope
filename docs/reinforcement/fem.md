@@ -151,6 +151,10 @@ crossing, evaluated by the same function, so the two engines always use the same
 >>
 >>where $r$ is the pullout resistance per unit length. Under the development-length law $r = T_{max}/L_p$ at each end, and the integrals are the linear ramps $T_{max}d_1/L_{p1}$ and $T_{max}d_2/L_{p2}$. Under the overburden-dependent law (Adhesion and Delta both filled) $r = 2(a + \sigma'_v\tan\delta)/S$, with $S$ the Spacing (1 when blank), varies along the line with the effective overburden, and $L_{p1}$/$L_{p2}$ are not read. Both laws, and the end anchorage capacities $T_{end}$, are set out in **[Soil Reinforcement in LEM](lem.md#capacity-envelope)**.
 
+Bond and any end anchorage act only inside the ground. A line drawn past the ground surface is meshed as the part
+that lies in the ground, and its envelope starts where it enters the ground, as in the limit-equilibrium engine.
+A line that leaves the ground and enters it again cannot be meshed as one bar; split it where it leaves the ground.
+
 Where post-peak behavior is switched on, two independent mechanisms can limit what an element retains, and the
 smaller of the two governs. Bond slip is perfectly plastic, so the embedment goes on developing $T_{allow}$ — the
 ramped envelope, end anchorage included — however far the bar is pulled. The line's entered $T_{res}$ is the rupture

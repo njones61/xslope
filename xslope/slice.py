@@ -1431,6 +1431,9 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
                 "envelope": (r["t_max"], r["lp1"], r["lp2"],
                              r.get("tend1") or 0.0, r.get("tend2") or 0.0),
                 "pullout": r.get("_pullout_profile"),
+                # Bond and end capacity act only in the ground: a bar drawn past
+                # the ground surface develops from where it enters it.
+                "embed": r.get("_embed"),
                 "length": length,
                 "dir": _support_choice(r, "dir", ("tangent", "axial"),
                                        "tangent", _ri, "Reinforcement line"),
@@ -2361,10 +2364,10 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
                 t_mx, lp1, lp2, te1, te2 = rl["envelope"]
                 t_i = rl["avail"](s_along, rl["length"] - s_along,
                                   t_mx, lp1, lp2, te1, te2,
-                                  pullout=rl.get("pullout"))
+                                  pullout=rl.get("pullout"), embed=rl.get("embed"))
                 limit = rl["limit"](s_along, rl["length"] - s_along,
                                     t_mx, lp1, lp2, te1, te2,
-                                    pullout=rl.get("pullout"))
+                                    pullout=rl.get("pullout"), embed=rl.get("embed"))
             else:
                 # legacy point-list path (hand-built slope_data): interp on X
                 t_i = np.interp(intersec.x, rl["xs"], rl["ts"], left=0.0, right=0.0)

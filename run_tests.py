@@ -12907,6 +12907,9 @@ AUDIT_CHECK_MODULES = {
     # water table, the older tie-back capacity tag, the phreatic switch, partial
     # factors, and what the skill says an import carries.
     'gsz_gaps': ('gsz_gaps_check.py', 'gsz'),
+    # Bond and end capacity act only in the ground: a bar drawn past the ground
+    # surface against the same bar trimmed there, LEM (both pullout laws) and FEM.
+    'reinforce_in_ground': ('reinforce_in_ground_check.py', 'roundtrip'),
     # Not an audit check, wired the same way: a git worktree finds the main
     # checkout's row timings and the private test repo beside the main checkout.
     'runner_home': ('runner_home_check.py', 'preflight'),
@@ -13955,6 +13958,17 @@ GSZ_SCHEMA_PATHS = {
     "/GSIData/Reinforcements/Reinforcement/Spacing",
     "/GSIData/Reinforcements/Reinforcement/Tensile",
     "/GSIData/Reinforcements/Reinforcement/Type",
+    # An anchor's bond length, the F of S dependence and an anchor's or nail's shear
+    # force (SLOPE/W's "Reinforcement with Anchors" example writes all three), and the
+    # calculated pullout law of a geosynthetic (its "Reinforcement with Geosynthetics"
+    # and MSE wall examples).
+    "/GSIData/Reinforcements/Reinforcement/BondLength",
+    "/GSIData/Reinforcements/Reinforcement/FofSDependent",
+    "/GSIData/Reinforcements/Reinforcement/Shear",
+    "/GSIData/Reinforcements/Reinforcement/InterfaceAdhesion",
+    "/GSIData/Reinforcements/Reinforcement/InterfaceShearAngle",
+    "/GSIData/Reinforcements/Reinforcement/SurfaceAreaFactor",
+    "/GSIData/Reinforcements/Reinforcement/CalculatedPulloutResistance",
     "/GSIData/StabilityItems",
     "/GSIData/StabilityItems/StabilityItem",
     "/GSIData/StabilityItems/StabilityItem/AnalysisID",
@@ -15298,6 +15312,77 @@ def run_gsz_import_test(test):
             if not any("3DFunction" in c for c in sbcav):
                 problems.append("re-importing the coupled export did not report that its "
                                 "spatial pore-pressure function cannot be read back")
+
+        # Reinforcement across the export round trip: an anchor's bond length, Appl =
+        # passive (GeoStudio's F of S dependence) and an anchor's shear force, which
+        # the import brings in as a '(shear)' tangent line on the same bar. All three
+        # are fields GeoStudio stores, so all three must come back.
+        if r5 is not None:
+            import math as _m
+            _len = _m.hypot(r5["x2"] - r5["x1"], r5["y2"] - r5["y1"])
+            _base = {k: v for k, v in r5.items() if not k.startswith("_")}
+            _anchor = dict(_base, label="anchor", type="anchor", dir="axial",
+                           appl="active", t_max=50.0, lp1=0.4 * _len, lp2=0.4 * _len,
+                           tend1=50.0 if r5["tend1"] else 0.0,
+                           tend2=50.0 if r5["tend2"] else 0.0)
+            _shear = dict(_anchor, label="anchor (shear)", dir="tangent", t_max=7.0,
+                          lp1=0.0, lp2=0.0, tend1=0.0, tend2=0.0)
+            _nail = dict(_base, label="nail", appl="passive")
+            rsd = dict(sd5)
+            rsd["reinforcement_lines"] = [_anchor, _shear, _nail]
+            rsd["reinforce_lines"] = []
+            rout = os.path.join(td, "reinforced.gsz")
+            export_gsz(rsd, rout, analysis_name="reinforced")
+            rroot = _ET.fromstring(_zip.ZipFile(rout).read(
+                _zip.ZipFile(rout).namelist()[0]))
+            remit = set()
+
+            def _walk4(e, p=""):
+                q = f"{p}/{e.tag}"; remit.add(q)
+                for a in e.attrib:
+                    remit.add(f"{q}@{a}")
+                for c in e:
+                    _walk4(c, q)
+            _walk4(rroot)
+            if sorted(remit - GSZ_SCHEMA_PATHS):
+                problems.append("reinforcement export writes tag(s) GeoStudio does not "
+                                "use: " + ", ".join(sorted(remit - GSZ_SCHEMA_PATHS)[:3]))
+            prods = {p.findtext("Name"): p
+                     for p in rroot.findall("./Reinforcements/Reinforcement")}
+            if sorted(prods) != ["anchor", "nail"]:
+                problems.append(f"reinforcement export wrote products {sorted(prods)}, "
+                                f"expected the anchor (carrying its shear) and the nail")
+            else:
+                if abs(float(prods["anchor"].findtext("BondLength") or "nan")
+                       - 0.4 * _len) > 1e-9 * _len:
+                    problems.append(f"an anchor with Lp = {0.4 * _len:g} was exported "
+                                    f"with BondLength "
+                                    f"{prods['anchor'].findtext('BondLength')}")
+                if prods["anchor"].findtext("Shear") != "7":
+                    problems.append(f"an anchor's shear line was exported as Shear "
+                                    f"{prods['anchor'].findtext('Shear')}, not 7")
+                if prods["nail"].findtext("FofSDependent") != "true" or \
+                        prods["anchor"].findtext("FofSDependent") is not None:
+                    problems.append("Appl = passive was not exported as "
+                                    "<FofSDependent>true, or active was")
+            rback, _ = gsz_to_slope_data(read_gsz(rout), 1)
+
+            # The file holds 10 significant digits, so the numbers are compared to
+            # that precision, the words exactly.
+            def _rkey(r):
+                return (r["label"], r["type"], r["dir"], r["appl"])
+
+            def _rnums(r):
+                return [r[k] for k in ("t_max", "lp1", "lp2", "tend1", "tend2")]
+            got = sorted((rback.get("reinforcement_lines") or []), key=_rkey)
+            want = sorted(rsd["reinforcement_lines"], key=_rkey)
+            if [_rkey(r) for r in got] != [_rkey(r) for r in want] or any(
+                    abs(a - b) > 1e-8 * max(1.0, abs(b))
+                    for g, w in zip(got, want) for a, b in zip(_rnums(g), _rnums(w))):
+                got = [(_rkey(r), _rnums(r)) for r in got]
+                want = [(_rkey(r), _rnums(r)) for r in want]
+                problems.append(f"reinforcement did not survive the export round trip: "
+                                f"{want} came back as {got}")
 
     if problems:
         return None, "GeoStudio import: " + "; ".join(problems[:5])

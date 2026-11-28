@@ -519,8 +519,130 @@ class PulloutProfile:
         return self.total - self._at(self.length - d2)
 
 
+class ReinforceEmbedment:
+    """The stretches of a reinforcement line that lie inside the ground.
+
+    Bond develops only in the ground, and an end plate or connection bears on the
+    ground where the bar enters it. A bar drawn past the ground surface -- a nail
+    head standing proud of the face, a bar that pokes out of a bench -- therefore
+    develops its pullout from where it enters the ground, not from its drawn tip.
+    This object turns a distance along the drawn line into the length of ground the
+    bar has passed through: :meth:`from_end1` and :meth:`from_end2` are the
+    embedment between a point and each end, and they are what the capacity
+    envelope measures its development from. A bar that leaves the ground and comes
+    back counts only the stretches in the ground.
+
+    ``intervals`` are ``(s0, s1)`` arc-length ranges from end 1, sorted and
+    disjoint. :func:`reinforce_embedment` returns None for a bar wholly in the
+    ground, so such a bar takes exactly the path it always did.
+    """
+
+    __slots__ = ("length", "intervals", "total")
+
+    def __init__(self, length, intervals):
+        self.length = float(length)
+        self.intervals = [(float(a), float(b)) for a, b in sorted(intervals)]
+        self.total = float(sum(b - a for a, b in self.intervals))
+
+    def _before(self, s):
+        """Length in the ground between end 1 and arc length ``s``."""
+        s = min(max(float(s), 0.0), self.length)
+        return sum(max(0.0, min(b, s) - a) for a, b in self.intervals)
+
+    def from_end1(self, d1):
+        """Embedment between a point ``d1`` from end 1 and end 1."""
+        return self._before(d1)
+
+    def from_end2(self, d2):
+        """Embedment between a point ``d2`` from end 2 and end 2."""
+        return self.total - self._before(self.length - float(d2))
+
+    def inside(self, s, side=0):
+        """Is arc length ``s`` in the ground? ``side`` = -1 or +1 asks about the
+        stretch just before or just after ``s`` (at an entry the two differ)."""
+        if side < 0:
+            return any(a < s <= b for a, b in self.intervals)
+        if side > 0:
+            return any(a <= s < b for a, b in self.intervals)
+        return any(a <= s <= b for a, b in self.intervals)
+
+    def s_from_end1(self, e):
+        """The first arc length whose embedment back to end 1 is ``e``."""
+        e = min(max(float(e), 0.0), self.total)
+        run = 0.0
+        for a, b in self.intervals:
+            if run + (b - a) >= e:
+                return a + (e - run)
+            run += b - a
+        return self.intervals[-1][1] if self.intervals else 0.0
+
+    def s_from_end2(self, e):
+        """The last arc length whose embedment on to end 2 is ``e``."""
+        e = min(max(float(e), 0.0), self.total)
+        run = 0.0
+        for a, b in reversed(self.intervals):
+            if run + (b - a) >= e:
+                return b - (e - run)
+            run += b - a
+        return self.intervals[0][0] if self.intervals else self.length
+
+
+def reinforce_embedment(x1, y1, x2, y2, ground_surface):
+    """The :class:`ReinforceEmbedment` of the line (x1, y1)-(x2, y2), or None when
+    the whole line is in the ground (at or below the ground surface).
+
+    The line is cut wherever it crosses the ground surface and each piece is in
+    the ground when its midpoint is at or below the surface. A piece above the
+    surface by no more than round-off is in the ground: a bar drawn to end on the
+    face is wholly embedded. Off the ends of the section there is no surface to
+    measure against, and the line counts as in the ground there.
+    """
+    if ground_surface is None or getattr(ground_surface, "is_empty", True):
+        return None
+    length = math.hypot(x2 - x1, y2 - y1)
+    if length <= 0:
+        return None
+    line = LineString([(x1, y1), (x2, y2)])
+    cuts = {0.0, length}
+    try:
+        hit = line.intersection(ground_surface)
+    except Exception:                                   # pragma: no cover
+        return None
+    geoms = getattr(hit, "geoms", [hit])
+    for g in geoms:
+        if g.is_empty:
+            continue
+        for c in g.coords:
+            cuts.add(min(length, max(0.0, line.project(Point(c)))))
+    cuts = sorted(cuts)
+    # Round-off is the mesher's: a line within 1e-6 of the section's size of the
+    # ground counts as in it (mesh._validate_constraint_lines), so a bar drawn to
+    # end on the face, to the digits a file holds, is wholly embedded.
+    gx = [c[0] for c in ground_surface.coords]
+    gy = [c[1] for c in ground_surface.coords]
+    tol = 1e-6 * max(max(gx) - min(gx), max(gy) - min(gy)) + 1e-9
+    dx, dy = (x2 - x1) / length, (y2 - y1) / length
+    inside, outside = [], 0.0
+    for a, b in zip(cuts, cuts[1:]):
+        if b - a <= 0:
+            continue
+        m = 0.5 * (a + b)
+        yg = _ground_y(ground_surface, x1 + m * dx)
+        above = yg is not None and y1 + m * dy > yg
+        if above and max(ground_surface.distance(Point(x1 + s * dx, y1 + s * dy))
+                         for s in (a, m, b)) > tol:
+            outside += b - a
+        elif inside and abs(inside[-1][1] - a) <= tol:
+            inside[-1] = (inside[-1][0], b)
+        else:
+            inside.append((a, b))
+    if outside <= 1e-9 * length:
+        return None
+    return ReinforceEmbedment(length, inside)
+
+
 def reinforce_available_tension(d1, d2, t_max, lp1, lp2, tend1=0.0, tend2=0.0,
-                                pullout=None):
+                                pullout=None, embed=None):
     """Available tensile force at a point along a reinforcement line — the
     capacity envelope shared by the LEM point list and the FEM element taper:
 
@@ -544,15 +666,25 @@ def reinforce_available_tension(d1, d2, t_max, lp1, lp2, tend1=0.0, tend2=0.0,
       varies along the line with the effective overburden, and the integrals
       are read off the profile. Lp1/Lp2 play no part; the profile carries the
       whole law.
+
+    Bond and end capacity act only in the ground. ``embed`` (a line's
+    :class:`ReinforceEmbedment`, None for a bar wholly in the ground) turns d1 and
+    d2 into the length of ground between the point and each end, so on a bar drawn
+    past the ground surface the ramp and Tend start where the bar enters the
+    ground. Under the overburden law the profile already carries no resistance
+    outside the ground (:func:`reinforce_pullout_profile`).
     """
     cap1, cap2 = _reinforce_end_capacities(d1, d2, t_max, lp1, lp2, tend1,
-                                           tend2, pullout)
+                                           tend2, pullout, embed)
     return max(0.0, min(t_max, cap1, cap2))
 
 
-def _reinforce_end_capacities(d1, d2, t_max, lp1, lp2, tend1, tend2, pullout):
+def _reinforce_end_capacities(d1, d2, t_max, lp1, lp2, tend1, tend2, pullout,
+                              embed=None):
     """What each end can develop at a point: ``(cap1, cap2)``, the two terms
     :func:`reinforce_available_tension` takes the minimum of with ``Tmax``."""
+    if embed is not None and pullout is None:
+        d1, d2 = embed.from_end1(d1), embed.from_end2(d2)
     if pullout is not None:
         cap1 = tend1 + pullout.from_end1(d1)
         cap2 = tend2 + pullout.from_end2(d2)
@@ -563,7 +695,7 @@ def _reinforce_end_capacities(d1, d2, t_max, lp1, lp2, tend1, tend2, pullout):
 
 
 def reinforce_limiting_term(d1, d2, t_max, lp1, lp2, tend1=0.0, tend2=0.0,
-                            pullout=None):
+                            pullout=None, embed=None):
     """Which term of the capacity envelope sets the available tension at a point.
 
     Returns ``"tmax"`` where the member's own capacity governs, ``"end1"`` or
@@ -575,7 +707,7 @@ def reinforce_limiting_term(d1, d2, t_max, lp1, lp2, tend1=0.0, tend2=0.0,
     named here is the one that function's value came from.
     """
     cap1, cap2 = _reinforce_end_capacities(d1, d2, t_max, lp1, lp2, tend1,
-                                           tend2, pullout)
+                                           tend2, pullout, embed)
     tol = 1e-9 * max(1.0, abs(t_max))
     if t_max <= min(cap1, cap2) + tol:
         return "tmax"
@@ -585,7 +717,7 @@ def reinforce_limiting_term(d1, d2, t_max, lp1, lp2, tend1=0.0, tend2=0.0,
 
 
 def _reinforce_line_points(x1, y1, x2, y2, Tmax, Tres, Lp1, Lp2, E, Area,
-                           Tend1=0.0, Tend2=0.0, pullout=None):
+                           Tend1=0.0, Tend2=0.0, pullout=None, embed=None):
     """Build the LEM tension-distribution point list for ONE reinforcement line
     from its raw endpoints, pullout lengths, and end anchorage. Returns [] for a
     zero-length line.
@@ -610,7 +742,8 @@ def _reinforce_line_points(x1, y1, x2, y2, Tmax, Tres, Lp1, Lp2, E, Area,
 
     def T_at(s):
         return reinforce_available_tension(s, line_length - s, Tmax, Lp1, Lp2,
-                                           Tend1, Tend2, pullout=pullout)
+                                           Tend1, Tend2, pullout=pullout,
+                                           embed=embed)
 
     if pullout is not None:
         # Overburden-dependent law: the envelope is a curve, not a polyline, so
@@ -646,18 +779,32 @@ def _reinforce_line_points(x1, y1, x2, y2, Tmax, Tres, Lp1, Lp2, E, Area,
                     cands.add(s_x)
     else:
         # Candidate breakpoints: the endpoints plus every kink of the envelope —
-        # where each end's ramp reaches Tmax, and where the two ramps cross.
-        cands = {0.0, line_length}
+        # where each end's ramp reaches Tmax, and where the two ramps cross. On a
+        # bar drawn past the ground the ramps run over the embedment, so the
+        # kinks are found there (length Le) and mapped back to the drawn line,
+        # and the ends of each stretch in the ground are breakpoints too.
+        L_e = embed.total if embed is not None else line_length
+        u_cands = set()
         if Lp1 > 0 and Tend1 < Tmax:
-            cands.add(min(line_length, (Tmax - Tend1) * Lp1 / Tmax))
+            u_cands.add(("1", min(L_e, (Tmax - Tend1) * Lp1 / Tmax)))
         if Lp2 > 0 and Tend2 < Tmax:
-            cands.add(max(0.0, line_length - (Tmax - Tend2) * Lp2 / Tmax))
+            u_cands.add(("2", min(L_e, (Tmax - Tend2) * Lp2 / Tmax)))
         if Lp1 > 0 and Lp2 > 0:
             m1, m2 = Tmax / Lp1, Tmax / Lp2
-            s_x = (Tend2 + m2 * line_length - Tend1) / (m1 + m2)
+            s_x = (Tend2 + m2 * L_e - Tend1) / (m1 + m2)
             # only a breakpoint when the ramps cross BELOW the Tmax plateau
-            if 0.0 < s_x < line_length and (Tend1 + m1 * s_x) < Tmax:
-                cands.add(s_x)
+            if 0.0 < s_x < L_e and (Tend1 + m1 * s_x) < Tmax:
+                u_cands.add(("1", s_x))
+        cands = {0.0, line_length}
+        for end, u in u_cands:
+            if embed is None:
+                cands.add(u if end == "1" else max(0.0, line_length - u))
+            else:
+                cands.add(embed.s_from_end1(u) if end == "1"
+                          else embed.s_from_end2(u))
+        if embed is not None:
+            for a, b in embed.intervals:
+                cands.update((a, b))
 
     # Emit ordered, deduplicated breakpoints. The stored Tres is the residual
     # capacity at the breakpoint: the smaller of the material residual and the
@@ -696,7 +843,7 @@ def build_reinforce_lines(reinforcement_lines):
             r["x1"], r["y1"], r["x2"], r["y2"], r["t_max"], r["t_res"],
             r["lp1"], r["lp2"], r["E"], r["area"],
             r.get("tend1") or 0.0, r.get("tend2") or 0.0,
-            pullout=r.get("_pullout_profile"))
+            pullout=r.get("_pullout_profile"), embed=r.get("_embed"))
         if len(pts) >= 2:
             lines.append(pts)
     return lines
@@ -841,7 +988,7 @@ def reinforce_effective_overburden(slope_data, x, y, y_water=None):
     return max(0.0, sigma_v - u)
 
 
-def reinforce_pullout_profile(line, slope_data, n=201):
+def reinforce_pullout_profile(line, slope_data, n=201, embed=None):
     """The :class:`PulloutProfile` for one raw reinforcement line, or None when
     the line does not use the overburden-dependent law.
 
@@ -850,6 +997,10 @@ def reinforce_pullout_profile(line, slope_data, n=201):
     the line's ``Spacing`` for the same reason every other capacity term is —
     everything downstream of the loader is per unit width of slope — so a
     continuous sheet, whose Spacing is blank, is unaffected.
+
+    Outside the ground (``embed``, the line's :class:`ReinforceEmbedment`) the
+    rate is zero: no adhesion and no friction act on a bar in the air. The step at
+    each entry into the ground is integrated exactly, by sampling both sides of it.
     """
     adhesion = line.get('adhesion')
     delta = line.get('delta')
@@ -886,7 +1037,26 @@ def reinforce_pullout_profile(line, slope_data, n=201):
         sigma_v = reinforce_effective_overburden(slope_data, x, y)
         return 2.0 * (adhesion + sigma_v * tan_delta) / spacing
 
-    return PulloutProfile.from_rate(rate, length, n=n)
+    if embed is None:
+        return PulloutProfile.from_rate(rate, length, n=n)
+    edges = sorted({v for ab in embed.intervals for v in ab} - {0.0, length})
+    grid = sorted(set(float(v) for v in np.linspace(0.0, length, int(n)))
+                  | set(edges))
+    s_pts, r_pts = [], []
+    for s in grid:
+        if s in edges:                    # both sides of an entry or an exit
+            rv = float(rate(s))
+            for side in (-1, 1):
+                s_pts.append(s)
+                r_pts.append(rv if embed.inside(s, side) else 0.0)
+        else:
+            s_pts.append(s)
+            r_pts.append(float(rate(s)) if embed.inside(s) else 0.0)
+    s_arr = np.array(s_pts)
+    r_arr = np.where(np.isfinite(r_pts), r_pts, 0.0)
+    cum = np.concatenate(([0.0], np.cumsum(0.5 * (r_arr[1:] + r_arr[:-1])
+                                            * np.diff(s_arr))))
+    return PulloutProfile(length, s_arr, cum)
 
 
 def attach_reinforce_pullout(slope_data, n=201):
@@ -902,24 +1072,36 @@ def attach_reinforce_pullout(slope_data, n=201):
     lines = slope_data.get('reinforcement_lines') or []
     if not lines:
         return slope_data
+    ground = slope_data.get('ground_surface')
     for r in lines:
-        r['_pullout_profile'] = reinforce_pullout_profile(r, slope_data, n=n)
-        r['_pullout_key'] = _pullout_key(r)
-    if any(r.get('_pullout_profile') is not None for r in lines):
+        try:
+            r['_embed'] = reinforce_embedment(float(r['x1']), float(r['y1']),
+                                              float(r['x2']), float(r['y2']), ground)
+        except (KeyError, TypeError, ValueError):
+            r['_embed'] = None
+        r['_pullout_profile'] = reinforce_pullout_profile(r, slope_data, n=n,
+                                                          embed=r['_embed'])
+        r['_pullout_key'] = _pullout_key(r, slope_data)
+    if any(r.get('_pullout_profile') is not None or r.get('_embed') is not None
+           for r in lines):
         slope_data['reinforce_lines'] = build_reinforce_lines(lines)
     return slope_data
 
 
-def _pullout_key(line):
-    """The inputs a line's pullout profile was built from.
+def _pullout_key(line, slope_data=None):
+    """The inputs a line's pullout profile and embedment were built from.
 
     Comparing this against the line's current values is how a profile is known
     to be stale: a Studio edit, a sensitivity sweep, or an importer writing new
     values all mutate the line dict in place, and a profile that outlived its
-    inputs would answer with the old law and say nothing about it.
+    inputs would answer with the old law and say nothing about it. The ground
+    surface is part of it, because where the line enters the ground is.
     """
+    ground = (slope_data or {}).get('ground_surface')
+    gkey = (tuple(ground.coords) if ground is not None
+            and not getattr(ground, 'is_empty', True) else None)
     return tuple(line.get(k) for k in
-                 ('adhesion', 'delta', 'spacing', 'x1', 'y1', 'x2', 'y2'))
+                 ('adhesion', 'delta', 'spacing', 'x1', 'y1', 'x2', 'y2')) + (gkey,)
 
 
 def ensure_reinforce_pullout(slope_data):
@@ -944,7 +1126,7 @@ def ensure_reinforce_pullout(slope_data):
             slope_data['reinforce_lines'] = []
         return slope_data
     for r in lines:
-        if r.get('_pullout_key') != _pullout_key(r):
+        if r.get('_pullout_key') != _pullout_key(r, slope_data):
             attach_reinforce_pullout(slope_data)
             break
     return slope_data

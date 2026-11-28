@@ -679,6 +679,7 @@ def _reinforcement_line_inputs(fem_data, slope_data, line_id):
         "tend1": float(ln.get("tend1", 0.0) or 0.0),
         "tend2": float(ln.get("tend2", 0.0) or 0.0),
         "pullout": ln.get("_pullout_profile"),
+        "embed": ln.get("_embed"),
     }
 
 
@@ -701,6 +702,7 @@ def capacity_envelope(inputs, n=241):
     t_max, lp1, lp2 = inputs["t_max"], inputs["lp1"], inputs["lp2"]
     tend1, tend2 = inputs["tend1"], inputs["tend2"]
     pullout = inputs.get("pullout")
+    embed = inputs.get("embed")
 
     kinks = {0.0, L}
     if pullout is None:
@@ -713,10 +715,23 @@ def capacity_envelope(inputs, n=241):
             s_x = (tend2 + m2 * L - tend1) / (m1 + m2)
             if 0.0 < s_x < L and (tend1 + m1 * s_x) < t_max:
                 kinks.add(s_x)
+    if embed is not None and pullout is None:
+        # On a bar drawn past the ground the ramps run over the ground the bar is
+        # in, so their corners move: take them from the LEM point list, which
+        # finds them there (and adds where the bar enters and leaves the ground).
+        from .fileio import _reinforce_line_points
+        x1, y1 = inputs["x1"], inputs["y1"]
+        kinks = {float(np.hypot(p["X"] - x1, p["Y"] - y1)) for p in
+                 _reinforce_line_points(x1, y1, inputs["x2"], inputs["y2"], t_max,
+                                        float("nan"), lp1, lp2, None, None, tend1,
+                                        tend2, embed=embed)} | {0.0, L}
+    elif embed is not None:
+        kinks.update(v for ab in embed.intervals for v in ab)
     s = np.unique(np.concatenate([np.linspace(0.0, L, n), np.array(sorted(kinks))]))
     T = np.array([reinforce_available_tension(float(v), L - float(v), t_max,
                                               lp1, lp2, tend1, tend2,
-                                              pullout=pullout) for v in s])
+                                              pullout=pullout, embed=embed)
+                  for v in s])
     return s, T
 
 

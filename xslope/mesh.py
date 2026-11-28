@@ -6613,8 +6613,36 @@ def extract_reinforcement_line_geometry(slope_data):
         List of reinforcement lines, where each line is a list of (x, y) coordinate tuples
     """
     lines = []
+    # A bar drawn past the ground surface is a bar only where it is in the ground:
+    # its bond and any face plate act from where it enters the ground (the
+    # envelope both engines read, fileio.reinforce_available_tension), and the
+    # mesh has no soil outside it to hold an element. So the mesher takes the
+    # stretch in the ground. A bar that leaves the ground and comes back is two
+    # bars to a mesh, and is refused with a message rather than meshed as one.
+    raw = []
+    if slope_data.get('reinforcement_lines'):
+        from .fileio import ensure_reinforce_pullout
+        ensure_reinforce_pullout(slope_data)
+        raw = [r for r in slope_data['reinforcement_lines']
+               if math.hypot(float(r['x2']) - float(r['x1']),
+                             float(r['y2']) - float(r['y1'])) > 0]
     if 'reinforce_lines' in slope_data and slope_data['reinforce_lines']:
-        for line in slope_data['reinforce_lines']:
+        for k, line in enumerate(slope_data['reinforce_lines']):
+            embed = raw[k].get('_embed') if k < len(raw) else None
+            if embed is not None and len(line) >= 2:
+                if len(embed.intervals) != 1:
+                    raise MeshInputError(
+                        f"Reinforcement line {k + 1} leaves the ground and enters it "
+                        f"again. The finite element mesh can hold one stretch of a "
+                        f"bar in the ground: split the line where it leaves the "
+                        f"ground, or keep it in the ground.")
+                r = raw[k]
+                x1, y1, x2, y2 = (float(r[c]) for c in ('x1', 'y1', 'x2', 'y2'))
+                a, b = embed.intervals[0]
+                L = embed.length
+                lines.append([(x1 + (x2 - x1) * a / L, y1 + (y2 - y1) * a / L),
+                              (x1 + (x2 - x1) * b / L, y1 + (y2 - y1) * b / L)])
+                continue
             # A reinforcement line's point list is the LEM tension distribution:
             # the envelope's breakpoints under the constant-rate law, a dense
             # sampling of the curve under the overburden law. Neither is mesh

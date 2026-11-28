@@ -54,6 +54,8 @@ Special cases:
   both ends. (If $T_{end} \geq T_{max}$, the end is effectively fully anchored — the tendon governs.)
 - **Line shorter than $L_{p1} + L_{p2}$** with no anchorage: the envelopes from the two ends intersect below
   $T_{max}$ and only partial tension is mobilized.
+- **Line drawn past the ground surface**: bond and any end anchorage act only inside the ground, so $d_1$ and $d_2$
+  count only the length of line in the ground, and $T_{end}$ acts where the line enters it.
 
 ![reinf_envelope.png](../lem/images/reinf_envelope.png)
 

@@ -3148,7 +3148,8 @@ def build_fem_data(slope_data, mesh=None, verbose=False):
                         from .fileio import reinforce_available_tension
                         t_allow = reinforce_available_tension(
                             dist_to_left, dist_to_right, t_max, lp1, lp2, tend1, tend2,
-                            pullout=line_data.get("_pullout_profile"))
+                            pullout=line_data.get("_pullout_profile"),
+                            embed=line_data.get("_embed"))
                     t_allow_by_1d_elem[elem_idx] = t_allow
 
                     if t_res != t_res:

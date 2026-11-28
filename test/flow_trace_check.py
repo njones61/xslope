@@ -82,6 +82,21 @@ above and below the row at mid-height can carry different k.
      Every inflow particle ends on an outflow boundary; before the fix 122 of
      525, those released low on the left face, slid along the underside of the
      shelf and stalled 0.3 m short of the corner.
+  P. NO STEP THROUGH A SHEET PILE. double_sheetpile (tri3 at its default size)
+     and clay_blanket (tri3 at 1.5): no stored path step crosses a boundary edge
+     (the piles are thin wedges, a few cm thick near the toe), and at 40 frames
+     over the loop no drawn point lies off the mesh (more than 1e-6 of the model
+     width). Before the fix 357 and 311 steps cut through a pile, with 45 and
+     157 drawn points off the mesh. Particles that reverse in place against a
+     pile near its toe end there (the trace reports them as jammed) instead of
+     running to the step cap.
+  Q. ROUND THE PILE TOE. clay_blanket and sheetpile_s75 (tri3 at their default
+     sizes): every inflow path reaches an exit (525 of 525 on each; with the
+     crossing check alone 480 and 414 did, the rest jammed at the toe) and no
+     step crosses a boundary edge. The toe's corner takes its triangles' other
+     corners' mean velocity, a particle blocked by the wall within a step of
+     the toe rounds it, and a step's midpoint across a thin pile reads this
+     side's flow, not the far face's.
 """
 import contextlib
 import io
@@ -305,6 +320,8 @@ def run():
     failures += _gif_memory_checks(seep, sol)
     failures += _series_check()
     failures += _reentrant_corner_check()
+    failures += _sheet_pile_check()
+    failures += _pile_toe_check()
     failures += _transient_checks()
     return failures
 
@@ -517,6 +534,69 @@ def _reentrant_corner_check():
         return [f"O. GW-5: {tr.info['inflow_exited']} of {tr.info['n_release']} left, "
                 f"{(~on_exit).sum()} paths end off an outflow boundary"]
     return []
+
+
+def _sheet_pile_check():
+    from xslope.flow_trace import build_flow_trace, _first_crossing, _nearest_edge
+    failures = []
+    files = os.path.join(_REPO, "docs/seep/files")
+    for name, target in (("xslope_double_sheetpile.xlsx", None), ("xslope_clay_blanket.xlsx", 1.5)):
+        seep, sol = _meshed(os.path.join(files, name), target)
+        tr = build_flow_trace(seep, sol)
+        f = tr.field
+        cross = 0
+        for p in range(len(tr.path_end)):
+            xy = tr._XY[tr._first[p]:tr._last[p] + 1]
+            if len(xy) > 1:
+                e, t = _first_crossing(f, xy[:-1], xy[1:])
+                cross += int(((e >= 0) & (t > 1e-6) & (t < 1 - 1e-6)).sum())
+        off = 0
+        for t in np.linspace(0, tr.P, 40, endpoint=False):
+            q = tr.frame(t)[0].reshape(-1, 2)
+            q = q[f.locate(q) < 0]
+            if len(q):
+                e = _nearest_edge(f, q)
+                A, B = f.bnd_pa[e], f.bnd_pb[e]
+                d = B - A
+                s = np.clip(((q - A) * d).sum(1) / (d * d).sum(1), 0, 1)
+                off += int((np.hypot(*(A + d * s[:, None] - q).T) > 1e-6 * f.width).sum())
+        i = tr.info
+        print(f"  P. {name}{'' if target is None else f' at {target:g}'}: {cross} steps cross "
+              f"a boundary edge, {off} drawn points off the mesh; inflow {i['n_release']}: "
+              f"{i['inflow_exited']} left, {i.get('inflow_jammed', 0)} jammed at a pile")
+        if cross or off:
+            failures.append(f"P. {name}: {cross} steps cross a boundary edge, "
+                            f"{off} drawn points off the mesh")
+    return failures
+
+
+def _crossing_steps(tr):
+    from xslope.flow_trace import _first_crossing
+    n = 0
+    for p in range(len(tr.path_end)):
+        xy = tr._XY[tr._first[p]:tr._last[p] + 1]
+        if len(xy) > 1:
+            e, t = _first_crossing(tr.field, xy[:-1], xy[1:])
+            n += int(((e >= 0) & (t > 1e-6) & (t < 1 - 1e-6)).sum())
+    return n
+
+
+def _pile_toe_check():
+    from xslope.flow_trace import build_flow_trace
+    failures = []
+    files = os.path.join(_REPO, "docs/seep/files")
+    for name, want in (("xslope_clay_blanket.xlsx", 525), ("xslope_sheetpile_s75.xlsx", 525)):
+        seep, sol = _meshed(os.path.join(files, name))
+        tr = build_flow_trace(seep, sol)
+        i = tr.info
+        cross = _crossing_steps(tr)
+        print(f"  Q. {name}: {i['inflow_exited']} of {i['n_release']} inflow paths reach an "
+              f"exit (want at least {want}), {i.get('inflow_jammed', 0)} jammed; {cross} steps "
+              f"cross a boundary edge")
+        if i["inflow_exited"] < want or cross:
+            failures.append(f"Q. {name}: {i['inflow_exited']} of {i['n_release']} reach an exit, "
+                            f"{cross} steps cross a boundary edge")
+    return failures
 
 
 def _gif_memory_checks(seep, sol):

@@ -365,8 +365,10 @@ def read_gsz(path):
     # or Weight) is "Function" names one of these curves by <CohesionFnNum>: the value
     # against one coordinate, InputParam=X or Y. "Spatial Function" names a Fn3D by
     # <CohesionSpatialFnNum>: the value over (x, y), its points stored as X, Y, Z.
+    # A ShearNormalFn material's curve is a StrengthFn: shear strength against normal
+    # stress, named by <StrengthFnNum>.
     sfns = {}
-    for kind in ("CohesionFn", "PhiFn", "WeightFn"):
+    for kind in ("CohesionFn", "PhiFn", "WeightFn", "StrengthFn"):
         for fn in root.findall(f"./Functions/Material/StressStrain/{kind}s/{kind}"):
             fid = _text(fn, "ID")
             if fid is None:
@@ -899,6 +901,23 @@ def _strength(src, mfns=None, sfns=None, fn3ds=None):
         fields, notes = _spatial_mc(name, s, f, sfns or {}, fn3ds or {})
         return fields, notes + unread(), False
 
+    if model == "ShearNormalFn":
+        fn = (sfns or {}).get(("StrengthFn", int(f("StrengthFnNum", -1))))
+        fit = _hoek_brown_fit(fn) if fn else None
+        if fit is not None:
+            sci, gsi, mi, err = fit
+            fname = fn["name"] or f"function {int(f('StrengthFnNum'))}"
+            return {"option": "hb", "c": 0.0, "phi": 0.0, "hb_sci": sci,
+                    "hb_gsi": gsi, "hb_mi": mi, "hb_d": 0.0}, [
+                f"material '{name}' uses SLOPE/W's shear-normal strength function "
+                f"'{fname}', whose {len(fn['points'])} points lie on a Generalized "
+                f"Hoek-Brown envelope (to within {err:.1g} of its peak strength). It "
+                f"was imported as option hb with GSI = {gsi:.6g}, m_i = {mi:.6g}, "
+                f"sigma_ci = {sci:.6g} and D = 0. The points cannot separate sigma_ci, "
+                f"m_i and D: other combinations give the same envelope, so D was set "
+                f"to 0"], False
+        # Any other curve: the fallback below, as for a model XSLOPE does not have.
+
     # An unknown model. Take whatever strength fields exist, and say so plainly.
     c = f("CohesionPrime", f("Cohesion"))
     phi = f("PhiPrime")
@@ -928,6 +947,88 @@ def _linear_in_y(points):
     if any(abs(c - (c1 + rate * (y1 - y))) > tol for y, c in pts):
         return None
     return c1, rate, y1, y0, c0
+
+
+#: How close a shear-normal curve's points must lie to a Generalized Hoek-Brown
+#: envelope, as a fraction of the curve's peak strength, to import as option hb.
+_HB_FIT_TOL = 1e-6
+
+
+def _hb_tau(sigma_n, sci, mb, s, a, iters=80):
+    """Hoek-Brown shear strength at normal stresses ``sigma_n`` (numpy array), by
+    Balmer's transformation inverted by bisection on sigma3. Zero at and below the
+    tensile apex. Unlike ``hoekbrown.hb_tangent`` it does not clamp sigma_n at zero,
+    because a SLOPE/W curve starts at the apex, in tension."""
+    import numpy as np
+    from .hoekbrown import _balmer
+    sigma_n = np.asarray(sigma_n, dtype=float)
+    st = -s * sci / mb
+    lo = np.full(sigma_n.shape, st)
+    hi = np.maximum(sigma_n, st) + 1.0
+    for _ in range(iters):
+        mid = 0.5 * (lo + hi)
+        sn, _tau, _d = _balmer(mid, sci, mb, s, a)
+        high = sn > sigma_n
+        hi = np.where(high, mid, hi)
+        lo = np.where(high, lo, mid)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        _sn, tau, _d = _balmer(0.5 * (lo + hi), sci, mb, s, a)
+    return np.where(sigma_n <= st, 0.0, np.nan_to_num(tau))
+
+
+def _hoek_brown_fit(fn):
+    """``(sigma_ci, GSI, m_i, error)`` when a SLOPE/W shear-normal curve is a
+    Generalized Hoek-Brown envelope, else None.
+
+    SLOPE/W writes a Hoek-Brown strength into a file as a shear-normal function: its
+    "Eurocode design Case 2" limestone is a 20-point curve named Hoek-Brown with the
+    rock parameters left blank. Those points are an exact Hoek-Brown envelope (GSI
+    60), and XSLOPE's option hb on it reproduces SLOPE/W's saved slice strengths to
+    0.01%. So a curve whose points all lie on an envelope, to within ``_HB_FIT_TOL``
+    of its peak strength, is that envelope. Near a = 0.5 the envelope depends on
+    sigma_ci, m_i and D only through two combinations, so the points cannot separate
+    them; D is held at 0 and sigma_ci, GSI and m_i are fitted. ``error`` is the
+    largest misfit as a fraction of the peak strength. Any other curve is None: the
+    two other shear-normal curves among SLOPE/W's examples miss by 3% to 9%."""
+    import numpy as np
+    from scipy.optimize import least_squares
+    from .hoekbrown import hb_constants
+    expr = fn.get("function") or ""
+    if "OutputParam=ShearStress" not in expr or "InputParam=NormalStress" not in expr:
+        return None
+    pts = sorted(fn.get("points") or [])
+    if len(pts) < 4:
+        return None
+    sn = np.array([p[0] for p in pts])
+    tau = np.array([p[1] for p in pts])
+    peak = float(tau.max())
+    if peak <= 0 or np.any(np.diff(tau) < 0):
+        return None
+
+    def misfit(q):
+        sci, gsi, mi = np.exp(q[0]), q[1], np.exp(q[2])
+        mb, s, a = hb_constants(gsi, mi, 0.0)
+        return (_hb_tau(sn, sci, float(mb), float(s), float(a)) - tau) / peak
+
+    key = (expr, tuple(pts))
+    if key in _HB_FIT_CACHE:                 # every analysis of a file re-imports it
+        return _HB_FIT_CACHE[key]
+    found = None
+    for sci0, gsi0 in ((2.0, 60.0), (2.0, 30.0), (2.0, 90.0), (10.0, 60.0),
+                       (0.5, 60.0), (10.0, 30.0)):
+        r = least_squares(misfit, [np.log(sci0 * peak), gsi0, np.log(10.0)],
+                          bounds=([np.log(1e-6 * peak), 1.0, np.log(0.1)],
+                                  [np.log(1e6 * peak), 100.0, np.log(100.0)]),
+                          xtol=1e-15, ftol=1e-15, gtol=1e-15, max_nfev=300)
+        err = float(np.abs(misfit(r.x)).max())
+        if err <= _HB_FIT_TOL:
+            found = (float(np.exp(r.x[0])), float(r.x[1]), float(np.exp(r.x[2])), err)
+            break
+    _HB_FIT_CACHE[key] = found
+    return found
+
+
+_HB_FIT_CACHE = {}
 
 
 def _spatial_mc(name, s, f, sfns, fn3ds):
@@ -1097,7 +1198,7 @@ def _reinforcement(product, line, ground_surface):
     spacing = product.get("spacing") or 1.0
     t_max = (product.get("tensile") or 0.0) / spacing
     plate = (product.get("plate") or 0.0) / spacing
-    rate = (product.get("pullout") or 0.0) / spacing      # force per unit length
+    rate = _pullout_rate(product) / spacing                # force per unit length
 
     # An anchor develops its pullout only over its bond length, the grouted stretch at
     # the buried end; the free length in front of it carries no bond. SLOPE/W's anchor
@@ -1143,6 +1244,72 @@ def _reinforcement(product, line, ground_surface):
         "type": xtype, "dir": xdir, "appl": xappl,
         "adhesion": adhesion, "delta": delta,
     }
+
+
+def _bonded_perimeter(product):
+    """The bonded perimeter pi x BondDiameter of an anchor or nail that states one,
+    else None.
+
+    An anchor or nail with a <BondDiameter> states its pullout resistance as a shear
+    strength on the grout-soil interface, per unit AREA, and SLOPE/W multiplies it by
+    the bonded perimeter to reach force per unit length of bar (Slope Stability
+    Modeling, Equations 65 and 69). Its "Eurocode design Case 2" example says so in
+    numbers: 120 kPa on a 0.15 m bond over 7 m at a 3 m spacing is the 131.947 kN its
+    anchor develops, and its saved slice results carry exactly that force. The
+    examples that give a pullout per unit length set the diameter to 1/pi, which
+    makes the perimeter 1. A product with no <BondDiameter> (older files, and the
+    Tie-Back Wall and Pockoski and Duncan models) states force per unit length:
+    SLOPE/W's saved forces on them are the pullout resistance times the bonded
+    length, with no factor."""
+    dia = product.get("bond_diameter")
+    gtype = product.get("type") or _REINF_DEFAULT_TYPE
+    if gtype not in ("Anchor", "Nail") or not dia or dia <= 0:
+        return None
+    return math.pi * float(dia)
+
+
+def _pullout_rate(product):
+    """The product's specified pullout resistance as force per unit length of bar
+    (before the out-of-plane spacing divides it)."""
+    rate = product.get("pullout") or 0.0
+    perimeter = _bonded_perimeter(product)
+    return rate * perimeter if perimeter is not None else rate
+
+
+def _reinforcement_shear(product, rline):
+    """The shear force of an anchor or nail as a second xslope line, or None.
+
+    SLOPE/W's anchor and nail carry an optional <Shear>, a force applied where the
+    slip surface crosses the bar, parallel to the slip surface unless <ShearOption>
+    says Perpendicular (Slope Stability Modeling, section 7.2.2). xslope's reinforcement
+    line with Dir = tangent is that force: it acts along the failure surface where the
+    surface crosses the line. With no development length at either end and no end
+    capacity it is the full force at every crossing, as SLOPE/W's is, so it lies on
+    the bar as a line of its own beside the axial one, with the bar's F of S
+    dependence. On SLOPE/W's "Reinforcement with Anchors" example this lifts XSLOPE's
+    factor of safety on analysis 4's critical circle from 1.205 to 1.272 (SLOPE/W:
+    1.275), and the residual is the same as analysis 1's, which has no shear.
+
+    ``rline`` is the axial line already built from the same product and geometry. A
+    shear perpendicular to the bar has no xslope equivalent and returns None (the
+    caller reports it)."""
+    shear = product.get("shear") or 0.0
+    gtype = product.get("type") or _REINF_DEFAULT_TYPE
+    if shear <= 0 or gtype not in ("Anchor", "Nail"):
+        return None
+    if (product.get("shear_option") or "").strip().lower() == "perpendicular":
+        return None
+    spacing = product.get("spacing") or 1.0
+    line = {k: v for k, v in rline.items() if not k.startswith("_")}
+    line.update({
+        "t_max": shear / spacing,
+        "lp1": 0.0, "lp2": 0.0,             # the whole force wherever the bar is crossed
+        "tend1": 0.0, "tend2": 0.0,
+        "label": f"{rline['label']} (shear)",
+        "dir": "tangent",
+        "adhesion": float("nan"), "delta": float("nan"),
+    })
+    return line
 
 
 def _bond_limited(product, line):
@@ -1207,7 +1374,7 @@ def _interface_pullout(product, spacing):
 _REINF_TYPE_OUT = {x: g for g, (x, _, _) in _REINF_TYPE.items()}   # xslope type -> GeoStudio
 
 
-def _reinforcement_out(r, gamma_water):
+def _reinforcement_out(r, gamma_water, shear=None):
     """One xslope reinforcement line -> a GeoStudio product, as the inverse of the import.
 
     xslope stores everything PER UNIT WIDTH already, so the product is written with
@@ -1215,6 +1382,11 @@ def _reinforcement_out(r, gamma_water):
     ``lp = t_max / rate`` on the way in, so ``rate = t_max / lp`` on the way out. An
     ``lp`` of zero means "fully anchored at once", which GeoStudio expresses as a pullout
     resistance so large it is never the limit.
+
+    An anchor also gets its <BondLength>: ``lp`` when it is shorter than the bar (the
+    import reads such an anchor back to the same Tmax and Lp), else the whole bar.
+    Appl = passive is <FofSDependent>true. ``shear`` is the Tmax of the bar's
+    '(shear)' companion line (see ``_shear_companions``), written as its <Shear>.
 
     Returns (product_dict, [caveat, ...]) -- the caveats being everything the GeoStudio
     model cannot hold.
@@ -1248,17 +1420,39 @@ def _reinforcement_out(r, gamma_water):
             f"GeoStudio does not have — written as a Nail, which is axial and unfactored; "
             f"check the force it develops")
 
-    # GeoStudio does not STORE a direction or an F-of-S dependence: it implies both from
-    # the type. So a line whose dir/appl disagree with the convention for its type cannot
-    # be expressed, and would behave differently in GeoStudio without saying so.
-    want_dir, want_appl = _REINF_TYPE.get(gtype, (None, "axial", "active"))[1:]
+    # GeoStudio stores the F-of-S dependence (<FofSDependent>true, absent = No), which
+    # is xslope's Appl = passive. It does not store a direction: it implies it from the
+    # type. So a line whose Dir disagrees with the convention for its type cannot be
+    # expressed, and would behave differently in GeoStudio without saying so.
+    want_dir = _REINF_TYPE.get(gtype, (None, "axial", "active"))[1]
     have_dir = (r.get("dir") or want_dir).lower()
-    have_appl = (r.get("appl") or want_appl).lower()
-    if (have_dir, have_appl) != (want_dir, want_appl):
+    from .fileio import _reinf_word
+    fofs = _reinf_word(r.get("appl"), "active") == "passive"
+    if have_dir != want_dir:
         notes.append(
-            f"reinforcement {r.get('label') or ''!r} is {have_dir}/{have_appl} in xslope, "
-            f"but GeoStudio has no field for either — it infers {want_dir}/{want_appl} "
-            f"from the type '{gtype}'. THE FORCE WILL DIFFER; re-check it in GeoStudio")
+            f"reinforcement {r.get('label') or ''!r} is {have_dir} in xslope, but "
+            f"GeoStudio has no field for the direction — it infers {want_dir} from the "
+            f"type '{gtype}'. THE FORCE WILL DIFFER; re-check it in GeoStudio")
+
+    # An anchor develops its pullout over its bond length at the buried end. The
+    # import turns a bond shorter than the bar into Lp, so Lp goes back out as the
+    # bond length; an Lp of zero, or one as long as the bar, is a bar bonded
+    # throughout. GeoStudio's anchor has no bond along its free length, so near the
+    # face its capacity is the plate capacity alone, where xslope's also builds up
+    # from that end over Lp: the same wherever the plate holds the full Tmax.
+    bond = None
+    if gtype == "Anchor":
+        length = math.hypot(float(r["x2"]) - float(r["x1"]),
+                            float(r["y2"]) - float(r["y1"]))
+        bond = lp if 0.0 < lp < length else length
+        if 0.0 < lp < length and plate < t_max:
+            notes.append(
+                f"anchor {r.get('label') or ''!r} was written with a bond length of "
+                f"{lp:g} (its Lp) and a plate capacity of {plate:g}, below its Tmax of "
+                f"{t_max:g}. GeoStudio's anchor has no bond along its free length, so "
+                f"where a slip surface crosses that stretch GeoStudio holds it at the "
+                f"plate capacity, where xslope also counts the bond built up from the "
+                f"face end")
 
     # The overburden pullout law. GeoStudio states the same law per unit AREA and
     # multiplies it by a length measure -- SurfaceAreaFactor for a geosynthetic,
@@ -1282,7 +1476,45 @@ def _reinforcement_out(r, gamma_water):
 
     return {"type": gtype, "name": str(r.get("label") or gtype), "spacing": 1.0,
             "tensile": t_max, "plate": plate, "pullout": rate,
-            "interface": interface}, notes
+            "interface": interface, "fofs": fofs, "bond_length": bond,
+            "shear": shear}, notes
+
+
+def _shear_companions(lines):
+    """``{index of a shear line: index of the bar it belongs to}`` over xslope's
+    reinforcement lines.
+
+    The import brings an anchor's or nail's GeoStudio <Shear> in as a second line on
+    the same bar: Dir = tangent, no development length and no end capacity at either
+    end, so it is the whole force wherever a slip surface crosses the bar. Such a line
+    lying on an axial anchor or nail of the same type and Appl is that bar's shear,
+    and goes back out as the bar's <Shear> rather than as a product of its own."""
+    def ends(r):
+        return {(round(float(r["x1"]), 9), round(float(r["y1"]), 9)),
+                (round(float(r["x2"]), 9), round(float(r["y2"]), 9))}
+
+    from .fileio import _reinf_word
+
+    def word(r, key, default):
+        return _reinf_word(r.get(key), default)
+
+    out = {}
+    for i, s in enumerate(lines):
+        if word(s, "dir", "tangent") != "tangent" or \
+                word(s, "type", "") not in ("anchor", "nail"):
+            continue
+        if any(float(s.get(k) or 0.0) != 0.0 for k in ("lp1", "lp2", "tend1", "tend2")):
+            continue
+        for j, b in enumerate(lines):
+            if j == i or j in out or j in out.values():
+                continue
+            if word(b, "dir", "axial") == "axial" and \
+                    word(b, "type", "") == word(s, "type", "") and \
+                    word(b, "appl", "active") == word(s, "appl", "active") and \
+                    ends(b) == ends(s):
+                out[i] = j
+                break
+    return out
 
 
 def _line_load_out(ll):
@@ -2458,11 +2690,14 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
     # A GeoStudio surcharge is NOT a uniform pressure, despite its <Pressure> tag: it is
     # a body of fill between the line you draw and the ground, and <Pressure> is that
     # fill's UNIT WEIGHT. So the load grows with the depth of the fill, and importing it
-    # as a constant pressure is wrong everywhere the wedge is not exactly 1 deep.
+    # as a constant pressure is wrong everywhere the wedge is not exactly 1 deep. A
+    # vertical face under the line carries none of it: SLOPE/W loads each column from
+    # the ground across its top, and a vertical face is the top of no column.
     dloads = []
     n_sc = 0
     for sc in stab.get("surcharges", []):
-        blocks = material_above_ground_dload(ground_surface, sc["coords"], sc["pressure"])
+        blocks = material_above_ground_dload(ground_surface, sc["coords"], sc["pressure"],
+                                             vertical_faces=False)
         dloads.extend(blocks)
         n_sc += bool(blocks)
         if not blocks:
@@ -2577,6 +2812,7 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
     from .fileio import build_reinforce_lines
 
     rlines = []
+    shear_lines = []        # an anchor's or nail's shear force, as a tangent line
     bonded = set()          # anchors whose pullout develops over their bond length only
     for rl in stab.get("reinf_lines", []):
         product = gsz["reinforcements"].get(rl["reinforcement"])
@@ -2587,6 +2823,11 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
         rlines.append(_reinforcement(product, rl, ground_surface))
         if rlines[-1]["type"] == "anchor" and _bond_limited(product, rl):
             bonded.add(rlines[-1]["label"])
+        shear_line = _reinforcement_shear(product, rlines[-1])
+        if shear_line is not None:
+            shear_lines.append(shear_line)
+    n_axial = len(rlines)
+    rlines += shear_lines
     if rlines:
         from .fileio import attach_reinforce_pullout
         slope_data["reinforcement_lines"] = rlines
@@ -2595,9 +2836,9 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
         # envelope means anything — the geometry, materials and water are all in
         # slope_data by now.
         attach_reinforce_pullout(slope_data)
-        kinds = sorted({r["type"] or "generic" for r in rlines})
+        kinds = sorted({r["type"] or "generic" for r in rlines[:n_axial]})
         caveats.append(
-            f"{len(rlines)} reinforcement line(s) imported ({', '.join(kinds)}), acting "
+            f"{n_axial} reinforcement line(s) imported ({', '.join(kinds)}), acting "
             f"along the bar as a known load — the convention that reproduces SLOPE/W's "
             f"own factor of safety. GeoStudio's pullout resistance became xslope's bond "
             f"length (Lp = Tmax / pullout rate), and its plate capacity the end capacity "
@@ -2666,14 +2907,40 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
                 f"reinforcement {', '.join(repr(n) for n in passive)} is F of S "
                 f"dependent in GeoStudio, so it was imported with Appl = passive: its "
                 f"force is divided by the factor of safety, as in SLOPE/W")
+        perimeter = sorted({(p["name"], _bonded_perimeter(p)) for p in used
+                            if (p.get("pullout") or 0.0) > 0
+                            and _bonded_perimeter(p) is not None
+                            and abs(_bonded_perimeter(p) - 1.0) > 1e-4})
+        if perimeter:
+            caveats.append(
+                f"reinforcement "
+                f"{', '.join(f'{n!r} (pi x D = {x:.4g})' for n, x in perimeter)} "
+                f"states a bond diameter, so its pullout resistance is a shear strength "
+                f"on the bonded perimeter: it was multiplied by pi x the bond diameter "
+                f"to give the pullout per unit length of bar, as in SLOPE/W")
+        if shear_lines:
+            with_shear = sorted({p["name"] for p in used
+                                 if _reinforcement_shear(p, {"label": p["name"]})
+                                 is not None})
+            caveats.append(
+                f"reinforcement {', '.join(repr(n) for n in with_shear)} "
+                f"also carries a shear force in GeoStudio, applied parallel to the slip "
+                f"surface where it crosses the bar. Each bar's shear was imported as a "
+                f"second line on the same bar, labeled '(shear)', with Dir = tangent "
+                f"(along the failure surface), its shear force as Tmax and no "
+                f"development length. It is a limit-equilibrium load: delete the "
+                f"'(shear)' lines before a finite element run, which would model them as "
+                f"bars")
         sheared = sorted({p["name"] for p in used
-                          if p.get("shear") and (p.get("type") or "Anchor") != "Pile"})
+                          if (p.get("shear") or 0.0) > 0
+                          and (p.get("type") or _REINF_DEFAULT_TYPE) in ("Anchor", "Nail")
+                          and _reinforcement_shear(p, {"label": p["name"]}) is None})
         if sheared:
             caveats.append(
                 f"reinforcement {', '.join(repr(n) for n in sheared)} also carries a "
-                f"shear force in GeoStudio, which XSLOPE's reinforcement lines do not "
-                f"have. It was not imported, so XSLOPE's factor of safety will be lower "
-                f"than SLOPE/W's")
+                f"shear force in GeoStudio applied perpendicular to the bar, which "
+                f"XSLOPE's reinforcement lines do not have. It was not imported, so "
+                f"XSLOPE's factor of safety will be lower than SLOPE/W's")
         other = sorted({f"{p['name']!r} ({p['type']})" for p in used
                         if p.get("type") and p["type"] not in _REINF_TYPE})
         if other:
@@ -3865,8 +4132,14 @@ def export_gsz(slope_data, gsz_path, analysis_name="xslope", method="Morgenstern
     # Reinforcement. The products live at the top level and are shared; the LINES live on
     # the analysis and index the local point list, like everything else under <Entry>.
     products, reinf_lines = [], []
-    for r in (slope_data.get("reinforcement_lines") or []):
-        product, notes = _reinforcement_out(r, gamma_water)
+    all_reinf = list(slope_data.get("reinforcement_lines") or [])
+    companions = _shear_companions(all_reinf)          # shear line -> its bar
+    shear_of = {bar: float(all_reinf[s].get("t_max") or 0.0)
+                for s, bar in companions.items()}
+    for i, r in enumerate(all_reinf):
+        if i in companions:
+            continue                     # written as its bar's <Shear>
+        product, notes = _reinforcement_out(r, gamma_water, shear=shear_of.get(i))
         caveats.extend(notes)
         products.append(product)
         local_pts.append((float(r["x1"]), float(r["y1"])))
@@ -4071,8 +4344,9 @@ def export_gsz(slope_data, gsz_path, analysis_name="xslope", method="Morgenstern
     L.append('  </Materials>')
 
     # The reinforcement PRODUCT library, shared across analyses (the lines that use it
-    # live on the StabilityItem). GeoStudio stores no direction and no F-of-S dependence
-    # here -- it infers both from <Type> -- so the type is the only thing carrying them.
+    # live on the StabilityItem). GeoStudio stores no direction here -- it infers it
+    # from <Type> -- but it does store the F-of-S dependence, an anchor's bond length
+    # and an anchor's or nail's shear force, in the order its own files write them.
     if products:
         L.append(f'  <Reinforcements Len="{len(products)}">')
         for i, p in enumerate(products, start=1):
@@ -4080,8 +4354,12 @@ def export_gsz(slope_data, gsz_path, analysis_name="xslope", method="Morgenstern
                      f'<Name>{_xml_escape(p["name"])}</Name>'
                      f'<Type>{p["type"]}</Type>'
                      f'<Color>RGB=(85,0,192)</Color>'
-                     f'<Spacing>{p["spacing"]:.10g}</Spacing>'
-                     f'<Tensile>{p["tensile"]:.10g}</Tensile>'
+                     + ('<FofSDependent>true</FofSDependent>' if p.get("fofs") else '')
+                     + f'<Spacing>{p["spacing"]:.10g}</Spacing>'
+                     + (f'<BondLength>{p["bond_length"]:.10g}</BondLength>'
+                        if p.get("bond_length") else '')
+                     + (f'<Shear>{p["shear"]:.10g}</Shear>' if p.get("shear") else '')
+                     + f'<Tensile>{p["tensile"]:.10g}</Tensile>'
                      f'<PlateCapacity>{p["plate"]:.10g}</PlateCapacity>'
                      f'<PulloutResistance>{p["pullout"]:.10g}</PulloutResistance>'
                      + (f'<InterfaceAdhesion>{p["interface"][0]:.10g}'

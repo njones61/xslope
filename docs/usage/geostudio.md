@@ -58,6 +58,7 @@ choice changes the model, so XSLOPE asks for it rather than guessing.
 | **SHANSEP** with a constant ratio (its older name is S=f(overburden)) | `option='ratio'` with c/p = the ratio and c = 0, see below |
 | **S=f(depth)** (undrained strength rising with depth below the top of its layer) | `option='cp'` measured from that top, see below |
 | **Spatial Mohr-Coulomb** with a cohesion that is a straight line in elevation, on φ = 0 | `option='cp'`, see below |
+| **Shear-normal function** whose points lie on a Generalized Hoek-Brown envelope | `option='hb'` on that envelope, with D = 0, see below |
 | **Bedrock** (impenetrable) | `option='elastic'` — an impenetrable material, see below |
 | Material color | The zone color in Studio |
 | Piezometric surface, and the materials assigned to use it | Piezo line, on the materials that use it; Type `phreatic` only where the analysis applies SLOPE/W's phreatic correction. A line that stops short of the model's edges imports as drawn, with a note, see below |
@@ -65,7 +66,7 @@ choice changes the model, so XSLOPE asks for it rather than guessing.
 | **Water above the ground surface** | **A distributed load** — see below |
 | **A parent SEEP/W analysis's pore-pressure field** | The `seep` option, on SEEP/W's own mesh — see below |
 | **A staged rapid drawdown**: two piezometric surfaces and the drawdown strengths | XSLOPE's rapid drawdown: piezometric lines 1 and 2, and d and ψ — see below |
-| **Surcharges** (a wedge of fill above the ground — the surcharge pressure is its *unit weight*) | `dloads`, varying with the depth of fill |
+| **Surcharges** (a wedge of fill above the ground — the surcharge pressure is its *unit weight*) | `dloads`, varying with the depth of fill. A vertical face under the surcharge carries none of it, as in SLOPE/W |
 | **Reinforcement** — nails, geosynthetics, anchors, tiebacks | `reinforcement_lines` — see below |
 | **Line loads** (magnitude + trend/plunge) | `line_loads` |
 | **Tension crack** (+ percent filled with water) | `tcrack_depth`, `tcrack_water` |
@@ -130,6 +131,19 @@ XSLOPE has one value per material for every other case. A cohesion or friction a
 function imports as its lowest value, so XSLOPE's strength is at or below SLOPE/W's, and
 a unit weight function imports as the average of its points. The notes name the
 material, the function, its range and the value used.
+
+**A shear-normal function on a Hoek-Brown envelope.** SLOPE/W's shear-normal model reads
+the strength off a curve of shear strength against normal stress. Where every point of
+that curve lies on a Generalized Hoek-Brown envelope, to within a millionth of the
+curve's peak strength, the material imports as XSLOPE's
+[`hb` option](../lem/overview.md#hoek-brown-strength) on that envelope. SLOPE/W writes a Hoek-Brown
+strength into a file this way: its Eurocode design Case 2 example stores the limestone
+as such a curve, and the imported model reproduces SLOPE/W's slice strengths to within
+0.01% and its factor of safety to within 1.1% on the critical circle. The points cannot
+separate σ<sub>ci</sub>, m<sub>i</sub> and D, since other combinations give the same
+envelope, so the import sets D = 0 and fits GSI, m<sub>i</sub> and σ<sub>ci</sub>. The
+notes give the fitted values. A shear-normal curve that is not a Hoek-Brown envelope
+falls under the next paragraph.
 
 SLOPE/W's S=f(datum), and every other strength model XSLOPE does not have, are imported
 with whatever cohesion and friction angle they carry, and the notes say that this is not
@@ -356,10 +370,27 @@ SLOPE/W's own slice results, and the imported model matches SLOPE/W's factor of 
 to within 0.3% on its critical circles. A nail is
 bonded over its whole length, so its bond length plays no part.
 
-An anchor or nail can also carry a **shear force**, and GeoStudio has pile and
-user-defined reinforcement types. XSLOPE's reinforcement lines carry tension only, so
-these are not imported, and the notes name each one. Leaving out an anchor's shear force
-lowers the factor of safety: by 5.5% on SLOPE/W's example with shear.
+**Bond diameter.** An anchor or nail that states a **bond diameter** gives its pullout
+resistance as a shear strength on the grout, per unit area, and SLOPE/W multiplies it by
+the bonded perimeter, π times the diameter, to get the resistance per unit length of
+bar. The import does the same, and the notes say so. On SLOPE/W's Eurocode design Case 2
+example, 120 kPa on a 0.15 m bond over 7 m, with the anchors 3 m apart, is the 131.9 kN
+per meter that SLOPE/W reports for its upper anchors. SLOPE/W's own examples that state
+the resistance per unit length set the diameter to 1/π, which makes the perimeter 1. A
+product with no bond diameter states its resistance per unit length.
+
+**Shear force.** An anchor or nail can also carry a **shear force**, which SLOPE/W
+applies parallel to the slip surface where the surface crosses the bar. That is an
+XSLOPE reinforcement line with `dir='tangent'`, so each such bar imports as two lines:
+the bar itself, and a second line on the same bar labeled `(shear)`, with the shear
+force (divided by the spacing) as its `t_max`, no development length and no end
+capacity, so the full force acts wherever a slip surface crosses it. On SLOPE/W's
+Reinforcement with Anchors example, its analysis with shear then matches SLOPE/W's
+factor of safety to within 0.3%, where leaving the shear out was 5.5% low. The
+`(shear)` line is a limit-equilibrium load: delete it before a finite element run, which
+would model it as a second bar. A shear force set to act **perpendicular** to the bar
+has no XSLOPE equivalent and is not imported. Neither are GeoStudio's pile and
+user-defined reinforcement types. The notes name each one.
 
 Everything is converted to XSLOPE's **per unit width** convention by dividing through by
 the spacing, and GeoStudio's pullout resistance per unit length becomes the bond length
@@ -461,6 +492,14 @@ profile is written as fill whose *depth* reproduces the pressure exactly. A **se
 field** is written as SLOPE/W's spatial pore-pressure function, described below. Export
 requires a **polygon-based** model: a profile-line model has no regions to map onto, and
 is rejected rather than approximated.
+
+**Reinforcement lines** become GeoStudio reinforcement, per unit width (a spacing of 1).
+`appl='passive'` is written as F of S Dependent: Yes. An anchor's development length,
+where it is shorter than the bar, is written as its bond length, which is how the import
+reads it back. A `(shear)` line lying on an anchor or nail, as the import creates, is
+written as that bar's shear force rather than as a reinforcement of its own. GeoStudio
+stores no direction, so a line whose `dir` differs from the one GeoStudio implies for
+its type is reported.
 
 !!! warning "Do not re-create the ponded water"
     Ponded water is the one distributed load that is deliberately **not** written, and it

@@ -793,8 +793,6 @@ def check_anchor_import():
             from xslope.geostudio import read_gsz
             g = read_gsz(path)
             for a in g["analyses"]:
-                if a["name"].startswith("4 "):
-                    continue                # its shear force is not imported
                 _g, (sd, _cav) = _import(path, a["id"], critical_surface=False)
                 got_fs = _critical_fs(g, a, sd, spencer)
                 if got_fs is None or abs(got_fs[0] / got_fs[1] - 1.0) > 0.005:
@@ -853,6 +851,350 @@ def check_axis_rows():
     return fails
 
 
+# --------------------------------------------------------------------------------
+# 11. A surcharge over a vertical face
+# --------------------------------------------------------------------------------
+
+def _wall_model(dloads):
+    """One soil behind a 7 m vertical face at x = 20: crest y = 12, toe y = 5."""
+    from shapely.geometry import Polygon
+    from xslope.geostudio import _blank_material
+    from xslope.fileio import build_ground_surface_from_polygons
+    soil = dict(_blank_material("soil"), option="mc", gamma=18.0, c=10.0, phi=30.0,
+                u="none")
+    polygons = [{"mat_id": 0, "polygon": Polygon(
+        [(0, 0), (40, 0), (40, 5), (20, 5), (20, 12), (0, 12)])}]
+    ground, domain = build_ground_surface_from_polygons(polygons)
+    sd = _built_model()
+    sd.update(polygons=polygons, materials=[soil], ground_surface=ground,
+              domain_polygon=domain, piezo_line=[], dloads=dloads,
+              circles=[{"Xo": 26.0, "Yo": 16.0, "R": 12.0, "Depth": None}])
+    return sd
+
+
+def check_surcharge_vertical_face():
+    """A SLOPE/W surcharge loads each column from the ground across its top, so a
+    vertical face under the surcharge line carries none of it. It used to import as
+    a pressure growing down the face, pushing the wall back into the slope."""
+    import math
+    from xslope.slice import generate_slices
+    fails = []
+    with tempfile.TemporaryDirectory() as td:
+        # Exported as a GeoStudio surcharge whose line runs out to the crest edge,
+        # so at x = 20 it stands over the 7 m face too.
+        crest = [[{"X": 0.0, "Y": 12.0, "Normal": 10.0},
+                  {"X": 20.0, "Y": 12.0, "Normal": 10.0}]]
+        out, _ = _export(_wall_model(crest), td, "wall")
+        _g, (sd, _cav) = _import(out, 1, critical_surface=False)
+        face = [p for b in sd["dloads"] for p in b
+                if abs(p["X"] - 20.0) < 1e-9 and p["Y"] < 12.0 - 1e-9]
+        if face or len(sd["dloads"]) != 1:
+            fails.append(f"11: a surcharge over a crest ending at a vertical face "
+                         f"imported as {sd['dloads']}, loading the face")
+        ok, res = _quiet(generate_slices, sd, circle=sd["circles"][0] if sd.get(
+            "circles") else {"Xo": 26.0, "Yo": 16.0, "R": 12.0, "Depth": None},
+            num_slices=30, debug=False, check_inputs=False)
+        if ok:
+            df = res[0]
+            fx = float((df["dload"] * df["beta"].map(
+                lambda b: math.sin(math.radians(b)))).sum())
+            if abs(fx) > 1e-6:
+                fails.append(f"11: the surcharge pushes {fx:.3g} sideways on a circle "
+                             f"through the wall; SLOPE/W's surcharge is a weight")
+
+        path = _slopew_example(
+            td, "SLOPE2D/Stability of a Mechanically Stabilized Earth Wall.gsz")
+        if path is not None:
+            from xslope.solve import mprice
+            from xslope.geostudio import read_gsz
+            g = read_gsz(path)
+            a = next(a for a in g["analyses"] if a["name"].startswith("b "))
+            _g, (sd, _cav) = _import(path, a["id"], critical_surface=False)
+            got = _critical_fs(g, a, sd, lambda d: mprice(d, f_type="half_sine"))
+            if got is None or abs(got[0] / got[1] - 1.0) > 0.005:
+                fails.append(f"11: SLOPE/W's MSE wall, analysis b, solves to {got} on "
+                             f"its critical circle (XSLOPE, SLOPE/W); expected within "
+                             f"0.5%")
+    return fails
+
+
+# --------------------------------------------------------------------------------
+# 12. An anchor's pullout on its bonded perimeter
+# --------------------------------------------------------------------------------
+
+def check_bond_perimeter():
+    """An anchor or nail with a <BondDiameter> states its pullout as a shear strength
+    on the grout: SLOPE/W multiplies it by pi x the diameter. With no diameter it is
+    a force per unit length, as before."""
+    fails = []
+    with tempfile.TemporaryDirectory() as td:
+        base, _ = _export(_built_model(), td, "base")
+        products = {
+            "dia": {"Name": "bar", "ID": "1", "Spacing": "2", "BondDiameter": "0.15",
+                    "Tensile": "1000", "PlateCapacity": "1000",
+                    "PulloutResistance": "100"},
+            "nodia": {"Name": "bar", "ID": "1", "Spacing": "2", "Tensile": "1000",
+                      "PlateCapacity": "1000", "PulloutResistance": "100"},
+        }
+        got = {}
+        for name, prod in products.items():
+            p = _mutate(base, os.path.join(td, f"{name}.gsz"),
+                        lambda r, q=prod: _add_reinforcement(r, q))
+            _g, got[name] = _import(p, 1, critical_surface=False)
+        import math
+        rl = got["dia"][0]["reinforcement_lines"][0]
+        rate = 100.0 * math.pi * 0.15 / 2.0
+        if not _close(rl["lp1"], 500.0 / rate):
+            fails.append(f"12: a 100 kPa pullout on a 0.15 m bond imported with Lp = "
+                         f"{rl['lp1']:.4g}, not 500 / (100 x pi x 0.15 / 2) = "
+                         f"{500.0 / rate:.4g}")
+        if not any("pi x the bond diameter" in c for c in got["dia"][1]):
+            fails.append("12: the bonded perimeter was not stated in the notes")
+        rl = got["nodia"][0]["reinforcement_lines"][0]
+        if not _close(rl["lp1"], 10.0):
+            fails.append(f"12: a pullout with no bond diameter imported with Lp = "
+                         f"{rl['lp1']:.4g}, not 500 / 50 = 10")
+
+        path = _slopew_example(td, "SLOPE2D/Eurocode design Case 2.gsz")
+        if path is not None:
+            from xslope.geostudio import read_gsz
+            g = read_gsz(path)
+            _g, (sd, _cav) = _import(path, g["analyses"][0]["id"],
+                                     critical_surface=False)
+            # SLOPE/W's own number (its example's Figure 13): 131.947 kN of pullout
+            # on the upper anchors, 120 kPa x pi x 0.15 m over 7 m at a 3 m spacing.
+            upper = [r["t_max"] for r in sd["reinforcement_lines"]
+                     if r["label"] == "New Reinforcement"]
+            if not upper or any(abs(t - 131.947) > 5e-4 for t in upper):
+                fails.append(f"12: Eurocode Case 2's upper anchors imported at "
+                             f"{upper}, not SLOPE/W's 131.947")
+    return fails
+
+
+# --------------------------------------------------------------------------------
+# 13. An anchor's shear force
+# --------------------------------------------------------------------------------
+
+def check_anchor_shear():
+    """An anchor's or nail's <Shear> acts parallel to the slip surface where it
+    crosses the bar: a tangent line on the same bar, with no development length. A
+    shear perpendicular to the bar is not imported, and the notes say so."""
+    fails = []
+    with tempfile.TemporaryDirectory() as td:
+        base, _ = _export(_built_model(), td, "base")
+        common = {"Name": "bar", "ID": "1", "Spacing": "2", "Tensile": "1000",
+                  "PlateCapacity": "1000", "PulloutResistance": "100", "Shear": "50"}
+        products = {"parallel": dict(common),
+                    "fofs": dict(common, FofSDependent="true"),
+                    "perp": dict(common, ShearOption="Perpendicular")}
+        got = {}
+        for name, prod in products.items():
+            p = _mutate(base, os.path.join(td, f"{name}.gsz"),
+                        lambda r, q=prod: _add_reinforcement(r, q))
+            _g, got[name] = _import(p, 1, critical_surface=False)
+        lines = got["parallel"][0]["reinforcement_lines"]
+        shear = [r for r in lines if r["dir"] == "tangent"]
+        if len(lines) != 2 or len(shear) != 1:
+            fails.append(f"13: an anchor with a shear force imported as "
+                         f"{[(r['label'], r['dir']) for r in lines]}, not an axial line "
+                         f"and a tangent '(shear)' line")
+        else:
+            s, bar = shear[0], next(r for r in lines if r["dir"] == "axial")
+            if (s["label"], s["type"], s["appl"], s["lp1"], s["lp2"], s["tend1"],
+                    s["tend2"]) != ("bar (shear)", "anchor", "active", 0.0, 0.0, 0.0,
+                                    0.0) or not _close(s["t_max"], 25.0) or \
+                    (s["x1"], s["y1"], s["x2"], s["y2"]) != \
+                    (bar["x1"], bar["y1"], bar["x2"], bar["y2"]):
+                fails.append(f"13: the shear line came in as {s}, not 50 / 2 = 25 on "
+                             f"the bar with no development length")
+        if not any("'(shear)'" in c for c in got["parallel"][1]):
+            fails.append("13: the shear line was not described in the notes")
+        shear = [r for r in got["fofs"][0]["reinforcement_lines"]
+                 if r["dir"] == "tangent"]
+        if len(shear) != 1 or shear[0]["appl"] != "passive":
+            fails.append("13: an F of S dependent anchor's shear line is not passive")
+        if any(r["dir"] == "tangent" for r in got["perp"][0]["reinforcement_lines"]) \
+                or not any("perpendicular" in c for c in got["perp"][1]):
+            fails.append("13: a shear perpendicular to the bar was imported, or its "
+                         "omission was not stated")
+
+        path = _slopew_example(td, "SLOPE2D/Reinforcement with Anchors.gsz")
+        if path is not None:
+            from xslope.solve import spencer
+            from xslope.geostudio import read_gsz
+            g = read_gsz(path)
+            a = next(a for a in g["analyses"] if a["name"].startswith("4 "))
+            _g, (sd, _cav) = _import(path, a["id"], critical_surface=False)
+            got_fs = _critical_fs(g, a, sd, spencer)
+            if got_fs is None or abs(got_fs[0] / got_fs[1] - 1.0) > 0.005:
+                fails.append(f"13: Reinforcement with Anchors, {a['name']}: {got_fs} "
+                             f"on SLOPE/W's critical circle (XSLOPE, SLOPE/W); "
+                             f"expected within 0.5%")
+    return fails
+
+
+# --------------------------------------------------------------------------------
+# 14. Reinforcement on export: F of S dependence, bond length, shear
+# --------------------------------------------------------------------------------
+
+def check_reinforcement_export():
+    """Appl = passive goes out as <FofSDependent>true, an anchor's Lp shorter than
+    the bar as its <BondLength>, and a '(shear)' line as its bar's <Shear>; all three
+    come back on import."""
+    fails = []
+    with tempfile.TemporaryDirectory() as td:
+        sd = _built_model()
+        bar = {"x1": 40.0, "y1": 18.0, "x2": 55.0, "y2": 12.0, "t_max": 250.0,
+               "t_res": float("nan"), "lp1": 5.0, "lp2": 5.0, "tend1": 500.0,
+               "tend2": 0.0, "E": float("nan"), "area": float("nan"), "spacing": 1.0,
+               "label": "bar", "type": "anchor", "dir": "axial", "appl": "passive",
+               "adhesion": float("nan"), "delta": float("nan")}
+        shear = dict(bar, label="bar (shear)", dir="tangent", t_max=25.0, lp1=0.0,
+                     lp2=0.0, tend1=0.0, tend2=0.0)
+        sd["reinforcement_lines"] = [bar, shear]
+        out, _cav = _export(sd, td, "reinf")
+        root, _ = _root(out)
+        prods = root.findall("./Reinforcements/Reinforcement")
+        if len(prods) != 1:
+            fails.append(f"14: a bar and its shear line were written as {len(prods)} "
+                         f"products, not one")
+        p = next((p for p in prods if p.findtext("Name") == "bar"), None)
+        if p is None:
+            fails.append("14: the bar was not written")
+        else:
+            if p.findtext("FofSDependent") != "true":
+                fails.append("14: Appl = passive was not written as <FofSDependent>")
+            if not (p.findtext("BondLength") and _close(p.findtext("BondLength"), 5.0)):
+                fails.append(f"14: an anchor with Lp = 5 was written with BondLength "
+                             f"{p.findtext('BondLength')}")
+            if not (p.findtext("Shear") and _close(p.findtext("Shear"), 25.0)):
+                fails.append(f"14: its shear line was written as Shear "
+                             f"{p.findtext('Shear')}, not 25")
+        _g, (back, cav) = _import(out, 1, critical_surface=False)
+        key = ("label", "type", "dir", "appl", "t_max", "lp1", "lp2", "tend1", "tend2")
+        want = sorted(tuple(round(r[k], 9) if isinstance(r[k], float) else r[k]
+                            for k in key) for r in (bar, shear))
+        have = sorted(tuple(round(r[k], 9) if isinstance(r[k], float) else r[k]
+                            for k in key) for r in back.get("reinforcement_lines", []))
+        if have != want:
+            fails.append(f"14: the reinforcement came back as {have}, not {want}")
+        if not any("bond length" in c for c in cav):
+            fails.append("14: the re-imported anchor is not bonded over its bond length")
+    return fails
+
+
+# --------------------------------------------------------------------------------
+# 15. A shear-normal strength curve that is a Hoek-Brown envelope
+# --------------------------------------------------------------------------------
+
+def _set_shear_normal(root, points):
+    """Make the foundation a ShearNormalFn material on the curve ``points``
+    [(normal stress, shear strength), ...]."""
+    for m in root.findall(ST):
+        if m.findtext("Name") != "foundation":
+            continue
+        m.find("SlopeModel").text = "ShearNormalFn"
+        ET.SubElement(m.find("StressStrain"), "StrengthFnNum").text = "1"
+    fns = root.find("Functions")
+    if fns is None:
+        fns = ET.SubElement(root, "Functions")
+    ss = ET.SubElement(ET.SubElement(fns, "Material"), "StressStrain")
+    fn = ET.SubElement(ET.SubElement(ss, "StrengthFns", Len="1"), "StrengthFn")
+    ET.SubElement(fn, "ID").text = "1"
+    ET.SubElement(fn, "Name").text = "rock"
+    ET.SubElement(fn, "Function").text = (
+        "Spline(OutputParam=ShearStress,InputParam=NormalStress,Smooth=100,"
+        "Tension=100,SlopeBefore=Calc,SlopeAfter=Calc,LogInput=false,LogOutput=false)")
+    pts = ET.SubElement(fn, "Points", Len=str(len(points)))
+    for x, y in points:
+        ET.SubElement(pts, "Point", X=repr(float(x)), Y=repr(float(y)))
+
+
+def _hb_envelope(sigma_n, sci, mb, s, a):
+    """Hoek-Brown shear strength at each normal stress, from Balmer's
+    transformation: sigma3 by bisection, zero at the tensile apex."""
+    import numpy as np
+    from xslope.hoekbrown import _balmer
+    st = -s * sci / mb
+    out = []
+    for target in np.asarray(sigma_n, dtype=float):
+        if target <= st:
+            out.append(0.0)
+            continue
+        lo, hi = st, target + 1.0
+        for _ in range(100):
+            mid = 0.5 * (lo + hi)
+            if float(_balmer(mid, sci, mb, s, a)[0]) > target:
+                hi = mid
+            else:
+                lo = mid
+        out.append(float(_balmer(0.5 * (lo + hi), sci, mb, s, a)[1]))
+    return np.array(out)
+
+
+def check_shear_normal_hoek_brown():
+    """A ShearNormalFn curve whose points lie on a Generalized Hoek-Brown envelope
+    imports as option hb, with D = 0 and a note that the fit cannot separate
+    sigma_ci, m_i and D. Any other curve keeps the unmapped Mohr-Coulomb fallback
+    and its note."""
+    import numpy as np
+    from xslope.hoekbrown import hb_constants
+    fails = []
+    mb, s, a = (float(v) for v in hb_constants(45.0, 12.0, 0.0))
+    sci = 5000.0
+    st = -s * sci / mb
+    sn = np.concatenate(([st], st + (2000.0 - st) * np.linspace(0.02, 1.0, 15) ** 2))
+    tau = _hb_envelope(sn, sci, mb, s, a)
+    with tempfile.TemporaryDirectory() as td:
+        base, _ = _export(_built_model(), td, "base")
+        bent = tau.copy()
+        bent[7] *= 1.01                       # one point 1% off the envelope
+        got = {}
+        for name, t in (("hb", tau), ("bent", bent)):
+            p = _mutate(base, os.path.join(td, f"{name}.gsz"),
+                        lambda r, q=list(zip(sn, t)): _set_shear_normal(r, q))
+            _g, got[name] = _import(p, 1, critical_surface=False)
+        m = _mat(got["hb"][0], "foundation")
+        if m["option"] != "hb" or m.get("hb_d") != 0.0:
+            fails.append(f"15: a shear-normal curve on a Hoek-Brown envelope imported "
+                         f"as {m['option']} (hb_d {m.get('hb_d')}), not hb with D = 0")
+        else:
+            mb2, s2, a2 = (float(v) for v in hb_constants(m["hb_gsi"], m["hb_mi"], 0.0))
+            back = _hb_envelope(sn, m["hb_sci"], mb2, s2, a2)
+            if np.abs(back - tau).max() > 1e-6 * tau.max():
+                fails.append("15: the imported hb envelope is not the curve's")
+        if not any("'foundation'" in c and "D was set to 0" in c and "GSI" in c
+                   for c in got["hb"][1]):
+            fails.append("15: the hb mapping and D = 0 were not stated in the notes")
+        m = _mat(got["bent"][0], "foundation")
+        if m["option"] != "mc" or not any(
+                "'foundation'" in c and "ShearNormalFn" in c and "NOT the same" in c
+                for c in got["bent"][1]):
+            fails.append(f"15: a curve 1% off a Hoek-Brown envelope imported as "
+                         f"{m['option']}, or without the unmapped-model note")
+
+        path = _slopew_example(td, "SLOPE2D/Eurocode design Case 2.gsz")
+        if path is not None:
+            from xslope.solve import mprice
+            from xslope.geostudio import read_gsz
+            g = read_gsz(path)
+            a = g["analyses"][0]
+            _g, (sd, _cav) = _import(path, a["id"], critical_surface=False)
+            got_fs = _critical_fs(g, a, sd, lambda d: mprice(d, f_type="half_sine"))
+            if got_fs is None or abs(got_fs[0] / got_fs[1] - 1.0) > 0.015:
+                fails.append(f"15: Eurocode Case 2, {a['name']}: {got_fs} on SLOPE/W's "
+                             f"critical circle (XSLOPE, SLOPE/W); expected within 1.5%")
+        path = _slopew_example(td, "SLOPE2D/Material Model Shear Normal.gsz")
+        if path is not None:
+            _g, (sd, cav) = _import(path, 1, critical_surface=False)
+            if any(m["option"] == "hb" for m in sd["materials"]) or sum(
+                    "ShearNormalFn" in c and "NOT the same" in c for c in cav) != 2:
+                fails.append("15: SLOPE/W's Material Model Shear Normal curves, which "
+                             "are not Hoek-Brown envelopes, were mapped, or lost their "
+                             "notes")
+    return fails
+
+
 CHECKS = [
     ("1. gamma_sat written on export", check_gamma_sat_export),
     ("2. unit weight above the water table", check_unit_weight_import),
@@ -864,6 +1206,11 @@ CHECKS = [
     ("8. spatial Mohr-Coulomb strengths", check_spatial_strength),
     ("9. anchors: default type, bond, F of S", check_anchor_import),
     ("10. saved circles of an axis search", check_axis_rows),
+    ("11. a surcharge over a vertical face", check_surcharge_vertical_face),
+    ("12. pullout on the bonded perimeter", check_bond_perimeter),
+    ("13. an anchor's shear force", check_anchor_shear),
+    ("14. reinforcement on export", check_reinforcement_export),
+    ("15. a shear-normal Hoek-Brown curve", check_shear_normal_hoek_brown),
 ]
 
 

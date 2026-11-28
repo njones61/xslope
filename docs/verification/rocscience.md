@@ -47,7 +47,7 @@ Full bibliographic details for the author-year citations on this page are on the
 <!-- test: file=files/rocscience/vp035.xlsx, type=reliability, method=bishop, circular=true, search=false, expected_beta=3.353, tolerance=0.03, benchmark=VP35-beta -->
 <!-- test: file=files/rocscience/vp036.xlsx, type=circular_search, num_slices=50, fs_bishop=1.334, benchmark=VP36-fs -->
 <!-- test: file=files/rocscience/vp037.xlsx, type=single_circle, num_slices=60, fs_bishop=0.764, fs_spencer=0.764, benchmark=VP37 -->
-<!-- test: file=files/rocscience/vp037.xlsx, type=support_force, method=bishop, target_fs=1.5, force_elev=9.0, toe=5;5, center_box=-20;15;12;45, grid=0.5, refine_grid=0.1, min_depth=2.0, num_slices=50, refine_slices=80, expected_force=351.3, tolerance=0.01, benchmark=VP37-force -->
+<!-- test: file=files/rocscience/vp037.xlsx, type=support_force, method=bishop, target_fs=1.5, force_elev=9.0, toe=5;5, center_box=-20;15;12;45, grid=0.5, refine_grid=0.1, min_depth=2.0, num_slices=50, refine_slices=80, expected_force=351.4, tolerance=0.01, benchmark=VP37-force -->
 <!-- test: file=files/rocscience/vp038a.xlsx, type=single_circle, num_slices=60, suction_phi_b=Cut soil:15, fs_bishop=1.613, benchmark=VP38-h61 -->
 <!-- test: file=files/rocscience/vp038b.xlsx, type=single_circle, num_slices=60, suction_phi_b=Cut soil:15, fs_bishop=1.533, benchmark=VP38-h62 -->
 <!-- test: file=files/rocscience/vp038c.xlsx, type=single_circle, num_slices=60, suction_phi_b=Cut soil:15, fs_bishop=1.414, benchmark=VP38-h63 -->
@@ -244,7 +244,7 @@ Full bibliographic details for the author-year citations on this page are on the
 | [34](#vp34) | 🟢 | Dam, (3) materials, probabilistic analysis, water table | M-P 2.384 vs Wolff & Harr 2.36 (+1.0%) | deterministic factor of safety; the Phase I COV of 124% is outside the Taylor series' domain |
 | [35](#vp35) | 🟢 | Dam, (5) materials, probabilistic analysis, reliability index | Bishop critical FS at mean strengths 2.530 vs Slide 2.551 (−0.8%) | reproduced by procedure; β spreads with the estimator at these COVs · the paper's nine fixed surfaces are reproduced at [§2.22](geostudio.md#gs-2-22) |
 | [36](#vp36) | 🟢 | Slope, homogenous, probabilistic analysis, ru pore pressure, reliability index | Bishop 1.334 vs H&W 1.334 (0.0%) · Bishop 1.334 vs Slide 1.340 (−0.4%) |  |
-| [37](#vp37) | 🟢 | Slope, homogenous, distributed load, back analysis of required support force and length | Bishop 0.764 vs Slide 0.764 (0.0%) · Bishop 0.764 vs XSTABL 0.734 (+4.1%) · support force 351.3 vs Slide 351 kN/m (+0.1%) | base slope and the required support force; the reinforced-zone length needs a variable-length material zone |
+| [37](#vp37) | 🟢 | Slope, homogenous, distributed load, back analysis of required support force and length | Bishop 0.764 vs Slide 0.764 (0.0%) · Bishop 0.764 vs XSTABL 0.734 (+4.1%) · support force 351.4 vs Slide 351 kN/m (+0.1%) | base slope and the required support force; the reinforced-zone length needs a variable-length material zone |
 | [38](#vp38) | 🟢 | Excavated slope, homogenous, finite element groundwater seepage analysis, matric suction | H = 61: Bishop 1.613 vs Slide 1.621 (−0.5%) · H = 62: Bishop 1.533 vs Slide 1.538 (−0.3%) · H = 63: Bishop 1.414 vs Slide 1.407 (+0.5%) |  |
 | [39](#vp39) | 🟢 | Reinforced embankment, (2) materials, tension crack, geosynthetic | clay fill: Spencer 0.968 vs Slide 0.975 (−0.7%) · sand fill: Spencer 1.200 vs Slide 1.209 (−0.7%) | circular cases; the noncircular variants are not compared, because XSLOPE's noncircular search returns seed-dependent minima on this φ = 0 problem |
 | [40](#vp40) | 🟢 | Slope, homogenous, sensitivity analysis | Janbu(corr) 1.003 vs Perry 0.98 (+2.3%) | the A and b sensitivity series track Slide's published curves within about a percent |
@@ -1197,7 +1197,7 @@ Slide #37 reproduces the "Reinforcement Example" of the XSTABL v5 reference manu
 
 | Back-analyzed quantity for FS = 1.5 | XSLOPE | Slide | XSTABL |
 |---|---|---|---|
-| Required support force, support-force procedure (part a) | 351.3 kN/m | 351 kN/m (+0.1%) | 345 kN/m (+1.8%) |
+| Required support force, support-force procedure (part a) | 351.4 kN/m | 351 kN/m (+0.1%) | 345 kN/m (+1.9%) |
 | Required support force, reinforcement line (part a) | ≈205 kN/m (active) / ≈305 kN/m (passive) | — | — |
 | Reinforced-zone length (part b) | — *not built* | 7.6 m | 7.5 m |
 

@@ -248,6 +248,47 @@ def crossings_above_center(Xo, Yo, R, polyline):
     return [p for p in _circle_polyline_all(Xo, Yo, R, polyline) if p.y >= Yo]
 
 
+def _touch_vertices(Xo, Yo, R, polyline):
+    """Interior polyline vertices the circle touches from inside, within tolerance.
+
+    A vertex qualifies when it lies inside the circle by no more than 1e-6 of the
+    polyline's extent (the mesher's geometric tolerance) and the polyline leaves
+    it INTO the circle along both adjoining segments: the vertex is where the
+    ground comes down to meet the arc and the sliding mass pinches to nothing.
+    Those two conditions are what an exact touch has, less the round-off: an
+    exact touch is a root of both segments and is already a crossing.
+
+    Not touches: a vertex a crossing passes near (one segment leaves it outward,
+    so that segment's own root is the crossing), a vertex outside the circle
+    (both segments then cross the circle and give their own roots), the
+    polyline's two end vertices, and a circle tangent to a segment between
+    vertices (a straight segment can only touch a circle from outside, which
+    marks no edge of the sliding mass). Crossings above the center are left out,
+    as in circle_polyline_intersections.
+    """
+    coords = list(polyline.coords)
+    if len(coords) < 3:
+        return []
+    xs = [x for x, _ in coords]
+    ys = [y for _, y in coords]
+    tol = 1e-6 * max(max(xs) - min(xs), max(ys) - min(ys), 1.0)
+    touches = []
+    for i in range(1, len(coords) - 1):
+        vx, vy = coords[i]
+        if vy >= Yo:
+            continue
+        rx, ry = vx - Xo, vy - Yo
+        d = hypot(rx, ry)
+        if not (R - tol <= d <= R):
+            continue
+        # d/ds |V + s u - C|^2 at s = 0 is 2 u.(V - C): negative means the
+        # segment leaves the vertex into the circle.
+        if all((nx - vx) * rx + (ny - vy) * ry < 0
+               for nx, ny in (coords[i - 1], coords[i + 1])):
+            touches.append(Point(vx, vy))
+    return touches
+
+
 def _recover_ends_via_tcrack(ground_surface, circle, tcrack_depth):
     """
     Recover the two daylight points for a reverse-curvature circle whose uphill end
@@ -310,6 +351,16 @@ def get_sorted_intersections(failure_surface, ground_surface, circle_params=None
     # way. After this, a surface that still has fewer than two DISTINCT crossings is
     # rejected below by the usual reason, as a tangent or grazing circle should be.
     points = _dedupe_coincident(points)
+
+    # A circle that only TOUCHES the ground at a vertex, with the ground on both
+    # sides inside it, exits there when the touch is exact (the vertex is a root of
+    # both segments). Round-off that leaves the vertex a hair inside — a circle
+    # saved to ten significant digits and read back — loses that exit and the
+    # circle is refused. Only when the crossings fall short of two: a circle that
+    # already has two keeps exactly the pair it had.
+    if circle_params is not None and len(points) < 2:
+        points = _dedupe_coincident(
+            points + _touch_vertices(Xo, Yo, R, ground_surface))
 
     # need at least two
     if len(points) < 2:

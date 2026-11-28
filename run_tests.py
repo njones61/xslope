@@ -12936,6 +12936,10 @@ AUDIT_CHECK_MODULES = {
     # The Taylor series (LEM and FEM) reports the normal index and P_f beside the
     # lognormal ones, as Monte Carlo does, in its result, Log table and Studio summary.
     'taylor_normal': ('taylor_normal_check.py', 'lem'),
+    # A circle that only touches the ground at a toe vertex exits there when
+    # round-off leaves the vertex a hair inside it, as when the touch is exact
+    # (801a); a circle that already has two crossings keeps its pair.
+    'circle_vertex_touch': ('circle_vertex_touch_check.py', 'lem'),
     # The flow trace: paths, equal-flux seeding, no particle off the mesh, the loop
     # seam and the GIF exporter; and Studio's Flow trace box, play bar and Save
     # animation (pauses when hidden, absent on transient results).
@@ -20003,6 +20007,9 @@ def main():
         tests.append({'type': 'circle_vertex',
                       'file': 'circle through a ground-surface vertex',
                       'method': '-', 'source': 'circle_vertex'})
+        # The AUDIT_CHECK_MODULES rows that ride with --lem (taylor_normal,
+        # circle_vertex_touch).
+        tests.extend(_audit_module_tests('lem'))
 
     # Preflight (xslope.preflight) — the rule registry's own regression family.
     # The contract and mutation checks are file-less; the corpus check is one row

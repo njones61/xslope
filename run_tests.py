@@ -98,16 +98,17 @@ An optional benchmark=<ID> key (e.g. benchmark=SSRM-2) marks a verification
 benchmark; these can be excluded with --skip-benchmarks for quicker routine
 runs.
 
-A tag on a TUTORIAL page (docs/tutorials/) is checked twice: inside its
-tolerance, as every tag is, and at the precision the tag writes its number.
-``expected_fs=0.918`` passes only if today's run rounds to 0.918 at three
-decimals, so 0.9186 fails it and 0.9184 passes. A tutorial prints the number
-the reader will see on their own screen, so a change in the last printed digit
-is a stale page, however small it is next to the tolerance. A number that
-legitimately varies (a count that differs between computers, a value that
-depends on the solver kernel) opts out per tag with ``precision=tolerance`` and
-a ``precision_reason=<why, without commas>``; the row is refused without the
-reason. Every other page keeps the tolerance alone. See ``_as_written_miss``.
+A tag on any page under docs/ is checked twice: inside its tolerance, as every
+tag is, and at the precision the tag writes its number. ``expected_fs=0.918``
+passes only if today's run rounds to 0.918 at three decimals, so 0.9186 fails
+it and 0.9184 passes. The page prints the number a reader will get on their own
+screen, so a change in the last printed digit is a stale page, however small it
+is next to the tolerance. A number that legitimately varies (a count that
+differs between computers, a value that depends on the solver kernel) opts out
+per tag with ``precision=tolerance`` and a ``precision_reason=<why, without
+commas>``; the row is refused without the reason. The private course rows
+(the private repo's tests/ folder) keep the tolerance alone. See
+``_as_written_miss``.
 
 Runs each test and compares results against expected values.
 As new samples are added with test tags, they automatically become part of the suite.
@@ -159,20 +160,23 @@ def _repo(rel):
     return str(REPO_ROOT / rel)
 
 
-def _private_dir():
+def _private_dir(root=None):
     """The private test repo, or None when this clone does not have one.
 
-    $XSLOPE_PRIVATE_TESTS wins; otherwise the repo's own SIBLING directories are
-    searched, which is what the name means — a checkout beside this one, not a
-    directory beside wherever the suite was invoked from. Absent on public clones,
-    where the private rows are simply not collected.
+    $XSLOPE_PRIVATE_TESTS wins; otherwise the SIBLING directories of the main
+    checkout are searched, which is what the name means — a checkout beside this
+    one, not a directory beside wherever the suite was invoked from. A git
+    worktree looks beside its main checkout (``_main_checkout``), not beside
+    itself: worktrees live in a folder of their own, and looking beside the
+    worktree silently dropped every private row from runs made there. Absent on
+    public clones, where the private rows are simply not collected.
     """
     d = os.environ.get('XSLOPE_PRIVATE_TESTS')
     if d:
         return d
     # 'xslope_private_tests' is the pre-rename name, still used by old clones.
     for name in ('xslope_private', 'xslope_private_tests'):
-        cand = REPO_ROOT.parent / name
+        cand = _main_checkout(root).parent / name
         if cand.is_dir():
             return str(cand)
     return None
@@ -559,24 +563,28 @@ def parse_test_tags(md_path):
     return tests
 
 
-# ===================== TUTORIAL NUMBERS, AT THEIR PRINTED PRECISION =====================
+# ===================== DOCS NUMBERS, AT THEIR PRINTED PRECISION =====================
 # A tag's tolerance says how far a rerun may land from the lock before the code is
-# wrong. On a tutorial it is also what decided whether the PAGE was wrong, and those
-# are different questions: the page prints the number the reader will see on their
+# wrong. On a page it was also what decided whether the PAGE was wrong, and those
+# are different questions: the page prints the number a reader will see on their
 # own screen, so a run that moves its last printed digit makes the page stale while
-# staying well inside a 0.005 tolerance. 1.0.8's circle slicing moved tutorial
-# factors of safety in the third decimal (0.918 -> 0.9186, 1.301 -> 1.305); every
-# tag kept passing, the next refresh re-recorded only the tags that had moved 0.005,
-# and the prose stayed wrong for weeks. So a tutorial's tag also checks its number
-# at the precision the tag writes it: the value a row returns (the summary), and the
-# numbers a runner compares itself (a head at a point, an instant of an FS-vs-time
-# curve, a probability of failure). The element-coverage rows (seep_elements,
-# fem_elements) are not read this way: their one number is a band every element
-# type must land in, not any one run's answer. Mesh counts are integers, compared
-# exactly already.
+# staying well inside a 0.005 tolerance. 1.0.8's circle slicing moved factors of
+# safety in the third decimal (0.918 -> 0.9186, 1.301 -> 1.305); every tag kept
+# passing, the next refresh re-recorded only the tags that had moved 0.005, and the
+# pages printed the old numbers: the tutorials for weeks, and 162 values on 93
+# sample and verification tags until 1.1.1. So every tag under docs/ also checks
+# its number at the precision the tag writes it: the value a row returns (the
+# summary), and the numbers a runner compares itself (a head at a point, an
+# instant of an FS-vs-time curve, a probability of failure). The element-coverage
+# rows (seep_elements, fem_elements) are not read this way: their one number is a
+# band every element type must land in, not any one run's answer. Mesh counts are
+# integers, compared exactly already. The private course rows (the private repo's
+# tests/ folder) are the course's own answer keys, not a published page, and keep
+# the tolerance alone.
 
-#: The tutorial pages. A tag on one of these is checked at its written precision.
-TUTORIAL_DIR = REPO_ROOT / 'docs' / 'tutorials'
+#: The published pages. A tag on any page under this folder is checked at its
+#: written precision.
+DOCS_DIR = REPO_ROOT / 'docs'
 
 #: The tag key a row's computed value is compared with, where it is not
 #: ``expected_fs`` (the keys _expected_and_tol reads).
@@ -617,19 +625,20 @@ def _precision_refusal(test):
 
 
 def _checks_as_written(test):
-    """Is this row checked at its written precision? Yes for a tag on a tutorial
-    page that does not opt out; every other page keeps the tolerance alone."""
+    """Is this row checked at its written precision? Yes for a tag on any page
+    under docs/ that does not opt out; a row from anywhere else (the private
+    course rows) keeps the tolerance alone."""
     source = test.get('source')
     if not source or str(test.get('precision', '')).strip().lower() == 'tolerance':
         return False
     try:
-        return Path(source).resolve().parent == TUTORIAL_DIR.resolve()
+        return Path(source).resolve().is_relative_to(DOCS_DIR.resolve())
     except OSError:
         return False
 
 
 def _as_written_miss(test, key, computed, written=None):
-    """The failure for a tutorial number today's run no longer prints, else None.
+    """The failure for a page's number today's run no longer prints, else None.
 
     ``computed`` must round to the tagged number at the precision the tag writes
     it: ``0.918`` is three decimals, so 0.9184 passes and 0.9186 (which rounds to
@@ -638,8 +647,8 @@ def _as_written_miss(test, key, computed, written=None):
     tag's text is ``test['_as_written'][key]``, or ``written`` for one element of
     a list-valued key (a series of factors of safety, a head at one point).
 
-    Not applied (None) off the tutorial pages, on an opted-out tag, or where the
-    tag does not write ``key``."""
+    Not applied (None) to a row from outside docs/ (the private course rows), on
+    an opted-out tag, or where the tag does not write ``key``."""
     if computed is None or not _checks_as_written(test):
         return None
     if written is None:
@@ -669,6 +678,11 @@ def _primary_as_written_miss(test, expected, computed):
     code, which no tag writes, so only a key whose value IS ``expected`` is read
     (a pass/fail row that also carries an ``expected_fs`` is not misread)."""
     key = _EXPECTED_KEYS.get(test.get('type', ''), 'expected_fs')
+    if test.get('type') == 'fem_kc' and test.get('_force_bracket'):
+        # The gate's re-bisection stops at kc_tol, coarser than the printed
+        # decimal, so it is checked inside kc_tol alone (Norm 806a); a routine
+        # run checks the locked edge pair as written.
+        return None
     try:
         if test.get(key) is None or float(test[key]) != float(expected):
             return None
@@ -2100,12 +2114,45 @@ DEFAULT_TRIAL_CEILING = 50000
 #: Raising it does not make a run safer — it makes the standard run longer.
 GATE_SECONDS = 600.0
 
+def _main_checkout(root=None):
+    """The main checkout of the clone that ``root`` (default: this repo) is in.
+
+    Two things belong to it rather than to a branch: the row-timing record below
+    and the private test repo beside it (``_private_dir``). The record is what
+    this MACHINE measured, not what a branch measured, so a git worktree (a
+    second working copy of the same clone, whose ``.git`` is a file pointing into
+    the main checkout's) shares its main checkout's record. A new worktree has no
+    record of its own, and reading its own would hold back nothing: every row
+    nothing has timed runs in the standard tier, so the first standard run from a
+    fresh worktree ran the gate's eight-hour rows. Anything that is not a
+    readable worktree pointer — a plain clone, an unpacked archive — is its own
+    main checkout, so a fresh clone still runs everything and learns."""
+    root = REPO_ROOT if root is None else Path(root)
+    dotgit = root / '.git'
+    if not dotgit.is_file():
+        return root
+    try:
+        line = dotgit.read_text().strip()
+        if not line.startswith('gitdir:'):
+            return root
+        gitdir = Path(line[len('gitdir:'):].strip())
+        if not gitdir.is_absolute():
+            gitdir = root / gitdir
+        pointer = gitdir / 'commondir'
+        common = (gitdir / pointer.read_text().strip()) if pointer.is_file() else gitdir.parent.parent
+        main = common.resolve().parent
+    except OSError:
+        return root
+    return main if (main / 'test').is_dir() else root
+
+
 #: Where the suite records what each row cost, so the threshold above can be
 #: revisited against measurements instead of guessed again. It is written after
 #: every run and is NOT committed: it is what this machine measured, and a clone
-#: that has measured nothing runs everything. The durable, reviewable half of the
+#: that has measured nothing runs everything. A worktree shares its main
+#: checkout's record (``_main_checkout``). The durable, reviewable half of the
 #: rule is the tag — ``tier=gate``.
-ROW_TIMINGS_PATH = _repo('test/row_timings.json')
+ROW_TIMINGS_PATH = str(_main_checkout() / 'test' / 'row_timings.json')
 
 
 def _row_key(test):
@@ -2173,12 +2220,20 @@ def _save_row_timings(updates, path=None):
                     "file is not committed."),
         'rows': {k: dict(sorted(rows[k].items())) for k in sorted(rows)},
     }
+    # Written whole and swapped in, because worktrees share one record and two
+    # suites finishing together must not leave it half-written.
+    tmp = f"{path}.{os.getpid()}.tmp"
     try:
-        with open(path, 'w') as fh:
+        with open(tmp, 'w') as fh:
             json.dump(payload, fh, indent=1, sort_keys=False)
             fh.write('\n')
+        os.replace(tmp, path)
     except OSError:
-        pass          # a read-only checkout still runs; it just records nothing
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        # a read-only checkout still runs; it just records nothing
 
 
 def _row_mode(test):
@@ -2747,7 +2802,7 @@ def _run_fem_ssrm_bracket(test):
     # records. The row's own pass tolerance is deliberately NOT used here — it is
     # also the bisection's stopping width, so it is wide enough to hide a full
     # one-bracket-step divergence between the two kernels (RS2-40-d20). Any miss
-    # falls through to Tier 2. A tutorial tag is read at the precision its text
+    # falls through to Tier 2. A docs tag is read at the precision its text
     # writes (1.730 is three decimals, where the float 1.73 reads as two).
     fast_fs, fast_err = run_fem_test(test, fast_kernel=True)
     if (fast_err is None and expected is not None
@@ -3289,11 +3344,185 @@ def run_design_callable_test(test):
     return 0.0, None
 
 
+#: Every expected_* key a reliability row may carry, by row type, with the result
+#: key it is compared with. ``expected_beta`` is the row's primary value, which the
+#: summary compares (``_EXPECTED_KEYS``); ``_reliability_misses`` checks the rest. A
+#: key not listed for the row's type is refused before anything is solved
+#: (``_unknown_expected_keys``), so a page can never print a number its tag claims
+#: to lock while the runner ignores it. Probabilities are written as fractions (a
+#: page's 88.4% is expected_r=0.884, the same precision). A key mapped to None is
+#: checked elsewhere (the mesh counts, ``_check_mesh_counts``).
+_REL_EXPECTED = {
+    'reliability': {
+        'expected_beta': 'beta_ln', 'expected_fmlv': 'F_MLV',
+        'expected_sigma': 'sigma_F', 'expected_cov': 'COV_F',
+        'expected_r': 'reliability', 'expected_pf': 'prob_failure',
+        'expected_beta_n': 'beta_normal', 'expected_pf_n': 'pf_normal'},
+    'reliability_mc': {
+        'expected_beta': 'beta_ln', 'expected_mean': 'mean_FS',
+        'expected_fmlv': 'F_MLV', 'expected_sigma': 'sigma_F', 'expected_cov': 'COV_F',
+        'expected_pf': 'pf_empirical', 'expected_beta_n': 'beta_normal',
+        'expected_pf_n': 'pf_normal', 'expected_pf_ln': 'pf_lognormal',
+        'expected_n': 'n_used', 'expected_n_valid': 'n_valid'},
+    'reliability_rs': {
+        'expected_beta': 'beta_ln', 'expected_mean': 'mean_FS',
+        'expected_fmlv': 'F_MLV', 'expected_sigma': 'sigma_F', 'expected_cov': 'COV_F',
+        'expected_pf': 'pf_empirical', 'expected_beta_n': 'beta_normal',
+        'expected_pf_n': 'pf_normal', 'expected_pf_ln': 'pf_lognormal',
+        'expected_r2': 'gate_r2'},
+    'fem_reliability': {
+        'expected_beta': 'beta_ln', 'expected_fmlv': 'F_MLV',
+        'expected_sigma': 'sigma_F', 'expected_cov': 'COV_F',
+        'expected_r': 'reliability', 'expected_pf': 'prob_failure',
+        'expected_beta_n': 'beta_normal', 'expected_pf_n': 'pf_normal',
+        'expected_elements': None, 'expected_nodes': None},
+}
+
+#: Counts, compared exactly: the realizations a converged Monte Carlo campaign
+#: used, and how many of them had an analyzable solution.
+_REL_COUNT_KEYS = frozenset(('expected_n', 'expected_n_valid'))
+
+#: The default ``pf_tol`` of a sampling row's counted probability of failure; any
+#: other row's expected_pf, and every other key, uses the tag's ``tolerance``.
+_REL_PF_TOL = {'reliability_mc': 0.02, 'reliability_rs': 0.01}
+
+#: The per-parameter table's columns a Taylor-series tag may lock (reliability,
+#: fem_reliability): the tag key (a semicolon list, one value per ``params``
+#: entry) and the param_info key.
+_REL_TABLE = (('f_plus', 'F_plus'), ('f_minus', 'F_minus'), ('delta_f', 'delta_F'))
+
+
+def _unknown_expected_keys(test):
+    """The refusal for an expected_* key this row type does not check, else None."""
+    allowed = _REL_EXPECTED.get(test.get('type'), {})
+    unknown = sorted(k for k in test if k.startswith('expected_') and k not in allowed)
+    if not unknown:
+        return None
+    return (f"the tag carries {', '.join(unknown)}, which a {test.get('type')} row "
+            f"does not check (it checks {', '.join(sorted(allowed))})")
+
+
+def _reliability_misses(test, result):
+    """Every number a reliability tag locks besides expected_beta that this run no
+    longer gives, all of them, not only the first: inside its tolerance and, on a
+    page under docs/, at the precision the tag writes it (``_as_written_miss``).
+    Counts must match exactly. The per-parameter table is keyed by
+    ``params=<material number>.<parameter>;...`` (``1.phi;1.c;...``), and a run that
+    perturbs a parameter the list leaves out is a miss too, so a page's table
+    cannot silently lose a row."""
+    ttype = test.get('type')
+    tol = float(test.get('tolerance', 0.02))
+    pf_tol = float(test.get('pf_tol', _REL_PF_TOL.get(ttype, tol)))
+    written = test.get('_as_written') or {}
+    misses = []
+
+    def one(key, got, want, text=None, band=tol):
+        if got is None:
+            misses.append(f"{key}: the result has no value for it")
+            return
+        if key in _REL_COUNT_KEYS:
+            if int(round(float(got))) != int(round(float(want))):
+                misses.append(f"{key}: this run gives {int(round(float(got)))}, the "
+                              f"tag {int(round(float(want)))}")
+            return
+        if abs(float(got) - float(want)) > band:
+            misses.append(f"{key}: this run gives {float(got):.5f}, the tag "
+                          f"{float(want)} (tol {band:g})")
+            return
+        miss = _as_written_miss(test, key, got, written=text)
+        if miss:
+            misses.append(miss)
+
+    for key, rkey in _REL_EXPECTED.get(ttype, {}).items():
+        if key == 'expected_beta' or rkey is None or key not in test:
+            continue
+        one(key, result.get(rkey), test[key],
+            band=pf_tol if key == 'expected_pf' else tol)
+
+    if ttype == 'reliability_mc' and 'draws' in test:
+        misses.extend(_draws_misses(test, result))
+
+    names =[s.strip() for s in str(test.get('params', '')).split(';') if s.strip()]
+    if names:
+        by_name = {f"{p['material_id']}.{p['param']}": p
+                   for p in (result.get('param_info') or [])}
+        for extra in sorted(set(by_name) - set(names)):
+            misses.append(f"params: the run perturbs {extra}, which the tag's "
+                          f"table leaves out")
+        for key, pkey in _REL_TABLE:
+            if key not in test:
+                continue
+            texts = [s.strip() for s in str(written.get(key, test[key])).split(';')]
+            if len(texts) != len(names):
+                misses.append(f"{key}: {len(texts)} values for {len(names)} params")
+                continue
+            for name, text in zip(names, texts):
+                p = by_name.get(name)
+                if p is None:
+                    misses.append(f"params: {name} is not a parameter the run "
+                                  f"perturbs")
+                    continue
+                one(f"{key} ({name})", p.get(pkey), float(text), text)
+    return misses
+
+
+def _draws_misses(test, result):
+    """A Monte Carlo page's table of its first realizations, locked by ``draws``:
+    one realization per ``;``, each ``value/value/.../F`` with the inputs in the
+    run's parameter order (``param_info``) and the realization's factor of safety
+    last. Every number must round to the page's at the precision the page writes
+    it, so a sampler or solver change that moves a row is caught."""
+    misses = []
+    rows = [r.strip() for r in str(test.get('draws', '')).split(';') if r.strip()]
+    xs = result.get('param_samples')
+    fs = result.get('fs_samples')
+    if xs is None or fs is None:
+        return ["draws: the result has no param_samples or fs_samples"]
+    names = [f"{p['material_id']}.{p['param']}" for p in (result.get('param_info') or [])]
+    for i, row in enumerate(rows):
+        texts = [t.strip() for t in row.split('/')]
+        if len(texts) != len(names) + 1:
+            misses.append(f"draws row {i + 1}: {len(texts)} values for {len(names)} "
+                          f"inputs and F")
+            continue
+        if i >= len(fs):
+            misses.append(f"draws row {i + 1}: the run has only {len(fs)} realizations")
+            break
+        got = [float(v) for v in xs[i]] + [float(fs[i])]
+        for name, text, value in zip(names + ['F'], texts, got):
+            want = Decimal(text)
+            if Decimal(value).quantize(want, rounding=ROUND_HALF_EVEN) != want:
+                misses.append(f"draws row {i + 1} {name}: this run gives {value:.6g}, "
+                              f"the page {text}")
+    return misses
+
+
+def _reliability_verdict(test, result):
+    """``(beta_ln, None)`` for a run that gives every number its tag locks, else
+    ``(None, message)`` naming every miss."""
+    misses = _reliability_misses(test, result)
+    if misses:
+        return None, (f"beta_ln {result['beta_ln']:.4f}; " + "; ".join(misses))
+    return result['beta_ln'], None
+
+
 def run_reliability_test(test):
-    """Run a single reliability analysis, returning the lognormal reliability index beta."""
+    """Taylor-series reliability regression: run ``reliability`` and return the
+    lognormal reliability index beta_ln (compared to expected_beta). The other
+    numbers a page prints are locked by the keys in ``_REL_EXPECTED`` and the
+    per-parameter table keys (``_reliability_misses``).
+
+    ``circle_xo=``, ``circle_yo=``, ``circle_r=`` put a circle in the tag, as on a
+    single_circle row: with ``search=false`` every one of the 1 + 2N solves is made
+    on that circle instead of the circles sheet's first one, for a published or
+    plotted circle the workbook does not store. ``num_slices`` sets the slices per
+    solve (the engine's own default otherwise)."""
     from xslope.fileio import load_slope_data
     from xslope.advanced import reliability as reliability_analysis
 
+    refusal = _unknown_expected_keys(test)
+    if refusal:
+        return None, refusal
     file_path = test['file']
     method = test.get('method', 'spencer')
     circular = str(test.get('circular', 'true')).lower() not in ('false', '0', 'no')
@@ -3301,23 +3530,42 @@ def run_reliability_test(test):
     do_search = str(test.get('search', 'true')).lower() not in ('false', '0', 'no')
 
     slope_data = load_slope_data(file_path)
+    keys = ('circle_xo', 'circle_yo', 'circle_r')
+    given = [str(test.get(k, '')).strip() for k in keys]
+    if any(given) and not all(given):
+        return None, ("circle_xo, circle_yo and circle_r must all be given to put a "
+                      "circle in the tag; got only "
+                      + ", ".join(k for k, v in zip(keys, given) if v))
+    if all(given):
+        if do_search or not circular:
+            return None, ("a circle in the tag is a fixed circular surface: give it "
+                          "with search=false and circular=true")
+        xo, yo, r = (float(v) for v in given)
+        slope_data['circles'] = [{"Xo": xo, "Yo": yo, "Depth": yo - r, "R": r}]
+    kw = {}
+    if test.get('num_slices') is not None:
+        kw['num_slices'] = int(test['num_slices'])
     success, result = reliability_analysis(slope_data, method, circular=circular, debug_level=0,
-                                           search=do_search)
+                                           search=do_search, **kw)
     if not success:
         return None, f"reliability failed: {result}"
-    return result['beta_ln'], None
+    return _reliability_verdict(test, result)
 
 
 def run_reliability_mc_test(test):
     """Monte Carlo reliability regression: sample the material sigmas, evaluate the
     factor of safety of each realization on the fixed surface, and return the
     lognormal reliability index beta_ln (compared to expected_beta). The seed is a
-    fixed constant, so a given (file, n_samples, seed) is bit-reproducible. An
-    optional expected_pf/pf_tol pair additionally checks the empirical probability
-    of failure."""
+    fixed constant, so a given (file, n_samples, seed) is bit-reproducible. The
+    other numbers a page prints are locked by the keys in ``_REL_EXPECTED``: the
+    counted probability of failure (expected_pf, inside ``pf_tol``), the mean and
+    sigma of F, the normal index, and the realization counts."""
     from xslope.fileio import load_slope_data
     from xslope.advanced import reliability_mc
 
+    refusal = _unknown_expected_keys(test)
+    if refusal:
+        return None, refusal
     file_path = test['file']
     method = test.get('method', 'spencer')
     circular = str(test.get('circular', 'true')).lower() not in ('false', '0', 'no')
@@ -3341,17 +3589,7 @@ def run_reliability_mc_test(test):
                                      debug_level=-1, **kw)
     if not success:
         return None, f"reliability_mc failed: {result}"
-
-    exp_pf = test.get('expected_pf')
-    if exp_pf is not None:
-        pf_tol = float(test.get('pf_tol', 0.02))
-        if abs(result['pf_empirical'] - float(exp_pf)) > pf_tol:
-            return None, (f"pf_empirical {result['pf_empirical']:.4f} vs expected "
-                          f"{float(exp_pf):.4f} (tol {pf_tol})")
-        miss = _as_written_miss(test, 'expected_pf', result['pf_empirical'])
-        if miss:
-            return None, miss
-    return result['beta_ln'], None
+    return _reliability_verdict(test, result)
 
 
 def run_reliability_rs_test(test):
@@ -3359,13 +3597,18 @@ def run_reliability_rs_test(test):
     central composite design, put it through its accuracy gate, sample it, and
     return the lognormal reliability index beta_ln (compared to expected_beta). The
     surrogate is fitted to deterministic design points and sampled from a fixed
-    seed, so a given (file, n_surrogate, seed) is bit-reproducible. An optional
-    expected_pf/pf_tol pair additionally checks the probability of failure. A
-    surrogate that fails its gate returns a refusal, which fails the test — the
-    engine is never allowed to degrade into an answer."""
+    seed, so a given (file, n_surrogate, seed) is bit-reproducible. The other
+    numbers a page prints are locked by the keys in ``_REL_EXPECTED``: the counted
+    probability of failure (expected_pf, inside ``pf_tol``), the mean and sigma of
+    F, the normal index, and the fit's R^2. A surrogate that fails its gate returns
+    a refusal, which fails the test — the engine is never allowed to degrade into
+    an answer."""
     from xslope.fileio import load_slope_data
     from xslope.advanced import reliability_rs
 
+    refusal = _unknown_expected_keys(test)
+    if refusal:
+        return None, refusal
     file_path = test['file']
     method = test.get('method', 'spencer')
     circular = str(test.get('circular', 'true')).lower() not in ('false', '0', 'no')
@@ -3388,25 +3631,27 @@ def run_reliability_rs_test(test):
                                      debug_level=-1, **kw)
     if not success:
         return None, f"reliability_rs failed: {result}"
-
-    exp_pf = test.get('expected_pf')
-    if exp_pf is not None:
-        pf_tol = float(test.get('pf_tol', 0.01))
-        if abs(result['pf_empirical'] - float(exp_pf)) > pf_tol:
-            return None, (f"pf_empirical {result['pf_empirical']:.5f} vs expected "
-                          f"{float(exp_pf):.5f} (tol {pf_tol})")
-        miss = _as_written_miss(test, 'expected_pf', result['pf_empirical'])
-        if miss:
-            return None, miss
-    return result['beta_ln'], None
+    return _reliability_verdict(test, result)
 
 
 def run_fem_reliability_test(test):
     """FEM reliability regression: run reliability_fem on a mesh and return the
     lognormal reliability index beta_ln (compared to expected_beta). Guards the
     whole TSPM-over-SSRM pipeline — F_MLV, the F+/F- perturbation solves, and the
-    beta combination — on a coarse mesh so it stays affordable. ssrm_tol sets the
-    bisection precision; the tag's `tolerance` is the beta comparison tolerance."""
+    beta combination. ssrm_tol sets the bisection precision; the tag's `tolerance`
+    is the comparison tolerance.
+
+    The mesh is built at the tag's ``target_size`` (or ``size_divisions``; neither
+    given, the width over 100), or, with ``mesh=file``, is the workbook's own mesh
+    sidecar ({base}_mesh.json): the mesh Studio and ``load_slope_data`` attach when
+    the model is opened, so a page that prints a run on it is locked on the mesh its
+    reader gets. ``expected_elements`` / ``expected_nodes`` hold the lock to its mesh.
+
+    A tag that prints more than the index locks the rest too (see
+    ``_reliability_misses``): expected_fmlv, expected_sigma, expected_cov,
+    expected_r and expected_pf (the lognormal reliability and probability of
+    failure), expected_beta_n and expected_pf_n (the normal ones), and the
+    per-parameter table as params / f_plus / f_minus / delta_f lists."""
     import io
     import contextlib
     from xslope.fileio import load_slope_data
@@ -3414,18 +3659,28 @@ def run_fem_reliability_test(test):
                              extract_constraint_line_geometry, extract_size_regions)
     from xslope.advanced import reliability_fem
 
+    refusal = _unknown_expected_keys(test)
+    if refusal:
+        return None, refusal
     slope_data = load_slope_data(test['file'])
-    element_type = test.get('element_type', 'tri6')
-    target_size = test.get('target_size')
-    if target_size is None:
-        x_coords = [x for x, _ in slope_data['ground_surface'].coords]
-        target_size = (max(x_coords) - min(x_coords)) / 100
-    constraint_lines, _n_reinf, _n_pile = extract_constraint_line_geometry(slope_data)
-    polygons = get_material_polygons(slope_data, reinf_lines=constraint_lines)
-    mesh = build_mesh_from_polygons(polygons, target_size=target_size,
-                                    element_type=element_type, lines=constraint_lines,
-                                    element_size_1d=slope_data.get('element_size_1d'),
-                                    size_regions=extract_size_regions(slope_data))
+    if str(test.get('mesh', '')).strip().lower() == 'file':
+        mesh = slope_data.get('mesh')
+        if mesh is None:
+            return None, ("mesh=file, but the workbook has no mesh file "
+                          "({base}_mesh.json) beside it")
+    else:
+        element_type = test.get('element_type', 'tri6')
+        target_size = _tag_target_size(test, slope_data, default_divisions=100)
+        constraint_lines, _n_reinf, _n_pile = extract_constraint_line_geometry(slope_data)
+        polygons = get_material_polygons(slope_data, reinf_lines=constraint_lines)
+        mesh = build_mesh_from_polygons(polygons, target_size=target_size,
+                                        element_type=element_type, lines=constraint_lines,
+                                        element_size_1d=slope_data.get('element_size_1d'),
+                                        size_regions=extract_size_regions(slope_data))
+    try:
+        _check_mesh_counts(test, mesh)
+    except ValueError as exc:
+        return None, str(exc)
     with contextlib.redirect_stdout(io.StringIO()):
         success, result = reliability_fem(
             slope_data, mesh=mesh, F_min=test.get('f_min', 0.5),
@@ -3433,7 +3688,7 @@ def run_fem_reliability_test(test):
             failure_criterion=test.get('criterion', 'non_convergence'))
     if not success:
         return None, f"reliability_fem failed: {result}"
-    return result['beta_ln'], None
+    return _reliability_verdict(test, result)
 
 
 def run_gsat_pair_test(test):
@@ -6356,6 +6611,15 @@ def _pf_extra_profile_point(sd):
     return sd
 
 
+def _pf_profile_turns_back(sd):
+    """Leave a stray row at the end of profile line 1, left of where the line
+    starts: the row an extra Add row leaves behind."""
+    line = sd['profile_lines'][0]
+    x0, y0 = line['coords'][0]
+    line['coords'] = list(line['coords']) + [(x0 - 1.0, y0)]
+    return sd
+
+
 def _pf_overlap(sd):
     """Draw a second copy of polygon 1 over it."""
     p = sd['polygons'][0]
@@ -6723,6 +6987,16 @@ PREFLIGHT_RULE_SPECS = [
     dict(rule='seep_field.missing', base=PREFLIGHT_BASE_LEM, mode='dict',
          mutation=lambda sd: _pf_mats(sd, u='seep'),
          expect='carries no mesh'),
+    # The finite element run (602a): u = seep on a model whose mesh is built and
+    # carries no field, which the engine would run at zero pore pressure. The
+    # control is the same model with a field on that mesh. SSRM inherits it.
+    *[dict(rule='seep_field.missing', base=PREFLIGHT_BASE_FEM, mode='dict',
+           analysis=analysis,
+           mutation=lambda sd: _pf_set(_pf_mats(sd, u='seep'), seep_u=None),
+           control=lambda sd: _pf_set(_pf_mats(sd, u='seep'),
+                                      seep_u=[0.0] * len(sd['mesh']['nodes'])),
+           expect='carries no pore-pressure field on its mesh')
+      for analysis in ('fem', 'ssrm')],
     # The twin of piezo.no_consumer: a solved field is attached and no material
     # reads it. Built on the LEM base (no mesh, so the node-count rule stays
     # silent) with a field simply present.
@@ -7789,6 +8063,8 @@ PREFLIGHT_RULE_SPECS = [
     dict(rule='geometry.profile_line_too_short', base=PREFLIGHT_BASE_PROFILE,
          mode='excel', mutation=_pf_extra_profile_point,
          expect='so it bounds no zone'),
+    dict(rule='geometry.profile_line_turns_back', base=PREFLIGHT_BASE_PROFILE,
+         mode='excel', mutation=_pf_profile_turns_back, expect='turns back'),
     dict(rule='geometry.zones_overlap', base=PREFLIGHT_BASE_THIN, mode='excel',
          analysis='fem', mutation=_pf_overlap,
          expect='Material zones must tile the section'),
@@ -8280,8 +8556,10 @@ PREFLIGHT_TAG_ANALYSIS = {
     'support_force': ('lem', {'surface': 'circular', 'search': True}),
     'sensitivity': ('sensitivity', {}),
     'reliability': ('reliability', {}),
-    'reliability_mc': ('reliability', {}),
-    'reliability_rs': ('reliability', {}),
+    # The sampling engines draw from the sigmas (truncated at the physical floor)
+    # where the Taylor series perturbs them, so the rules key on the engine.
+    'reliability_mc': ('reliability', {'engine': 'mc'}),
+    'reliability_rs': ('reliability', {'engine': 'rs'}),
     'fem_reliability': ('reliability', {'base': 'fem'}),
     'seep': ('seep', {}),
     'seep_head': ('seep', {}),
@@ -10101,7 +10379,7 @@ def run_tutorial_restatements_test(test):
     guarded by tagging that run. Unguarded numbers are reported only: that
     bucket mixes sweep rows and variant runs with stale numbers whose sentence
     names no method. The tags themselves are kept current by the precision rule
-    on tutorial tags (_as_written_miss), which is what makes a stale page show
+    on every docs tag (_as_written_miss), which is what makes a stale page show
     up here as a disagreement.
     """
     import io
@@ -10333,6 +10611,9 @@ def _tilt_pair_problems(t):
     if (a_fail - a_stand) > 2.0 * tol + 1e-12:
         out.append(f"{name}: k pair is {a_fail - a_stand:.4g} deg wide, more than "
                    f"twice the tolerance {tol:g} — not the sweep's final pair")
+    if miss := _primary_as_written_miss(t, expected, mid):
+        out.append(f"{name}: the tilt the pair brackets does not reproduce the "
+                   f"lock ({miss})")
     return out
 
 
@@ -10361,6 +10642,9 @@ def _kc_pair_problems(t):
     if (k_fail - k_stand) > 2.0 * tol + 1e-12:
         out.append(f"{name}: k pair is {k_fail - k_stand:.4g} wide, more than "
                    f"twice kc_tol {tol:g} — not the bisection's final pair")
+    if miss := _primary_as_written_miss(t, expected, mid):
+        out.append(f"{name}: the k_c the pair brackets does not reproduce the "
+                   f"lock ({miss})")
     return out
 
 
@@ -10370,7 +10654,7 @@ def run_lock_edges_test(test):
 
     Edges mode checks a lock with two solves instead of nine, and what makes that
     a check of the lock rather than of two arbitrary factors is that the pair is
-    the bracket the bisection closed on. Three properties say it is:
+    the bracket the bisection closed on. Four properties say it is:
 
     * both factors are present. ``check=edges`` without them is a tag that asks
       for a check it does not describe;
@@ -10383,7 +10667,14 @@ def run_lock_edges_test(test):
     * ``f_fail - f_stand <= 2 x tolerance``. The bisection stops when the bracket
       is narrower than the tolerance, so a wider pair is not a final bracket: it
       is two trials from somewhere in the middle of the search, and they would
-      pass while the lock moved between them.
+      pass while the lock moved between them;
+    * the value the pair reports (its midpoint, or the standing edge of a
+      lower-bound lock) rounds to the lock at the precision the tag writes it
+      (``_as_written_miss``), which is what an edges row is checked against.
+      Straddling is not enough: a pair copied from another lock on the same
+      file (two element types share one model and one trial record) can
+      straddle this lock and still report a different number, and a lock left
+      behind by a re-cut straddles its own new bracket.
 
     ``tools/lock_edges.py`` writes the fields, from the trial record the figure
     producers persist beside each model; this is what stops a hand-edited or
@@ -10391,11 +10682,12 @@ def run_lock_edges_test(test):
 
     A ``fem_tilt`` tag is ALWAYS an edge pair — ``k_stand`` and ``k_fail``, the
     last coefficient the sweep stood at and the first it failed at — and the same
-    three properties are checked on it in angles: both present with
+    properties are checked on it in angles: both present with
     ``|k_stand| < |k_fail|``; the tilt they bracket (the mean of the two angles)
-    within ``tolerance`` degrees of ``expected_tilt``; and the two angles no more
-    than twice the tolerance apart. It carries no ``f_stand``/``f_fail``/
-    ``check`` keys, which would not be read.
+    within ``tolerance`` degrees of ``expected_tilt``, and reproducing it at the
+    precision the tag writes it; and the two angles no more than twice the
+    tolerance apart. It carries no ``f_stand``/``f_fail``/``check`` keys, which
+    would not be read. A ``fem_kc`` pair is read the same way in k.
     """
     problems = []
     n_edges = 0
@@ -10445,6 +10737,12 @@ def run_lock_edges_test(test):
                 problems.append(f"{name}: edge pair is {f_fail - f_stand:.4g} wide, "
                                 f"more than twice the tolerance {tol:g} — not a "
                                 f"final bracket")
+            # What an edges row reports when its two trials hold: the bracket's
+            # midpoint (the lock's own standing edge for a lower bound).
+            reported = f_stand if lower else 0.5 * (f_stand + f_fail)
+            if miss := _primary_as_written_miss(t, expected, reported):
+                problems.append(f"{name}: the pair's midpoint does not reproduce "
+                                f"the lock ({miss})")
     if problems:
         return None, (f"{len(problems)} edge-pair problem(s): "
                       + "; ".join(problems[:5]))
@@ -10987,12 +11285,13 @@ def run_interslice_admissibility_test(test):
 #: prints. Each module exposes ``run()`` returning a list of failure strings, so
 #: one runner serves them all rather than a near-identical function each.
 MODULE_CHECKS = {
-    'tutorial_precision': (
-        'tutorial_precision_check.py',
-        "A tutorial's tagged number is checked at the precision the tag writes "
-        "it: 0.918 fails a run of 0.9186 and passes 0.9184, fs_bishop=1.210 "
-        "reads three decimals, a verification page keeps its tolerance alone, "
-        "and precision=tolerance without a precision_reason is refused unsolved."),
+    'tag_precision': (
+        'tag_precision_check.py',
+        "A tagged number on any page under docs/ is checked at the precision the "
+        "tag writes it: 0.918 fails a run of 0.9186 and passes 0.9184, "
+        "fs_bishop=1.210 reads three decimals, a private course row outside "
+        "docs/ keeps its tolerance alone, and precision=tolerance without a "
+        "precision_reason is refused unsolved."),
     'strength_ratio': (
         'strength_ratio_check.py',
         "The strength ratio material, s_u = max(c, c/p x sigma'_v): on a planar "
@@ -11064,6 +11363,13 @@ MODULE_CHECKS = {
         "A surcharge that starts at the crest of a wall stays on the crest: a "
         "slice straddling a face drawn leaning by 0.001 takes its load from the "
         "ground under it, not along the chord up the face."),
+    'plastic_flag': (
+        'plastic_flag_check.py',
+        "A reported yielded element (plastic_elements, the plastic column, the "
+        "stress plot's outlines) has a Gauss point at its strength, within 1% of "
+        "its stress level, or at the tension cap: on a level clay layer every "
+        "element below the closed-form yield depth is flagged and none above it, "
+        "on both drivers, and none held linear elastic."),
     'newmark_record': (
         'newmark_record_check.py',
         "Every way a record file is written (two columns, an NGA-West2 .AT2, an "
@@ -12608,6 +12914,47 @@ AUDIT_CHECK_MODULES = {
     # water table, the older tie-back capacity tag, the phreatic switch, partial
     # factors, and what the skill says an import carries.
     'gsz_gaps': ('gsz_gaps_check.py', 'gsz'),
+    # Bond and end capacity act only in the ground: a bar drawn past the ground
+    # surface against the same bar trimmed there, LEM (both pullout laws) and FEM.
+    'reinforce_in_ground': ('reinforce_in_ground_check.py', 'roundtrip'),
+    # Not an audit check, wired the same way: a git worktree finds the main
+    # checkout's row timings and the private test repo beside the main checkout.
+    'runner_home': ('runner_home_check.py', 'preflight'),
+    # Studio's editors: a new profile line or polygon and its vertex rows, and
+    # an input edit that keeps the mesh and seepage solutions it cannot change.
+    'studio_model_edits': ('studio_model_edits_check.py', 'roundtrip'),
+    'dialog_defaults_reset': ('dialog_defaults_reset_check.py', 'roundtrip'),
+    'seepage_survives_edits': ('seepage_survives_edits_check.py', 'roundtrip'),
+    # Studio's Reliability · MC tab carries the running P_f (Convergence) between
+    # the histogram and the table, drawn by plot_reliability_convergence from the
+    # run's own realizations, and closes with the tab (638c).
+    'mc_convergence_tab': ('mc_convergence_tab_check.py', 'roundtrip'),
+    # A jointed line whose end the mesher moves onto a zone corner still meshes;
+    # the FS-versus-time figure's legend covers none of the figure's own words.
+    'joint_end_snap': ('joint_end_snap_check.py', 'fem'),
+    'fs_vs_time_legend': ('fs_vs_time_legend_check.py', 'preflight'),
+    # A pile's moment at failure is read from the element end that carries the
+    # hinge; a polygon model's base is labeled "Bottom boundary", not "Max Depth".
+    'pile_hinge_end': ('pile_hinge_end_check.py', 'fem'),
+    'polygon_base_label': ('polygon_base_label_check.py', 'preflight'),
+    # The seepage plot's contour lines can be turned off, in Python and on Studio's
+    # seepage Display panel (Contour lines box, ticked by default).
+    'seep_contour_lines': ('seep_contour_lines_check.py', 'preflight'),
+    # The Taylor series (LEM and FEM) reports the normal index and P_f beside the
+    # lognormal ones, as Monte Carlo does, in its result, Log table and Studio summary.
+    'taylor_normal': ('taylor_normal_check.py', 'lem'),
+    # A circle that only touches the ground at a toe vertex exits there when
+    # round-off leaves the vertex a hair inside it, as when the touch is exact
+    # (801a); a circle that already has two crossings keeps its pair.
+    'circle_vertex_touch': ('circle_vertex_touch_check.py', 'lem'),
+    # The flow trace: paths, equal-flux seeding, no particle off the mesh, the loop
+    # seam and the GIF exporter; and Studio's Flow trace box, play bar and Save
+    # animation (pauses when hidden, absent on transient results).
+    'flow_trace': ('flow_trace_check.py', 'roundtrip'),
+    'flow_trace_studio': ('flow_trace_studio_check.py', 'roundtrip'),
+    # Every tutorial page walked as written, Studio offscreen and the engine, in one
+    # process per page (591a): about two hours for the 31 pages, so the gate runs it.
+    'tutorial_walk': ('tutorial_walk_check.py', 'tutorials'),
 }
 
 
@@ -12644,14 +12991,21 @@ def run_audit_module_test(test):
     return 0.0, None
 
 
+#: Check modules too long for a routine run: held for the release gate (--gate), as a
+#: ``tier=gate`` tag holds a row (see _row_tier).
+GATE_AUDIT_MODULES = {'tutorial_walk'}
+
+
 def _audit_module_tests(group):
     """The AUDIT_CHECK_MODULES rows that ride with flag ``group`` and whose module
     file exists, as test dicts."""
     out = []
     for t, (filename, g) in AUDIT_CHECK_MODULES.items():
         if g == group and _audit_module_path(t).exists():
-            out.append({'type': t, 'file': f'test/{filename}', 'method': '-',
-                        'source': t})
+            row = {'type': t, 'file': f'test/{filename}', 'method': '-', 'source': t}
+            if t in GATE_AUDIT_MODULES:
+                row['tier'] = 'gate'
+            out.append(row)
     return out
 
 
@@ -13615,6 +13969,17 @@ GSZ_SCHEMA_PATHS = {
     "/GSIData/Reinforcements/Reinforcement/Spacing",
     "/GSIData/Reinforcements/Reinforcement/Tensile",
     "/GSIData/Reinforcements/Reinforcement/Type",
+    # An anchor's bond length, the F of S dependence and an anchor's or nail's shear
+    # force (SLOPE/W's "Reinforcement with Anchors" example writes all three), and the
+    # calculated pullout law of a geosynthetic (its "Reinforcement with Geosynthetics"
+    # and MSE wall examples).
+    "/GSIData/Reinforcements/Reinforcement/BondLength",
+    "/GSIData/Reinforcements/Reinforcement/FofSDependent",
+    "/GSIData/Reinforcements/Reinforcement/Shear",
+    "/GSIData/Reinforcements/Reinforcement/InterfaceAdhesion",
+    "/GSIData/Reinforcements/Reinforcement/InterfaceShearAngle",
+    "/GSIData/Reinforcements/Reinforcement/SurfaceAreaFactor",
+    "/GSIData/Reinforcements/Reinforcement/CalculatedPulloutResistance",
     "/GSIData/StabilityItems",
     "/GSIData/StabilityItems/StabilityItem",
     "/GSIData/StabilityItems/StabilityItem/AnalysisID",
@@ -14959,6 +15324,77 @@ def run_gsz_import_test(test):
                 problems.append("re-importing the coupled export did not report that its "
                                 "spatial pore-pressure function cannot be read back")
 
+        # Reinforcement across the export round trip: an anchor's bond length, Appl =
+        # passive (GeoStudio's F of S dependence) and an anchor's shear force, which
+        # the import brings in as a '(shear)' tangent line on the same bar. All three
+        # are fields GeoStudio stores, so all three must come back.
+        if r5 is not None:
+            import math as _m
+            _len = _m.hypot(r5["x2"] - r5["x1"], r5["y2"] - r5["y1"])
+            _base = {k: v for k, v in r5.items() if not k.startswith("_")}
+            _anchor = dict(_base, label="anchor", type="anchor", dir="axial",
+                           appl="active", t_max=50.0, lp1=0.4 * _len, lp2=0.4 * _len,
+                           tend1=50.0 if r5["tend1"] else 0.0,
+                           tend2=50.0 if r5["tend2"] else 0.0)
+            _shear = dict(_anchor, label="anchor (shear)", dir="tangent", t_max=7.0,
+                          lp1=0.0, lp2=0.0, tend1=0.0, tend2=0.0)
+            _nail = dict(_base, label="nail", appl="passive")
+            rsd = dict(sd5)
+            rsd["reinforcement_lines"] = [_anchor, _shear, _nail]
+            rsd["reinforce_lines"] = []
+            rout = os.path.join(td, "reinforced.gsz")
+            export_gsz(rsd, rout, analysis_name="reinforced")
+            rroot = _ET.fromstring(_zip.ZipFile(rout).read(
+                _zip.ZipFile(rout).namelist()[0]))
+            remit = set()
+
+            def _walk4(e, p=""):
+                q = f"{p}/{e.tag}"; remit.add(q)
+                for a in e.attrib:
+                    remit.add(f"{q}@{a}")
+                for c in e:
+                    _walk4(c, q)
+            _walk4(rroot)
+            if sorted(remit - GSZ_SCHEMA_PATHS):
+                problems.append("reinforcement export writes tag(s) GeoStudio does not "
+                                "use: " + ", ".join(sorted(remit - GSZ_SCHEMA_PATHS)[:3]))
+            prods = {p.findtext("Name"): p
+                     for p in rroot.findall("./Reinforcements/Reinforcement")}
+            if sorted(prods) != ["anchor", "nail"]:
+                problems.append(f"reinforcement export wrote products {sorted(prods)}, "
+                                f"expected the anchor (carrying its shear) and the nail")
+            else:
+                if abs(float(prods["anchor"].findtext("BondLength") or "nan")
+                       - 0.4 * _len) > 1e-9 * _len:
+                    problems.append(f"an anchor with Lp = {0.4 * _len:g} was exported "
+                                    f"with BondLength "
+                                    f"{prods['anchor'].findtext('BondLength')}")
+                if prods["anchor"].findtext("Shear") != "7":
+                    problems.append(f"an anchor's shear line was exported as Shear "
+                                    f"{prods['anchor'].findtext('Shear')}, not 7")
+                if prods["nail"].findtext("FofSDependent") != "true" or \
+                        prods["anchor"].findtext("FofSDependent") is not None:
+                    problems.append("Appl = passive was not exported as "
+                                    "<FofSDependent>true, or active was")
+            rback, _ = gsz_to_slope_data(read_gsz(rout), 1)
+
+            # The file holds 10 significant digits, so the numbers are compared to
+            # that precision, the words exactly.
+            def _rkey(r):
+                return (r["label"], r["type"], r["dir"], r["appl"])
+
+            def _rnums(r):
+                return [r[k] for k in ("t_max", "lp1", "lp2", "tend1", "tend2")]
+            got = sorted((rback.get("reinforcement_lines") or []), key=_rkey)
+            want = sorted(rsd["reinforcement_lines"], key=_rkey)
+            if [_rkey(r) for r in got] != [_rkey(r) for r in want] or any(
+                    abs(a - b) > 1e-8 * max(1.0, abs(b))
+                    for g, w in zip(got, want) for a, b in zip(_rnums(g), _rnums(w))):
+                got = [(_rkey(r), _rnums(r)) for r in got]
+                want = [(_rkey(r), _rnums(r)) for r in want]
+                problems.append(f"reinforcement did not survive the export round trip: "
+                                f"{want} came back as {got}")
+
     if problems:
         return None, "GeoStudio import: " + "; ".join(problems[:5])
     return 0.0, None
@@ -16161,6 +16597,12 @@ def run_slide2_strength_test(test):
         "other": ("  soil1 = type: 0 water: 1 wtable: 1 c: 5 phi: 30 uw: 19 hutype: 0 "
                   "withru: 0\n"
                   "  soil2 = type: 1 ctype: 2 c: 25 wtable: 0 dc: 1 uw: 20 withru: 0\n"),
+        # Slide2's Tensile Strength option on a Mohr-Coulomb material: the key is
+        # written only when the box is checked (Tutorial 29 writes 'mat_tensile: 0').
+        "tensile": ("  soil1 = type: 0 water: 1 wtable: 1 c: 5 phi: 30 uw: 19 hutype: 0 "
+                    "withru: 0 mat_tensile: 2.5\n"
+                    "  soil2 = type: 0 water: 1 wtable: 1 c: 25 phi: 32 uw: 20 hutype: 0 "
+                    "withru: 0 mat_tensile: 0\n"),
     }
     problems = []
     got = {}
@@ -16219,6 +16661,21 @@ def run_slide2_strength_test(test):
     if (s2["option"], s2["c"]) != ("mc", 25.0) or \
             not has(cav, "soil2", "cohesion type 2"):
         problems.append("an undrained cohesion type XSLOPE does not read was not named")
+
+    # The tensile strength crosses as t_cut (the FEM's cap), 0 included, and the note
+    # says what Slide2's limit equilibrium does with it and XSLOPE's does not. A
+    # material without the option keeps t_cut unset.
+    sd, cav = got["tensile"]
+    s1, s2 = sd["materials"]
+    if s1.get("t_cut") != 2.5 or s2.get("t_cut") != 0.0:
+        problems.append(f"Slide2's tensile strengths 2.5 and 0 imported as t_cut "
+                        f"{s1.get('t_cut')} and {s2.get('t_cut')}")
+    if not (has(cav, "soil1", "t_cut = 2.5", "limit equilibrium", "tension crack")
+            and has(cav, "soil2", "t_cut = 0")):
+        problems.append("the tensile strength's import note is missing or does not say "
+                        "what the limit equilibrium does with it")
+    if got["constant"][0]["materials"][0].get("t_cut") is not None:
+        problems.append("a material without the tensile option imported a t_cut")
 
     if problems:
         return None, "Slide2 strength models: " + "; ".join(problems[:5])
@@ -17581,6 +18038,49 @@ def run_piezo_u_guard_test(test):
     return 0.0, None
 
 
+def run_bench_guard_test(test):
+    """A benchmarks/*_guard.py script run as its own process: pass on exit 0.
+
+    These scripts check themselves and print what they checked; running them in a
+    child keeps their module state and any subprocess they start (mesh_refine_guard's
+    hang trap) out of the suite. ``test['source']`` is the script's base name.
+    Returns (0.0, None) on pass, else (None, the last lines of its output)."""
+    import subprocess
+    root = Path(__file__).parent
+    script = root / 'benchmarks' / f"{test['source']}.py"
+    env = dict(os.environ, PYTHONPATH=str(root), MPLBACKEND='Agg')
+    proc = subprocess.run([sys.executable, '-P', str(script)], cwd=str(root), env=env,
+                          capture_output=True, text=True)
+    if proc.returncode == 0:
+        return 0.0, None
+    tail = [ln for ln in (proc.stdout + proc.stderr).splitlines()
+            if ln.strip() and not ln.startswith('Info ')][-4:]
+    return None, f"{test['source']} exited {proc.returncode}: " + " | ".join(tail)
+
+
+def run_rankine_tension_guard_test(test):
+    """Rankine tension cutoff guard (benchmarks/rankine_tension_guard.py).
+
+    On a small cap-free slope that converges at F = 1 with crest tension, solve_fem
+    with no cap is bit-identical to the explicit off arguments; a per-element cap T
+    returns the major principal stress to T; the global tension_cutoff flag drives
+    it to ~0; tension_srf at F = 1 is bit-identical to the static cap; and
+    solve_ssrm rejects an unknown tension_cutoff_by_material name. Returns
+    (0.0, None) on pass, else (None, message). File-less: builds on
+    xslope_acads_simple.xlsx (about a second)."""
+    import importlib
+    bench = str(Path(__file__).parent / 'benchmarks')
+    if bench not in sys.path:
+        sys.path.insert(0, bench)
+    mod = importlib.import_module('rankine_tension_guard')
+    if not os.path.exists(mod._BASE_XLSX):
+        return 0.0, None                      # engine-only clone without the docs file
+    failures = mod.check()
+    if failures:
+        return None, "Rankine tension cutoff: " + "; ".join(failures[:4])
+    return 0.0, None
+
+
 def run_kernel_xcheck_test(test):
     """Fast-kernel divergence fence (benchmarks/kernel_xcheck.py).
 
@@ -18582,6 +19082,10 @@ def _dispatch_test(test):
         return run_suction_guard_test(test)
     if test_type == 'piezo_u_guard':
         return run_piezo_u_guard_test(test)
+    if test_type == 'rankine_tension_guard':
+        return run_rankine_tension_guard_test(test)
+    if test_type == 'bench_guard':
+        return run_bench_guard_test(test)
     if test_type == 'kernel_xcheck':
         return run_kernel_xcheck_test(test)
     if test_type == 'preflight_rules':
@@ -18881,7 +19385,8 @@ def _expected_and_tol(test, default_tolerance):
                        *MODULE_CHECKS,
                        'circle_vertex', 'circle_above_center',
                        'gsat_pair', 'seep_head',
-                       'tseep_head', 'design_callable', 'kernel_xcheck'):
+                       'tseep_head', 'design_callable', 'kernel_xcheck',
+                       'rankine_tension_guard', 'bench_guard'):
         expected = 0.0          # these return 0.0 on success (pass/fail tests)
         tol = 0.0
     else:
@@ -18904,7 +19409,7 @@ _COST_RANK = {'fem_reliability': 6, 'reliability_mc': 6, 'reliability_rs': 6, 'f
               'spencer_root': 3, 'base_normal_sign': 3, 'pile_symmetry': 3,
               'rapid_drained_surface': 3, 'noncircular_kink': 3,
               'fem_yield_coefficient': 1, 'vertical_seismic': 2, 'seismic2_factor': 2, 'strength_ratio': 2,
-              'indep_bishop': 3, 'tension_crack_symmetry': 2, 'face_load': 2, 'circle_arc': 2,
+              'indep_bishop': 3, 'tension_crack_symmetry': 2, 'face_load': 2, 'circle_arc': 2, 'plastic_flag': 2,
               'dload_pass2b': 2, 'hybrid_criterion': 4, 'units_check': 2,
               'plot_aspect_limits': 2,
               'reinforce_mesh_geometry': 2, 'bonded_junction': 2, 'joint_mesh': 3,
@@ -19022,6 +19527,11 @@ def main():
                              'bisection forced on every strength-reduction row '
                              '(check=edges is ignored). Hours, not minutes — run '
                              'it before a release, not to check a change.')
+    parser.add_argument('--private', action='store_true',
+                        help='Run only the private repo\'s rows (its tests/ '
+                             'folder: the course homework and exam locks). '
+                             'Errors when there is no private repo, so an '
+                             'empty run cannot pass for a green one.')
     parser.add_argument('--list', action='store_true',
                         help='Print the discovered test count and a per-source '
                              'breakdown, then exit without running anything. '
@@ -19048,6 +19558,16 @@ def main():
     run_mesh = args.mesh or run_all
     run_joints = args.joints or run_all
     run_tutorials = args.tutorials or run_all
+    if args.private:
+        # The private rows are tag rows of the three tag families; everything
+        # else is public and is filtered out again before the tier step.
+        run_lem = run_fem = run_seep = True
+        run_tseep = run_roundtrip = run_dxf = run_gsz = run_slide2 = False
+        run_rs2 = run_preflight = run_mesh = run_joints = run_tutorials = False
+        if not _private_dir():
+            print("--private: no private repo beside the main checkout and "
+                  "no $XSLOPE_PRIVATE_TESTS")
+            sys.exit(1)
 
     # Discover tests from markdown files
     tests = []
@@ -19064,6 +19584,12 @@ def main():
         # docs/parametric/ as three pages; scan all of them for tags.
         for parametric_md in sorted(Path(_repo('docs/parametric')).glob('*.md')):
             tests.extend(parse_test_tags(parametric_md))
+        # The Reliability section (docs/reliability/*.md; it moved out of
+        # docs/parametric/ in July 2026 and its tags went unscanned until this).
+        # Its finite element rows are taken with the FEM group below.
+        for rel_md in sorted(Path(_repo('docs/reliability')).glob('*.md')):
+            tests.extend(t for t in parse_test_tags(rel_md)
+                         if not str(t.get('type', '')).startswith('fem_'))
         # File-less unit guard for the design()/back_analysis() modify= callable
         # path: param-vs-equivalent-callable equivalence plus a hand-computable
         # (OMS fixed-surface) crossing. A callable cannot be written in a doc tag,
@@ -19075,9 +19601,30 @@ def main():
         fem_samples = Path(_repo('docs/fem/samples.md'))
         if fem_samples.exists():
             tests.extend(parse_test_tags(fem_samples))
+        # The FEM overview's element-type table (locking, one target size per type).
+        fem_overview = Path(_repo('docs/fem/overview.md'))
+        if fem_overview.exists():
+            tests.extend(parse_test_tags(fem_overview))
+        for rel_md in sorted(Path(_repo('docs/reliability')).glob('*.md')):
+            tests.extend(t for t in parse_test_tags(rel_md)
+                         if str(t.get('type', '')).startswith('fem_'))
         # Side-roller assignment on an off-vertical truncation face.
         tests.append({'type': 'side_roller', 'file': 'off-vertical side face (fem)',
                       'method': '-', 'source': 'side_roller'})
+        # The Rankine tension cutoff on a cap-free slope at F = 1: off is the
+        # default path bit for bit, a cap T and the global T = 0 flag each return
+        # the major principal stress to their value, tension_srf is a no-op at
+        # F = 1, and an unknown material name raises. About a second.
+        tests.append({'type': 'rankine_tension_guard',
+                      'file': 'Rankine tension cutoff guard',
+                      'method': '-', 'source': 'rankine_tension_guard'})
+        # The SSR search area and elastic materials (ssr_zone_guard, about 2 s) and
+        # local mesh refinement (mesh_refine_guard, about 4 s): each script checks
+        # itself and exits non-zero on a failure.
+        tests.append({'type': 'bench_guard', 'file': 'SSR search area and elastic materials guard',
+                      'method': '-', 'source': 'ssr_zone_guard'})
+        tests.append({'type': 'bench_guard', 'file': 'local mesh refinement guard',
+                      'method': '-', 'source': 'mesh_refine_guard'})
         # The input-graying audit's engine fixes, each against a hand number
         # (test/audit_engine_check.py, enqueued once the module exists).
         tests.extend(_audit_module_tests('fem'))
@@ -19380,6 +19927,10 @@ def main():
         # residuals, the early refusal that skips a cascade which cannot help, and
         # the search's disclosure of the trials its method could not answer on —
         # with a clean model as the control that says nothing extra.
+        # The circular search's window constraints: invariant by default, and
+        # they select RS2-61's upper-face local minimum when applied (about 80 s).
+        tests.append({'type': 'bench_guard', 'file': 'search window constraints guard',
+                      'method': '-', 'source': 'search_window_guard'})
         tests.append({'type': 'spencer_disclosure',
                       'file': 'Spencer insoluble surfaces + search disclosure',
                       'method': 'spencer', 'source': 'spencer_disclosure'})
@@ -19463,6 +20014,9 @@ def main():
         tests.append({'type': 'circle_vertex',
                       'file': 'circle through a ground-surface vertex',
                       'method': '-', 'source': 'circle_vertex'})
+        # The AUDIT_CHECK_MODULES rows that ride with --lem (taylor_normal,
+        # circle_vertex_touch).
+        tests.extend(_audit_module_tests('lem'))
 
     # Preflight (xslope.preflight) — the rule registry's own regression family.
     # The contract and mutation checks are file-less; the corpus check is one row
@@ -19514,10 +20068,11 @@ def main():
         tests.extend(_audit_module_tests('preflight'))
         _preflight_sources = ([
             _repo('docs/lem/samples.md'), _repo('docs/lem/design.md'),
-            _repo('docs/parametric/sensitivity.md'), _repo('docs/parametric/reliability.md'),
+            _repo('docs/parametric/sensitivity.md'),
             _repo('docs/fem/samples.md'), _repo('docs/seep/samples.md'),
             _repo('docs/seep/seep_slope.md'),
-        ] + sorted(glob.glob(_repo('docs/verification/*.md')))
+        ] + sorted(glob.glob(_repo('docs/reliability/*.md')))
+          + sorted(glob.glob(_repo('docs/verification/*.md')))
           + sorted(glob.glob(_repo('docs/tutorials/*.md')))
           + sorted(glob.glob(_repo('docs/videos/*.md'))))
         # The private fixtures are corpus too: they carry the same tags and the same
@@ -19623,6 +20178,13 @@ def main():
         # no-op there. File-less (builds a 20 x 10 m block).
         tests.append({'type': 'k0_level_ground', 'file': 'K0 level-ground equilibrium',
                       'method': '-', 'source': 'k0_level_ground'})
+        # A yielded element is one with a Gauss point at its strength. The flag was
+        # f > 0 on the element-averaged stress (and the return map's branch on the
+        # corrector's), which the relaxation leaves a hair inside the surface: it
+        # read 0% on the two-layer clay sample at F = 1 where 13% are at the limit.
+        # File-less (a level clay layer with a closed-form yield depth).
+        tests.append({'type': 'plastic_flag', 'file': 'yielded elements on a level clay layer',
+                      'method': '-', 'source': 'plastic_flag'})
         tests.append({'type': 'water_table_profile', 'file': 'Water table from a seepage field',
                       'method': '-', 'source': 'water_table_profile'})
         tests.append({'type': 'mesh_interpolation', 'file': 'Nodal field read at a point',
@@ -19988,6 +20550,12 @@ def main():
         # other tag guards; --fem picks it up too when that scope runs alone.
         tests.append({'type': 'lock_edges', 'file': 'check=edges tags vs their locks',
                       'method': '-', 'source': 'lock_edges'})
+        # Every tag under docs/ is checked at the precision it writes its number
+        # (_as_written_miss); this row proves that rule bites and that every opt-out
+        # on the real pages is well formed. Synthetic tags, no solve.
+        tests.append({'type': 'tag_precision',
+                      'file': 'docs tags at their written precision',
+                      'method': '-', 'source': 'tag_precision'})
         # Editor no-drop guard (studio.editors). Touches the studio/Qt layer, so
         # it's skipped cleanly when PySide6 is absent (engine-only installs), like
         # the DXF round-trip tests.
@@ -20060,14 +20628,19 @@ def main():
     # the lock of the method it names, and reports the rest of the per-page
     # tally; see tools/verification_checks/tutorials.py.
     if run_tutorials:
+        # The standing tutorial walk (gate tier) and any other tutorials-group module.
+        tests.extend(_audit_module_tests('tutorials'))
         tests.append({'type': 'tutorial_restatements',
                       'file': 'docs/tutorials (restated factors of safety)',
                       'method': '-', 'source': 'tutorials'})
-        # The rule the tutorial tags run under: checked at the precision each
-        # tag writes its number, with a reasoned opt-out. Synthetic tags, no solve.
-        tests.append({'type': 'tutorial_precision',
-                      'file': 'tutorial tags at their written precision',
-                      'method': '-', 'source': 'tutorials'})
+        # The rule every docs tag runs under (checked at the precision each tag
+        # writes its number, with a reasoned opt-out). It is a tag guard and
+        # rides --roundtrip with the others; --tutorials adds it when that scope
+        # runs alone. Synthetic tags, no solve.
+        if not run_roundtrip:
+            tests.append({'type': 'tag_precision',
+                          'file': 'docs tags at their written precision',
+                          'method': '-', 'source': 'tag_precision'})
 
     # Structured DXF export/import round-trip tests. These touch the studio layer
     # (build_from_dxf_mapping) and ezdxf, so they're skipped cleanly when either
@@ -20296,6 +20869,10 @@ def main():
     # owns. Naming rows with --benchmark is itself a request for them, so it
     # overrides the hold — the tier decides what a blanket run covers, not what a
     # deliberate one may ask for.
+    if args.private:
+        _priv = Path(_private_dir()).resolve()
+        tests = [t for t in tests
+                 if t.get('source') and _priv in Path(str(t['source'])).resolve().parents]
     row_timings = _load_row_timings()
     gate_run = bool(args.gate)
     gate_held = []

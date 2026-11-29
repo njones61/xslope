@@ -423,8 +423,8 @@ will vary. **LEM** adds the solver method, surface, slice count, rapid-drawdown 
 and a *search the critical surface at the mean values* toggle; **Monte Carlo** adds an
 **MC samples** count, a **seed** (fixed by default, so the result is reproducible),
 a normal / lognormal **distribution** choice, an **MC sampling** choice (random,
-or Latin hypercube — measured at roughly 3× the information per realization on
-the sample models), and an optional convergence stop —
+or Latin hypercube, whose answers land closer together from one run to the
+next), and an optional convergence stop —
 **Stop when P_f converges** with a **P_f tolerance (±)** as a percentage *of P_f
 itself* ends the campaign once the 95% confidence half-width on the empirical
 probability of failure is inside that fraction, with the samples count as the cap
@@ -436,20 +436,25 @@ arithmetic rather than solves, and its accuracy is set by the fit rather than by
 count. **FEM** shows the SSRM `F_min` / `F_max` bracket and a tight reliability
 tolerance. Settings are remembered for the session.
 
-The run reports β, the probability of failure, and the mean / σ of the factor of
-safety in a summary, with the per-parameter table in the Log pane. The result view
-follows the engine:
+The run's summary reports the factor of safety (the most-likely value for the Taylor
+series, the mean for a sampling run) and its σ, and β and the probability of failure by
+both the normal and the lognormal conventions (see the
+[Reliability Equation](../reliability/index.md#reliability-equation)). A Monte Carlo
+or response-surface run adds the counted probability of failure. The per-parameter
+table is in the Log pane. The result view follows the engine:
 
 | Engine | Result tab |
 | --- | --- |
 | **Taylor series (LEM)** | **LEM · Reliability** — the most-likely-value surface with the F⁺/F⁻ perturbation surfaces. |
-| **Monte Carlo (LEM)** | **Reliability · MC** — the FS histogram with the FS = 1 line, the mean, and fitted normal / lognormal overlays (a display-panel toggle). β in both conventions and the probability of failure are in the title. |
+| **Monte Carlo (LEM)** | **Reliability · MC** — the FS histogram with the FS = 1 line, the mean, and fitted normal / lognormal overlays (a display-panel toggle). β in both conventions and the probability of failure are in the title. The **Convergence** sub-tab plots the running probability of failure against the number of realizations, with its 95% confidence band and, when the run had one, the stop's target. |
 | **Response surface (LEM)** | **Reliability · RS** — the same FS histogram, drawn from a 10,000-realization subsample of the surrogate draws. The fit and accuracy-check summary — design solves, $R^2$, RMS error, the failure-region check — is in the Log pane and the run summary. |
-| **Taylor series (FEM)** | **FEM · Results** — the deformation at the most-likely values; β and the probability of failure are in the run summary. |
+| **Taylor series (FEM)** | **FEM · Results** — the deformation at the most-likely values; β and the probability of failure, normal and lognormal, are in the run summary. |
 
 ![LEM Reliability view](images/analysis_lem_reliability.png)
 
 ![Monte Carlo reliability histogram](images/analysis_reliability_mc_histogram.png)
+
+![Monte Carlo convergence sub-tab: the running probability of failure with its 95% confidence band](images/analysis_reliability_mc_convergence.png)
 
 Those views carry the same **Table** sub-tab the Parametric ones do. The Taylor series lists
 each parameter with its most-likely value, its σ, the factor of safety at plus and minus one
@@ -495,7 +500,9 @@ Seepage and FEM run on a finite-element mesh, which you build explicitly. In
   everywhere. Refinement is detected automatically from the geometry — there is nothing
   to place by hand. (Selecting individual feature classes is available in the Python API
   via `refine_features`; the dialog refines near all of them.)
-- **Refine thin zones** — on by default. A material zone too thin for the mesh to
+- **Refine thin zones** — ticked by default when every material has a Young's modulus (a
+  model set up for FEM), and unticked on a seepage-only model, where it adds elements without
+  changing the answers. A material zone too thin for the mesh to
   resolve does not fail: it solves, and returns a factor of safety that is too high,
   because a shear band cannot form across a single element. Checked, every thin zone
   is meshed with about four element rows across its local width, down to a limit of one
@@ -531,7 +538,7 @@ above the
 set the file defines: set 1 alone for most files, and both sets for a
 rapid-drawdown pair (a caption in the dialog says so when a second set is
 present). Display choices — the
-plotted variable, contour levels, flow lines, vectors, fill, the phreatic
+plotted variable, contour levels and lines, flow lines, vectors, fill, the phreatic
 surface — are not run options; they live on the
 [Display panel](#display-options-per-view) of the solution view and re-render
 the cached solution without re-solving.
@@ -547,6 +554,43 @@ so rapid-drawdown problems show BC 1 and BC 2 together.
 ![Seep Data view](images/analysis_seep_data.png)
 
 ![Seep Solution view](images/analysis_seep_solution.png)
+
+### Flow trace {#flow-trace}
+
+Tick **Flow trace** on the Seep · Solution view's Display panel to animate the
+flow. Particles follow the solved velocity field across the plot, each lit for a
+moment with a short streak behind it. Streaks are long where the water moves fast
+and short where it moves slowly, so the paths through a filter or under a cutoff
+stand out at a glance. Slow zones are sped up so they still visibly move (the pace
+follows the square root of the speed); the paths themselves are not changed. The
+particles move at the Darcy velocity. About a third of them are released along the
+inflow boundaries, spaced so that each carries an equal share of the inflow, as the
+channels of a flow net do; the rest are dropped at random over the wetted area.
+A particle's path ends where its water leaves the model: an exit face, a head
+boundary, or a drain or well inside the mesh. If nothing flows (the total head is
+the same everywhere), the play bar says so and nothing is animated.
+
+The animation starts as soon as the box is ticked. It is drawn over whatever the
+view shows (contours, flow lines, the phreatic surface) and loops every 8 seconds
+without a visible seam. Zoom and pan work while it plays. It pauses while another
+tab is shown or the window is minimized, and resumes where it left off. **Trace
+particles** sets the streak density: about how many particles are lit at once
+(1,500 by default). Unticking the box removes the streaks. The streaks stand out
+best over pale zones: lower **Fill opacity** (0.3 in the figure below), and untick
+**Contour lines** and **Flow lines** to show the streaks on their own.
+
+While the trace is on, a play bar sits below the plot:
+
+- **Pause** / **Play** stops and restarts the animation.
+- **Save animation…** writes one loop to an animated GIF at 20 frames per second,
+  drawn over the plot as shown, with the same layers at the same size. MP4 is
+  offered too when ffmpeg is installed. A progress dialog tracks the export, and
+  **Cancel** stops it.
+
+Flow trace is offered only for a steady solution: each frame of a transient run
+has its own velocity field.
+
+![Seep · Solution view with the flow trace and its play bar](images/analysis_seep_flow_trace.png){width=683}
 
 ---
 
@@ -592,6 +636,8 @@ sits a **play bar**:
   **jump-to-time** entry — type a time, press Enter, and the view snaps to the
   nearest saved frame.
 - A **Speed** selector (0.5× – 4×) for playback, which advances the frames in order.
+- **Save animation…**, which writes every frame to an animated GIF (MP4 too when
+  ffmpeg is installed), drawn with the current display options at the selected speed.
 
 ![Seep · Transient view with the play bar](images/analysis_seep_transient_playbar.png)
 
@@ -601,7 +647,8 @@ next Open, so a saved transient run reloads without re-solving. Its
 [Display panel](#display-options-per-view) is the seep-solution panel tailored for a
 frame series: **Water levels** default on (the pool visibly drops as it plays), and
 the flow-net-only **Flow lines** and **Base material** controls are omitted — a
-transient state has no flow net (see the note below). Changing an option re-renders
+transient state has no flow net (see the note below) — and so is
+[Flow trace](#flow-trace). Changing an option re-renders
 the shown frame.
 
 An **LEM** or **FEM** run uses one frame: with `u = seep`, the instant named in
@@ -693,7 +740,7 @@ argument that set it.
 - **Set capture iteration budget / Capture max iterations** — override the automatic capture budget (SSRM only).
 - **Seepage time** — select the transient pore-pressure instant, when a solution is loaded; see [Seepage time](#seepage-time).
 
-Options start from the open file and are remembered for the session, not written back to the file.
+Options start from the open file and are remembered while it stays open, not written back to the file.
 
 Check the **Model checks** column for missing Poisson's ratio, zero modulus, undefined mesh materials and missing tensile caps; resolve errors before running (see [Model checks](#model-checks-before-a-run)).
 
@@ -762,18 +809,19 @@ Reinforcement rows and the plot label show *within capacity*, *near capacity*, *
 Each result view has its own **Display** panel (in the left dock) exposing the
 options the underlying plot accepts — slice numbers and seep contours on the LEM
 solution; nodes / labels / padding on the mesh; variable, levels, vector scale,
-flow-line toggles, and a **Water levels** overlay (each head/reservoir boundary's
+contour-line and flow-line toggles, and a **Water levels** overlay (each head/reservoir boundary's
 level for the shown frame) on the seep solution; plot type, deformation controls, and
 the converged/at-failure **Field state** switch on FEM results; legend column layout
 on every view. Changing an option re-renders the
 **cached** result instantly — there's no re-solve. See
 [The Display dock](interface.md#the-display-dock).
 
-One option is steady-only: **Flow lines**. A flow net requires divergence-free
-through-flow, so it exists only for a **steady** seepage solution; a **transient**
-frame is a storage-release state with no stream function, so its Display panel omits
-the **Flow lines** and **Base material** controls and turns **Water levels** on by
-default. Read a transient frame's flow direction with **velocity vectors** instead.
+Two options are steady-only: **Flow lines** and **Flow trace**. A flow net requires
+divergence-free through-flow, so it exists only for a **steady** seepage solution; a
+**transient** frame is a storage-release state with no stream function, so its
+Display panel omits the **Flow lines** and **Base material** controls and turns
+**Water levels** on by default. It omits **Flow trace** too, since each frame has its
+own velocity field. Read a transient frame's flow direction with **velocity vectors** instead.
 See [Transient outputs](../seep/transient.md#outputs).
 
 ![A Display panel](images/analysis_display_panel.png)
@@ -857,7 +905,10 @@ itself — and so the import brings the piezometric surface across, sets
 dloads sheet to the model's real loads. The only exception is an analysis whose water is
 a solved **SEEP/W field**: that states no water surface anywhere, so the reservoir is
 recovered from the head field and written as a load, with the mode set to `manual`. Both
-cases are named in the post-import notes.
+cases are named in the post-import notes. A piezometric line that stops short of the
+model's edges imports as drawn. SLOPE/W applies no pore pressure past the end of a line,
+where XSLOPE refuses a slice, so the notes say where the line stops and how to extend it
+([GeoStudio import](../usage/geostudio.md#water-and-pore-pressure)).
 
 ![GeoStudio import — choosing an analysis](images/analysis_gsz_import_dialog.png)
 
@@ -904,13 +955,23 @@ XSLOPE's own where the two give the same strength, and names the rest in the not
 | SLOPE/W SHANSEP, constant ratio | [`ratio`](../lem/overview.md#undrained-strength-ratio), c = 0 | Under B-bar, XSLOPE's strength is higher (no B-bar in XSLOPE) |
 | SLOPE/W SHANSEP, S × OCR<sup>m</sup> | `ratio` at the lowest OCR | OCR varies with elevation; the notes give the largest difference |
 | SLOPE/W S=f(depth) | `cp` from the top of the layer | The layer's top is not level |
+| SLOPE/W Spatial Mohr-Coulomb, cohesion a straight line in elevation, φ = 0 | `cp` with r_elev at the line's upper end | The zone reaches below the line's lower end |
 | Slide2 Undrained, constant | `mc` with φ = 0 | — |
 | Slide2 Undrained, F(Depth from Top of Layer) | `cp` from the top of the layer | The layer's top is not level |
 | RS2 Mohr-Coulomb with cohesion changing below a datum (φ = 0) | `cp` with r_elev at the datum | The zone rises above the datum, or reaches RS2's cohesion cutoff |
 
 A strength cutoff the zone never reaches changes nothing, so it crosses silently. Slide2's
-F(Depth from Horizontal Datum) and Vertical Stress Ratio, and SLOPE/W's S=f(datum) and its
-SHANSEP strength curve, are not mapped, and the notes say so. [GeoStudio import](../usage/geostudio.md#materials)
+F(Depth from Horizontal Datum) and Vertical Stress Ratio, SLOPE/W's S=f(datum) and its
+SHANSEP strength curve, and any other Spatial Mohr-Coulomb function, are not mapped, and
+the notes say so; a Spatial Mohr-Coulomb strength function imports as its lowest value.
+
+**Tensile strength.** A Slide2 Mohr-Coulomb material with its Tensile Strength option on
+imports with that strength as `t_cut`, which the FEM applies. Slide2's limit equilibrium
+also uses it: where a slice base would be in tension, Slide2 sets that base's effective
+normal stress to zero, which acts as a tension crack. XSLOPE's limit equilibrium methods
+do not read `t_cut`, so on a slope that goes into tension XSLOPE's factor of safety is
+higher than Slide2's, and the notes say so. Add a tension crack to model it in the limit
+equilibrium analysis. [GeoStudio import](../usage/geostudio.md#materials)
 gives the SLOPE/W definitions in full.
 
 **Export** — **File → Export to GeoStudio (SLOPE/W)…** writes the current model out as a

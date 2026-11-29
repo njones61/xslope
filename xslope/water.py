@@ -142,7 +142,8 @@ def _ground_walk(ground_surface, upper_line):
     return out
 
 
-def material_above_ground_dload(ground_surface, upper_line, unit_weight):
+def material_above_ground_dload(ground_surface, upper_line, unit_weight,
+                                vertical_faces=True):
     """The weight of whatever fills the gap between a line and the ground, as dloads.
 
     Two GeoStudio things are this same object, and both would otherwise be lost:
@@ -155,6 +156,15 @@ def material_above_ground_dload(ground_surface, upper_line, unit_weight):
       pressure -- so the load varies with how deep the fill is. (Verified against
       SLOPE/W's own per-slice surcharge forces: a 20 kN/m3 fill under a line running
       1 m to 2 m above flat ground gives 300 kN/m, not 20 x 10 = 200.)
+
+    ``vertical_faces=False`` leaves a vertical stretch of ground unloaded. Water
+    presses on a vertical face; a SLOPE/W surcharge does not. SLOPE/W loads each
+    column from the stretch of ground across its top, and a vertical face is the top
+    of no column, so its saved slice results carry no surcharge there: none on the
+    7.8 m wall face under the traffic surcharge of its "Stability of a Mechanically
+    Stabilized Earth Wall" example, where a pressure down the face pushed 359 kN/m
+    sideways into the wall. A block then ends at the top of the face, and a new one
+    starts at its foot when the line still stands above the ground there.
 
     Returns a list of dload blocks -- one per stretch where the line is above ground --
     each a list of ``{'X','Y','Normal'}``, with ``Normal`` the pressure
@@ -175,6 +185,16 @@ def material_above_ground_dload(ground_surface, upper_line, unit_weight):
 
     blocks, run = [], []
     for i, (x, yg, d) in enumerate(samples):
+        if not vertical_faces and i > 0 and \
+                abs(x - samples[i - 1][0]) <= 1e-12 * max(1.0, abs(x)):
+            # A vertical face: it carries none of the load, so the block so far ends
+            # at one end of the face and the next starts at the other.
+            if len(run) >= 2:
+                blocks.append(_drop_redundant(run))
+            run = []
+            if d > 1e-9:
+                run.append({"X": x, "Y": yg, "Normal": gamma_water * d})
+            continue
         if d > 1e-9:
             if not run and i > 0:                     # entering the water: add the waterline
                 px, pyg, pd = samples[i - 1]

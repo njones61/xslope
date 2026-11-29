@@ -36,7 +36,7 @@ Full bibliographic details for the author-year citations on this page are on the
 |:---:|:-:|---|---|---|
 | [2.1](#gs-2-1) | 🟢 | ACADS Simple Slope | Bishop 0.985 vs ACADS 1.00 (−1.5%) · vs Slide 0.987 (−0.2%) | |
 | [2.2](#gs-2-2) | 🟢 | ACADS Tension Crack | Bishop 1.590 vs Slide 1.596 (−0.4%) · M-P 1.586 vs Slide 1.592 (−0.4%) | SLOPE/W reads higher and sits closer to the ACADS band — tension-crack water handling and search |
-| [2.3](#gs-2-3) | 🟢 | ACADS Non-Homogeneous | Bishop 1.403 vs SLOPE/W 1.414 (−0.8%) · M-P 1.371 vs SLOPE/W 1.382 (−0.8%) | |
+| [2.3](#gs-2-3) | 🟢 | ACADS Non-Homogeneous | Bishop 1.403 vs SLOPE/W 1.414 (−0.8%) · M-P 1.372 vs SLOPE/W 1.382 (−0.7%) | |
 | [2.4](#gs-2-4) | 🟢 | ACADS Non-Homogeneous + Seismic | Bishop 1.013 vs SLOPE/W 1.02 (−0.7%) · M-P 0.987 vs SLOPE/W 0.989 (−0.2%) | |
 | [2.5](#gs-2-5) | 🟢 | ACADS Talbingo Dam – Dry | All methods (infinite-slope mechanism) 1.955 vs SLOPE/W 1.951 (+0.2%) | |
 | [2.6](#gs-2-6) | 🟢 | ACADS Talbingo – Specified Surface | Bishop 2.206 vs SLOPE/W 2.207 (0.0%) · M-P 2.299 vs SLOPE/W 2.299 (0.0%) | |
@@ -44,19 +44,19 @@ Full bibliographic details for the author-year citations on this page are on the
 | [2.8](#gs-2-8) | 🟢 | ACADS Weak Layer – Specified Surface | M-P 1.260 vs SLOPE/W 1.261 (−0.1%) | |
 | [2.9](#gs-2-9) | 🟢 | ACADS External Loading | Spencer 0.724 vs the ACADS published band 0.67–0.81 (inside) · corrected Janbu 0.718 (inside) | search-sensitive. SLOPE/W's own Bishop 0.699 and M-P 0.689 are cross-method beside XSLOPE's Spencer and stay bare |
 | [2.10](#gs-2-10) | <span class="nodata">⊘</span> | Lanester Embankment | | *planned* — the manual prints the pressure grid point by point, with coordinates |
-| [2.11](#gs-2-11) | 🟢 | Arai & Tagyo Homogeneous | Bishop 1.404 vs SLOPE/W 1.417 (−0.9%) · M-P 1.400 vs SLOPE/W 1.414 (−1.0%) | |
-| [2.12](#gs-2-12) | 🟢 | Arai & Tagyo Pore-Water Pressure | Bishop 1.112 vs Arai & Tagyo's own Bishop 1.138 (−2.3%) · vs Slide 1.118 (−0.5%) | SLOPE/W is the outlier of the four sources |
-| [2.13](#gs-2-13) | 🟢 | Greco Layered Slope | Circular Spencer 1.429 vs SLOPE/W M-P 1.389 (+2.9%) | sits just above the Greco reference range |
+| [2.11](#gs-2-11) | 🟢 | Arai & Tagyo Homogeneous | Bishop 1.404 vs SLOPE/W 1.417 (−0.9%) · M-P 1.401 vs SLOPE/W 1.414 (−0.9%) | |
+| [2.12](#gs-2-12) | 🟢 | Arai & Tagyo Pore-Water Pressure | Bishop 1.113 vs Arai & Tagyo's own Bishop 1.138 (−2.2%) · vs Slide 1.118 (−0.4%) | SLOPE/W is the outlier of the four sources |
+| [2.13](#gs-2-13) | 🟢 | Greco Layered Slope | Circular Spencer 1.430 vs SLOPE/W M-P 1.389 (+3.0%) | sits just above the Greco reference range |
 | [2.14](#gs-2-14) | 🟢 | Greco Weak Layer | Noncircular Spencer 1.082 vs Greco 1.08 (+0.2%) · vs SLOPE/W Spencer 1.054 (+2.7%) | |
 | [2.15](#gs-2-15) | 🟢 | Chen & Shao Frictionless Slope | Spencer 1.052 vs Chen & Shao 1.05 (+0.2%) · vs Slide 1.051 (+0.1%) | *covered* — [Slide2 VP25](rocscience.md#vp25) |
 | [2.16](#gs-2-16) | 🟢 | Prandtl Bearing Capacity | Lowe & Karafiath 1.017 vs the closed-form 1.0 (+1.7%) · Spencer 1.043 vs the closed-form 1.0 (+4.3%) | *covered* — [Slide2 VP26](rocscience.md#vp26); XSLOPE's methods bracket the closed form (0.98–1.10) and the best of them sets the dot. The same file's SSRM solution returns ≈ 1.0, and SLOPE/W's own fully-specified M-P brackets the closed form from below |
 | [2.17](rocscience.md#vp28) | 🟢 | [Chowdhury & Xu (1995)](https://doi.org/10.1016/0951-8320(94)00063-T), 5 examples | XSLOPE reproduces the ten cases on SLOPE/W's own imported circles, with Taylor σ_F within ≈ 1% of SLOPE/W's Monte Carlo | *covered* (3 of 10 cases built, with their reliability checked) |
-| [2.18](#gs-2-18) | 🟢 | Borges & Cardoso Geosynthetic Emb. #2 | On SLOPE/W's own critical circle M-P 1.153 vs 1.171 (−1.5%) · vs Borges & Cardoso 1.15 (+0.3%) | |
-| [2.19](rocscience.md#vp32) | 🟢 | Borges & Cardoso Geosynthetic Emb. #3 | Two fill stages on SLOPE/W's own solves: 1.218 vs 1.229 (−0.9%) · 0.982 vs 0.972 (+1.0%) | *covered*; identical materials and geometry (verified to <1 cm), and the vendor reinforcement-friction difference (39.6° vs 31.0°) is immaterial — the fully-embedded bar develops its full 200 kN/m either way; also [RS2 #24](rs2.md#rs2-24) |
-| [2.20](rocscience.md#vp33) | 🟢 | Probabilistic – Syncrude Dike | Bishop 1.320 on Slide's circle vs Slide 1.305 (+1.1%) · vs El-Ramly et al. 1.31 (+0.8%) | *covered* (deterministic) |
+| [2.18](#gs-2-18) | 🟢 | Borges & Cardoso Geosynthetic Emb. #2 | On SLOPE/W's own critical circle M-P 1.155 vs 1.171 (−1.4%) · vs Borges & Cardoso 1.15 (+0.4%) | |
+| [2.19](rocscience.md#vp32) | 🟢 | Borges & Cardoso Geosynthetic Emb. #3 | Two fill stages on SLOPE/W's own solves: 1.220 vs 1.229 (−0.7%) · 0.982 vs 0.972 (+1.0%) | *covered*; identical materials and geometry (verified to <1 cm), and the vendor reinforcement-friction difference (39.6° vs 31.0°) is immaterial — the fully-embedded bar develops its full 200 kN/m either way; also [RS2 #24](rs2.md#rs2-24) |
+| [2.20](rocscience.md#vp33) | 🟢 | Probabilistic – Syncrude Dike | Bishop 1.321 on Slide's circle vs Slide 1.305 (+1.2%) · vs El-Ramly et al. 1.31 (+0.8%) | *covered* (deterministic) |
 | [2.21](rocscience.md#vp34) | 🟢 | Cannon Dam | M-P 2.384 vs Wolff & Harr 2.36 (+1.0%) · Spencer 2.423 vs Slide 2.383 (+1.7%) | *covered* |
-| [2.22](#gs-2-22) | 🟢 | Cannon Dam #2 | All nine Hassan & Wolff fixed circles: Morgenstern-Price within 0.19% of SLOPE/W's own M-P · Bishop within 0.5% of Slide2 Table 35.2 on eight of nine · slice weight within 0.17% | nine fixed surfaces; the reliability side is *covered* under [Slide2 VP35](rocscience.md#vp35) |
-| [2.23](#gs-2-23) | 🟢 | Li & Lumb – Reliability Index | Bishop 1.333 vs Hassan & Wolff 1.334 (−0.1%) · β_ln 2.282 vs Hassan & Wolff 2.336 (−2.3%) | SLOPE/W instead searches for the minimum β across surfaces, so its β and FS are not on this surface |
+| [2.22](#gs-2-22) | 🟢 | Cannon Dam #2 | All nine Hassan & Wolff fixed circles: Morgenstern-Price within 0.18% of SLOPE/W's own M-P · Bishop within 0.5% of Slide2 Table 35.2 on eight of nine · slice weight within 0.17% | nine fixed surfaces; the reliability side is *covered* under [Slide2 VP35](rocscience.md#vp35) |
+| [2.23](#gs-2-23) | 🟢 | Li & Lumb – Reliability Index | Bishop 1.334 vs Hassan & Wolff 1.334 (0.0%) · β_ln 2.284 vs Hassan & Wolff 2.336 (−2.2%) | SLOPE/W instead searches for the minimum β across surfaces, so its β and FS are not on this surface |
 | [2.24](#gs-2-24) | 🟢 | Tandjiria – Geosynthetic Reinforced Emb. | On SLOPE/W's own circles the imported geosynthetic reproduces its factor of safety to −0.27% (clay) and −0.64% (sand) | the reinforcement benchmark for the importer |
 | [2.25](#gs-2-25) | 🟢 | Baker & Leshchinsky – Earth Dam | On Slide's circle Spencer 1.926 vs Slide 1.925 (+0.1%) · on Baker's surface 1.882 vs Baker & Leshchinsky 1.91 (−1.5%) | *covered* — [Slide2 VP42](rocscience.md#vp42) |
 | [2.26](#gs-2-26) | 🟢 | Baker – Planar Homogeneous | Spencer / Janbu / M-P 1.352 vs SLOPE/W's own solve of the identical toe plane 1.352 (0.0%) · vs Baker ≈ 1.35 (+0.1%) | the fixed crest offset controls the answer |
@@ -67,14 +67,14 @@ Full bibliographic details for the author-year citations on this page are on the
 | [2.31](#gs-2-31) | 🟢 | Zhu – Four Layer Slope | Spencer 1.294 vs SLOPE/W 1.299 (−0.4%) · M-P 1.304 vs SLOPE/W 1.310 (−0.5%) | wider spread on the Lowe and Corps side-force assumptions |
 | [2.32](#gs-2-32) | 🟢 | Zhu & Lee – Heterogeneous Slope | Wet Spencer 1.180 vs Slide 1.189 (−0.8%) | |
 | [2.33](#gs-2-33) | 🟢 | Priest – Rigid Blocks | M-P 1.049 vs SLOPE/W 1.049 (0.0%) · Janbu 1.049 vs Priest's hand calculation 1.049 (0.0%) | |
-| [2.34](#gs-2-34) | 🟢 | Yamagami – Stabilizing Piles | Unreinforced Bishop 1.100 vs SLOPE/W 1.102 (−0.2%) · with piles 1.185 vs Yamagami 1.20 (−1.3%) | pile-force conventions differ program to program |
+| [2.34](#gs-2-34) | 🟢 | Yamagami – Stabilizing Piles | Unreinforced Bishop 1.101 vs SLOPE/W 1.102 (−0.1%) · with piles 1.186 vs Yamagami 1.20 (−1.2%) | pile-force conventions differ program to program |
 | [2.35](#gs-2-35) | 🟢 | Pockoski & Duncan – Tie-Back Wall | Bishop 1.142 vs Slide 1.147 (−0.4%) · Spencer 1.140 vs Slide 1.145 (−0.4%) · Spencer 1.140 vs SLOPE/W 1.135 (+0.4%) | *covered* — [Slide2 VP58](rocscience.md#vp58); SLOPE/W's own file solves Spencer only, so the SLOPE/W Bishop value is the one Pockoski & Duncan report |
 | [2.36](#gs-2-36) | 🟢 | Pockoski & Duncan – Reinforcement | Janbu 0.579 vs SLOPE/W's own Janbu 0.575 (+0.7%) · Corps / Lowe 0.577 vs SLOPE/W's Lowe 0.587 (−1.7%) | *covered* — [Slide2 VP59](rocscience.md#vp59); under-designed, so every published factor of safety is below 1 |
 | [2.37](#gs-2-37) | 🟢 | Pockoski & Duncan – Soil Nails | Spencer 1.009 vs SLOPE/W's own 1.000 (+0.9%) · vs Slide 1.009 (0.0%) | *covered* — [Slide2 VP60](rocscience.md#vp60) |
 | [2.38](#gs-2-38) | 🟢 | Loukidis – Seismic Coefficient | Spencer 1.001 in both cases vs SLOPE/W 1.00 (+0.1%) | |
 | [2.39](#gs-2-39) | 🟢 | Loukidis – Seismic Coefficient #2 | Spencer FS 1.001 at the paper's k꜀ = 0.155 vs Loukidis 1.000 (+0.1%) | *covered* — [Slide2 VP63](rocscience.md#vp63); the `critical_kc` analysis also solves k꜀ directly, landing inside the paper's rigorous bounds |
-| [2.40](#gs-2-40) | 🟢 | Rapid Drawdown – Walter Bouldin Dam | Spencer 1.047 vs the published DWW 1.04 (+0.7%) · vs SLOPE/W's Spencer 1.026 (+2.0%) · SLOPE/W's own model on its critical circle: Spencer 1.023 vs SLOPE/W 1.026 (−0.3%) | Duncan-Wright-Wong 3-stage |
-| [2.41](#gs-2-41) | 🟢 | Rapid Drawdown – USACE Benchmark | Spencer 1.434 vs the published 1.44 (−0.4%) · Bishop 1.432 vs 1.44 (−0.6%) · SLOPE/W's own model on its critical circle: Spencer 1.434 vs SLOPE/W 1.461 (−1.8%) | Duncan-Wright-Wong 3-stage, on the specified circle; SLOPE/W's answer sits above USACE's and Slide2's |
+| [2.40](#gs-2-40) | 🟢 | Rapid Drawdown – Walter Bouldin Dam | Spencer 1.048 vs the published DWW 1.04 (+0.8%) · vs SLOPE/W's Spencer 1.026 (+2.1%) · SLOPE/W's own model on its critical circle: Spencer 1.023 vs SLOPE/W 1.026 (−0.3%) | Duncan-Wright-Wong 3-stage |
+| [2.41](#gs-2-41) | 🟢 | Rapid Drawdown – USACE Benchmark | Spencer 1.435 vs the published 1.44 (−0.3%) · Bishop 1.432 vs 1.44 (−0.6%) · SLOPE/W's own model on its critical circle: Spencer 1.434 vs SLOPE/W 1.461 (−1.8%) | Duncan-Wright-Wong 3-stage, on the specified circle; SLOPE/W's answer sits above USACE's and Slide2's |
 | [2.42](#gs-2-42) | 🟢 | Rapid Drawdown – Pumped Storage Dam | Spencer 1.527 vs SLOPE/W 1.550 (−1.5%) · vs DWW 1.56 (−2.1%) · SLOPE/W's own model on its critical circle: M-P 1.538 vs SLOPE/W 1.550 (−0.8%) | Duncan-Wright-Wong 3-stage |
 | [2.43](#gs-2-43) | 🟢 | Rapid Drawdown – Pilarcitos Dam | Spencer 1.044 vs Slide 1.043 (+0.1%) · vs DWW 1.05 (−0.6%) · SLOPE/W's own model on its critical circle: M-P 1.050 vs SLOPE/W 1.050 (0.0%) | Duncan-Wright-Wong 3-stage |
 | [2.44](rocscience.md#vp75) | 🟢 | Probability – James Bay Case History | Bishop free search 1.424 vs Duncan & Wright 1.45 (−1.8%) · vs SLOPE/W 1.46 (−2.5%) | *covered* (deterministic); probabilistic case *blocked* — the 8 Bishop analyses are a pure spatial-averaging study differing *only* in a `SamplingDistance` (autocorrelation length): every-slice (0 m) / 30 / 40 / 50 / 80 / 100 m / none, over one set of plain σ's (marine-clay c σ = 8.14, lacustrine c σ = 8.65, fill γ and φ σ = 1). SLOPE/W's own results trace the variance-reduction curve directly: mean FS ≈ 1.46 throughout, **σ_F 0.065 → 0.215** and **PF 0 → 1.45%** as the averaging length grows. Only the "no spatial consideration" point-variance case (σ_F 0.215, PF 1.45%) is reproducible; the other seven vary a spatial-averaging length, and XSLOPE has no autocorrelation-length input — the same absence [Slide2 #33](rocscience.md#vp33) names |
@@ -82,8 +82,8 @@ Full bibliographic details for the author-year citations on this page are on the
 | [2.46](#gs-2-46) | 🟢 | Eurocode 7 – Earth Dam | M-P free search 1.073 vs SLOPE/W's composite minimum 1.091 (−1.6%) · Bishop free search 1.075 vs Bishop 1.07 in *Smith's Elements of Soil Mechanics* (+0.5%) | DA1-C2 factors with pore pressures from XSLOPE's own finite-element seepage |
 | [2.47](#gs-2-47) | <span class="nodata">⊘</span> | Compound Strength vs Anisotropic Function | | *blocked* — needs a dip-relative strength model |
 | [T01](#seepw-t01) | 🟢 | SEEP/W – Simulating consolidation | Center excess pore pressure within 0.02 kPa of the Terzaghi closed form at 25 / 50 / 75% consolidation (t = 150 / 604 / 1460 s; 9.96 / 7.78 / 3.95 kPa) — 0.2% of the 10 kPa initial excess | saturated storage S<sub>s</sub>, where SEEP/W's ten exponential time steps lag the closed form at late time |
-| [T02](#seepw-t02) | 🟢 | SEEP/W – Infiltration into dry soil | Wetted zone behind the front within 0.03 m of SEEP/W head at t = 46,800 s (0.4% of the 8 m suction step) | unsaturated storage C(ψ) and van Genuchten–Mualem k<sub>r</sub>(ψ) — the mid-front crossing sits 0.02 m deeper than SEEP/W's (lumped- versus consistent-mass front diffusion) |
-| [T03](#seepw-t03) | 🟢 | SEEP/W – Rapid drawdown | Interior total head tracks SEEP/W within 0.10–0.20 m through the 30-day drawdown (1.3–2.5% of the 8 m drawdown); the published factor-of-safety-vs-time curve is reproduced at every saved step of both drawdown rates | both drawdown rates; the reference columns are the vendor's own solved `node.csv` field, sampled with the same probe used on XSLOPE's, and its solved minimum factor of safety per step |
+| [T02](#seepw-t02) | 🟢 | SEEP/W – Infiltration into dry soil | Wetted zone behind the front within 0.02 m of SEEP/W head at t = 46,800 s (0.3% of the 8 m suction step) | unsaturated storage C(ψ) and van Genuchten–Mualem k<sub>r</sub>(ψ) — the mid-front crossing sits 0.01 m deeper than SEEP/W's (lumped- versus consistent-mass front diffusion) |
+| [T03](#seepw-t03) | 🟢 | SEEP/W – Rapid drawdown | Interior total head tracks SEEP/W within 0.09–0.20 m through the 30-day drawdown (1.1–2.5% of the 8 m drawdown); the published factor-of-safety-vs-time curve is reproduced at every saved step of both drawdown rates | both drawdown rates; the reference columns are the vendor's own solved `node.csv` field, sampled with the same probe used on XSLOPE's, and its solved minimum factor of safety per step |
 | [T04](#seepw-t04) | 🟢 | SEEP/W – Leakage from pond with clay liner | Interior head within ±0.02 m of SEEP/W at the near-steady leaking state (0.3% of the 6.5 m pond head) · 0.08–0.14 m low mid-fill (2.1% at worst) | the residual is in the filling *rate*, on a problem whose timing the saturated-only storage convention governs outright |
 | [T05](#seepw-t05) | 🟢 | SEEP/W – Mineral heap leaching | Head within 0.003 m of SEEP/W at the initial frame and 0.07 m at the high-rate near-steady, over the checked stations | specified-flux (Neumann) top boundary on a gravity-drained unsaturated column, the van Genuchten pair fitted to the vendor's conductivity table over the suctions the column reaches |
 | [T06](#seepw-t06) | <span class="nodata">⊘</span> | SEEP/W – Infiltration into multi-layered system | The 14-layer infiltration leg needs a measured, non-steady per-layer initial condition no steady solve returns, and a unit-gradient (free-drainage) base boundary that is not in the solver's boundary-condition set. The drainage leg is hysteretic, and XSLOPE carries one retention curve per material. | *blocked* |
@@ -138,7 +138,7 @@ ACADS benchmark 1(c): a non-homogeneous three-layer slope analyzed for its criti
 | Method | XSLOPE | SLOPE/W | ACADS |
 |---|---|---|---|
 | Bishop | 1.403 | 1.414 (−0.8%) | 1.39 (+0.9%) |
-| Morgenstern-Price | 1.371 | 1.382 (−0.8%) | 1.39 (−1.4%) |
+| Morgenstern-Price | 1.372 | 1.382 (−0.7%) | 1.39 (−1.3%) |
 
 **Sources:** GeoStudio SLOPE/W Verification Manual §2.3; Donald, I.B. & Giam, P. (1989), ACADS.
 
@@ -291,7 +291,7 @@ A homogeneous 20 m, 1.5:1 slope in total-stress soil (Arai & Tagyo 1985, example
 | Method | XSLOPE | SLOPE/W | Arai & Tagyo |
 |---|---|---|---|
 | Bishop's Simplified | 1.404 | 1.417 (−0.9%) | 1.451 (−3.2%) |
-| Morgenstern-Price | 1.400 | 1.414 (−1.0%) | 1.451 (−3.5%) |
+| Morgenstern-Price | 1.401 | 1.414 (−0.9%) | 1.451 (−3.4%) |
 
 The full six-method set for this shared input is tabulated with [VP14](rocscience.md#vp14).
 
@@ -307,7 +307,9 @@ Arai & Tagyo (1985) example 3: a homogeneous slope with a water table, verifying
 
 | Method | XSLOPE | SLOPE/W | Slide | Arai & Tagyo | Note |
 |---|---|---|---|---|---|
-| Bishop | 1.112 | 1.190 (−6.6%) | 1.118 (−0.5%) | 1.138 (−2.3%) | Arai & Tagyo's own Bishop is the originating reference; SLOPE/W is the outlier of the four sources |
+| Bishop | 1.113 | 1.190 (−6.5%) | 1.118 (−0.4%) | 1.138 (−2.2%) | Arai & Tagyo's own Bishop is the originating reference; SLOPE/W is the outlier of the four sources |
+
+SLOPE/W's own file starts the piezometric line at x = 30, so its 1.190 has no water left of there, while the manual's Figure 34 and the other sources draw the line along the toe.
 
 **Sources:** GeoStudio SLOPE/W Verification Manual §2.12; Arai & Tagyo (1985).
 
@@ -321,7 +323,7 @@ A four-layer slope with no water (Greco 1996, example 4 / Yamagami & Ueta 1988),
 
 | Method | XSLOPE | SLOPE/W | Greco |
 |---|---|---|---|
-| Spencer / M-P | 1.429 | 1.389 (+2.9%) | 1.40–1.42 |
+| Spencer / M-P | 1.430 | 1.389 (+3.0%) | 1.40–1.42 |
 
 **Sources:** GeoStudio SLOPE/W Verification Manual §2.13; [Greco (1996)](https://doi.org/10.1061/(ASCE)0733-9410(1996)122:7(517)), [Yamagami & Ueta (1988)](https://doi.org/10.1201/9781003763291-97).
 
@@ -393,16 +395,16 @@ same Borges & Cardoso Case 2.
 
 | Method | XSLOPE | SLOPE/W | Borges & Cardoso | Note |
 |---|:---:|:---:|:---:|---|
-| Morgenstern-Price | 1.153 | 1.171 (−1.5%) | 1.15 (+0.3%) | — |
-| Bishop | 1.155 | 1.170 (−1.3%) | — | — |
-| Janbu | 1.329 | 1.233 | — | XSLOPE's f₀-corrected value against the manual's uncorrected Janbu column — not a same-method pairing |
+| Morgenstern-Price | 1.155 | 1.171 (−1.4%) | 1.15 (+0.4%) | — |
+| Bishop | 1.156 | 1.170 (−1.2%) | — | — |
+| Janbu | 1.334 | 1.233 | — | XSLOPE's f₀-corrected value against the manual's uncorrected Janbu column — not a same-method pairing |
 
 The comparison runs on SLOPE/W's own critical circle, which a grid search confirms is
 also XSLOPE's critical.
 
 **Sources:** GeoStudio SLOPE/W Verification Manual §2.18; Borges & Cardoso (2002).
 
-<!-- test: file=files/geostudio/gs2_18.xlsx, type=single_circle, num_slices=60, fs_bishop=1.155, fs_spencer=1.148, fs_mprice=1.153, fs_janbu=1.329, benchmark=GS-2.18 -->
+<!-- test: file=files/geostudio/gs2_18.xlsx, type=single_circle, num_slices=60, fs_bishop=1.156, fs_spencer=1.150, fs_mprice=1.155, fs_janbu=1.334, benchmark=GS-2.18 -->
 
 ### 🟢 2.22 — Cannon Dam #2 {#gs-2-22}
 
@@ -420,23 +422,23 @@ Mohr-Coulomb materials with no piezometric line, taken from the Slide2 manual's 
 | Surface | Center (x, y), radius (m) | XSLOPE M-P | SLOPE/W M-P | XSLOPE Bishop | Slide2 Bishop (Table 35.2) | Hassan & Wolff |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
 | Fig. 7 A | (320.2, 313.3), 168.0 | 2.560 | 2.560 (0.0%) | 2.549 | 2.551 (−0.1%) | 2.753 |
-| Fig. 7 B | (295.2, 277.6), 121.3 | 2.803 | 2.806 (−0.1%) | 2.815 | 2.820 (−0.2%) | 2.352 |
-| Fig. 7 C | (303.7, 310.2), 154.3 | 2.769 | 2.771 (−0.1%) | 2.779 | 2.777 (+0.1%) | 2.523 |
+| Fig. 7 B | (295.2, 277.6), 121.3 | 2.804 | 2.806 (−0.1%) | 2.815 | 2.820 (−0.2%) | 2.352 |
+| Fig. 7 C | (303.7, 310.2), 154.3 | 2.770 | 2.771 (0.0%) | 2.779 | 2.777 (+0.1%) | 2.523 |
 | Fig. 7 D | (322.2, 310.2), 164.8 | 2.589 | 2.589 (0.0%) | 2.577 | 2.583 (−0.2%) | 2.457 |
 | Fig. 7 E | (327.7, 324.0), 176.9 | 2.703 | 2.703 (0.0%) | 2.690 | 2.692 (−0.1%) | 2.602 |
 | Fig. 8 B | (304.2, 307.9), 152.5 | 2.671 | 2.673 (−0.1%) | 2.673 | 2.672 (0.0%) | 2.995 |
 | Fig. 8 F | (313.1, 304.8), 144.4 | 3.581 | 3.586 (−0.1%) | 3.591 | 3.598 (−0.2%) | 3.916 |
-| Fig. 8 G | (314.9, 305.6), 139.8 | 6.059 | 6.069 (−0.2%) | 6.060 | 6.074 (−0.2%) | 10.576 |
-| Fig. 8 H | (316.2, 305.6), 135.1 | 11.561 | 11.583 (−0.2%) | 11.561 | 11.230 (+2.9%) | 6.293 |
+| Fig. 8 G | (314.9, 305.6), 139.8 | 6.060 | 6.069 (−0.1%) | 6.061 | 6.074 (−0.2%) | 10.576 |
+| Fig. 8 H | (316.2, 305.6), 135.1 | 11.562 | 11.583 (−0.2%) | 11.563 | 11.230 (+3.0%) | 6.293 |
 
-XSLOPE's Morgenstern-Price reproduces SLOPE/W's own on all nine surfaces to **0.19%** or
+XSLOPE's Morgenstern-Price reproduces SLOPE/W's own on all nine surfaces to **0.18%** or
 better, and its Bishop reproduces the Slide2 manual's Bishop column to **0.5%** on eight
-of nine (Fig. 8 H, the shallowest and lightest circle, +2.9%). Summed slice weight matches
+of nine (Fig. 8 H, the shallowest and lightest circle, +3.0%). Summed slice weight matches
 SLOPE/W's own per-slice table to **0.13–0.17%** on every surface.
 
 **The paper's printed factors of safety for surfaces G and H read as transposed.**
 Hassan & Wolff print G = 10.576 and H = 6.293, while Slide2 (6.074 / 11.230), SLOPE/W
-(6.069 / 11.583) and XSLOPE (6.059 / 11.561) all agree on the opposite ordering, the one a
+(6.069 / 11.583) and XSLOPE (6.060 / 11.562) all agree on the opposite ordering, the one a
 nested sequence of shrinking circles in a cohesion-dominated fill must follow. Reversing the
 paper's two rows moves XSLOPE's residuals against them from −42.7% / +83.7% to −3.7% / +9.3%.
 
@@ -448,14 +450,14 @@ off this one: carried onto it, the same nine surfaces cut 33–372% too much wei
 §35 (Tables 35.1, 35.2); Hassan & Wolff (1999).
 
 <!-- test: file=files/geostudio/gs2_22.xlsx, type=single_circle, circle_index=0, num_slices=50, fs_mprice=2.560, fs_bishop=2.549, benchmark=GS-2.22-f7a -->
-<!-- test: file=files/geostudio/gs2_22.xlsx, type=single_circle, circle_index=1, num_slices=50, fs_mprice=2.803, fs_bishop=2.815, benchmark=GS-2.22-f7b -->
-<!-- test: file=files/geostudio/gs2_22.xlsx, type=single_circle, circle_index=2, num_slices=50, fs_mprice=2.769, fs_bishop=2.779, benchmark=GS-2.22-f7c -->
+<!-- test: file=files/geostudio/gs2_22.xlsx, type=single_circle, circle_index=1, num_slices=50, fs_mprice=2.804, fs_bishop=2.815, benchmark=GS-2.22-f7b -->
+<!-- test: file=files/geostudio/gs2_22.xlsx, type=single_circle, circle_index=2, num_slices=50, fs_mprice=2.770, fs_bishop=2.779, benchmark=GS-2.22-f7c -->
 <!-- test: file=files/geostudio/gs2_22.xlsx, type=single_circle, circle_index=3, num_slices=50, fs_mprice=2.589, fs_bishop=2.577, benchmark=GS-2.22-f7d -->
 <!-- test: file=files/geostudio/gs2_22.xlsx, type=single_circle, circle_index=4, num_slices=50, fs_mprice=2.703, fs_bishop=2.690, benchmark=GS-2.22-f7e -->
 <!-- test: file=files/geostudio/gs2_22.xlsx, type=single_circle, circle_index=5, num_slices=50, fs_mprice=2.671, fs_bishop=2.673, benchmark=GS-2.22-f8b -->
 <!-- test: file=files/geostudio/gs2_22.xlsx, type=single_circle, circle_index=6, num_slices=50, fs_mprice=3.581, fs_bishop=3.591, benchmark=GS-2.22-f8f -->
-<!-- test: file=files/geostudio/gs2_22.xlsx, type=single_circle, circle_index=7, num_slices=50, fs_mprice=6.059, fs_bishop=6.060, tolerance=0.02, benchmark=GS-2.22-f8g -->
-<!-- test: file=files/geostudio/gs2_22.xlsx, type=single_circle, circle_index=8, num_slices=50, fs_mprice=11.561, fs_bishop=11.561, tolerance=0.03, benchmark=GS-2.22-f8h -->
+<!-- test: file=files/geostudio/gs2_22.xlsx, type=single_circle, circle_index=7, num_slices=50, fs_mprice=6.060, fs_bishop=6.061, tolerance=0.02, benchmark=GS-2.22-f8g -->
+<!-- test: file=files/geostudio/gs2_22.xlsx, type=single_circle, circle_index=8, num_slices=50, fs_mprice=11.562, fs_bishop=11.563, tolerance=0.03, benchmark=GS-2.22-f8h -->
 
 ### 🟢 2.23 — Li & Lumb – Reliability Index {#gs-2-23}
 
@@ -467,8 +469,8 @@ The [Li & Lumb (1987)](https://doi.org/10.1139/t87-068) / Hassan & Wolff (1999) 
 
 | Quantity | XSLOPE | Hassan & Wolff | SLOPE/W (min-β search) | Note |
 |---|:---:|:---:|:---:|---|
-| Bishop (deterministic FS) | 1.333 | 1.334 (−0.1%) | 1.190 | SLOPE/W searches for the minimum β across surfaces, not on this one |
-| Reliability index β_ln | 2.282 | 2.336 (−2.3%) | 2.04 | — |
+| Bishop (deterministic FS) | 1.334 | 1.334 (0.0%) | 1.190 | SLOPE/W searches for the minimum β across surfaces, not on this one |
+| Reliability index β_ln | 2.284 | 2.336 (−2.2%) | 2.04 | — |
 
 **Sources:** GeoStudio SLOPE/W Verification Manual §2.23; Li & Lumb (1987), Hassan & Wolff (1999).
 
@@ -590,7 +592,7 @@ Zhu, Lee & Jiang's four-layer slope with a water table, a 5 m dry tension crack,
 | Bishop | 1.278 | 1.284 (−0.5%) |
 | Spencer | 1.294 | 1.299 (−0.4%) |
 | Morgenstern-Price | 1.304 | 1.310 (−0.5%) |
-| Lowe-Karafiath | 1.296 | 1.283 (+1.0%) |
+| Lowe-Karafiath | 1.297 | 1.283 (+1.1%) |
 | Corps of Engineers | 1.404 | 1.368 (+2.6%) |
 
 The wider spread is confined to the Lowe-Karafiath and Corps side-force assumptions.
@@ -649,8 +651,8 @@ A homogeneous slope stabilized by a row of micro-piles, verifying pile-reinforce
 
 | Method | XSLOPE | SLOPE/W | Slide | Yamagami |
 |---|---|---|---|---|
-| Bishop (no pile) | 1.100 | 1.102 (−0.2%) | — | — |
-| Bishop (with piles) | 1.185 | 1.223 (−3.1%) | 1.193 (−0.7%) | 1.20 (−1.3%) |
+| Bishop (no pile) | 1.101 | 1.102 (−0.1%) | — | — |
+| Bishop (with piles) | 1.186 | 1.223 (−3.0%) | 1.193 (−0.6%) | 1.20 (−1.2%) |
 
 The reinforced factor of safety spreads because pile-force conventions differ program to
 program.
@@ -780,7 +782,7 @@ The Walter Bouldin Dam is a rolled earthfill dam that failed during a rapid draw
 
 | Method | XSLOPE | SLOPE/W | DWW |
 |---|:---:|:---:|:---:|
-| DWW 3-stage (Spencer) | 1.047 | 1.026 (+2.0%) | 1.04 (+0.7%) |
+| DWW 3-stage (Spencer) | 1.048 | 1.026 (+2.1%) | 1.04 (+0.8%) |
 | DWW 3-stage (Bishop) | — | 1.017 | — |
 | DWW 3-stage (Spencer), SLOPE/W's own model on its critical circle | 1.023 | 1.026 (−0.3%) | — |
 
@@ -803,7 +805,7 @@ A homogeneous embankment dam rapid-drawdown benchmark from USACE EM 1110-2-1902 
 | Method | XSLOPE | USACE | SLOPE/W |
 |---|---|---|---|
 | Bishop | 1.432 | 1.44 (−0.6%) | — |
-| Spencer | 1.434 | 1.44 (−0.4%) | — |
+| Spencer | 1.435 | 1.44 (−0.3%) | — |
 | Spencer, SLOPE/W's own model on its critical circle | 1.434 | — | 1.461 (−1.8%) |
 
 The last row is SLOPE/W's own model, read from its file with the
@@ -972,9 +974,9 @@ off the analytical curve while XSLOPE's open circles lie on it.
 **Sources:** GeoStudio SEEP/W example "Simulating Consolidation with SEEP/W"; Terzaghi
 (1943), *Theoretical Soil Mechanics*, Eq. 17.3.
 
-<!-- test: file=files/geostudio/gs2_cons.xlsx, type=tseep_head, target_size=0.001, time=150, max_head_change_frac=0.02, points=0.005:0.0125:100.9073;0.005:0.025:101.0165;0.005:0.0375:100.9073, tolerance=0.02, benchmark=SEEPW-CONS-t150 -->
-<!-- test: file=files/geostudio/gs2_cons.xlsx, type=tseep_head, target_size=0.001, time=604, max_head_change_frac=0.02, points=0.005:0.0125:100.5683;0.005:0.025:100.7928;0.005:0.0375:100.5683, tolerance=0.02, benchmark=SEEPW-CONS-t604 -->
-<!-- test: file=files/geostudio/gs2_cons.xlsx, type=tseep_head, target_size=0.001, time=1460, max_head_change_frac=0.02, points=0.005:0.0125:100.2834;0.005:0.025:100.4008;0.005:0.0375:100.2834, tolerance=0.02, benchmark=SEEPW-CONS-t1460 -->
+<!-- test: file=files/geostudio/gs2_cons.xlsx, type=tseep_head, target_size=0.001, time=150, max_head_change_frac=0.02, points=0.005:0.0125:100.9073;0.005:0.025:101.0165;0.005:0.0375:100.9073, tolerance=0.02, precision=tolerance, precision_reason=the tag holds the closed-form value and the solve differs from it by the discretization error the tolerance covers, benchmark=SEEPW-CONS-t150 -->
+<!-- test: file=files/geostudio/gs2_cons.xlsx, type=tseep_head, target_size=0.001, time=604, max_head_change_frac=0.02, points=0.005:0.0125:100.5683;0.005:0.025:100.7928;0.005:0.0375:100.5683, tolerance=0.02, precision=tolerance, precision_reason=the tag holds the closed-form value and the solve differs from it by the discretization error the tolerance covers, benchmark=SEEPW-CONS-t604 -->
+<!-- test: file=files/geostudio/gs2_cons.xlsx, type=tseep_head, target_size=0.001, time=1460, max_head_change_frac=0.02, points=0.005:0.0125:100.2834;0.005:0.025:100.4008;0.005:0.0375:100.2834, tolerance=0.02, precision=tolerance, precision_reason=the tag holds the closed-form value and the solve differs from it by the discretization error the tolerance covers, benchmark=SEEPW-CONS-t1460 -->
 
 ### 🟢 SEEPW-T02 — Verification: infiltration into dry soil {#seepw-t02}
 
@@ -992,17 +994,17 @@ returns the dry column directly.
 The comparison is against SEEP/W's own `node.csv` pressure field at the final time; the
 published external reference is the [Warrick, Lomen & Yates (1985)](https://doi.org/10.2136/sssaj1985.03615995004900010006x)
 semi-analytical profile. XSLOPE reproduces the **wetted zone** behind the front to within
-0.028 m of head:
+0.020 m of head:
 
 | y (m) | XSLOPE ψ | SEEP/W ψ (Δ = XSLOPE − SEEP/W) |
 |:---:|:---:|:---:|
-| 0.6 | −0.194 m | −0.166 m (−0.028 m) |
-| 0.7 | −0.074 m | −0.064 m (−0.010 m) |
+| 0.6 | −0.186 m | −0.166 m (−0.020 m) |
+| 0.7 | −0.072 m | −0.064 m (−0.008 m) |
 | 0.8 | −0.021 m | −0.020 m (−0.001 m) |
 | 0.9 | −0.002 m | −0.003 m (+0.001 m) |
 
 Below the front the two agree to 0.002 m. At the front itself the mid-front (ψ = −4 m)
-crossing lands at y = 0.397 in XSLOPE against y = 0.380 in SEEP/W, the expected
+crossing lands at y = 0.393 in XSLOPE against y = 0.380 in SEEP/W, the expected
 **lumped-mass vs consistent-mass** difference: XSLOPE's lumped mass matrix damps the front
 oscillations SEEP/W's own write-up warns about, at the cost of a slightly smeared front. The
 four wetted-zone points are checked at a 0.08 m tolerance, wide enough to carry that offset.
@@ -1010,7 +1012,7 @@ four wetted-zone points are checked at a 0.08 m tolerance, wide enough to carry 
 **Sources:** GeoStudio SEEP/W example "Verification – Infiltration into Dry Soil";
 Warrick, Lomen & Yates (1985), *Soil Sci. Soc. Am. J.* 49.
 
-<!-- test: file=files/geostudio/gs2_infil.xlsx, type=tseep_head, target_size=0.01, time=46800, max_head_change_frac=0.01, points=0.025:0.6:0.4057;0.025:0.7:0.6262;0.025:0.8:0.7786;0.025:0.9:0.8978, tolerance=0.08, benchmark=SEEPW-INF -->
+<!-- test: file=files/geostudio/gs2_infil.xlsx, type=tseep_head, target_size=0.01, time=46800, max_head_change_frac=0.01, points=0.025:0.6:0.4136;0.025:0.7:0.6285;0.025:0.8:0.7789;0.025:0.9:0.8977, tolerance=0.08, benchmark=SEEPW-INF -->
 
 ### 🟢 SEEPW-T03 — Rapid drawdown {#seepw-t03}
 
@@ -1037,12 +1039,12 @@ vendor's own solved `node.csv` field, read with the same probe as XSLOPE's:
 | (20, 5) | IC (full reservoir) | 7.147 m | 7.280 m (−0.13 m) |
 | (25, 5) | IC (full reservoir) | 6.056 m | 6.258 m (−0.20 m) |
 | (30, 3) | IC (full reservoir) | 4.826 m | 5.008 m (−0.18 m) |
-| (20, 5) | slow, t = 1.2 d | 6.409 m | 6.509 m (−0.10 m) |
-| (30, 3) | slow, t = 1.2 d | 4.761 m | 4.914 m (−0.15 m) |
-| (20, 5) | instantaneous, t = 30 d | 3.685 m | 3.808 m (−0.12 m) |
-| (35, 2) | instantaneous, t = 30 d | 2.215 m | 2.331 m (−0.12 m) |
+| (20, 5) | slow, t = 1.2 d | 6.403 m | 6.509 m (−0.11 m) |
+| (30, 3) | slow, t = 1.2 d | 4.760 m | 4.914 m (−0.15 m) |
+| (20, 5) | instantaneous, t = 30 d | 3.679 m | 3.808 m (−0.13 m) |
+| (35, 2) | instantaneous, t = 30 d | 2.244 m | 2.331 m (−0.09 m) |
 
-The interior field tracks SEEP/W to within 0.10–0.20 m of head, 1.3–2.5% of the 8 m
+The interior field tracks SEEP/W to within 0.09–0.20 m of head, 1.1–2.5% of the 8 m
 drawdown, the largest at the t = 0 steady initial condition. XSLOPE runs a little below
 SEEP/W at every station and both rates, so the offset is in the steady field the transient
 starts from; two setup differences remain untranscribed, the vendor's finer quad-dominant core
@@ -1061,37 +1063,37 @@ Each SLOPE/W value below is the vendor's own solved minimum at that step.
 
 | step | t (days) | XSLOPE FS | SLOPE/W FS (Δ) |
 |:---:|:---:|:---:|:---:|
-| 0 | 0 | 1.686 | 1.672 (+0.014) |
+| 0 | 0 | 1.688 | 1.672 (+0.016) |
 | 1 | 0.25 | 0.941 | 0.829 (+0.112) |
-| 2 | 0.63 | 0.998 | 0.965 (+0.033) |
-| 3 | 1.20 | 1.028 | 1.009 (+0.019) |
-| 4 | 2.06 | 1.054 | 1.039 (+0.015) |
-| 5 | 3.37 | 1.079 | 1.065 (+0.014) |
-| 6 | 5.35 | 1.107 | 1.094 (+0.013) |
-| 7 | 8.33 | 1.136 | 1.124 (+0.012) |
-| 8 | 12.85 | 1.168 | 1.157 (+0.011) |
-| 9 | 19.68 | 1.203 | 1.194 (+0.009) |
+| 2 | 0.63 | 0.999 | 0.965 (+0.034) |
+| 3 | 1.20 | 1.029 | 1.009 (+0.020) |
+| 4 | 2.06 | 1.055 | 1.039 (+0.016) |
+| 5 | 3.37 | 1.081 | 1.065 (+0.016) |
+| 6 | 5.35 | 1.108 | 1.094 (+0.014) |
+| 7 | 8.33 | 1.137 | 1.124 (+0.013) |
+| 8 | 12.85 | 1.169 | 1.157 (+0.012) |
+| 9 | 19.68 | 1.204 | 1.194 (+0.010) |
 | 10 | 30.00 | 1.241 | 1.234 (+0.007) |
 
 **Slow drawdown** (reservoir falls 8 → 0 m over 5 days):
 
 | step | t (days) | XSLOPE FS | SLOPE/W FS (Δ) |
 |:---:|:---:|:---:|:---:|
-| 0 | 0 | 1.686 | 1.672 (+0.014) |
-| 1 | 0.25 | 1.585 | 1.579 (+0.006) |
-| 2 | 0.63 | 1.488 | 1.480 (+0.008) |
-| 3 | 1.20 | 1.373 | 1.366 (+0.007) |
-| 4 | 2.06 | 1.243 | 1.236 (+0.007) |
-| 5 | 3.37 | 1.121 | 1.107 (+0.014) |
-| 6 | 5.35 | 1.090 | 1.078 (+0.012) |
-| 7 | 8.33 | 1.125 | 1.114 (+0.011) |
-| 8 | 12.85 | 1.161 | 1.151 (+0.010) |
-| 9 | 19.68 | 1.198 | 1.190 (+0.008) |
-| 10 | 30.00 | 1.237 | 1.231 (+0.006) |
+| 0 | 0 | 1.688 | 1.672 (+0.016) |
+| 1 | 0.25 | 1.586 | 1.579 (+0.007) |
+| 2 | 0.63 | 1.489 | 1.480 (+0.009) |
+| 3 | 1.20 | 1.375 | 1.366 (+0.009) |
+| 4 | 2.06 | 1.244 | 1.236 (+0.008) |
+| 5 | 3.37 | 1.122 | 1.107 (+0.015) |
+| 6 | 5.35 | 1.091 | 1.078 (+0.013) |
+| 7 | 8.33 | 1.126 | 1.114 (+0.012) |
+| 8 | 12.85 | 1.162 | 1.151 (+0.011) |
+| 9 | 19.68 | 1.199 | 1.190 (+0.009) |
+| 10 | 30.00 | 1.238 | 1.231 (+0.007) |
 
 Both curves match in shape: the instantaneous case drops below 1 immediately and climbs
 back as the trapped pore pressures dissipate, the slow case never reaches 1, and both end at
-the same drained state. Nineteen of the twenty-two steps agree to 0.014 or better, all above
+the same drained state. Nineteen of the twenty-two steps agree to 0.016 or better, all above
 SLOPE/W, the sign XSLOPE's lower interior heads predict. The exception is the instantaneous
 case's minimum six hours after drawdown, 0.941 against 0.829, where the slope is held up almost
 entirely by undissipated pore pressure and the head offset weighs most.
@@ -1099,11 +1101,11 @@ entirely by undissipated pore pressure and the head offset weighs most.
 **Sources:** GeoStudio SEEP/W example "Rapid Drawdown" (Seequent).
 
 <!-- test: file=files/geostudio/gs2_rdd_inst.xlsx, type=tseep_head, target_size=0.7, time=0, max_head_change_frac=0.05, points=20:5:7.147;25:5:6.056;30:3:4.826;35:2:3.264, tolerance=0.03, benchmark=SEEPW-RDD-inst-ic -->
-<!-- test: file=files/geostudio/gs2_rdd_inst.xlsx, type=tseep_head, target_size=0.7, time=2592000, max_head_change_frac=0.05, points=20:5:3.685;25:5:3.714;30:3:3.139;35:2:2.215, tolerance=0.03, benchmark=SEEPW-RDD-inst-end -->
-<!-- test: file=files/geostudio/gs2_rdd_slow.xlsx, type=tseep_head, target_size=0.7, time=103638, max_head_change_frac=0.05, points=20:5:6.409;25:5:5.874;30:3:4.761;35:2:3.273, tolerance=0.03, benchmark=SEEPW-RDD-slow-mid -->
-<!-- test: file=files/geostudio/gs2_rdd_slow.xlsx, type=tseep_head, target_size=0.7, time=2592000, max_head_change_frac=0.05, points=20:5:3.721;25:5:3.749;30:3:3.172;35:2:2.240, tolerance=0.03, benchmark=SEEPW-RDD-slow-end -->
-<!-- test: file=files/geostudio/gs2_rdd_inst.xlsx, type=fs_vs_time, method=spencer, target_size=0.7, max_head_change_frac=0.05, num_slices=40, times=0;21600;54259;103638;178298;291181;461858;719916;1110093;1700031;2592000, expected=1.686;0.941;0.998;1.028;1.054;1.079;1.107;1.136;1.168;1.203;1.241, critical_time=21600, min_fs=0.941, tolerance=0.005, benchmark=SEEPW-RDD-inst-fs -->
-<!-- test: file=files/geostudio/gs2_rdd_slow.xlsx, type=fs_vs_time, method=spencer, target_size=0.7, max_head_change_frac=0.05, num_slices=40, times=0;21600;54259;103638;178298;291181;461858;719916;1110093;1700031;2592000, expected=1.686;1.585;1.488;1.373;1.243;1.121;1.090;1.125;1.161;1.198;1.237, critical_time=461858, min_fs=1.090, tolerance=0.005, benchmark=SEEPW-RDD-slow-fs -->
+<!-- test: file=files/geostudio/gs2_rdd_inst.xlsx, type=tseep_head, target_size=0.7, time=2592000, max_head_change_frac=0.05, points=20:5:3.679;25:5:3.721;30:3:3.143;35:2:2.244, tolerance=0.03, benchmark=SEEPW-RDD-inst-end -->
+<!-- test: file=files/geostudio/gs2_rdd_slow.xlsx, type=tseep_head, target_size=0.7, time=103638, max_head_change_frac=0.05, points=20:5:6.403;25:5:5.871;30:3:4.760;35:2:3.273, tolerance=0.03, benchmark=SEEPW-RDD-slow-mid -->
+<!-- test: file=files/geostudio/gs2_rdd_slow.xlsx, type=tseep_head, target_size=0.7, time=2592000, max_head_change_frac=0.05, points=20:5:3.715;25:5:3.757;30:3:3.176;35:2:2.269, tolerance=0.03, benchmark=SEEPW-RDD-slow-end -->
+<!-- test: file=files/geostudio/gs2_rdd_inst.xlsx, type=fs_vs_time, method=spencer, target_size=0.7, max_head_change_frac=0.05, num_slices=40, times=0;21600;54259;103638;178298;291181;461858;719916;1110093;1700031;2592000, expected=1.688;0.941;0.999;1.029;1.055;1.081;1.108;1.137;1.169;1.204;1.241, critical_time=21600, min_fs=0.941, tolerance=0.005, benchmark=SEEPW-RDD-inst-fs -->
+<!-- test: file=files/geostudio/gs2_rdd_slow.xlsx, type=fs_vs_time, method=spencer, target_size=0.7, max_head_change_frac=0.05, num_slices=40, times=0;21600;54259;103638;178298;291181;461858;719916;1110093;1700031;2592000, expected=1.688;1.586;1.489;1.375;1.244;1.122;1.091;1.126;1.162;1.199;1.238, critical_time=461858, min_fs=1.091, tolerance=0.005, benchmark=SEEPW-RDD-slow-fs -->
 
 ### 🟢 SEEPW-T04 — Leakage from pond with clay liner {#seepw-t04}
 
@@ -1135,9 +1137,9 @@ comparison is SEEP/W's own solved `node.csv`, read with the same probe as on [T0
 | (5, 2) | IC (pre-fill) | 4.000 m | 4.000 m (0.00 m) |
 | (5, 2) | t = 24 d (filling) | 4.055 m | 4.133 m (−0.08 m) |
 | (3, 5) | t = 24 d (filling) | 4.112 m | 4.251 m (−0.14 m) |
-| (5, 2) | t = 240 d (near-steady) | 6.476 m | 6.463 m (+0.01 m) |
-| (10, 3) | t = 240 d (near-steady) | 5.901 m | 5.900 m (+0.00 m) |
-| (15, 4) | t = 240 d (near-steady) | 5.252 m | 5.238 m (+0.01 m) |
+| (5, 2) | t = 240 d (near-steady) | 6.472 m | 6.463 m (+0.01 m) |
+| (10, 3) | t = 240 d (near-steady) | 5.907 m | 5.900 m (+0.01 m) |
+| (15, 4) | t = 240 d (near-steady) | 5.241 m | 5.238 m (+0.00 m) |
 
 The initial condition is exact and the near-steady leaking state tracks SEEP/W to
 **±0.02 m** at every station, 0.3% of the 6.5 m pond head. The largest deltas are on the
@@ -1150,7 +1152,7 @@ unsaturated fill that convention governs the filling rate; the same term sets th
 **Sources:** GeoStudio SEEP/W example "Leakage from Pond with Clay Liner" (Seequent).
 
 <!-- test: file=files/geostudio/gs2_pond.xlsx, type=tseep_head, target_size=0.5, refine_factor=2, time=0, max_head_change_frac=0.05, points=5:2:4.0000;10:3:4.0000;15:4:4.0000, tolerance=0.03, benchmark=SEEPW-POND-ic -->
-<!-- test: file=files/geostudio/gs2_pond.xlsx, type=tseep_head, target_size=0.5, refine_factor=2, time=2.0736e+07, max_head_change_frac=0.05, points=5:2:6.4757;10:3:5.9014;15:4:5.2516, tolerance=0.03, benchmark=SEEPW-POND-end -->
+<!-- test: file=files/geostudio/gs2_pond.xlsx, type=tseep_head, target_size=0.5, refine_factor=2, time=2.0736e+07, max_head_change_frac=0.05, points=5:2:6.4715;10:3:5.9072;15:4:5.2409, tolerance=0.03, benchmark=SEEPW-POND-end -->
 
 ### 🟢 SEEPW-T05 — Mineral heap leaching {#seepw-t05}
 
@@ -1181,8 +1183,8 @@ form, so the comparison is SEEP/W's own solved `node.csv`:
 
 | Frame | XSLOPE total head at y = 2 / 4 / 6 m | Δ vs SEEP/W (bound over the sampled stations) |
 |---|---|---|
-| Initial condition, low rate (t = 0) | 1.2197 / 3.2165 / 5.2190 | within 0.003 m of head |
-| High-rate near-steady (t = 96 h) | 1.8055 / 3.8369 / 5.8370 | within 0.07 m, and 0.001 m at y = 6 m |
+| Initial condition, low rate (t = 0) | 1.2205 / 3.2179 / 5.2179 | within 0.003 m of head |
+| High-rate near-steady (t = 96 h) | 1.8003 / 3.8368 / 5.8370 | within 0.07 m, and 0.001 m at y = 6 m |
 
 SEEP/W's per-station values are Seequent's and are not reproduced, so the comparison column
 carries the bound the frames satisfy. Both unit-gradient plateaus land on SEEP/W's. What stands
@@ -1192,8 +1194,8 @@ side of the same (α, n), which the conductivity fit does not reach.
 
 **Sources:** GeoStudio SEEP/W example "Mineral Heap Leaching" (Seequent).
 
-<!-- test: file=files/geostudio/gs2_heap.xlsx, type=tseep_head, target_size=0.2, time=0, max_head_change_frac=0.05, points=0.1:2:1.2197;0.1:4:3.2165;0.1:6:5.2190, tolerance=0.03, benchmark=SEEPW-HEAP-ic -->
-<!-- test: file=files/geostudio/gs2_heap.xlsx, type=tseep_head, target_size=0.2, time=345600, max_head_change_frac=0.05, points=0.1:2:1.8055;0.1:4:3.8369;0.1:6:5.8370, tolerance=0.03, benchmark=SEEPW-HEAP-end -->
+<!-- test: file=files/geostudio/gs2_heap.xlsx, type=tseep_head, target_size=0.2, time=0, max_head_change_frac=0.05, points=0.1:2:1.2205;0.1:4:3.2179;0.1:6:5.2179, tolerance=0.03, benchmark=SEEPW-HEAP-ic -->
+<!-- test: file=files/geostudio/gs2_heap.xlsx, type=tseep_head, target_size=0.2, time=345600, max_head_change_frac=0.05, points=0.1:2:1.8003;0.1:4:3.8368;0.1:6:5.8370, tolerance=0.03, benchmark=SEEPW-HEAP-end -->
 
 ### ⊘ SEEPW-T06 — Infiltration into multi-layered system {#seepw-t06}
 
@@ -1245,8 +1247,8 @@ XSLOPE's own solved head field with SEEP/W's `node.csv` as the comparison.
 | t (s) | Stage base suction (m) | XSLOPE total head at y = 0.02 / 0.06 / 0.10 m | Nearest SEEP/W `node.csv` frame |
 |---|---|---|---|
 | 46,000 | −0.093 | −0.0932 / −0.0932 / −0.0930 | 46,650 s: −0.0932 / −0.0932 / −0.0931 |
-| 132,000 | −0.134 | −0.1341 / −0.1333 / −0.1187 | 133,130 s: −0.1386 / −0.1333 / −0.1190 |
-| 219,600 | −0.175 | −0.1740 / −0.1562 / −0.1292 | 219,600 s: −0.1740 / −0.1560 / −0.1294 |
+| 132,000 | −0.134 | −0.1341 / −0.1332 / −0.1187 | 133,130 s: −0.1386 / −0.1333 / −0.1190 |
+| 219,600 | −0.175 | −0.1740 / −0.1561 / −0.1292 | 219,600 s: −0.1740 / −0.1560 / −0.1294 |
 
 Both columns carry the same gradient through the sample at every reporting time: 0.0001 m
 apart at the first stage and 0.0002 m at the last, against the 0.102 m the base suction is
@@ -1256,8 +1258,8 @@ not; that accounts for all of the 0.0045 m in that row's first column, and the v
 pre-step frame reads −0.1341 m there, XSLOPE's value to four decimals.
 
 <!-- test: file=files/geostudio/gs2_mso.xlsx, type=tseep_head, target_size=0.004, time=46000, points=0.003:0.02:-0.0932;0.003:0.06:-0.0932;0.003:0.1:-0.0930, tolerance=0.01, benchmark=SEEPW-T07-t46000 -->
-<!-- test: file=files/geostudio/gs2_mso.xlsx, type=tseep_head, target_size=0.004, time=132000, points=0.003:0.02:-0.1341;0.003:0.06:-0.1333;0.003:0.1:-0.1187, tolerance=0.01, benchmark=SEEPW-T07-t132000 -->
-<!-- test: file=files/geostudio/gs2_mso.xlsx, type=tseep_head, target_size=0.004, time=219600, points=0.003:0.02:-0.1740;0.003:0.06:-0.1562;0.003:0.1:-0.1292, tolerance=0.01, benchmark=SEEPW-T07-t219600 -->
+<!-- test: file=files/geostudio/gs2_mso.xlsx, type=tseep_head, target_size=0.004, time=132000, points=0.003:0.02:-0.1341;0.003:0.06:-0.1332;0.003:0.1:-0.1187, tolerance=0.01, benchmark=SEEPW-T07-t132000 -->
+<!-- test: file=files/geostudio/gs2_mso.xlsx, type=tseep_head, target_size=0.004, time=219600, points=0.003:0.02:-0.1740;0.003:0.06:-0.1561;0.003:0.1:-0.1292, tolerance=0.01, benchmark=SEEPW-T07-t219600 -->
 
 **Sources:** GeoStudio SEEP/W example "GeoStudio-PEST – Multistep Outflow" (Seequent).
 

@@ -16,9 +16,12 @@ The fourth check is the other side of the first: OK on an editor that changed
 nothing closes nothing. Every editor used to drop every result on OK, so opening
 Materials just to read it took a loaded transient seepage solution with it, and a
 Save afterwards deleted that solution's files beside the workbook. Each editor is
-opened and accepted unchanged on the transient earth dam: the results stay, no undo
-step is added, the file stays clean, and a redo branch survives. A real edit still
-drops the results.
+opened and accepted unchanged on the transient earth dam and on RS2-51's wall, which
+has no bottom elevation: the results stay, no undo step is added, the file stays
+clean, and a redo branch survives. A real edit still drops the stability result
+(which a seepage solution, kept on edits that cannot change it, is not:
+test/seepage_survives_edits_check.py), a bottom elevation typed, changed or cleared
+in the Profile lines editor among them.
 
 Every window here is built against a scratch settings store
 (``tools.studio_settings``): opening a file appends it to Studio's recent-files list,
@@ -117,15 +120,14 @@ NOOP_MODEL = os.path.join(_REPO, "docs/tutorials/files/xslope_earth_dam_fs_time.
 
 #: RS2-51's geotextile wall: jointed reinforcement lines with a pullout profile the
 #: loader derives (an object with no equality of its own) and a joint word the
-#: Reinforcement editor writes in its own case. Profile lines is left out on it:
-#: the model has no bottom elevation and that editor writes 0 for a blank one, a
-#: real change (queued after 1.1.0).
+#: Reinforcement editor writes in its own case. It has no bottom elevation, which
+#: the Profile lines editor used to write back as 0, a real change on every OK.
 NOOP_WALL = os.path.join(_REPO, "docs/verification/files/rocscience/vp090_fem.xlsx")
 
 
 def _noop_ok(mw):
     """OK on every editor with nothing changed keeps every result and the history;
-    a real edit still drops them."""
+    a real edit still drops the stability result."""
     import shutil
     import tempfile
     from PySide6.QtWidgets import QDialog
@@ -143,7 +145,7 @@ def _noop_ok(mw):
     QDialog.exec = lambda self: 1          # every editor accepted as opened
     try:
         runs = [(model, cat) for cat in CATEGORY_EDITORS]
-        runs += [(wall, cat) for cat in CATEGORY_EDITORS if cat != "profile"]
+        runs += [(wall, cat) for cat in CATEGORY_EDITORS]
         for path, cat in runs:
             mw.doc._dirty = False
             with contextlib.redirect_stdout(io.StringIO()):
@@ -159,7 +161,8 @@ def _noop_ok(mw):
             if len(mw.doc._undo) != n_undo or mw.doc.dirty:
                 fails.append(f"OK on the unchanged {cat} editor added an undo step "
                              f"or marked the file changed ({os.path.basename(path)})")
-        # A redo branch survives an unchanged OK; a real edit still drops results.
+        # A redo branch survives an unchanged OK; a real edit still drops the
+        # stability result, which reads every material property.
         mw.doc._dirty = False
         with contextlib.redirect_stdout(io.StringIO()):
             mw.open_path(model)
@@ -175,7 +178,7 @@ def _noop_ok(mw):
         if not mw.doc._redo:
             fails.append("OK on the unchanged materials editor lost the redo branch")
         keep = object()
-        mw.doc.results["transient_seep"] = keep
+        mw.doc.results["lem_solution"] = keep
         editor = CATEGORY_EDITORS["materials"]
         real_apply = editor.apply
 
@@ -188,12 +191,57 @@ def _noop_ok(mw):
                 mw.edit_category("materials")
         finally:
             editor.apply = real_apply
-        if mw.doc.results.get("transient_seep") is keep:
-            fails.append("a real Materials edit kept a result it should have dropped")
+        if mw.doc.results.get("lem_solution") is keep:
+            fails.append("a real Materials edit kept the stability result")
+        # The bottom elevation is a real edit whichever way it goes: typed on the
+        # wall that has none, changed and cleared on the earth dam's 0.
+        fails += _bottom_edits(mw, [(wall, "-3", -3.0), (model, "-5", -5.0),
+                                    (model, "", None)])
     finally:
         QDialog.exec = real_exec
         mw.doc._dirty = False
         shutil.rmtree(tmp, ignore_errors=True)
+    return fails
+
+
+def _bottom_edits(mw, cases):
+    """Each ``(path, text, want)``: open ``path``, type ``text`` into the Profile
+    lines editor's Max depth field and press OK. The bottom becomes ``want``, an
+    undo step is added, the file is marked changed, and the stability result goes.
+    ``QDialog.exec`` is already patched to accept."""
+    from studio.main_window import CATEGORY_EDITORS
+    fails = []
+    editor = CATEGORY_EDITORS["profile"]
+    real_build = editor.build
+    for path, text, want in cases:
+        name = f"Max depth typed {text!r} on {os.path.basename(path)}"
+        mw.doc._dirty = False
+        with contextlib.redirect_stdout(io.StringIO()):
+            mw.open_path(path)
+        before = mw.doc.slope_data.get("max_depth")
+
+        def typed(sd, parent, select=None, _text=text):
+            dlg = real_build(sd, parent, select=select)
+            dlg._max_depth_edit.setText(_text)
+            return dlg
+        editor.build = typed
+        keep = object()
+        mw.doc.results["lem_solution"] = keep
+        n_undo = len(mw.doc._undo)
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                mw.edit_category("profile")
+        finally:
+            editor.build = real_build
+        got = mw.doc.slope_data.get("max_depth")
+        if got != want:
+            fails.append(f"{name}: the bottom is {got!r} (was {before!r}), "
+                         f"expected {want!r}")
+        if mw.doc.results.get("lem_solution") is keep:
+            fails.append(f"{name}: the stability result was kept")
+        if len(mw.doc._undo) != n_undo + 1 or not mw.doc.dirty:
+            fails.append(f"{name}: no undo step, or the file not marked changed")
+    mw.doc._dirty = False
     return fails
 
 

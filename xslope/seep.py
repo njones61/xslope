@@ -4146,6 +4146,62 @@ def compute_gradient(nodes, elements, head, element_types=None):
     return gradient
 
 
+def steady_series_bc(seep_data, announce=False):
+    """The boundary arrays a STEADY solve applies to a model whose boundary values
+    are bound to tseep time series: ``(bc_type, bc_values, flux_nodal)`` with each
+    series read at its t = 0 value, or None when nothing is bound to a series.
+
+    ``seep_data``'s own arrays keep the bound nodes free (the transient march
+    resolves them at every step), so anything that reads the steady solve's
+    boundaries (the flow trace's inflow and exits) reads them here.
+    :func:`run_seepage_analysis` applies exactly this; ``announce`` prints each
+    reading, as the solve does on its log. Raises SeepInputError when a series'
+    t = 0 value is not carried on ``seep_data``.
+    """
+    _hb = seep_data.get("head_series_bindings") or []
+    _fb = seep_data.get("flux_series_bindings") or []
+    if not (_hb or _fb):
+        return None
+    _unresolved = [b["series"] for b in (_hb + _fb)
+                   if b.get("value_t0") is None]
+    if _unresolved:
+        _names = ", ".join(f"'{s}'" for s in dict.fromkeys(_unresolved))
+        raise SeepInputError(
+            f"Cannot run a STEADY seepage analysis: boundary values are bound "
+            f"to time series ({_names}) whose t = 0 values are not carried on "
+            f"this seep_data. Rebuild it with build_seep_data from the loaded "
+            f"model (so the tseep sheet is in reach), or replace the series "
+            f"name with a number in the seep bc sheet.")
+    _nodes_y = np.asarray(seep_data["nodes"], dtype=float)[:, 1]
+    _bt = np.asarray(seep_data["bc_type"]).copy()
+    _bv = np.asarray(seep_data["bc_values"], dtype=float).copy()
+    _fn = seep_data.get("flux_nodal")
+    _fn = (np.zeros(len(_bt)) if _fn is None
+           else np.asarray(_fn, dtype=float).copy())
+    for _b in _hb:
+        _v = float(_b["value_t0"])
+        _mask = _b["mask"]
+        if announce:
+            print(f"Series '{_b['series']}' read at t = 0 for the steady solve: "
+                  f"{_b.get('kind', 'head')} value {_v:g}")
+        if str(_b.get("kind", "head")).strip().lower() == "reservoir":
+            # At the t = 0 level, exactly as a constant reservoir bakes: hold
+            # the submerged nodes. A series read at t = 0 has no history, so
+            # the nodes above the level stay no-flow (or whatever another
+            # boundary makes them).
+            _apply_reservoir_level(_bt, _bv, _mask, _nodes_y, _v)
+        else:
+            _bt[_mask] = 1
+            _bv[_mask] = _v
+    for _b in _fb:
+        _v = float(_b["value_t0"])
+        if announce:
+            print(f"Series '{_b['series']}' read at t = 0 for the steady solve: "
+                  f"flux value {_v:g}")
+        _fn = _fn + np.asarray(_b["unit_flux_nodal"], dtype=float) * _v
+    return _bt, _bv, _fn
+
+
 def run_seepage_analysis(seep_data, tol=1e-6, closure_tol=1e-3, max_iter=400):
     """
     Standalone function to run seep analysis.
@@ -4224,46 +4280,7 @@ def run_seepage_analysis(seep_data, tol=1e-6, closure_tol=1e-3, max_iter=400):
     # behind it. Never silent: each reading is announced on the log. The overlay
     # works on copies, so the caller's seep_data stays untouched (its arrays keep
     # the binding nodes free, as the transient path expects).
-    _hb = seep_data.get("head_series_bindings") or []
-    _fb = seep_data.get("flux_series_bindings") or []
-    _bc_overlay = None
-    if _hb or _fb:
-        _unresolved = [b["series"] for b in (_hb + _fb)
-                       if b.get("value_t0") is None]
-        if _unresolved:
-            _names = ", ".join(f"'{s}'" for s in dict.fromkeys(_unresolved))
-            raise SeepInputError(
-                f"Cannot run a STEADY seepage analysis: boundary values are bound "
-                f"to time series ({_names}) whose t = 0 values are not carried on "
-                f"this seep_data. Rebuild it with build_seep_data from the loaded "
-                f"model (so the tseep sheet is in reach), or replace the series "
-                f"name with a number in the seep bc sheet.")
-        _nodes_y = np.asarray(seep_data["nodes"], dtype=float)[:, 1]
-        _bt = np.asarray(seep_data["bc_type"]).copy()
-        _bv = np.asarray(seep_data["bc_values"], dtype=float).copy()
-        _fn = seep_data.get("flux_nodal")
-        _fn = (np.zeros(len(_bt)) if _fn is None
-               else np.asarray(_fn, dtype=float).copy())
-        for _b in _hb:
-            _v = float(_b["value_t0"])
-            _mask = _b["mask"]
-            print(f"Series '{_b['series']}' read at t = 0 for the steady solve: "
-                  f"{_b.get('kind', 'head')} value {_v:g}")
-            if str(_b.get("kind", "head")).strip().lower() == "reservoir":
-                # At the t = 0 level, exactly as a constant reservoir bakes: hold
-                # the submerged nodes. A series read at t = 0 has no history, so
-                # the nodes above the level stay no-flow (or whatever another
-                # boundary makes them).
-                _apply_reservoir_level(_bt, _bv, _mask, _nodes_y, _v)
-            else:
-                _bt[_mask] = 1
-                _bv[_mask] = _v
-        for _b in _fb:
-            _v = float(_b["value_t0"])
-            print(f"Series '{_b['series']}' read at t = 0 for the steady solve: "
-                  f"flux value {_v:g}")
-            _fn = _fn + np.asarray(_b["unit_flux_nodal"], dtype=float) * _v
-        _bc_overlay = (_bt, _bv, _fn)
+    _bc_overlay = steady_series_bc(seep_data, announce=True)
 
     start_time = time.time()
 

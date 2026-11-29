@@ -679,6 +679,7 @@ def _reinforcement_line_inputs(fem_data, slope_data, line_id):
         "tend1": float(ln.get("tend1", 0.0) or 0.0),
         "tend2": float(ln.get("tend2", 0.0) or 0.0),
         "pullout": ln.get("_pullout_profile"),
+        "embed": ln.get("_embed"),
     }
 
 
@@ -701,6 +702,7 @@ def capacity_envelope(inputs, n=241):
     t_max, lp1, lp2 = inputs["t_max"], inputs["lp1"], inputs["lp2"]
     tend1, tend2 = inputs["tend1"], inputs["tend2"]
     pullout = inputs.get("pullout")
+    embed = inputs.get("embed")
 
     kinks = {0.0, L}
     if pullout is None:
@@ -713,10 +715,23 @@ def capacity_envelope(inputs, n=241):
             s_x = (tend2 + m2 * L - tend1) / (m1 + m2)
             if 0.0 < s_x < L and (tend1 + m1 * s_x) < t_max:
                 kinks.add(s_x)
+    if embed is not None and pullout is None:
+        # On a bar drawn past the ground the ramps run over the ground the bar is
+        # in, so their corners move: take them from the LEM point list, which
+        # finds them there (and adds where the bar enters and leaves the ground).
+        from .fileio import _reinforce_line_points
+        x1, y1 = inputs["x1"], inputs["y1"]
+        kinks = {float(np.hypot(p["X"] - x1, p["Y"] - y1)) for p in
+                 _reinforce_line_points(x1, y1, inputs["x2"], inputs["y2"], t_max,
+                                        float("nan"), lp1, lp2, None, None, tend1,
+                                        tend2, embed=embed)} | {0.0, L}
+    elif embed is not None:
+        kinks.update(v for ab in embed.intervals for v in ab)
     s = np.unique(np.concatenate([np.linspace(0.0, L, n), np.array(sorted(kinks))]))
     T = np.array([reinforce_available_tension(float(v), L - float(v), t_max,
                                               lp1, lp2, tend1, tend2,
-                                              pullout=pullout) for v in s])
+                                              pullout=pullout, embed=embed)
+                  for v in s])
     return s, T
 
 
@@ -1477,6 +1492,54 @@ def _pile_reaction(fem_data, field, sel, node_ids, node_depth, elem_depth):
                      0.0))
 
 
+def _hinge_end_moments(fem_data, sel, n_pile, moment):
+    """The moment profile with each interior node read from the element end that
+    carries the hinge there.
+
+    ``moment`` holds two values per element, head to toe: its upper end's and its
+    lower end's, so every interior node is stated twice, once by each element
+    meeting there. The beam law lets exactly ONE of those two ends release when
+    the moment reaches the capacity (:func:`xslope.fem._pile_hinge_ends`, the
+    solver's own rule, used here so the two cannot differ). That end's moment is
+    the section's: it is held on the capacity once the hinge forms. The other end
+    is elastic, and stands on the capacity only through equilibrium at the node.
+
+    In a state in equilibrium -- every converged field -- the two ends agree (to
+    a part in 10^11 on the shipped pile models and FEM-4's runs), and reading
+    either is the same.
+    In the at-failure capture they need not: it is the iterate the capture solve
+    was stopped at, not a state in equilibrium, and on FEM-4's tip-fixed piles the
+    elastic ends stood at up to 2,684 times the capacity while every hinged end sat
+    on it. So both values at a node are replaced by the hinge end's, and the
+    profile, its peak and the utilization read from it state the moment the
+    section carries. The head and the toe have one element end each and are read
+    as they are.
+
+    Returns a new array; ``moment`` is not modified. Where the elements do not
+    meet node to node as the solver's rule expects, the profile is returned as it
+    was given.
+    """
+    from .fem import _pile_hinge_ends
+
+    elem_nodes = fem_data.get("pile_elem_nodes")
+    if elem_nodes is None or len(elem_nodes) != n_pile or len(sel) < 2:
+        return moment
+    ends = _pile_hinge_ends(elem_nodes, n_pile)
+    out = np.array(moment, dtype=float, copy=True)
+    for k in range(len(sel) - 1):
+        a, b = int(sel[k]), int(sel[k + 1])
+        # Element a's end 1 and element b's end 0 are the two ends at this node,
+        # in the order the profile above lays them out.
+        if int(elem_nodes[a][1]) != int(elem_nodes[b][0]):
+            return moment
+        hinge_a, hinge_b = bool(ends[a, 1]), bool(ends[b, 0])
+        if hinge_a == hinge_b:
+            continue
+        value = out[2 * k + 1] if hinge_a else out[2 * k + 2]
+        out[2 * k + 1] = out[2 * k + 2] = value
+    return out
+
+
 def pile_profile(fem_data, solution, pile_index, slope_data=None,
                  field_state="converged", failure_solution=None):
     """Everything the detail view draws for one pile, ordered head to toe.
@@ -1645,6 +1708,7 @@ def pile_profile(fem_data, solution, pile_index, slope_data=None,
         moment_depth[2 * k + 1] = end_depth[k + 1]
         moment[2 * k] = fm[k, 0]
         moment[2 * k + 1] = -fm[k, 1]
+    moment = _hinge_end_moments(fem_data, sel, n_pile, moment)
 
     # Lateral soil reaction per unit length. Where the elements carry a midside
     # node each one reports its own, from the distributed load its deflected

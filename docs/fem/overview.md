@@ -9,8 +9,18 @@ The finite element method (FEM) removes the central assumption of limit equilibr
 the engineer already knows the shape and location of the failure surface. Instead of imposing a
 surface and checking equilibrium on it, the FEM solves the stress-strain problem over the whole
 slope domain and lets the failure mechanism emerge where the soil actually runs out of strength
-(Griffiths & Lane, 1999; Duncan, 1996). Stress redistributes as elements yield, and the shear band
+(Griffiths & Lane, 1999; Dawson et al., 1999). Stress redistributes as elements yield, and the shear band
 that develops is an output rather than an input.
+
+The figure shows the difference on a two-layer clay slope, the sample file
+[xslope_simple_mult_layers_clay_fem.xlsx](files/xslope_simple_mult_layers_clay_fem.xlsx): a 20 ft embankment
+($c$ = 400 psf) on a 10 ft foundation ($c$ = 800 psf), both with $\phi = 0$, over a firm base. Limit equilibrium
+searches circles for the critical one. Strength reduction is given no surface, and its shear band forms in nearly the
+same place, at a factor of safety within 2% of Spencer's.
+
+<!-- test: file=files/xslope_simple_mult_layers_clay_fem.xlsx, type=fem_ssrm, expected_fs=1.223, element_type=tri6, target_size=2, tolerance=0.01, f_min=1.0, f_max=2.0, criterion=non_convergence, max_iter=12000, f_stand=1.21875, f_fail=1.2265625, check=edges, expected_elements=1581, expected_nodes=3306, benchmark=FEM-clay-two-layer -->
+
+![Spencer's critical circle and the strength-reduction shear band on the two-layer clay slope](images/fem_ssrm_lem_fem.png){width=748}
 
 XSLOPE's implementation is the viscoplastic elastic-perfectly-plastic algorithm of Griffiths &
 Lane (1999) and Smith & Griffiths (2004). The factor of safety comes from the
@@ -22,13 +32,13 @@ equilibrium defines as the ratio of available to mobilized strength; see the [So
 geometry, water and loads come from the same Excel input file the limit-equilibrium solvers read,
 with Young's modulus $E$ and Poisson's ratio $\nu$ added on the **mat** sheet.
 
-A strength reduction run returns the deformed mesh, the shear-strain field and the displacement
-vectors of the failure mechanism:
+A strength reduction run also returns the deformed mesh and the displacement vectors. On the same
+slope, at the last trial that stood:
 
-![plot_fem_results.png](images/plot_fem_results.png){width=800}
+![The deformed mesh and the displacement vectors of the two-layer clay slope at F = 1.219](images/fem_ssrm_mechanism.png){width=617}
 
-Shear strain concentrates along the band where the slope slides; the vectors show the block
-moving out of the face.
+The block above the band moves down and out of the face, bulging at the toe; the soil below and
+behind the band hardly moves.
 
 The same analysis runs point-and-click in [XSLOPE Studio](../studio/index.md): build a mesh, run a
 single trial or an SSRM search (with cancel), and view deformation and shear-strain results. See
@@ -104,6 +114,17 @@ governed by $c$ and $\phi$; $E$ scales the computed displacements but has little
 critical strength reduction factor. Approximate moduli are therefore adequate unless the deformation
 prediction is itself a deliverable.
 
+On the two-layer clay slope at the top of this page, multiplying every $E$ by 0.1 and by 10 gives:
+
+| Stiffness | Factor of safety | Largest displacement at $F$ = 1 |
+|---|:-:|:-:|
+| every $E$ × 0.1 | 1.207 | 1.53 ft |
+| as given: 150,000 psf (embankment), 300,000 psf (foundation) | 1.223 | 0.153 ft |
+| every $E$ × 10 | 1.223 | 0.0153 ft |
+
+A hundredfold change in stiffness moves the factor of safety by about 1%, while the displacements scale with
+$1/E$. With an assumed modulus, only the pattern of the displacements means anything, not their size.
+
 ### Mohr-Coulomb failure criterion
 
 Elastic behavior holds only up to a limit, and for soils that limit is set by the Mohr-Coulomb
@@ -132,7 +153,11 @@ In principal-stress space the yield function is the surface below:
 ![yield_surface.png](images/yield_surface.png)
 
 The six-sided cone bounds the stresses the soil can carry; its faces are the shear limits
-for the different pairs of principal stresses.
+for the different pairs of principal stresses. The cone applies to a two-dimensional model too.
+Plane strain still carries the out-of-plane stress $\sigma_z$, so every point has three principal
+stresses, and the solver checks all three against the cone. The in-plane Mohr circle governs when
+$\sigma_z$ lies between the two in-plane principal stresses; when it lies outside them, the circle
+through $\sigma_z$ reaches the envelope first.
 
 The solver evaluates $f$ at every Gauss point, an integration point inside an element where stress
 is computed; the form it uses is given on the
@@ -637,18 +662,28 @@ three-node triangle (tri3), with one integration point and six degrees of freedo
 affected; the four-node quadrilateral (quad4) is better but still locked.
 
 Quadratic elements — tri6, quad8 and quad9 — have enough degrees of freedom to represent
-incompressible plastic deformation without artificial stiffness. The following are SSRM results for
-the Griffiths & Lane (1999) Example 1 benchmark, with slope height $H$ (homogeneous slope, $c/\gamma H = 0.05$,
-$\phi = 20°$, slope angle 26.57°) at a target mesh size of 5, against an expected FS of about 1.40
-(Griffiths & Lane report 1.4 by FEM; Spencer's method gives 1.376):
+incompressible plastic deformation without artificial stiffness. The table gives SSRM results for
+the [Griffiths & Lane (1999) Example 1](../verification/ssrm.md#verification-griffiths1) slope
+(homogeneous, $c/\gamma H = 0.05$ with slope height $H$, $\phi = 20°$, slope angle 26.57°) on each
+element type at a target mesh size of 5. Every run uses the Non-convergence failure criterion,
+which the Run FEM dialog opens on for a model without joints, and the dialog's other defaults
+(bracket 1.0 to 2.0, tolerance 0.01). Each error is measured against 1.372, the factor of safety
+the verification page reports for this slope on a finer quad8 mesh (target size 3.5); Griffiths &
+Lane report 1.4.
 
-| Element Type | Nodes per Element | SSRM Factor of Safety | Error vs. Reference |
+| Element Type | Nodes per Element | SSRM Factor of Safety | Error vs. 1.372 |
 |:---:|:---:|:---:|:---:|
-| tri3 | 3 | 1.70 | +21% |
-| quad4 | 4 | 1.56 | +11% |
-| **tri6** | **6** | **1.41** | **< 1%** |
-| **quad8** | **8** | **1.41** | **< 1%** |
-| **quad9** | **9** | **1.41** | **< 1%** |
+| tri3 | 3 | 1.762 | +28% |
+| quad4 | 4 | 1.738 | +27% |
+| **tri6** | **6** | **1.395** | **+1.7%** |
+| **quad8** | **8** | **1.379** | **+0.5%** |
+| **quad9** | **9** | **1.402** | **+2.2%** |
+
+<!-- test: file=files/xslope_griffiths1.xlsx, type=fem_ssrm, expected_fs=1.762, element_type=tri3, target_size=5, tolerance=0.01, f_min=1.0, f_max=2.0, criterion=non_convergence, f_stand=1.7578125, f_fail=1.765625, check=edges, expected_elements=545, expected_nodes=312, benchmark=FEM-locking-tri3 -->
+<!-- test: file=files/xslope_griffiths1.xlsx, type=fem_ssrm, expected_fs=1.738, element_type=quad4, target_size=5, tolerance=0.01, f_min=1.0, f_max=2.0, criterion=non_convergence, f_stand=1.734375, f_fail=1.7421875, check=edges, expected_elements=232, expected_nodes=267, benchmark=FEM-locking-quad4 -->
+<!-- test: file=files/xslope_griffiths1.xlsx, type=fem_ssrm, expected_fs=1.395, element_type=tri6, target_size=5, tolerance=0.01, f_min=1.0, f_max=2.0, criterion=non_convergence, f_stand=1.390625, f_fail=1.3984375, check=edges, expected_elements=545, expected_nodes=1168, benchmark=FEM-locking-tri6 -->
+<!-- test: file=files/xslope_griffiths1.xlsx, type=fem_ssrm, expected_fs=1.379, element_type=quad8, target_size=5, tolerance=0.01, f_min=1.0, f_max=2.0, criterion=non_convergence, f_stand=1.375, f_fail=1.3828125, check=edges, expected_elements=232, expected_nodes=765, benchmark=FEM-locking-quad8 -->
+<!-- test: file=files/xslope_griffiths1.xlsx, type=fem_ssrm, expected_fs=1.402, element_type=quad9, target_size=5, tolerance=0.01, f_min=1.0, f_max=2.0, criterion=non_convergence, f_stand=1.3984375, f_fail=1.40625, check=edges, expected_elements=232, expected_nodes=987, benchmark=FEM-locking-quad9 -->
 
 Use quadratic elements for every stress analysis, whether a single trial or a strength-reduction
 search; tri6 is the default. Linear elements lock, and the only place for them is a seepage
@@ -915,7 +950,7 @@ and plastic rotations that describe yielding.
 
 ## References
 
-Duncan, J.M. (1996). State-of-the-art: Limit equilibrium and finite element analysis of slopes. *Journal of Geotechnical Engineering*, 122(7), 577-596.
+Dawson, E.M., Roth, W.H., & Drescher, A. (1999). Slope stability analysis by strength reduction. *Géotechnique*, 49(6), 835-840.
 
 Griffiths, D.V., & Lane, P.A. (1999). Slope stability analysis by finite elements. *Géotechnique*, 49(3), 387-403.
 

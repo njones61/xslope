@@ -248,6 +248,47 @@ def crossings_above_center(Xo, Yo, R, polyline):
     return [p for p in _circle_polyline_all(Xo, Yo, R, polyline) if p.y >= Yo]
 
 
+def _touch_vertices(Xo, Yo, R, polyline):
+    """Interior polyline vertices the circle touches from inside, within tolerance.
+
+    A vertex qualifies when it lies inside the circle by no more than 1e-6 of the
+    polyline's extent (the mesher's geometric tolerance) and the polyline leaves
+    it INTO the circle along both adjoining segments: the vertex is where the
+    ground comes down to meet the arc and the sliding mass pinches to nothing.
+    Those two conditions are what an exact touch has, less the round-off: an
+    exact touch is a root of both segments and is already a crossing.
+
+    Not touches: a vertex a crossing passes near (one segment leaves it outward,
+    so that segment's own root is the crossing), a vertex outside the circle
+    (both segments then cross the circle and give their own roots), the
+    polyline's two end vertices, and a circle tangent to a segment between
+    vertices (a straight segment can only touch a circle from outside, which
+    marks no edge of the sliding mass). Crossings above the center are left out,
+    as in circle_polyline_intersections.
+    """
+    coords = list(polyline.coords)
+    if len(coords) < 3:
+        return []
+    xs = [x for x, _ in coords]
+    ys = [y for _, y in coords]
+    tol = 1e-6 * max(max(xs) - min(xs), max(ys) - min(ys), 1.0)
+    touches = []
+    for i in range(1, len(coords) - 1):
+        vx, vy = coords[i]
+        if vy >= Yo:
+            continue
+        rx, ry = vx - Xo, vy - Yo
+        d = hypot(rx, ry)
+        if not (R - tol <= d <= R):
+            continue
+        # d/ds |V + s u - C|^2 at s = 0 is 2 u.(V - C): negative means the
+        # segment leaves the vertex into the circle.
+        if all((nx - vx) * rx + (ny - vy) * ry < 0
+               for nx, ny in (coords[i - 1], coords[i + 1])):
+            touches.append(Point(vx, vy))
+    return touches
+
+
 def _recover_ends_via_tcrack(ground_surface, circle, tcrack_depth):
     """
     Recover the two daylight points for a reverse-curvature circle whose uphill end
@@ -310,6 +351,16 @@ def get_sorted_intersections(failure_surface, ground_surface, circle_params=None
     # way. After this, a surface that still has fewer than two DISTINCT crossings is
     # rejected below by the usual reason, as a tangent or grazing circle should be.
     points = _dedupe_coincident(points)
+
+    # A circle that only TOUCHES the ground at a vertex, with the ground on both
+    # sides inside it, exits there when the touch is exact (the vertex is a root of
+    # both segments). Round-off that leaves the vertex a hair inside — a circle
+    # saved to ten significant digits and read back — loses that exit and the
+    # circle is refused. Only when the crossings fall short of two: a circle that
+    # already has two keeps exactly the pair it had.
+    if circle_params is not None and len(points) < 2:
+        points = _dedupe_coincident(
+            points + _touch_vertices(Xo, Yo, R, ground_surface))
 
     # need at least two
     if len(points) < 2:
@@ -1431,6 +1482,9 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
                 "envelope": (r["t_max"], r["lp1"], r["lp2"],
                              r.get("tend1") or 0.0, r.get("tend2") or 0.0),
                 "pullout": r.get("_pullout_profile"),
+                # Bond and end capacity act only in the ground: a bar drawn past
+                # the ground surface develops from where it enters it.
+                "embed": r.get("_embed"),
                 "length": length,
                 "dir": _support_choice(r, "dir", ("tangent", "axial"),
                                        "tangent", _ri, "Reinforcement line"),
@@ -1997,17 +2051,27 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
                                                      np.diff(_g_xy[:, 1])))))
     _g_x_sorted = np.sort(_g_xy[:, 0])
     _g_tol = 1e-9 * max(1.0, float(_g_s[-1]))
+    # The X of each vertical ground face. A slice edge on one is a corner where
+    # the ground has two heights, and the chord gets both of its ends wrong
+    # there: the slice beside a step took its top from the foot of the step to
+    # its top, and a load read by X counted both strips meeting at the step,
+    # 20 kPa on each side read as 40. Two 20 kPa strips meeting at a 3 m step
+    # put 90.8 kN/m on a 0.41 m slice (GitHub #11). By distance along the
+    # ground, the face lies between the two strips and carries neither.
+    _g_step_x = _g_xy[1:, 0][np.abs(np.diff(_g_xy[:, 0])) <= _g_tol]
 
     def _top_pieces(x_l, y_lt, x_r, y_rt, dl_top):
         """The ground under a slice top, ``[(x, y, s), ...]`` left to right, or
         None where it is the straight chord between the top corners."""
+        on_step = bool(np.any((np.abs(_g_step_x - x_l) <= _g_tol)
+                              | (np.abs(_g_step_x - x_r) <= _g_tol)))
         lo = np.searchsorted(_g_x_sorted, x_l, side='right')
         hi = np.searchsorted(_g_x_sorted, x_r, side='left')
-        if hi <= lo:                          # no ground vertex inside the slice
+        if hi <= lo and not on_step:          # no ground vertex inside the slice
             return None
         s_l = _g_line.project(Point(x_l, y_lt))
         s_r = _g_line.project(Point(x_r, y_rt))
-        if s_r - s_l <= dl_top * (1.0 + 1e-9):   # the vertices inside are in line
+        if s_r - s_l <= dl_top * (1.0 + 1e-9) and not on_step:   # in line
             return None
         inside = (_g_s > s_l + _g_tol) & (_g_s < s_r - _g_tol)
         return ([(x_l, y_lt, s_l)]
@@ -2351,10 +2415,10 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
                 t_mx, lp1, lp2, te1, te2 = rl["envelope"]
                 t_i = rl["avail"](s_along, rl["length"] - s_along,
                                   t_mx, lp1, lp2, te1, te2,
-                                  pullout=rl.get("pullout"))
+                                  pullout=rl.get("pullout"), embed=rl.get("embed"))
                 limit = rl["limit"](s_along, rl["length"] - s_along,
                                     t_mx, lp1, lp2, te1, te2,
-                                    pullout=rl.get("pullout"))
+                                    pullout=rl.get("pullout"), embed=rl.get("embed"))
             else:
                 # legacy point-list path (hand-built slope_data): interp on X
                 t_i = np.interp(intersec.x, rl["xs"], rl["ts"], left=0.0, right=0.0)

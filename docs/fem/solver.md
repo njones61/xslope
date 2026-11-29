@@ -38,12 +38,12 @@ compiled kernel.
 | Tolerance (SSRM) | — | `solve_ssrm(tolerance=)` | [Final bracket width](#the-solve_ssrm-function), default 0.01; not the displacement convergence tolerance. |
 | Max iterations per trial | — | `max_iterations=` (both functions) | [Trial budget](#creep-trend), default 12000. |
 | Iteration ceiling | — | `max_iterations_ceiling=` (both functions) | [Hard limit on budget extensions](#creep-trend), default 50000. |
-| Accelerate convergence | — | `accelerate=` (both functions) | [Lengthen admissible iteration steps](#jointed-model-acceleration) (Irons & Tuck, 1969); `False` runs the ordinary iteration. |
+| Accelerate convergence | — | `accelerate=` (both functions) | [Lengthen admissible iteration steps](joints.md#jointed-model-acceleration) (Irons & Tuck, 1969); `False` runs the ordinary iteration. |
 | Side BC | `main!D24` | `build_fem_data()` reads `slope_data['side_bc']`; no solve argument | [Side restraint](overview.md#what-xslope-assigns-automatically), rollers by default. |
 | K0 initial stress | `main!D17` (blank disables) | `k0=` (both functions) | [At-rest initialization and equilibration](#in-situ-equilibration), off when unspecified. |
 | K0 | `main!D17` | `k0=` (both functions) | [At-rest lateral stress coefficient](#in-situ-equilibration); the dialog value starts at 1.0 when enabled. |
 | Reduce the tensile cap with F (Tension SRF, strength reduction factor) | `main!D18` | `tension_srf=` (both functions) | [Reduce a stated positive tensile cap](#tensile-strength-in-ssrm), on by default. |
-| Failure criterion | — | `failure_criterion=` (both functions) | [Trial classification](#ssrm-failure-criteria); the API default is `hybrid`. |
+| Failure criterion | — | `failure_criterion=` (both functions) | [Trial classification](#ssrm-failure-criteria). The dialog opens on Non-convergence, or on Hybrid for a model with joints; the API default is `hybrid`. |
 | Ignore surficial (skin) failures | — | `min_slip_depth=None` disables (both functions) | [Depth filter](#surficial-skin-failures-and-the-minimum-slip-depth-filter), off by default. |
 | Min slip depth | — | `min_slip_depth=` (both functions) | [Depth below ground](#surficial-skin-failures-and-the-minimum-slip-depth-filter), in model length units. |
 | SSR exclusions… | `polygon` sheet SSR zones; no cell for the material picker | `solve_ssrm(ssr_exclude=)`; `ssr_zone=` for a search polygon | [Hold selected regions at full strength](#ssr-exclusion-zones). |
@@ -76,6 +76,19 @@ stress is evaluated — yield, displacements grow, and at some point the
 [viscoplastic iteration](#elastic-plastic-behavior-viscoplastic-algorithm)
 stops reaching equilibrium at all. `solve_ssrm()` brackets that transition
 and bisects it.
+
+The figure follows that progression on the [two-layer clay slope](overview.md) (FS = 1.223), at two
+trials that stand and the last one that stands. The left column shades each element's shear stress over its reduced
+strength, read on the largest of its three Mohr circles; orange is at the limit. The right column is the
+viscoplastic shear strain, on one scale for all three.
+
+![Shear stress over strength and shear strain at F = 1.000, 1.125, and 1.219 on the two-layer clay slope](images/fem_ssrm_yielding.png){width=910}
+
+Yielding is not the same as moving. At $F$ = 1, 13% of the elements are already at their limit, at the base
+of the embankment under the crest, but the soil around them has strength to spare and the largest shear strain is
+0.003. At $F$ = 1.219, 40% are at the limit, and the strain has gathered into one band from the toe,
+along the top of the foundation, to behind the crest: the path along which a block can slide out. Much of the soil at
+its limit lies inside that block and hardly strains. One step weaker, and the slope no longer comes to rest.
 
 A bracket has a lower factor at which the slope stands and an upper factor at which it fails.
 Bisection tests the midpoint and replaces the appropriate end with that trial's factor, narrowing
@@ -188,10 +201,16 @@ The plastic strain flows along $\partial Q/\partial\sigma$, while the stress is 
 toward the surface in a different direction.
 
 The **pseudo-time step** $\Delta t$ sets how much plastic strain is accumulated in one iteration.
-With Young's modulus $E$ and Poisson's ratio $\nu$, it is a numerical parameter, not a time;
-XSLOPE uses $\Delta t = 4(1+\nu)/(3E)$, the value in
-Smith & Griffiths' Program 6.1, which keeps the iteration stable where a stress state sits in
-slight effective tension. Because the displacement change per iteration scales with $\Delta t$,
+With Young's modulus $E$ and Poisson's ratio $\nu$, it is a numerical parameter, not a time.
+XSLOPE uses $\Delta t = 4(1+\nu)/(3E)$, the smallest value over the model's materials, for every
+trial. This is the step for numerical stability that Smith, Griffiths & Margetts (2014, Eq. 6.22,
+p. 241) give for a von Mises material. Their step for a Mohr-Coulomb material (Eq. 6.23),
+$\Delta t = 4(1+\nu)(1-2\nu)/[E(1-2\nu+\sin^2\phi)]$, depends on the friction angle, and their
+slope stability program (Program 6.4) evaluates it at each trial's reduced angle. XSLOPE's step
+does not depend on $\phi$, so one value serves every trial of a search. It is the smaller of the
+two, and so inside the Mohr-Coulomb limit, wherever $\sin^2\phi < 2(1-2\nu)$, which at
+$\nu = 0.3$ is any friction angle below about 63°.
+Because the displacement change per iteration scales with $\Delta t$,
 the convergence tolerance and the failure criteria are calibrated to this value;
 [`dt_scale`](#the-solve_ssrm-function), accepted by both solve functions, changes it and should be left at 1.
 
@@ -243,7 +262,8 @@ oscillation. Because the residual is measured node by node against that node's o
 enlarging the model does not dilute it.
 
 The displacement test alone can pass on a slope creeping toward failure, and the force test alone
-can stall on a slope standing still; the [hybrid criterion](#2-hybrid-hybrid-default) handles both.
+can stall on a slope standing still. Requiring both tests answers the first; the
+[hybrid criterion](#2-hybrid-hybrid-default) also reads the displacements of a trial that stalls.
 
 The defaults are $\text{tol} = 10^{-3}$ for displacement and $\tau_f = 10^{-3}$
 for force equilibrium, with a budget of `max_iterations` = 12000 per trial. A few thousand
@@ -327,7 +347,7 @@ the viscoplastic loop alone, or a cold-start Newton solve; `fem_solver` on `solv
 >  described under [the convergence, corrector and yield checks](#convergence-criterion).<br>
 >- **`'viscoplastic'`** — that loop on its own: no corrector, no yield check. A trial ends
 >  on ordinary convergence or the [iteration-limit rules](#creep-trend).<br>
->- **`'newton'`** — a cold-start Newton-Raphson solve, with [restrictions for jointed models](#jointed-model-solver-policy).
+>- **`'newton'`** — a cold-start Newton-Raphson solve, with [restrictions for jointed models](joints.md#jointed-model-solver-policy).
 
 Setting `XSLOPE_FEM_SOLVER` selects the driver for a whole process. When the environment rather than
 a call argument selects a non-default driver, one warning line is printed, because a shell variable
@@ -339,8 +359,11 @@ The [trial checks](#convergence-criterion) describe the evidence a trial produce
 forces settled, whether the corrector could certify a balanced state, whether the stresses are
 admissible. A failure criterion is the rule that turns that evidence into the trial's verdict,
 standing, failed or undecided, which the search then uses to move its bracket. XSLOPE offers
-four, chosen by the `failure_criterion` argument of `solve_ssrm()`. The default, hybrid, is the
-one to use; the others exist to reproduce published results that used them. The first three give
+four. Studio's Run FEM dialog opens on Non-convergence for a model without joints and on Hybrid
+for a model with joints. In Python, the `failure_criterion` argument of `solve_ssrm()` and
+`solve_fem()` selects the criterion, and it defaults to `"hybrid"`; `reliability_fem()` and the
+finite element mode of `sensitivity()`, `design()` and `tornado()` use `"non_convergence"` unless
+another is passed. The first three give
 each trial a verdict for the bisection; the fourth does not judge trials at all but reads the
 shape of the displacement-against-$F$ curve from a sweep.
 
@@ -351,6 +374,12 @@ converges. In XSLOPE "converges" means **true equilibrium** — both the displac
 the force-equilibrium test — so the bisection brackets the genuine boundary between states that
 reach static equilibrium and states that creep indefinitely.
 
+The two show in a trial's record of its largest displacement. On the two-layer clay slope, the trial at $F$ = 1.125
+levels off and reaches equilibrium in 305 iterations; the trial at the upper edge of the final bracket,
+$F$ = 1.227, is still moving when its 12,000 iterations run out:
+
+![Largest displacement against iteration for a trial that stands and one that fails](images/fem_ssrm_history.png){width=694}
+
 The force-equilibrium half is Dawson, Roth & Drescher's; Griffiths & Lane's own criterion is
 the displacement test plus an iteration ceiling, which
 [does not separate creep from equilibrium](#convergence-criterion).
@@ -358,13 +387,13 @@ the displacement test plus an iteration ceiling, which
 Under this criterion XSLOPE reproduces Griffiths & Lane's published results; see the
 [SSRM verification page](../verification/ssrm.md).
 
-### 2. Hybrid (`"hybrid"`, default) {#2-hybrid-hybrid-default}
+### 2. Hybrid (`"hybrid"`) {#2-hybrid-hybrid-default}
 
 Under non-convergence, a trial that has not reached equilibrium by the end of its budget counts
-as failed. That is not always right. The force test can stall just above its tolerance on a slope
-that has stopped moving, because a few Gauss points resting on the yield surface keep the
-residual from decaying all the way to zero, and such a trial would be counted as failed although
-the slope stands. The hybrid criterion, the default, asks a second question before it accepts a
+as failed. That includes a trial whose force test stalls just above its tolerance on a slope that
+has stopped moving, because a few Gauss points resting on the yield surface keep the residual from
+decaying all the way to zero. The hybrid criterion, the default of `solve_ssrm()` and
+`solve_fem()`, asks a second question before it accepts a
 failure: does the displacement field show the slope failing? Two signals answer it, both
 measured against the trial's elastic displacement (the displacement the same model would have if
 nothing yielded, which every solve computes): the scale of the displacement at the end of the
@@ -426,16 +455,19 @@ to the average-residual-displacement criterion of
 
 ### Choosing a criterion
 
-The four are not alternatives of equal standing. The default is the one to use for an analysis;
-the others exist to reproduce a published result obtained their way, or to produce a particular
-kind of evidence:
+Studio's Run FEM dialog opens on Non-convergence for a model without joints. On a model with
+joints it opens on Hybrid: a trial there often neither settles nor runs away, because the joints
+keep slipping a little each iteration after the displacement field has stopped growing, and
+Non-convergence counts every such trial as failed. `solve_ssrm()` and `solve_fem()` default to
+`hybrid` on every model. On almost all of the 103 FEM benchmarks the two criteria give the same
+factor of safety; see the [comparison under Hybrid](#2-hybrid-hybrid-default).
 
-| Criterion | Use it when |
+| Criterion | What decides a trial |
 |---|---|
-| `hybrid` (default) | Any analysis, including submerged slopes and reservoir loading. A non-converged trial counts as failed only when its displacements show the slope failing. |
-| `non_convergence` | Reproducing Griffiths & Lane's verdict, or a published result obtained with it: a trial that has not converged at the limit is failed. |
-| `displacement_limit` | Reproducing a result that used a displacement cap: a trial is failed when its displacement passes `max_disp_factor` of the mesh height. Its verdict depends on the iteration budget. |
-| `displacement_increase` | The displacement-against-F curve is wanted as the evidence: a sweep of trial factors read at its sharpest upturn, rather than a bisection. |
+| `non_convergence` | Whether it reached equilibrium, both displacement and force, within its iterations; one that did not has failed. This is Griffiths & Lane's verdict with the force-equilibrium test added. |
+| `hybrid` | The same test, and for a trial that did not reach equilibrium, its displacements: it has failed only when they are beyond elastic scale and still growing. |
+| `displacement_limit` | Whether its displacement passes `max_disp_factor` of the mesh height within the iteration budget; the verdict depends on that budget. |
+| `displacement_increase` | No trial is judged on its own: a sweep of trial factors is read where the displacement-against-$F$ curve turns sharply upward. |
 
 ## Trials that reach the iteration limit {#creep-trend}
 
@@ -480,85 +512,9 @@ it only arms the [yield gate](#the-yield-check) when the trailing displacements 
 
 ## Jointed models {#jointed-models}
 
-A joint in XSLOPE is a zero-thickness interface along which two bodies of soil or rock can slip
-and open, with its own friction, cohesion and stiffness. Joints model bedding or discontinuities
-in rock slopes, block-wall contacts, and a sheet acting as a contact rather than a bonded bar.
-The [Joints page](joints.md) describes how to define and mesh them.
-
-### How a jointed trial is decided {#the-joint-verdict}
-
-A contact at its limit can keep switching between slipping and gripping, or open and closed,
-after the slope has come to rest. A trial that converges needs no extra reading; the extra rules
-judge one that neither converges nor runs away.
-
-#### Slipping or standing
-
-A trial counts as sliding when the ground keeps moving without appreciable slowing, or it
-keeps moving while joint slip continues without slowing. The check made before the iteration
-limit (see [Limits](#jointed-numerical-limits)) waits until late
-in the allowance, because a slow trial can initially look like a sliding one.
-A trial counts as standing when the joints and ground have stopped moving, the soil or rock away
-from the joints is in balance, and the leftover force on the joints has stopped falling.
-If that force is still falling, the trial runs on because it may yet converge outright.
-
-Under the default `hybrid` criterion, standing raises the search's lower edge and sliding
-lowers its upper edge. `non_convergence` requires convergence instead of accepting a standing
-trial whose force tolerance was not met; undecided trials remain undecided under either criterion.
-
-A standing trial is recorded as standing without convergence (force tolerance not met);
-a sliding one as failed; one neither test decides goes to the hybrid criterion and the
-[iteration-limit rules](#creep-trend).
-
-#### Contacts that cycle
-
-A cohesive contact with no tensile strength at zero normal stress can cycle between closed,
-carrying shear, and open, carrying nothing, while the rest of the slope stands still.
-At the hard ceiling it counts as standing only if the whole contact-state set repeats exactly
-with a period of at most 64 iterations over the last 256, one to four contacts change state,
-and the field returns each period within $5\times10^{-8}$ elastic displacements per iteration.
-The Log names those contacts and reports that force balance was not met.
-
-#### Finishing a slow jointed trial {#finishing-a-slow-jointed-trial}
-
-<span id="joint-corrector-and-hold-test"></span>
-
-The ordinary iteration keeps the elastic joint stiffness, so a slipping joint can settle slowly.
-The [Newton corrector](#finishing-a-trial-with-the-newton-corrector) seeks a balanced state from
-the current slip and opening history; the ordinary iteration then continues from it for a hold
-test, up to 3,000 iterations with no more than 0.01 elastic displacements of movement.
-Only a state that also passes the standing reading is accepted; a refused corrector or hold test
-leaves the continuing iteration unchanged. The shortcut is on by default.
-
-### Limits {#jointed-numerical-limits}
-
-The standing and sliding tests of [Slipping or standing](#slipping-or-standing) are made on five
-measured quantities: the slip gained along the joints, the ground movement, its rate, the force
-imbalance in the soil and the force imbalance on the joints. The standing test reads them over
-the second half of the run; the sliding test over the [five-block window](#creep-trend) described
-earlier. A trial counts as sliding when the movement limit is met together with either the
-ground-rate limit or both slip limits. The table gives each quantity's limit for each test:
-
-| Quantity | Standing limit | Sliding limit |
-|---|---|---|
-| Slip gain | At most 0.01% of accumulated slip | At least 2% of accumulated slip, for the slip route |
-| Ground movement | At most $10^{-4}$ elastic displacements | At least 0.02 elastic displacements |
-| Movement rate | No separate rate test | Geometric-mean ground block-rate ratio at least 0.9 with every block moving forward, or slip-rate ratio at least 0.9 |
-| Soil force imbalance | Every sample no greater than `force_tol` | Not required |
-| Joint force imbalance trend | Mean in second half of the window / mean in first half at least 0.85 | Not required |
-| Timing | After 5,000 iterations | Before-limit decisions: at least 25,000 iterations and the last tenth of the current allowance; also read at the limit |
-
-### Solver options {#jointed-model-solver-policy}
-
-<span id="jointed-model-acceleration"></span>
-
-These settings change how a jointed trial is iterated, not the rules that decide it:
-
-| Setting | Default | What it does |
-|---|---|---|
-| `joint_newton` | On | Enables the corrector and hold test on joints; `False` turns the shortcut off. |
-| `fem_solver` | `'auto'` | Ordinary iteration with corrector; `'viscoplastic'` disables it; `'newton'` starts Newton cold, without accumulated slip. |
-| `joint_tangent`; `joint_tangent_factor` | Off; 0.01 | `'slip'` enables optional relief of slipping/open interfaces, scaling their stiffness by the factor; the ordinary iteration decides the trial. |
-| `accelerate` | `None`: on for joints | Steps are lengthened by extrapolation, up to 50 times, while the solution keeps heading the same way; the answer is unchanged; `False` turns it off. |
+A model with joints is decided by extra rules, because a contact at its limit can keep slipping a
+little, or opening and closing, after the slope has come to rest. The
+[Joints page](joints.md#how-a-trial-is-decided) gives them, with the solver options for jointed models.
 
 ## Equilibration and running the solver
 
@@ -691,6 +647,18 @@ the same setting ([Strength reduction](joints.md#strength-reduction) on the join
 Set it with the **Tension SRF** cell on the main sheet, `tension_srf`, or the dialog checkbox,
 which is dimmed where it has nothing to act on.
 
+**An example.** Both clays of the [two-layer clay slope](overview.md) have $\phi = 0$, so with `t_cut` blank the
+tension they may carry is unbounded. Run that way, the slope carries tension in a skin a few feet deep along the face
+and across the crest (left, at $F$ = 1.289, the last trial that stood), up to 576 psf, more than the
+embankment's cohesion of 400 psf. The Mohr circle (right) is one element there, 7 ft behind the crest and
+3 ft down: it reaches the reduced strength line with $\sigma'_3$ = −241 psf. A `t_cut` of 0 holds
+$\sigma'_3$ at zero or above, and the tension a point cannot carry passes to the soil around it.
+
+![The soil in tension with tension allowed, and one element's Mohr circle](images/fem_ssrm_tension.png){width=1076}
+
+With tension allowed the factor of safety is 1.293; with `t_cut` = 0, the sample as shipped, it is
+1.223, 6% lower.
+
 **Which convention.** XSLOPE's default, a blank cell and the envelope's own limit, is
 Griffiths & Lane's convention, and every [Griffiths & Lane verification example](../verification/ssrm.md)
 is locked under it. RS2 and Plaxis state a tensile strength; Rocscience's verification models
@@ -764,36 +732,7 @@ else:
           f"({solution['exit_reason']}, verdict {solution['verdict']})")
 ```
 
-Its principal arguments:
-
->- **`F`** (default 1.0): strength reduction factor, applied as $c_r = c/F$ and
->  $\tan\phi_r = \tan\phi/F$.<br>
->- **`max_iterations`** (default 12000) and **`tolerance`** (default $10^{-3}$): the iteration budget
->  and the displacement convergence tolerance (Smith & Griffiths, 2004).<br>
->- **`max_iterations_ceiling`** (default 50000): hard stop on the extension a trial still dying
->  away, or with no clear trend, is given at `max_iterations` (see the
->  [trend reading](#creep-trend)). Reaching it with the
->  out-of-balance still falling leaves the trial inconclusive.<br>
->- **`force_tol`** (default $10^{-3}$): the per-node force-equilibrium tolerance; with `oob_window`
->  (default 10) the averaging width that cancels the yield-surface limit cycle.<br>
->- **`failure_criterion`** (default `"hybrid"`): how a non-converged trial is judged — see
->  [SSRM failure criteria](#ssrm-failure-criteria).<br>
->- **`max_disp_factor`** (default 0.1, `None` to disable): displacement backstop as a fraction of
->  mesh height; see [the displacement limit](#3-displacement-limit-displacement_limit).<br>
->- **`early_exit`** (default `True`): watch the residual for the
->  [no-progress plateau](#the-yield-check) and report it.<br>
->- **`fem_solver`** (default `'auto'`): the per-trial driver — see
->  [Choosing the driver](#choosing-the-driver).<br>
->- **`k0`**, **`min_slip_depth`**, **`tension_cutoff`**, **`elastic_mask`**,
->  **`suction_phi_b`** / **`suction_cap`**: see [in-situ equilibration](#in-situ-equilibration),
->  the [depth filter](#surficial-skin-failures-and-the-minimum-slip-depth-filter),
->  [tensile strength](#tensile-strength-in-ssrm),
->  [elastic-only materials](overview.md#mohr-coulomb-failure-criterion) and
->  [matric suction](overview.md#matric-suction-apparent-cohesion-above-the-water-table); all default to off or to what the input file declares.<br>
->- **`elastic_materials`**: material names to keep elastic at every trial factor, taken from the
->  **option** column when left unset; `solve_ssrm()` accepts the same names. A
->  [polygon-addressed twin](#ssr-exclusion-zones) names the same treatment by outline.<br>
->- **`debug_level`** (default 0): 0 silent, 1 summary, 2 per-iteration.
+Every argument is documented in the [API reference](../api/fem.md#xslope.fem.solve_fem).
 
 The returned dictionary carries `converged` and `stable`, the verdict metadata (`verdict`,
 [`u_ratio`](#2-hybrid-hybrid-default), `u_growth`, `exit_reason`), `iterations`, the nodal `displacements` and
@@ -817,38 +756,9 @@ if result['converged']:
     print(f"Final interval: {result['final_interval']}")
 ```
 
-Its principal arguments:
-
->- **`F_min`** (1.0) and **`F_max`** (2.0): the [starting bracket and its automatic expansion](#methodology).<br>
->- **`tolerance`** (0.01): the bisection stops when the bracket is narrower than this. The reported
->  FS is the bracket midpoint (± tolerance/2), or the bracket's bottom as a lower bound
->  (`fs_is_lower_bound`) when the top is an undecided trial; the bracket is returned in
->  `final_interval`.<br>
->- **`grid`** (`None`): bisect over a **fixed global grid** of this step instead of halving the
->  supplied bracket. Because the failure threshold sits between two fixed grid points — a property of
->  the slope and mesh, not of the bracket — every starting bracket then converges to the same cell and
->  the reported FS is independent of the bracket, at the same $\log_2$ cost. Used by the
->  [reliability analysis](../reliability/fem.md) for reproducible results.<br>
->- **`failure_criterion`** (`"hybrid"`), **`convergence_tol`** ($10^{-3}$), **`force_tol`**
->  ($10^{-3}$), **`max_iterations`** (12000), **`max_iterations_ceiling`** (50000): passed to each
->  trial.<br>
->- **`max_disp_factor`** (0.1): the displacement-limit fraction. It is what the
->  `"displacement_limit"` criterion bisects on; see [the displacement limit](#3-displacement-limit-displacement_limit).<br>
->- **`dt_scale`** (1.0): multiplier on the viscoplastic pseudo-time step. **Do not lower it to make
->  a model converge** — it shrinks the residual without making the slope any more stable, and can push
->  a failing state under an absolute `force_tol`.<br>
->- **`fem_solver`** (`'auto'`): the per-trial driver, passed to every trial — see
->  [Choosing the driver](#choosing-the-driver).<br>
->- **[`k0`](#in-situ-equilibration)**,
->  **[`min_slip_depth`](#surficial-skin-failures-and-the-minimum-slip-depth-filter)**,
->  **[`ssr_exclude` / `ssr_zone`](#ssr-exclusion-zones)**,
->  **[`tension_cutoff_by_material` / `tension_srf`](#tensile-strength-in-ssrm)**,
->  **[`elastic_materials`](overview.md#mohr-coulomb-failure-criterion)**,
->  **[`suction_phi_b` / `suction_cap`](overview.md#matric-suction-apparent-cohesion-above-the-water-table)**: follow the linked model and run settings.<br>
->- **`n_sweep`** (10): coarse sweep points for the `"displacement_increase"` criterion.<br>
->- **`capture_failure_state`** (`True`): [capture the mechanism](#capturing-the-failure-mechanism) after the search.<br>
->- **`capture_margin`** (0.15): [strength margin](#capturing-the-failure-mechanism) above FS for the capture.<br>
->- **`capture_max_iterations`** (`None`): override the [automatic capture budget](#capturing-the-failure-mechanism).
+Every argument is documented in the [API reference](../api/fem.md#xslope.fem.solve_ssrm). One of them, `dt_scale`, scales the
+pseudo-time step for diagnosis only: lowering it shrinks the residual without making the slope any
+more stable, so never lower it to make a model converge.
 
 The result dictionary carries `FS`, the last converged solution (`last_solution`),
 `final_interval`, the per-trial records (`trials`), and, with capture on, `failure_solution`.
@@ -866,6 +776,8 @@ Methods in Engineering*, 1(3), 275–277.
 Matsui, T., & San, K.C. (1992). Finite element slope stability analysis by shear strength reduction technique. *Soils and Foundations*, 32(1), 59-70.
 
 Smith, I.M., & Griffiths, D.V. (2004). *Programming the Finite Element Method* (4th ed.). John Wiley & Sons.
+
+Smith, I.M., Griffiths, D.V., & Margetts, L. (2014). *Programming the Finite Element Method* (5th ed.). John Wiley & Sons.
 
 Sun, W., Wang, G., & Zhang, L. (2021). [Slope stability analysis by strength reduction method
 based on average residual displacement increment criterion](https://doi.org/10.1007/s10064-021-02237-y).

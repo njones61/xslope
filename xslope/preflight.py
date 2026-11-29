@@ -721,6 +721,35 @@ def _monotonic_x(pts):
     return "mixed"
 
 
+def profile_line_turn_back(coords):
+    """The index of the first point of a profile line that lies to the LEFT of the
+    point before it, or ``None`` when the x values never decrease.
+
+    A profile line is the top of a layer drawn left to right: each point at or to
+    the right of the one before (equal x is a vertical step, as at a wall or a
+    sheetpile). The zones are built from the lines by interpolating each one in x
+    between its first and last points, so a line that turns back is not the layer
+    drawn. Measured on LEM-3's section: a stray (0, 0) left at the end of the
+    foundation line builds a self-crossing foundation zone and the search returns
+    FS 1.007 against the section's 1.245; on LEM-1 the same stray point turns the
+    embankment into a triangle and no trial surface solves. Unlike a piezometric
+    line, a profile line gets no allowance for a small backtrack: the zones cannot
+    use one, and none of the 916 profile lines in the shipped and corpus models
+    has one. The tolerance is only floating-point noise on the line's own span.
+
+    Shared by the model check (``geometry.profile_line_turns_back``) and the
+    Profile lines editor, so the editor refuses exactly what the run would."""
+    pts = _coords(coords)
+    if len(pts) < 2:
+        return None
+    xs = [p[0] for p in pts]
+    tol = 1e-9 * max(1.0, max(xs) - min(xs))
+    for i in range(1, len(xs)):
+        if xs[i] < xs[i - 1] - tol:
+            return i
+    return None
+
+
 def _fmt(v):
     """Format a number the way the messages do -- short, and never ``1.0000000001``."""
     f = _num(v)
@@ -1940,6 +1969,28 @@ def _profile_line_short(ctx):
                f"delete the line {_AT_PROFILE}.")
 
 
+@rule("geometry.profile_line_turns_back", ERROR, ("*",),
+      "A profile line runs left to right; one whose x values turn back builds "
+      "zones that are not the layers drawn.")
+def _profile_line_turns_back(ctx):
+    # Measured (profile_line_turn_back): a stray last point back at the left edge
+    # gives LEM-3's section FS 1.007 instead of 1.245 with no other finding, and
+    # leaves LEM-1's embankment with no trial surface that solves.
+    for k, line in enumerate(ctx.sd.get("profile_lines") or []):
+        pts = _coords(line.get("coords") if isinstance(line, dict) else line)
+        i = profile_line_turn_back(pts)
+        if i is None:
+            continue
+        (x0, y0), (x1, y1) = pts[i - 1], pts[i]
+        yield (f"Profile line {k + 1} turns back: point {i + 1} ({_fmt(x1)}, "
+               f"{_fmt(y1)}) lies to the left of point {i} ({_fmt(x0)}, {_fmt(y0)}). "
+               f"A profile line is the top of a layer drawn left to right, each "
+               f"point at or to the right of the one before, so the zones built "
+               f"from this one are not the layers drawn. A stray row left at the "
+               f"end of the table, often (0, 0), is the usual cause. Delete the "
+               f"point or put the points in order {_AT_PROFILE}.")
+
+
 @rule("geometry.zones_overlap", ERROR, ("*",),
       "Material zones must tile the section without overlapping.")
 def _zones_overlap(ctx):
@@ -2022,17 +2073,17 @@ def _piezo_extent_short(ctx):
     tol = max(1e-9, 1e-6 * (gs[1] - gs[0]))
     gaps = []
     if pz[0] > gs[0] + tol:
-        gaps.append(f"x < {pz[0]:.6g}")
+        gaps.append(f"left of x = {pz[0]:.6g}")
     if pz[1] < gs[1] - tol:
-        gaps.append(f"x > {pz[1]:.6g}")
+        gaps.append(f"right of x = {pz[1]:.6g}")
     if not gaps:
         return None
-    return (f"Piezometric Line 1 spans x = [{pz[0]:.6g}, {pz[1]:.6g}], which does "
-            f"not cover the whole section ([{gs[0]:.6g}, {gs[1]:.6g}]): it stops "
-            f"short at {', '.join(gaps)}. A failure surface reaching into that reach "
-            f"is refused, because a material with u = piezo would have no "
-            f"piezometric surface to read there. This is fine when every trial "
-            f"surface stays inside the line {_AT_PIEZO}.")
+    return (f"Piezometric Line 1 runs from x = {pz[0]:.6g} to {pz[1]:.6g}, which does "
+            f"not cover the whole section (x = {gs[0]:.6g} to {gs[1]:.6g}): there is "
+            f"no line {' or '.join(gaps)}. A failure surface that reaches there is "
+            f"refused, because a material with u = piezo has no piezometric surface "
+            f"to read. This is fine when every trial surface stays inside the line; "
+            f"otherwise extend the line {_AT_PIEZO}.")
 
 
 @rule("piezo.no_consumer", WARNING, ("lem",),
@@ -3490,7 +3541,7 @@ def _seep_field_no_consumer(ctx):
             "seepage run was not meant to feed this analysis.")
 
 
-@rule("seep_field.missing", ERROR, ("lem",),
+@rule("seep_field.missing", ERROR, ("lem", "fem"),
       "A material with u = seep needs a solved pore-pressure field.")
 def _seep_field_missing(ctx):
     if not ctx.uses_seep_u:
@@ -3501,11 +3552,28 @@ def _seep_field_missing(ctx):
     # run the transient controls exist to start. ``seep_field.transient_frame`` then
     # says which instant, as an INFO. Neither substitutes for the MESH the field is
     # read onto: without one, nothing can supply pore pressures at all.
-    if ctx.mesh is not None and (ctx.sd.get("seep_u") is not None
-                                 or ctx.seep_frame is not None):
-        return None
+    has_field = (ctx.sd.get("seep_u") is not None or ctx.seep_frame is not None)
     names = [ctx.mat_label(i) for i, m in ctx.pore_pressure_materials()
              if str(m.get("u", "")).strip().lower() == "seep"]
+    if "lem" not in ctx.analyses:
+        # A finite element run reads the field at the mesh's nodes, each element
+        # through its own material's u. Without it the engine warns and goes on
+        # with zero pore pressure in those elements (measured: SEEP-2's dam with
+        # its field cleared builds every node at u = 0), a drier and stronger
+        # section than the one modeled. The mesh is the run's own (Studio's
+        # Build mesh, or the mesh a script hands the run), so a model checked
+        # before it has one is not judged here; the node count of a field that
+        # is there is seep_field.node_count_mismatch's question.
+        if ctx.mesh is None or has_field:
+            return None
+        return (f"{names[0]} takes pore pressure from a seepage solution (u = seep), "
+                f"but this model carries no pore-pressure field on its mesh. Run the "
+                f"seepage analysis on this mesh first, or choose a different "
+                f"pore-pressure option -- every element of that material would "
+                f"otherwise carry zero pore pressure, which over-predicts the "
+                f"factor of safety.")
+    if ctx.mesh is not None and has_field:
+        return None
     missing = "mesh" if ctx.mesh is None else "pore-pressure field"
     return (f"{names[0]} takes pore pressure from a seepage solution (u = seep), but "
             f"this model carries no {missing}. Run the seepage analysis first, or "

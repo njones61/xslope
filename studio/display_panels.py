@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import numpy as np
 from matplotlib import colormaps as _mpl_colormaps
-from PySide6.QtCore import QSize, Signal
+from PySide6.QtCore import QSize, QTimer, Signal
 from PySide6.QtGui import QIcon, QImage, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QSpinBox, QWidget,
@@ -235,8 +235,16 @@ class ReliabilityDisplayPanel(_CheckboxPanel):
 
 class ReliabilityMcDisplayPanel(_CheckboxPanel):
     """Display options for the Monte Carlo reliability FS histogram: a toggle for
-    the fitted normal / lognormal overlays (plus the shared title/legend toggles)."""
+    the fitted normal / lognormal overlays (plus the shared title/legend toggles,
+    which the Convergence sub-tab follows too)."""
     _FIELDS = (("show_fits", "Fitted normal / lognormal overlays", True),)
+
+    def set_sub_tab(self, which):
+        """Gray what the showing sub-tab ignores: the overlays belong to the
+        histogram ("plot") alone, and the title to the two plots — the Table
+        ("table") draws neither."""
+        self._boxes["show_fits"].setEnabled(which == "plot")
+        self._show_title.setEnabled(which in ("plot", "convergence"))
 
 
 class InputsDisplayPanel(QWidget):
@@ -381,6 +389,9 @@ class SeepDisplayPanel(QWidget):
     A steady view keeps every control and defaults Water levels OFF (byte-stable)."""
 
     changed = Signal()
+    # The flow trace's controls: they start, stop or rebuild the animation drawn
+    # over the plot, and leave the plot itself alone (no re-render).
+    traceChanged = Signal()
 
     def __init__(self, materials, transient=False, parent=None):
         super().__init__(parent)
@@ -421,8 +432,26 @@ class SeepDisplayPanel(QWidget):
 
         self.flowlines = QCheckBox("Flow lines")
         self.flowlines.setChecked(True)
+        # Steady only, like Flow lines: a transient run's frames each have their
+        # own velocity field, so there is no one field for particles to follow.
+        self.flow_trace = QCheckBox("Flow trace")
+        self.flow_trace.setToolTip(
+            "Animate particles that follow the Darcy velocity over the plot. "
+            "Streaks are long where the flow is fast and short where it is slow; "
+            "slow zones are sped up (square-root pace) so they still move. "
+            "A play bar below the plot pauses it and saves it as an animation.")
+        from xslope.plot_seep import FLOW_TRACE_DEFAULTS
+        self.trace_particles = _ispin(200, 5000, FLOW_TRACE_DEFAULTS["n_particles"],
+                                      step=100)
+        self.trace_particles.setToolTip(
+            "Streak density: about how many particles are lit at any moment.")
         self.vectors = QCheckBox("Velocity vectors")
         self.fill = QCheckBox("Filled contours")
+        self.contour_lines = QCheckBox("Contour lines")
+        self.contour_lines.setChecked(True)
+        self.contour_lines.setToolTip(
+            "Draw the contour lines of the variable shown (for total head, the "
+            "equipotential lines of the flow net).")
         self.phreatic = QCheckBox("Phreatic surface")
         self.phreatic.setChecked(True)
         # Water-level overlay: each head/reservoir boundary's instantaneous level
@@ -436,14 +465,17 @@ class SeepDisplayPanel(QWidget):
             "waterline + apex-down symbol. On a transient frame the reservoir pool "
             "drops with the schedule; on a steady solution it is the constant level.")
 
+        # The contour toggles sit around the Variable they contour: lines above it,
+        # fill below it (Norm). Flow lines + base material are flow-net-only, so a
+        # transient view omits them (hidden, not just disabled — they cannot apply).
+        # Vectors stay: they read a transient frame's instantaneous flow direction.
+        form.addRow("", self.contour_lines)
         form.addRow("Variable", self.variable)
-        # Flow lines + base material are flow-net-only, so a transient view omits them
-        # (hidden, not just disabled — they cannot apply). Vectors stay: they read a
-        # transient frame's instantaneous flow direction.
+        form.addRow("", self.fill)
         if not self._transient:
             form.addRow("", self.flowlines)
+            form.addRow("", self.flow_trace)
         form.addRow("", self.vectors)
-        form.addRow("", self.fill)
         form.addRow("", self.phreatic)
         form.addRow("", self.bc_levels)
         if not self._transient:
@@ -453,6 +485,8 @@ class SeepDisplayPanel(QWidget):
         form.addRow("Colorbar size", self.cbar_size)
         form.addRow("Fill opacity", self.alpha)
         form.addRow("Vector scale", self.vector_scale)
+        if not self._transient:
+            form.addRow("Trace particles", self.trace_particles)
         form.addRow("Padding", self.pad_frac)
         _add_legend_controls(self, form)
 
@@ -462,11 +496,20 @@ class SeepDisplayPanel(QWidget):
         for s in (self.levels, self.alpha, self.vector_scale, self.pad_frac,
                   self.cbar_size):
             s.valueChanged.connect(self._emit)
-        for c in (self.flowlines, self.vectors, self.fill, self.phreatic,
-                  self.bc_levels):
+        for c in (self.flowlines, self.vectors, self.contour_lines, self.fill,
+                  self.phreatic, self.bc_levels):
             c.toggled.connect(self._emit)
         self.vectors.toggled.connect(self._sync_enabled)
         self.fill.toggled.connect(self._sync_enabled)
+        self.flow_trace.toggled.connect(self._sync_enabled)
+        self.flow_trace.toggled.connect(self._emit_trace)
+        # Debounced: typing 2500, or a run of arrow clicks, builds one trace, not
+        # one for every value on the way.
+        self._trace_debounce = QTimer(self)
+        self._trace_debounce.setSingleShot(True)
+        self._trace_debounce.setInterval(400)
+        self._trace_debounce.timeout.connect(self._emit_trace)
+        self.trace_particles.valueChanged.connect(self._trace_debounce.start)
         self._sync_enabled()
 
     def _base_mat_touched(self, *_):
@@ -492,6 +535,15 @@ class SeepDisplayPanel(QWidget):
     def _emit(self, *_):
         self.changed.emit()
 
+    def _emit_trace(self, *_):
+        self.traceChanged.emit()
+
+    def trace_options(self):
+        """The flow trace's state: on (never on a transient view) and its
+        particle count. Kept out of :meth:`options`, which is the plot's."""
+        return {"on": (not self._transient) and self.flow_trace.isChecked(),
+                "n_particles": int(self.trace_particles.value())}
+
     def _sync_enabled(self):
         # Flow lines / base material only apply to the head flow-net; vector scale
         # only matters when vectors are drawn. (A transient panel omits the flow-net
@@ -501,6 +553,7 @@ class SeepDisplayPanel(QWidget):
             self.flowlines.setEnabled(head)
             self.base_mat.setEnabled(head)
         self.vector_scale.setEnabled(self.vectors.isChecked())
+        self.trace_particles.setEnabled(self.flow_trace.isChecked())
         # The ramp and its colorbar only apply to the filled contours.
         self.cmap.setEnabled(self.fill.isChecked())
         self.cbar_size.setEnabled(self.fill.isChecked())
@@ -518,6 +571,7 @@ class SeepDisplayPanel(QWidget):
             "flowlines": (not self._transient) and self.flowlines.isChecked(),
             "vectors": self.vectors.isChecked(),
             "fill_contours": self.fill.isChecked(),
+            "contour_lines": self.contour_lines.isChecked(),
             "phreatic": self.phreatic.isChecked(),
             "show_bc_levels": self.bc_levels.isChecked(),
             "cmap": self.cmap.currentData(),

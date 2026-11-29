@@ -585,6 +585,13 @@ renderer draws the $N_f$ that makes the count consistent. The flow net therefore
 curvilinear squares in the base material, and choosing a different `base_mat` re-scales the
 channel count to that material.
 
+![seep_ov_flownet_core.png](images/seep_ov_flownet_core.png){width=1000px}
+
+*The earth dam's flow net with the core as the base material (`levels=15`, `base_mat=2`):
+15 total-head contours and the flow lines the rule calls for, forming curvilinear squares in
+the core. In the shell, about ten times as permeable, the same channels form cells about ten
+times as long as they are wide.*
+
 A stream function exists only for divergence-free flow, so flow lines are available for steady
 solutions only. A [transient frame](transient.md#outputs) exchanges water with storage, has no
 stream function, and is shown with velocity vectors instead.
@@ -592,6 +599,23 @@ stream function, and is shown with velocity vectors instead.
 **Phreatic surface.** The $\psi = 0$ contour, drawn on unconfined solutions where the pore
 pressure goes negative somewhere. It is the boundary between the saturated and unsaturated
 zones and acts as the water table in a stability analysis.
+
+**Flow trace.** `animate_flow_trace` animates a steady solution as streaks that move along
+the velocity field. Particles are traced through the solved nodal velocities, each lit for
+a moment with a short streak behind it, so the paths through a filter or under a cutoff
+stand out at a glance. About a third of the particles start on the inflow boundaries,
+spaced so that each carries an equal share of the inflow; the rest are dropped at random
+over the wetted area. A path ends where its water leaves the model: an exit face, a head
+boundary, or a drain or well inside the mesh. A solution in which nothing flows (the total
+head is the same everywhere) raises `xslope.flow_trace.NoFlowError` instead of animating
+round-off. By default the particles move at the Darcy velocity; pass `porosity`
+(one value, or one per material) to move them at the seepage velocity instead. Slow zones
+are sped up so they still visibly move (`speed_scale="sqrt"`, the default; `"true"` keeps
+real travel times), and the animation loops every 8 seconds without a visible seam. It can
+be written to an animated GIF, or to MP4 when ffmpeg is installed. A transient solution has
+a different velocity field at every frame, so the flow trace is for steady solutions only.
+Studio draws the same trace on its seepage view; see
+[Flow trace](../studio/analysis.md#flow-trace).
 
 ## Usage
 
@@ -627,6 +651,10 @@ plot_seep_solution(seep_data, solution, levels=15, base_mat=2,
 export_mesh_to_json(mesh, input_file.parent / f"{input_file.stem}_mesh.json")
 export_seep_solution(seep_data, solution,
                      input_file.parent / f"{input_file.stem}_seep.csv")
+
+# Animate the flow: one 8-second loop, written to an animated GIF
+from xslope.plot_seep import animate_flow_trace
+animate_flow_trace(seep_data, solution, save_gif="earth_dam1_flow.gif")
 ```
 
 A SEEP2D input file builds the same `seep_data` directly, mesh and boundary conditions

@@ -83,7 +83,9 @@ end, it is limited by what that end can develop: the plate or connection capacit
 friction or bond along the line from that end. The friction or bond rises linearly from zero at the end to `Tmax` at
 a distance of `Lp1` or `Lp2`. At each point, the capacity is the smallest of three values: `Tmax`, what end 1 can
 develop, and what end 2 can develop. This is the line's capacity envelope, and both analyses use it
-([Capacity Envelope](lem.md#capacity-envelope)).
+([Capacity Envelope](lem.md#capacity-envelope)). Bond and any plate or connection act only inside the ground: a line
+drawn past the ground surface develops its capacity from the point where it enters the ground, not from its drawn
+end.
 
 `Adhesion` and `Delta` are an alternative to `Lp1` and `Lp2`. Instead of a fixed development length, they give the
 strength of the interface between the member and the soil. The pullout resistance then depends on the effective

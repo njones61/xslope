@@ -6,6 +6,123 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
 
 ## Unreleased
 
+### New
+
+- Flow trace: an animation of steady seepage, with particles that stream along
+  the solved velocity field, so the paths through a filter or under a cutoff
+  stand out at a glance. In Studio, tick Flow trace on the seepage view's
+  Display panel; it starts at once, and Save animation writes it to an animated
+  GIF (or MP4 when ffmpeg is installed). In Python, `animate_flow_trace` does
+  the same. See
+  [Flow trace in Studio](https://xslope.org/en/latest/studio/analysis/#flow-trace)
+  and [Flow trace in Python](https://xslope.org/en/latest/seep/overview/#results).
+- A transient seepage run can be saved as an animated GIF: Save animation on
+  Studio's transient play bar, or `save_transient_animation` in Python.
+- Seepage plots can turn their contour lines off: a Contour lines box on
+  Studio's seepage Display panel, or `contour_lines=False` in
+  `plot_seep_solution`, to show filled contours, flow lines, or the flow trace
+  on their own.
+- Studio's Reliability · MC tab has a Convergence sub-tab, between Plot and
+  Table. It draws the running probability of failure against the number of
+  realizations, with its 95% confidence band and the run's stopping target when
+  it had one.
+- The Taylor series reports the normal reliability index, β_N, and its
+  probability of failure beside the lognormal ones, in limit equilibrium and the
+  finite element method, as Monte Carlo and the response surface already did.
+  The Log, Studio's summary, and the Python result show both.
+
+### Fixed
+
+- Distributed loads where two load strips meet at a vertical step in the ground
+  were counted twice on the slice beside the step (GitHub #11). Two 20 kPa
+  strips meeting at a 3 m step put 382.6 kN/m on the slope instead of 296.1, and
+  Bishop gave 3.182 instead of 3.206. Such a slice now takes its load along the
+  ground.
+- A new profile line or polygon in Studio starts with no rows. It used to start
+  with a (0, 0) row, so adding one row per point left a stray last point at
+  (0, 0): on Tutorial LEM-3 that gave F = 1.007 instead of 1.245, with no
+  warning. A profile line that turns back on itself is now refused, naming the
+  line and the point.
+- A circle that meets the ground only at a vertex, such as the toe, exits there.
+  It used to be refused ("Expected at least 2 intersection points") unless
+  round-off put the vertex exactly on the circle, so a critical circle saved to
+  a file and reloaded could fail to solve.
+- Studio keeps a blank bottom elevation blank; it was saved as 0.
+- Studio's seepage results and mesh survive edits that cannot change them, such
+  as a strength-only Materials edit. When a seepage solution is dropped, the
+  pore pressures it wrote are cleared too, and saving deletes the stale
+  _seep.csv file.
+- A finite element run on a material with u = seep and no seepage solution is
+  refused, as limit equilibrium runs already were. It used to run with zero
+  pore pressure in those elements.
+- 1D Details reads a pile's moment at failure from the element end that carries
+  the hinge. On Tutorial FEM-4 with the tips fixed it read 268,367% of capacity;
+  it now reads 100%.
+- The finite element results count an element as yielded when it is at its
+  strength, not only over it. The plastic flag, the yielded counts, and the
+  outlines on the stress and yield-function plots missed most yielded
+  elements: none at all on a two-layer clay slope at F = 1.0, where 13% are at
+  their strength. The factor of safety is unchanged.
+- The mesher no longer fails with a traceback when a typed point lies a hair off
+  a joint line, and every joint problem it finds is reported as a plain
+  message. A joint line that ends just short of the outer boundary is extended
+  onto it, and the Log says so.
+- Opening a file starts the Run LEM, Build Mesh, and Run FEM dialogs on the run
+  options the file declares. They used to keep the last run's choices, so a new
+  file's mesh size or method could be ignored.
+- Build Mesh starts with Refine thin zones ticked only when the model is set up
+  for the finite element method. On a seepage-only model it multiplied the
+  elements (7,492 instead of 2,140 on an earth dam) without changing the answers.
+- Studio's Log wraps long lines at the pane's width, so a run's summary reads
+  without scrolling sideways.
+- The fs-vs-time plot's legend no longer covers the full-pool label.
+- The seepage boundary list shows each value as typed, and the Materials table
+  heads Poisson's ratio ν, not n.
+- A polygon model's base is labeled Bottom boundary in plots, not Max Depth.
+- The material swatches in the seepage results legend take the zones' own fill
+  opacity (never below 0.6), so the key matches the zones it names.
+
+### Changed
+
+- A reinforcement bar drawn past the ground surface develops bond, and carries
+  its face plate or end capacity, only from where it enters the ground, in both
+  limit equilibrium and the finite element method. Before, the part in the air
+  counted as bonded: a nail drawn 1 m past the face had a third more capacity
+  at a slip surface near the face, and the finite element method refused the
+  bar. None of the shipped examples has such a bar. See
+  [Reinforcement](https://xslope.org/en/latest/reinforcement/overview/).
+- GeoStudio (SLOPE/W) import:
+  - A strength given as a curve of shear against normal stress imports as
+    Hoek-Brown when its points lie on a Hoek-Brown envelope; other curves
+    import as before, with a note.
+  - A surcharge does not press on a vertical face, as in SLOPE/W.
+  - An anchor's or nail's shear force imports as a force along the slip
+    surface, and a pullout given per unit area with a bond diameter is
+    multiplied by the bar's perimeter.
+  - Export to GeoStudio keeps F of S Dependent, an anchor's bond length, and
+    its shear force.
+  - An anchor's pullout develops over its bond length only, not along the whole
+    bar.
+  - A search with a moment axis gives its critical circle's true center; it used
+    to rebuild the circle about the axis point, a different surface.
+  - "F of S Dependent" reinforcement imports as passive, and a reinforcement
+    with no type imports as an anchor.
+  - Spatial Mohr-Coulomb: a cohesion that varies linearly with elevation, with
+    φ = 0, imports as cp; any other strength function imports as its lowest
+    value, with a note.
+  - A piezometric line that stops short of the model is imported as drawn, and
+    the import note says where each end stops. Where materials use different
+    piezometric surfaces, the note names them and the surface they were imported
+    with.
+  - The import notes name shear forces and reinforcement types that are not
+    imported.
+- Slide2 import: a material's tensile strength, when ticked, imports as its
+  tensile cutoff for the finite element method.
+- The documentation prints every number at the precision its test locks: 160
+  printed values in 92 examples were brought up to date.
+- The reliability pages are rewritten and illustrated with XSLOPE's own
+  examples.
+
 ## 1.1.0 — 2026-11-24
 
 ### New

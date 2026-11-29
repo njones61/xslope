@@ -443,8 +443,9 @@ without telling you. Read the caveats it returns.
   XSLOPE applies none, so the model imports with the strengths and loads the file states,
   and its factor of safety is not SLOPE/W's factored one. The notes name the set and every
   factor in it that is not 1.
-- **Inclined tension cracks.** XSLOPE's crack is vertical. Where GeoStudio's crack line
-  sits at a varying depth, the deepest is taken (conservative) and the difference reported.
+- **Inclined tension cracks.** XSLOPE's crack is vertical, at one depth below the ground.
+  Where GeoStudio's crack line sits at a varying depth, the deepest is taken and the note
+  gives the range, so the factor of safety differs from SLOPE/W's.
 - **Spatial pore-pressure functions and B-bar.** A spatial function imports as zero.
   XSLOPE has no B-bar, so where SLOPE/W adds B-bar's excess pore pressure to a
   piezometric line, the line imports and the excess pressure does not. The caveats

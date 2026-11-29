@@ -16,6 +16,13 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   read from the loads that carry on into each slice. Two verification results
   move in the third decimal: VP60's Spencer F is 1.010 (Slide 1.009) and FHWA
   E5's searched Spencer F is 1.639.
+- GeoStudio (SLOPE/W) import: a tension crack line that starts on a vertical
+  face, such as a wall, was read as one of constant depth, with no note. The
+  point on the face was measured from the toe instead of the crest and dropped.
+  XSLOPE's crack has one depth, so the import takes the deepest point; the note
+  now says the crack varies and gives the range. On Pockoski and Duncan's soil
+  nail wall it varies from 2.49 to 12.85 ft. See
+  [GeoStudio files](https://xslope.org/en/latest/usage/geostudio/).
 
 ### Changed
 

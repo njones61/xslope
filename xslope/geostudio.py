@@ -935,6 +935,36 @@ def _strength(src, mfns=None, sfns=None, fn3ds=None):
         f"phi = {phi:g}, which is NOT the same strength; check it before solving"], False
 
 
+def _ground_above(ground_surface, x, y):
+    """The ground elevation straight above the point (x, y): the lowest point of the
+    ground on the vertical through x that is at or above y, or None if there is none.
+
+    _y_on alone gives one elevation per x, which on a vertical face is whichever end
+    of the face its walk meets first: at the foot of a wall, the toe. A tension crack
+    point a little below the crest on the wall face then reads as above the ground and
+    is dropped, so a crack that rises toward the face looks like one of constant depth.
+    """
+    pts = [(x1, y1, x2, y2) for (x1, y1), (x2, y2) in
+           zip(ground_surface.coords, list(ground_surface.coords)[1:])
+           if min(x1, x2) <= x <= max(x1, x2)]
+    ys = []
+    for x1, y1, x2, y2 in pts:
+        if x1 == x2:
+            ys += [y1, y2]
+        else:
+            ys.append(y1 + (y2 - y1) * (x - x1) / (x2 - x1))
+    tol = 1e-9 * max(1.0, abs(y))
+    above = [yg for yg in ys if yg >= y - tol]
+    if not above:
+        return None
+    # On a vertical face the ground spans from its foot to its top; a point inside
+    # that span has the face's top above it.
+    for x1, y1, x2, y2 in pts:
+        if x1 == x2 and min(y1, y2) <= y <= max(y1, y2):
+            return max(y1, y2)
+    return min(above)
+
+
 #: The m_i SLOPE/W uses when a Hoek-Brown material leaves it blank (see _hoek_brown).
 _HB_DEFAULT_MI = 10.0
 
@@ -2841,7 +2871,7 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
     if tc and tc.get("coords"):
         depths = []
         for x, y in tc["coords"]:
-            yg = _y_on(ground_surface, x)
+            yg = _ground_above(ground_surface, x, y)
             if yg is not None and yg - y > 0:
                 depths.append(yg - y)
         if depths:
@@ -2853,7 +2883,8 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
                     f"GeoStudio's tension crack is a line at varying depth "
                     f"({min(depths):.2f} to {max(depths):.2f} below ground); xslope "
                     f"models a crack of constant depth, so the deepest was taken "
-                    f"({depth:.2f}) — conservative, but not the same crack")
+                    f"({depth:.2f}). That is not the same crack, so the factor of "
+                    f"safety will differ from SLOPE/W's")
             else:
                 caveats.append(f"tension crack imported at depth {depth:.2f}"
                                + (f", {100*(tc.get('pct_water') or 0):.0f}% full of water"

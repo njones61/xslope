@@ -1275,6 +1275,67 @@ def check_hoek_brown_model():
     return fails
 
 
+# --------------------------------------------------------------------------------
+# 17. A tension crack line that starts on a vertical face
+# --------------------------------------------------------------------------------
+
+def _crack_note(sd_cav):
+    _sd, cav = sd_cav
+    return next((c for c in cav if "crack" in c.lower()), "")
+
+
+def check_crack_on_vertical_face():
+    """17. A SLOPE/W tension crack line whose first point is on a vertical face. The
+    depth there was read against the toe, not the crest above it, so the point was
+    dropped: a crack rising toward the face imported with a plain "imported at depth"
+    note and no word that XSLOPE's constant depth is not SLOPE/W's crack. Pockoski and
+    Duncan's Soil Nails (2.49 deep at the wall, 12.85 behind it) scored 17% low with
+    no warning."""
+    from xslope.geostudio import read_gsz, gsz_to_slope_data
+    fails = []
+    from shapely.geometry import Polygon
+    from xslope.fileio import build_ground_surface_from_polygons
+    # _wall_model mirrored: toe on the left, so the ground line meets the foot of the
+    # face (x = 20, y = 5) before its top (y = 12), as in Pockoski's wall.
+    sd0 = _wall_model([])
+    polygons = [{"mat_id": 0, "polygon": Polygon(
+        [(0, 0), (40, 0), (40, 12), (20, 12), (20, 5), (0, 5)])}]
+    ground, domain = build_ground_surface_from_polygons(polygons)
+    sd0.update(polygons=polygons, ground_surface=ground, domain_polygon=domain,
+               circles=[{"Xo": 14.0, "Yo": 16.0, "R": 12.0, "Depth": None}])
+    with tempfile.TemporaryDirectory() as td:
+        out, _ = _export(sd0, td, "crack")
+        g = read_gsz(out)
+        aid = next(iter(g["stability"]))
+        for coords, want_depth, varying in (
+                ([(20.0, 11.0), (35.0, 8.0), (40.0, 8.0)], 4.0, True),
+                ([(20.0, 8.0), (40.0, 8.0)], 4.0, False)):
+            g2 = dict(g, stability=dict(g["stability"]))
+            g2["stability"][aid] = dict(g["stability"][aid], tcrack={
+                "option": "Surface", "pct_water": 0.0, "angle": None, "coords": coords})
+            sd, cav = _quiet(gsz_to_slope_data, g2, aid, critical_surface=False)
+            note = _crack_note((sd, cav))
+            if not _close(sd["tcrack_depth"], want_depth, 1e-9):
+                fails.append(f"17: crack {coords} imported at depth "
+                             f"{sd['tcrack_depth']}; expected {want_depth}")
+            if varying and "varying depth (1.00 to 4.00" not in note:
+                fails.append(f"17: a crack 1 deep at the wall face and 4 behind it "
+                             f"imported with the note {note!r}; it must say the depth "
+                             f"varies")
+            if not varying and "imported at depth 4.00" not in note:
+                fails.append(f"17: a level crack meeting the wall face imported with "
+                             f"the note {note!r}; expected a constant depth of 4.00")
+
+        path = _vendor("Pockoski and Duncan - Soil Nails.gsz")
+        if path is not None:
+            note = _crack_note(_import(path, 1, critical_surface=False)[1])
+            if "varying depth (2.49 to 12.85" not in note:
+                fails.append(f"17: Pockoski and Duncan's Soil Nails imported with the "
+                             f"crack note {note!r}; it must say the crack varies from "
+                             f"2.49 to 12.85 deep")
+    return fails
+
+
 CHECKS = [
     ("1. gamma_sat written on export", check_gamma_sat_export),
     ("2. unit weight above the water table", check_unit_weight_import),
@@ -1292,6 +1353,7 @@ CHECKS = [
     ("14. reinforcement on export", check_reinforcement_export),
     ("15. a shear-normal Hoek-Brown curve", check_shear_normal_hoek_brown),
     ("16. SLOPE/W's Hoek-Brown model", check_hoek_brown_model),
+    ("17. a crack line from a vertical face", check_crack_on_vertical_face),
 ]
 
 

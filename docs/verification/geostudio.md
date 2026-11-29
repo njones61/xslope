@@ -728,6 +728,11 @@ and five passive nail rows at 15°.
 The nailed wall is designed for a factor of safety near 1. Pockoski & Duncan (2000)
 supplies the surcharge pattern, tension-crack depth and five-row nail layout.
 
+SLOPE/W's own example file draws the tension crack differently: as a line 2.49 ft below
+the crest at the wall face, deepening to 12.85 ft from 38.7 ft behind it. XSLOPE's crack
+has a single depth, so the input keeps the paper's 7 ft, and the SLOPE/W column compares
+two different cracks.
+
 **Sources:** GeoStudio SLOPE/W Verification Manual §2.37; Pockoski & Duncan (2000).
 
 ### 🟢 2.38 — Loukidis – Seismic Coefficient {#gs-2-38}

@@ -678,6 +678,11 @@ def _primary_as_written_miss(test, expected, computed):
     code, which no tag writes, so only a key whose value IS ``expected`` is read
     (a pass/fail row that also carries an ``expected_fs`` is not misread)."""
     key = _EXPECTED_KEYS.get(test.get('type', ''), 'expected_fs')
+    if test.get('type') == 'fem_kc' and test.get('_force_bracket'):
+        # The gate's re-bisection stops at kc_tol, coarser than the printed
+        # decimal, so it is checked inside kc_tol alone (Norm 806a); a routine
+        # run checks the locked edge pair as written.
+        return None
     try:
         if test.get(key) is None or float(test[key]) != float(expected):
             return None

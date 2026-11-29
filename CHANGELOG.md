@@ -6,6 +6,8 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
 
 ## Unreleased
 
+## 1.1.1 — 2026-11-29
+
 ### New
 
 - Flow trace: an animation of steady seepage, with particles that stream along

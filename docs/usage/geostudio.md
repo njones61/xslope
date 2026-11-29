@@ -58,6 +58,7 @@ choice changes the model, so XSLOPE asks for it rather than guessing.
 | **SHANSEP** with a constant ratio (its older name is S=f(overburden)) | `option='ratio'` with c/p = the ratio and c = 0, see below |
 | **S=f(depth)** (undrained strength rising with depth below the top of its layer) | `option='cp'` measured from that top, see below |
 | **Spatial Mohr-Coulomb** with a cohesion that is a straight line in elevation, on φ = 0 | `option='cp'`, see below |
+| **Hoek-Brown**, entered as σ<sub>ci</sub>, m<sub>i</sub>, GSI and D | `option='hb'` with the same four values, see below |
 | **Shear-normal function** whose points lie on a Generalized Hoek-Brown envelope | `option='hb'` on that envelope, with D = 0, see below |
 | **Bedrock** (impenetrable) | `option='elastic'` — an impenetrable material, see below |
 | Material color | The zone color in Studio |
@@ -131,6 +132,16 @@ XSLOPE has one value per material for every other case. A cohesion or friction a
 function imports as its lowest value, so XSLOPE's strength is at or below SLOPE/W's, and
 a unit weight function imports as the average of its points. The notes name the
 material, the function, its range and the value used.
+
+**Hoek-Brown.** SLOPE/W's Hoek-Brown model, entered as σ<sub>ci</sub>, m<sub>i</sub>,
+GSI and D, derives the rock mass constants from them as XSLOPE's
+[`hb` option](../lem/overview.md#hoek-brown-strength) does, so the four values import as
+they are. On SLOPE/W's Pit Slope Design example, the imported model reproduces SLOPE/W's
+factor of safety to within 0.3% on each of its 9,268 slip surfaces. Where the file leaves
+m<sub>i</sub> blank, SLOPE/W uses 10, and so does the import, with a note: SLOPE/W's
+Hoek-Brown example is solved that way. SLOPE/W's original form, which gives
+m<sub>b</sub> and s directly with a = 0.5, cannot be written in σ<sub>ci</sub>,
+m<sub>i</sub>, GSI and D, so such a material is imported with no strength and a note.
 
 **A shear-normal function on a Hoek-Brown envelope.** SLOPE/W's shear-normal model reads
 the strength off a curve of shear strength against normal stress. Where every point of

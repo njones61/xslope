@@ -769,6 +769,10 @@ _MODEL_FIELDS = {
     "SFnDepth": {"CTopOfLayer", "CRateOfIncrease", "CohesionPrime", "PhiPrime"},
     # TauSigmaRatio is SHANSEP's, left behind on a material switched to Spatial
     # Mohr-Coulomb: SLOPE/W's own example carries it and its results ignore it.
+    # SLOPE/W's Hoek-Brown reads the rock fields the other models leave as SIGMA/W
+    # placeholders; HoekBrownMB and HoekBrownS are its original (a = 0.5) form.
+    "HoekBrown": {"UniaxialCompressiveStrength", "IsHoekBrownDerivedCalc",
+                  "HoekBrownMB", "HoekBrownS"},
     "MohrCoulombSpatial": {"TauSigmaRatio", "CohesionPrime", "PhiPrime",
                            "SlopeCohesionModel",
                            "SlopePhiModel", "SlopeWeightModel", "CohesionFnNum",
@@ -901,6 +905,10 @@ def _strength(src, mfns=None, sfns=None, fn3ds=None):
         fields, notes = _spatial_mc(name, s, f, sfns or {}, fn3ds or {})
         return fields, notes + unread(), False
 
+    if model == "HoekBrown":
+        fields, notes = _hoek_brown(name, s, f)
+        return fields, notes + unread(), False
+
     if model == "ShearNormalFn":
         fn = (sfns or {}).get(("StrengthFn", int(f("StrengthFnNum", -1))))
         fit = _hoek_brown_fit(fn) if fn else None
@@ -925,6 +933,52 @@ def _strength(src, mfns=None, sfns=None, fn3ds=None):
         f"material '{name}' uses GeoStudio's {model or 'unnamed'} strength model, "
         f"which xslope does not have — imported as Mohr-Coulomb with c = {c:g}, "
         f"phi = {phi:g}, which is NOT the same strength; check it before solving"], False
+
+
+#: The m_i SLOPE/W uses when a Hoek-Brown material leaves it blank (see _hoek_brown).
+_HB_DEFAULT_MI = 10.0
+
+
+def _hoek_brown(name, s, f):
+    """``(fields, notes)`` for a material on SLOPE/W's Hoek-Brown model.
+
+    SLOPE/W's generalized form (Slope Stability Modeling, section 4.10) takes
+    sigma_ci (UniaxialCompressiveStrength), m_i (IntactRockParam), GSI and D, and
+    derives m_b, s and a from them exactly as XSLOPE's ``hb`` option does, so those
+    four import as they are. Its original form gives m_b and s directly with a =
+    0.5; XSLOPE's ``hb`` takes only sigma_ci, GSI, m_i and D, which cannot express
+    an arbitrary m_b and s, so that material is imported with no strength and a note.
+    """
+    sci = f("UniaxialCompressiveStrength", None)
+    gsi = f("GeologicalStrengthIndex", None)
+    mi = f("IntactRockParam", None)
+    d = f("DisturbanceFactor", 0.0)
+    derived = str(s.get("IsHoekBrownDerivedCalc", "")).strip().lower() == "true"
+    if not derived and ("HoekBrownMB" in s or "HoekBrownS" in s):
+        return {"option": "mc", "c": 0.0, "phi": 0.0}, [
+            f"material '{name}' uses SLOPE/W's original Hoek-Brown form, with "
+            f"m_b = {f('HoekBrownMB'):g}, s = {f('HoekBrownS'):g} and a = 0.5 given "
+            f"directly. XSLOPE's Hoek-Brown option takes sigma_ci, GSI, m_i and D, "
+            f"which cannot express those constants, so the material was imported "
+            f"with no strength. Set its strength before solving."]
+    missing = [label for label, v in (("sigma_ci", sci), ("GSI", gsi)) if v is None]
+    if missing:
+        return {"option": "mc", "c": 0.0, "phi": 0.0}, [
+            f"material '{name}' uses SLOPE/W's Hoek-Brown model, but the file does "
+            f"not give its {', '.join(missing)}, so the material was imported with "
+            f"no strength. Set its strength before solving."]
+    notes = []
+    if mi is None:
+        # SLOPE/W's own "Material Model Hoek Brown" example leaves m_i blank and
+        # solves: its saved factors of safety are m_i = 10's (critical circle 1.178
+        # against 1.175 here; the median of its 46 circles -0.07%; m_i = 7 or 15
+        # misses by 13 to 15%), the value of the manual's own Hoek-Brown figure.
+        mi = _HB_DEFAULT_MI
+        notes.append(
+            f"material '{name}' uses SLOPE/W's Hoek-Brown model with m_i left blank. "
+            f"SLOPE/W then uses m_i = {_HB_DEFAULT_MI:g}, and so does the import.")
+    return {"option": "hb", "c": 0.0, "phi": 0.0, "hb_sci": sci, "hb_gsi": gsi,
+            "hb_mi": mi, "hb_d": d}, notes
 
 
 def _linear_in_y(points):

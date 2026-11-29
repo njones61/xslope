@@ -1195,6 +1195,86 @@ def check_shear_normal_hoek_brown():
     return fails
 
 
+def _set_hoek_brown(root, fields):
+    """Make the foundation a SLOPE/W HoekBrown material with StressStrain ``fields``
+    {tag: text}; a tag set to None is left out."""
+    for m in root.findall(ST):
+        if m.findtext("Name") != "foundation":
+            continue
+        m.find("SlopeModel").text = "HoekBrown"
+        ss = m.find("StressStrain")
+        for tag in ("CohesionPrime", "PhiPrime"):
+            for el in ss.findall(tag):
+                ss.remove(el)
+        for tag, text in fields.items():
+            if text is not None:
+                ET.SubElement(ss, tag).text = text
+
+
+def check_hoek_brown_model():
+    """16. SLOPE/W's Hoek-Brown model. The generalized form (sigma_ci, m_i, GSI, D)
+    imports as option hb with those four values; with m_i left blank, as SLOPE/W's
+    own example leaves it, m_i = 10, which its saved results are, with a note; the
+    original form (m_b and s given, a = 0.5) has no hb equivalent and imports with no
+    strength and a note. It used to import as Mohr-Coulomb with c = phi = 0 and an
+    unread-fields note. On SLOPE/W's examples: Pit Slope Design within 1% on every
+    analysis's critical circle (was -58%), Material Model Hoek Brown analysis 1
+    within 1% (no circle solved before)."""
+    fails = []
+    gen = {"UniaxialCompressiveStrength": "20000", "GeologicalStrengthIndex": "35",
+           "IntactRockParam": "12", "DisturbanceFactor": "0.5",
+           "MaxConfiningStress": "500", "IsHoekBrownDerivedCalc": "true"}
+    cases = {"gen": gen, "no_mi": dict(gen, IntactRockParam=None),
+             "orig": {"UniaxialCompressiveStrength": "20000", "HoekBrownMB": "0.045",
+                      "HoekBrownS": "1e-06", "MaxConfiningStress": "500"}}
+    with tempfile.TemporaryDirectory() as td:
+        base, _ = _export(_built_model(), td, "base")
+        got = {}
+        for name, fields in cases.items():
+            q = _mutate(base, os.path.join(td, f"{name}.gsz"),
+                        lambda r, f=fields: _set_hoek_brown(r, f))
+            _g, got[name] = _import(q, 1, critical_surface=False)
+        want = {"gen": (20000.0, 35.0, 12.0, 0.5), "no_mi": (20000.0, 35.0, 10.0, 0.5)}
+        for name, w in want.items():
+            m = _mat(got[name][0], "foundation")
+            have = (m.get("hb_sci"), m.get("hb_gsi"), m.get("hb_mi"), m.get("hb_d"))
+            if m["option"] != "hb" or have != w:
+                fails.append(f"16 {name}: imported as {m['option']} {have}, not hb {w}")
+            if any("does not read" in c and "'foundation'" in c for c in got[name][1]):
+                fails.append(f"16 {name}: the rock fields were reported as unread")
+        if not any("'foundation'" in c and "m_i left blank" in c and "m_i = 10" in c
+                   for c in got["no_mi"][1]):
+            fails.append("16 no_mi: the default m_i = 10 was not stated in the notes")
+        m = _mat(got["orig"][0], "foundation")
+        if m["option"] != "mc" or m.get("c") or m.get("phi") or not any(
+                "'foundation'" in c and "original Hoek-Brown" in c
+                for c in got["orig"][1]):
+            fails.append(f"16 orig: the original form imported as {m['option']} "
+                         f"c {m.get('c')} phi {m.get('phi')}, or without its note")
+
+        from xslope.solve import mprice
+        from xslope.geostudio import read_gsz
+        mp = (lambda d: mprice(d, f_type="half_sine"))
+        for member, aids in (("SLOPE2D/Pit Slope Design with Multiple Geometries.gsz", None),
+                             ("SLOPE2D/Material Model Hoek Brown.gsz", [0])):
+            path = _slopew_example(td, member)
+            if path is None:
+                continue
+            g = read_gsz(path)
+            for i, a in enumerate(g["analyses"]):
+                if aids is not None and i not in aids:
+                    continue
+                _g, (sd, _cav) = _import(path, a["id"], critical_surface=False)
+                if not any(mm["option"] == "hb" for mm in sd["materials"]):
+                    continue
+                fs = _critical_fs(g, a, sd, mp)
+                if fs is None or abs(fs[0] / fs[1] - 1.0) > 0.01:
+                    fails.append(f"16: {os.path.basename(member)}, {a['name']}: {fs} on "
+                                 f"SLOPE/W's critical circle (XSLOPE, SLOPE/W); expected "
+                                 f"within 1%")
+    return fails
+
+
 CHECKS = [
     ("1. gamma_sat written on export", check_gamma_sat_export),
     ("2. unit weight above the water table", check_unit_weight_import),
@@ -1211,6 +1291,7 @@ CHECKS = [
     ("13. an anchor's shear force", check_anchor_shear),
     ("14. reinforcement on export", check_reinforcement_export),
     ("15. a shear-normal Hoek-Brown curve", check_shear_normal_hoek_brown),
+    ("16. SLOPE/W's Hoek-Brown model", check_hoek_brown_model),
 ]
 
 

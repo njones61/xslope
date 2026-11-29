@@ -831,11 +831,22 @@ def load_on_ground_pieces(pieces, normal_blocks, vertical_blocks, right_facing):
                 wy += abs(F) * py
                 wsum += abs(F)
 
-    def q_at(s):
+    def q_at(s, inward):
+        # Where one load ends at the slice's end and the next carries on into
+        # the slice, read the one inside (inward +1 at the left end, -1 at the
+        # right), so the joint is not read twice. Reported, not integrated.
+        blocks = [(S, Q) for S, Q in list(normal_blocks) + list(vertical_blocks)
+                  if len(S)]
+        if inward > 0:
+            inside = [b for b in blocks if b[0][-1] > s]
+            on = any(S[0] <= s < S[-1] for S, _ in blocks)
+        else:
+            inside = [b for b in blocks if b[0][0] < s]
+            on = any(S[0] < s <= S[-1] for S, _ in blocks)
         return sum(float(np.interp(s, S, Q, left=0.0, right=0.0))
-                   for S, Q in list(normal_blocks) + list(vertical_blocks))
+                   for S, Q in (inside if on else blocks))
 
-    qL, qR = q_at(pieces[0][2]), q_at(pieces[-1][2])
+    qL, qR = q_at(pieces[0][2], 1), q_at(pieces[-1][2], -1)
     (x_l, y_l, _), (x_r, y_r, _) = pieces[0], pieces[-1]
     chord_beta = degrees(atan2(y_r - y_l, x_r - x_l))
     H = sqrt(Fx * Fx + Fy * Fy)
@@ -2024,8 +2035,10 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
             pts = sorted(line, key=lambda pt: pt['X'])
             xs = [pt['X'] for pt in pts]
             normals = [pt['Normal'] for pt in pts]
-            out.append(lambda x, xs=xs, normals=normals:
-                       np.interp(x, xs, normals, left=0, right=0))
+            f = (lambda x, xs=xs, normals=normals:
+                 np.interp(x, xs, normals, left=0, right=0))
+            f.lo, f.hi = xs[0], xs[-1]          # the strip's extent, for _resultant
+            out.append(f)
         return out
 
     dload_interp_funcs = _interp_funcs(dloads, dload_dirs, 'normal')
@@ -2250,8 +2263,18 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
                 if qC_ == 0:
                     qL_ = qR_ = 0
                 else:
-                    qL_ = sum(f(x_l) for f in funcs)      # intensity at left-top corner
-                    qR_ = sum(f(x_r) for f in funcs)      # intensity at right-top corner
+                    # Where one strip ends at a corner and the next carries on
+                    # from it into the slice, the corner is read from the strip
+                    # inside only. Read by X alone, two 20 kPa strips meeting at
+                    # a slice edge read 40 there, and both slices beside the
+                    # joint carried half again their load. With no strip
+                    # carrying on, the corner reads as before.
+                    on_l = any(f.lo <= x_l + _g_tol < f.hi for f in funcs)
+                    on_r = any(f.lo < x_r - _g_tol <= f.hi for f in funcs)
+                    qL_ = sum(f(x_l) for f in funcs
+                              if not on_l or f.hi > x_l + _g_tol)
+                    qR_ = sum(f(x_r) for f in funcs
+                              if not on_r or f.lo < x_r - _g_tol)
             return calc_dload_resultant(x_l, y_lt, x_r, y_rt, qL_, qR_, dl_top) \
                 + (qL_, qR_)
 

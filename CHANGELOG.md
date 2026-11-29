@@ -6,6 +6,25 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
 
 ## Unreleased
 
+### Fixed
+
+- A distributed load that ends at a slice edge was still counted at that edge
+  when another load carried on past it: two strips meeting end to end, or a
+  short strip lying on a longer one. The slices beside the joint carried too
+  much load. Two 20 kPa strips meeting on a level crest put 280.6 kN/m on the
+  slope instead of 266.6, and Bishop gave 2.774 instead of 2.804. The edge is now
+  read from the loads that carry on into each slice. Two verification results
+  move in the third decimal: VP60's Spencer F is 1.010 (Slide 1.009) and FHWA
+  E5's searched Spencer F is 1.639.
+
+### Changed
+
+- GeoStudio (SLOPE/W) import: a material on SLOPE/W's Hoek-Brown model imports
+  as XSLOPE's Hoek-Brown option with its σci, mi, GSI and D. It used to import with
+  no strength. SLOPE/W's Pit Slope Design example now matches SLOPE/W to within
+  0.3% on every slip surface. See
+  [GeoStudio files](https://xslope.org/en/latest/usage/geostudio/).
+
 ## 1.1.1 — 2026-11-29
 
 ### New

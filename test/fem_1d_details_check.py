@@ -383,8 +383,8 @@ def test_envelope_mutation():
 
     real = fileio.reinforce_available_tension
 
-    def mutated(d1, d2, t_max, lp1, lp2, tend1=0.0, tend2=0.0, pullout=None):
-        return 0.5 * real(d1, d2, t_max, lp1, lp2, tend1, tend2, pullout=pullout)
+    def mutated(d1, d2, t_max, lp1, lp2, tend1=0.0, tend2=0.0, **kw):
+        return 0.5 * real(d1, d2, t_max, lp1, lp2, tend1, tend2, **kw)
 
     fileio.reinforce_available_tension = mutated
     try:

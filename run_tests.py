@@ -8551,8 +8551,10 @@ PREFLIGHT_TAG_ANALYSIS = {
     'support_force': ('lem', {'surface': 'circular', 'search': True}),
     'sensitivity': ('sensitivity', {}),
     'reliability': ('reliability', {}),
-    'reliability_mc': ('reliability', {}),
-    'reliability_rs': ('reliability', {}),
+    # The sampling engines draw from the sigmas (truncated at the physical floor)
+    # where the Taylor series perturbs them, so the rules key on the engine.
+    'reliability_mc': ('reliability', {'engine': 'mc'}),
+    'reliability_rs': ('reliability', {'engine': 'rs'}),
     'fem_reliability': ('reliability', {'base': 'fem'}),
     'seep': ('seep', {}),
     'seep_head': ('seep', {}),

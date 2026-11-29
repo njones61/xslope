@@ -55,7 +55,8 @@ def _drawn(fig):
     return gids, labels
 
 
-def main():
+def run():
+    """The failure strings, empty when every check holds (the suite's contract)."""
     import contextlib
     import io
     import matplotlib.pyplot as plt
@@ -94,7 +95,11 @@ def main():
         print(f"  panel transient={transient}: default {default}, unticked {off}")
         if default is not True or off is not False:
             failures.append(f"transient={transient}: options {default} -> {off}")
+    return failures
 
+
+def main():
+    failures = run()
     if failures:
         print("FAIL:\n  " + "\n  ".join(failures))
         sys.exit(1)

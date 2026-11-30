@@ -16,6 +16,17 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   read from the loads that carry on into each slice. Two verification results
   move in the third decimal: VP60's Spencer F is 1.010 (Slide 1.009) and FHWA
   E5's searched Spencer F is 1.639.
+- A distributed load whose end lay within 0.01 of a slice edge was ramped in
+  from zero across the whole slice. Slices break at every point of a load, but
+  two points closer than that are merged into one slice edge, which left the
+  load's end just inside the slice, and the slice read its load from its two
+  corners alone. A slice with a load point inside it now integrates the load
+  piece by piece along its top. Two strips of 20 and 30 kPa with a 1 mm gap
+  between them gave Bishop 2.731, and 2.717 on the same model mirrored; both now
+  give 2.724, as with the strips meeting. The search now finds slightly lower
+  circles on two shipped models: LEM-2's modified embankment with Corps of
+  Engineers gives 1.050 (was 1.051), and the Video 6 loads model with Spencer
+  gives 0.893 (was 0.895).
 - A tangent reinforcement force (Dir = Tangent, such as a geogrid) acts where
   its line crosses the slip surface, along the surface there. It used to act
   along the straight base of the slice it crossed, so it turned through a whole

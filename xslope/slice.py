@@ -2098,6 +2098,7 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
             f = (lambda x, xs=xs, normals=normals:
                  np.interp(x, xs, normals, left=0, right=0))
             f.lo, f.hi = xs[0], xs[-1]          # the strip's extent, for _resultant
+            f.xs, f.qs = xs, normals            # its points, for _exact_resultant
             out.append(f)
         return out
 
@@ -2312,10 +2313,46 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
         y_cg = (sum_gam_h_y) / sum_gam_h if sum_gam_h > 0 else None
 
         # Distributed load
+        def _one_sided(funcs, x, side):
+            """The strips' summed intensity just right of x (side +1) or just
+            left of it (side -1): a strip ending at x reads nothing beyond it."""
+            if side > 0:
+                return sum(f(x) for f in funcs if f.lo - _g_tol <= x < f.hi - _g_tol)
+            return sum(f(x) for f in funcs if f.lo + _g_tol < x <= f.hi + _g_tol)
+
+        def _exact_resultant(funcs):
+            """The resultant integrated exactly along the straight top, piece by
+            piece between the strips' points, or None where no strip has a point
+            strictly inside the slice (the corners alone then describe the load).
+            A point lands inside a slice where the thin-slice merge left one there:
+            a strip starting 1 mm inside the slice was ramped in from zero across
+            the whole slice by its two corners, and a strip covering only part of
+            the slice, not its center, was dropped."""
+            dx = x_r - x_l
+            if dx <= 0:
+                return None
+            inner = sorted({x for f in funcs for x in f.xs
+                            if x_l + _g_tol < x < x_r - _g_tol})
+            if not inner:
+                return None
+            knots = [x_l] + inner + [x_r]
+            F = Fx = 0.0
+            for p, r in zip(knots, knots[1:]):
+                qa, qb = _one_sided(funcs, p, 1), _one_sided(funcs, r, -1)
+                F += 0.5 * (qa + qb) * (r - p)
+                Fx += (r - p) * (p * (2 * qa + qb) + r * (qa + 2 * qb)) / 6.0
+            qL_, qR_ = _one_sided(funcs, x_l, 1), _one_sided(funcs, x_r, -1)
+            D_ = F * dl_top / dx                # per unit length along the top
+            t = 0.5 if abs(F) < 1e-12 else (Fx / F - x_l) / dx
+            return (D_, x_l + t * dx, y_lt + t * (y_rt - y_lt), qL_, qR_)
+
         def _resultant(funcs):
             """(D, d_x, d_y, qL, qR) for one direction's worth of load blocks on this
             slice top. Nonzero center: distinguish a real load from the case where the
             load starts/ends on a side (allows negative uplift/suction loads)."""
+            exact = _exact_resultant(funcs) if funcs else None
+            if exact is not None:
+                return exact
             if not funcs:
                 qL_ = qR_ = 0
             else:

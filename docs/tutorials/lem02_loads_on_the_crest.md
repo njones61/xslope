@@ -395,7 +395,7 @@ The table gives each method's own search on the model with the crest surcharge:
 | 0.919 | 0.919 | 0.951 | 0.954 | 0.940 | 0.919 | 0.919 |
 
 <!-- test: file=../lem/files/xslope_crest_surcharge.xlsx, type=circular_search, num_slices=40, fs_oms=0.919, fs_bishop=0.919, fs_janbu=0.951, fs_corps=0.954, fs_lowe=0.940, fs_spencer=0.919, fs_mprice=0.919 -->
-<!-- test: file=../lem/files/xslope_simple_embankment_mods.xlsx, type=circular_search, num_slices=40, fs_oms=0.986, fs_bishop=0.986, fs_janbu=0.969, fs_corps=1.051, fs_lowe=1.040, fs_spencer=0.986, fs_mprice=0.986 -->
+<!-- test: file=../lem/files/xslope_simple_embankment_mods.xlsx, type=circular_search, num_slices=40, fs_oms=0.986, fs_bishop=0.986, fs_janbu=0.969, fs_corps=1.050, fs_lowe=1.040, fs_spencer=0.986, fs_mprice=0.986 -->
 
 The Ordinary Method of Slices (OMS), Bishop, Spencer and Morgenstern-Price all
 give 0.919. The three force-equilibrium procedures come out 2.3 to 3.9% higher:

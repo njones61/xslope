@@ -276,12 +276,13 @@ def check_strips_meeting_end_to_end():
     edge: the slices carry each strip's intensity times the width of it the
     circle encloses and no slice carries more than its strips' share, for equal
     strips (20 and 20 kPa) and unequal ones (20 and 30), on the model and its
-    mirror image, and the two give the same Bishop F. For the equal strips F
-    also equals the one with both ends 1 mm off the joint. For unequal strips a
-    1 mm gap is no reference: the slicer merges the far end into the slice
-    beside it and the straight top ramps that strip in from zero, so the model
-    and its mirror read differently (2.7313 and 2.7170 against 2.7239 at the
-    joint).
+    mirror image, and the two give the same Bishop F, which also equals the one
+    with both ends 1 mm off the joint. There the slicer merges one end into the
+    slice beside it, so a strip starts 1 mm inside a slice, and that slice's
+    load is integrated along its top piece by piece. Before, the straight top
+    ramped the strip in from zero across the whole slice, and for unequal
+    strips the model and its mirror read differently (2.7313 and 2.7170 against
+    2.7239 at the joint).
     Before the fix the joint was read from both strips (40 kPa for 20 and 20):
     280.58 kN/m in all against 266.61 and Bishop 2.7739 against 2.8043."""
     from xslope import solve
@@ -323,8 +324,6 @@ def check_strips_meeting_end_to_end():
                                  f"kN/m, more than {cap * row['dx']:.1f}")
             a, b = fs.get(0.0), fs.get(0.001)
             fs_joint[(q2, mirror)] = a
-            if q2 != STEP_Q:
-                continue      # a 1 mm gap is no reference for unequal strips: see above
             if a is None or b is None or abs(a - b) > 1e-3 * b:
                 fails.append(f"{side}: Bishop F {a} with the strips meeting, {b} "
                              "with them 1 mm apart")

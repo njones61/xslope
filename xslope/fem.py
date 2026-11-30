@@ -242,9 +242,10 @@ def _check_seed_state(u, evp, groups, n_dof, what):
 #   vp_prep         the whole prepared model (assembly + factorization + the
 #                   geometry, pore-pressure and Gauss-point-group precompute)
 #   vp_joint        the per-iteration interface block: the relief's state read and
-#                   any refactorization it asks for, the joint sweep and the
-#                   active-set reading
+#                   any refactorization it asks for, the joint sweep, the
+#                   active-set reading and the tied ends
 #   vp_1d           the per-iteration 1D bar and pile beam body-load corrections
+#                   (the interface block between them is not in it)
 #   vp_oob          the per-iteration Dawson out-of-balance reading, history copy
 #                   included
 #   vp_conv         the per-iteration convergence tests: the CHECON norms, the
@@ -8578,6 +8579,21 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
     has_pile_elements = n_pile_elements > 0
     pile_elem_mask = fem_data.get("pile_elem_mask", np.zeros(n_1d_elements, dtype=bool))
 
+    # The 1D elements the bar loop visits: all but the piles (they have their own
+    # loop) and those with zero stiffness (a joint line's carrier), which add
+    # nothing. For k = 0, T = k*delta is +-0 (NaN on a non-finite delta). With
+    # neither cap below zero that is never compression (T < 0) or yield
+    # (T > cap), and the correction T - T_true is +-0 or NaN, which the
+    # |correction| > 1e-30 test never applies. In the loop forces_1d is read only
+    # by the softening test (demand > t_allow + 1e-9), which none of +-0, NaN or
+    # the 0.0 left in place can pass, and Step 10b rewrites every element's force.
+    if has_1d_elements:
+        _bar_inert = ((np.asarray(k_by_1d_elem, dtype=float) == 0.0)
+                      & ~(np.asarray(t_allow_by_1d_elem, dtype=float) < 0.0)
+                      & ~(np.asarray(t_res_by_1d_elem, dtype=float) < 0.0))
+        bar_loop_elems = [int(e) for e in np.flatnonzero(
+            ~np.asarray(pile_elem_mask, dtype=bool) & ~_bar_inert)]
+
     if has_pile_elements:
         cos_theta_pile = fem_data["cos_theta_pile"]
         sin_theta_pile = fem_data["sin_theta_pile"]
@@ -9316,6 +9332,72 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
             if debug_level >= 1:
                 print(f"  Continuing the trial from iteration {iteration + 1:,} "
                       f"with Max iterations per trial {budget:,}")
+
+        # ---- Gauss-point groups held pure linear elastic: not swept ----
+        # Every point of such a group is masked out of the shear and tension yield
+        # tests, so the sweep never changes its evp, and its only output is the
+        # body-load term B^T (D4 evp) w, the same vector every sweep while evp
+        # keeps its bits. The term is added here, once, by the sweep's own code,
+        # into the copy of base_loads each sweep starts from:
+        #   - a held group ahead of every swept group: the sweep added its term
+        #     to base_loads first anyway, so this is the same arithmetic;
+        #   - a held group after a swept group, only if its evp is all zeros:
+        #     every entry of its term is then +-0, adding -0.0 changes nothing and
+        #     adding +0.0 only turns -0.0 into +0.0, and since every later write to
+        #     `loads` is an addition, (x + z) + c == (x + c) + z for such a z.
+        # An accelerated step, (evp - ref) * alpha + ref with ref == evp, keeps
+        # every bit except a -0.0, which becomes +0.0; the terms are then rebuilt.
+        # A non-finite alpha puts every group back into the sweep. Power-curve and
+        # Hoek-Brown groups re-linearize their envelope from the stress, and are
+        # always swept.
+        _vp_held, _swept_before = [], False
+        for grp in gp_groups:
+            _ok = bool(grp.get('has_elastic') and np.all(grp['elastic'])
+                       and 'pow_m' not in grp and 'hb_m' not in grp
+                       and np.all(np.isfinite(grp['evp']))
+                       and np.all(np.isfinite(grp['B']))
+                       and np.all(np.isfinite(grp['D4']))
+                       and np.all(np.isfinite(grp['w']))
+                       and (not _swept_before or not np.any(grp['evp'])))
+            _vp_held.append(_ok)
+            _swept_before = _swept_before or not _ok
+
+        def _vp_held_base():
+            """base_loads plus the held groups' terms, and whether a held evp has a -0.0."""
+            _b = base_loads.copy()
+            _negz = False
+            for grp, _held in zip(gp_groups, _vp_held):
+                if not _held:
+                    continue
+                _e = grp['evp']
+                _negz = _negz or bool(np.any((_e == 0.0) & np.signbit(_e)))
+                if _mc_kernel is not None and grp['_fast']:
+                    # The same call the sweep makes; evp goes in as a copy.
+                    _c_suc = grp.get('c_suc_r')
+                    _mc_kernel.mc_step6(
+                        u, _b,
+                        grp['_B_c'], grp['_D4_c'], grp['_w_c'], grp['_dof_intp'],
+                        grp['_dtr_c'], grp['c_r'],
+                        grp['_zeroG'] if _c_suc is None else _c_suc,
+                        grp['snph'], grp['csph'], grp['_tcap_c'],
+                        grp['u_gp'], grp['_elastic_u8'], _e.copy(),
+                        dt, 1 if grp['has_cap'] else 0,
+                        1 if grp.get('has_elastic') else 0,
+                        grp['_sig0_c'], 1 if sv0_gp is not None else 0)
+                else:
+                    # The sweep's own three statements (see the group loop).
+                    s4 = np.einsum('gij,gj->gi', grp['D4'], _e)
+                    contrib = (np.einsum('gij,gi->gj', grp['B'], s4[:, :3])
+                               * grp['w'][:, None])
+                    np.add.at(_b, grp['dof'].ravel(), contrib.ravel())
+            return _b, _negz
+
+        _vp_groups = gp_groups
+        _base_loads_vp = base_loads
+        _vp_negzero = False
+        if any(_vp_held):
+            _base_loads_vp, _vp_negzero = _vp_held_base()
+            _vp_groups = [g for g, h in zip(gp_groups, _vp_held) if not h]
         while True:
             iteration += 1
             # ---- the late finisher's relieved run (see JOINT_FINISHER_ON) ----
@@ -9528,13 +9610,15 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
                 if _acc_ref_dil is not None:
                     np.copyto(_acc_ref_dil, joint_dil)
 
-            # Build body load correction from accumulated viscoplastic strains
-            _tp = time.perf_counter() if _PROF_ON else None
-            loads = base_loads.copy()
+            # Build body load correction from accumulated viscoplastic strains.
+            # The held-elastic groups' constant terms are already in
+            # _base_loads_vp, and they are not swept (see _vp_groups).
+            _tp_const = time.perf_counter() if _PROF_ON else None
+            loads = _base_loads_vp.copy()
 
             n_yielding = 0
 
-            for grp in gp_groups:
+            for grp in _vp_groups:
                 if _mc_kernel is not None and grp['_fast']:
                     # Compiled Mohr-Coulomb Step-6 (opt-in). Mutates grp['evp'] and
                     # scatters the body-load correction into loads; returns this
@@ -9750,17 +9834,17 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
                 np.add.at(loads, dofg.ravel(), contrib.ravel())
 
             if _PROF_ON:
-                _prof_add("vp_const", _tp)
+                _prof_add("vp_const", _tp_const)
 
             # ---- 1D Truss element body-force corrections ----
-            _tp = time.perf_counter() if _PROF_ON else None
+            _tp_1d = time.perf_counter() if _PROF_ON else None
             if has_1d_elements:
                 n_1d_compression = 0
                 n_1d_exceeded = 0
 
-                for elem_idx_1d in range(n_1d_elements):
-                    if pile_elem_mask[elem_idx_1d]:
-                        continue  # pile elements handled separately below
+                # Piles and zero-stiffness elements are not in the list (see
+                # bar_loop_elems).
+                for elem_idx_1d in bar_loop_elems:
                     dof_idx = dof_indices_1d[elem_idx_1d][:n_dof_1d[elem_idx_1d]]
                     k = k_by_1d_elem[elem_idx_1d]
                     cos_t = cos_theta_1d[elem_idx_1d]
@@ -9845,6 +9929,8 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
                     print(f"    1D elements: {n_1d_compression} in compression, "
                           f"{n_1d_exceeded} exceeded capacity, "
                           f"{np.sum(failed_1d)} total failed")
+            if _PROF_ON:
+                _prof_add("vp_1d", _tp_1d)
 
             # ---- Interface (joint) element body-force corrections ----
             # Joint slip is a plastic increment like a soil Gauss point's: the
@@ -9856,7 +9942,7 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
             # its whole traction vector, which is the initial-strain form of
             # taking both its stiffnesses to zero.
             if has_joints:
-                _tp = time.perf_counter() if _PROF_ON else None
+                _tp_joint = time.perf_counter() if _PROF_ON else None
                 # The relief, BEFORE the sweep and on THIS sweep's interface
                 # state. Two things force both of those. The correction the sweep
                 # adds has to be measured against the stiffness the matrix the
@@ -9994,14 +10080,16 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
                 joint_code_prev = _jcode
                 if _cyc is not None:
                     _cyc.step(_jcode, u)
-                if _PROF_ON:
-                    _prof_add("vp_joint", _tp)
                 if tie_data is not None:
                     tie_forces, n_tie_cap = tie_vp_sweep(tie_data, u, loads)
+                if _PROF_ON:
+                    _prof_add("vp_joint", _tp_joint)
                 if debug_level >= 2 and (iteration % 10 == 0 or iteration < 5):
                     print(f"    Joint pairs slipping or open: {n_joint_active}")
 
             # ---- Pile beam element force computation and capacity checks ----
+            # Timed into vp_1d with the bar loop; n=0 keeps one count per sweep.
+            _tp_pile = time.perf_counter() if _PROF_ON else None
             if has_pile_elements:
                 n_pile_yielded_V = 0
                 n_pile_yielded_M = 0
@@ -10056,10 +10144,10 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
                         print(f"    Pile elements: {n_pile_yielded_V} V-yielded, {n_pile_yielded_M} M-yielded")
 
             if _PROF_ON:
-                _prof_add("vp_1d", _tp)
+                _prof_add("vp_1d", _tp_pile, n=0)
 
             # ---- Out-of-balance force, per node (Dawson, Roth & Drescher 1999) ----
-            _tp = time.perf_counter() if _PROF_ON else None
+            _tp_oob = time.perf_counter() if _PROF_ON else None
             #
             # This is an initial-stress viscoplastic scheme, so the solve below
             # enforces
@@ -10145,7 +10233,7 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
             _oob_for_max = oob_node if _deep_free_mask is None else oob_node[_deep_free_mask]
             unbalanced_force_ratio = float(np.max(_oob_for_max)) if _oob_for_max.size else 0.0
             if _PROF_ON:
-                _prof_add("vp_oob", _tp)
+                _prof_add("vp_oob", _tp_oob)
             if debug_level >= 3:
                 n_hot = int(np.count_nonzero(oob_node > force_tol))
                 print(f"    OOB dist: max={unbalanced_force_ratio:.2e} "
@@ -10181,10 +10269,10 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
 
             # Solve K * u_new = loads
             loads_free = loads[free_dofs]
-            _tp = time.perf_counter() if _PROF_ON else None
+            _tp_solve = time.perf_counter() if _PROF_ON else None
             u_free_new = K_factor.solve(loads_free)
             if _PROF_ON:
-                _prof_add("vp_trisolve", _tp)
+                _prof_add("vp_trisolve", _tp_solve)
 
             # The relieved step, bounded. A relieved matrix is nearly singular in
             # the sliding block's own mode — that is the whole point of it — so
@@ -10295,6 +10383,15 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
                         _e -= _buf
                         _e *= _alpha
                         _e += _buf
+                    if _vp_groups is not gp_groups:
+                        if not np.isfinite(_alpha):
+                            # A NaN multiplier has changed the held evp: every
+                            # group is swept again from the next sweep.
+                            _vp_groups = gp_groups
+                            _base_loads_vp = base_loads
+                        elif _vp_negzero:
+                            # The step turned a held -0.0 into +0.0.
+                            _base_loads_vp, _vp_negzero = _vp_held_base()
                     if _acc_ref_slip is not None:
                         joint_slip -= _acc_ref_slip
                         joint_slip *= _alpha

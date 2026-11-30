@@ -22,6 +22,13 @@ docs/seep/overview.md
                          surface, with the flow-net elements labelled.
   seep_ov_flownet_core.png  The flow net alone (head contours and flow lines,
                          base_mat = the core), beside the Results text on flow nets.
+  seep_ov_flow_trace.gif  An animated flow trace (``animate_flow_trace``), one
+                         seamless 8-second loop, beside the Results text on the
+                         flow trace: the Duncan, Wright and Brandon earth dam of
+                         the LEM samples (docs/lem/files/xslope_earth_dam_down_seep),
+                         solved on its committed mesh, where the water dives
+                         through the clay foundation into the sand, runs under
+                         the dam and rises beyond the toe.
   seep_ov_variables.png  The four contourable nodal fields of one solution
                          (total head, pore pressure, velocity magnitude,
                          hydraulic gradient magnitude).
@@ -92,13 +99,15 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from xslope.fileio import load_slope_data                              # noqa: E402
 from xslope.mesh import (build_polygons, build_mesh_from_polygons,      # noqa: E402
+                         import_mesh_from_json,
                          extract_size_regions, get_material_polygons,
                          interpolate_at_point)
 from xslope.seep import (build_seep_data, build_tseep_data,             # noqa: E402
                          run_seepage_analysis, run_transient_seepage,
                          transient_frame_index, kr_relative_vec,
                          KR_LF, KR_VG, KR_GARD)
-from xslope.plot_seep import plot_seep_data, plot_seep_solution         # noqa: E402
+from xslope.plot_seep import (plot_seep_data, plot_seep_solution,       # noqa: E402
+                              animate_flow_trace)
 from xslope.plot_fem import plot_fem_results                            # noqa: E402
 from xslope.plot import (declared_unit_labels, get_material_color,      # noqa: E402
                          plot_circular_search_results, plot_inputs,
@@ -285,6 +294,23 @@ def fig_flownet_plain():
            fill_contours=False, phreatic=True, mesh=False, flowlines=True,
            show_title=False, fig=fig)
     _save(fig, "seep_ov_flownet_core.png")
+
+
+def fig_flow_trace():
+    """The Duncan, Wright and Brandon earth dam (LEM samples) animated as a
+    flow trace with the shipped defaults (1,500 particles, an 8-second loop),
+    solved on the mesh committed beside it with the settings of
+    tools/make_seep_sidecars.py."""
+    stem = os.path.join(REPO, "docs", "lem", "files", "xslope_earth_dam_down_seep")
+    data = _quiet(load_slope_data, stem + ".xlsx")
+    mesh = _quiet(import_mesh_from_json, stem + "_mesh.json")
+    seep = _quiet(build_seep_data, mesh, data, seep_bc=1)
+    sol = _quiet(run_seepage_analysis, seep, tol=1e-4, max_iter=1000)
+    path = os.path.join(IMG, "seep_ov_flow_trace.gif")
+    _quiet(animate_flow_trace, seep, sol, dpi=80,
+           show_title=False, save_gif=path)
+    plt.close("all")
+    print(f"  {os.path.basename(path)}  {os.path.getsize(path) / 1e6:.1f} MB")
 
 
 # =========================================================================== #
@@ -719,6 +745,7 @@ def main(which):
         fig_kr_models()
         fig_flownet_and_variables()
         fig_flownet_plain()
+        fig_flow_trace()
     if which in ("all", "transient"):
         print("transient.md figures (one transient march)")
         fig_transient(_transient_run())

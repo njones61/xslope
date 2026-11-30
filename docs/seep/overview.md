@@ -617,6 +617,14 @@ a different velocity field at every frame, so the flow trace is for steady solut
 Studio draws the same trace on its seepage view; see
 [Flow trace](../studio/analysis.md#flow-trace).
 
+![seep_ov_flow_trace.gif](images/seep_ov_flow_trace.gif){width=1000px}
+
+*The earth dam of the [LEM samples](../lem/samples.md#4-earth-dam-duncan-wright-and-brandon)
+(Duncan, Wright, and Brandon), animated with the defaults: 1,500 particles, one 8-second
+loop. Under the reservoir the water seeps down through the clay foundation into the sand
+layer at the bottom, runs along the sand beneath the dam, and rises back up through the
+clay beyond the downstream toe.*
+
 ## Usage
 
 A complete steady analysis — mesh, solve, plot, export:

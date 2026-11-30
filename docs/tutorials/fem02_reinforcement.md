@@ -132,6 +132,10 @@ of the block, where the top layer ends at x = 45. It crosses five of the six lay
 them, for 4,000 lb/ft of tension in total.
 That crossing-by-crossing is worked through in
 [LEM-8](lem08_reinforced_slope.md#where-the-surface-meets-the-lines).
+The amber strip above the solution plot carries one admissibility warning, a
+small interslice tension at one slice boundary near the crest (23.5 lb/ft
+against a largest compression of 2,909); it is too small to matter, as
+[LEM-8](lem08_reinforced_slope.md#what-the-search-finds) explains.
 
 <!-- test: file=files/xslope_reinforced_slope_start.xlsx, type=circular_search, method=spencer, num_slices=40, expected_fs=1.588, tolerance=0.005 -->
 
@@ -400,8 +404,8 @@ captures by re-solving once at 1.15 times the factor of safety so the collapse
 develops far enough to draw. The contours are viscoplastic shear strain — the
 shearing left after the elastic response is subtracted — and the band they draw
 runs from the toe, up behind the reinforced block, and out onto the crest near
-**x = 49**. Spencer's circle came out at x = 36.8. The two mechanisms start in
-the same place and end about 12 ft apart: the finite element band passes
+**x = 49**. Spencer's circle came out at x = 36.0. The two mechanisms start in
+the same place and end about 13 ft apart: the finite element band passes
 *behind* the reinforced block, while Spencer's circle cuts through the back of
 it. The two engines treat the layers differently — the limit equilibrium run
 applies each layer's full capacity at the crossing, the finite element run lets
@@ -715,7 +719,7 @@ gives a factor of safety 1.5% higher than the elastic–perfectly plastic FEM re
 
 The mechanisms differ in the same direction. Spencer's circle had to be a
 circle, and the most critical circle available cuts out through the crest at
-x = 36.8. The finite element band, free to take any shape, goes around the back
+x = 36.0. The finite element band, free to take any shape, goes around the back
 of the reinforced block and reaches the crest near x = 49 — a path no circular
 search can follow.
 

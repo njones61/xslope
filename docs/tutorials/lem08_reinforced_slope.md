@@ -418,6 +418,14 @@ top layer ends at x = 45. It weighs 29,333
 lb/ft, and the reinforcement it crosses contributes 4,000 lb/ft of tension —
 five lines at the full 800.
 
+In Studio, the solution view also has an amber strip across the top with one
+admissibility warning: interslice tension at one slice boundary near the crest,
+at x ≈ 33.4, of 23.5 lb/ft against a largest compression of 2,909. A tension
+under 1% of the compression at a single boundary is too small to matter, and
+the solution stands; the
+[Spencer page](../lem/spencer.md#interpreting-the-admissibility-warnings)
+explains what each warning means.
+
 ### Where the surface meets the lines
 
 The critical circle crosses five of the six layers, and the capacity envelope

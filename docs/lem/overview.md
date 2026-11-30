@@ -524,7 +524,7 @@ The primary features of the limit equilibrium methods supported in XSLOPE are su
 | Method | Equilibrium Conditions                       | Failure Surface | Iterative Solution | Interslice Forces |
 |--------|----------------------------------------------|-----------------|--------------------|-------------------|
 | Ordinary Method of Slices | Overall Moment                               | Circular | No | None |
-| Simplified Janbu | $\Sigma F_x=0$                               | Circular/Non-Circular | Yes | Horizontal (no interslice shear) |
+| Simplified Janbu | $\Sigma F_x=0$, $\Sigma F_y=0$               | Circular/Non-Circular | Yes | Horizontal (no interslice shear) |
 | Bishop's Simplified Procedure | Overall Moment, $\Sigma F_y=0$               | Circular | Yes | Horizontal (no interslice shear) |
 | Corps Engineers | $\Sigma F_x=0$, $\Sigma F_y=0$               | Circular/Non-Circular | Yes | Parallel to the ground surface |
 | Lowe-Karafiath | $\Sigma F_x=0$, $\Sigma F_y=0$               | Circular/Non-Circular | Yes | Average of Slope and Surface Angles |

@@ -1183,6 +1183,66 @@ def build_composite_surface(slope_data, circle, x_min, x_max, n=2000):
     return CompositeSurface(circle, fx, fy, crossings, x_min, x_max)
 
 
+def _surface_crossing(pt, line, on_arc, Xo, Yo, R, surface):
+    """Where a reinforcement line crosses the slip surface itself, and the
+    surface's direction there: (x, y, psi), psi in radians from +x with
+    cos(psi) > 0, in real coordinates (the axial reinforcement convention).
+
+    ``pt`` is the line's crossing of the slice's base, a straight chord. On a
+    circle the chord cuts inside the arc, so the line is carried on to the arc
+    (the root nearest the chord crossing); its direction there is the circle's
+    tangent. Elsewhere the surface is the polyline ``surface``, and the crossing
+    is the one nearest ``pt``, with the direction of the segment it lies on.
+    Returns None when no crossing is found; the caller then keeps the chord.
+    """
+    px, py = pt.x, pt.y
+    coords = list(line.coords)
+    # The line's own direction at pt: the segment that holds it.
+    best = None
+    for (x1, y1), (x2, y2) in zip(coords, coords[1:]):
+        d = LineString([(x1, y1), (x2, y2)]).distance(pt)
+        if best is None or d < best[0]:
+            best = (d, x2 - x1, y2 - y1)
+    _, ux, uy = best
+    n = hypot(ux, uy)
+    if n == 0:
+        return None
+    ux, uy = ux / n, uy / n
+    if on_arc:
+        r = abs(R)
+        # |pt + t·u − O|² = r²  →  t² + 2b·t + c = 0
+        ox, oy = px - Xo, py - Yo
+        b = ox * ux + oy * uy
+        c = ox * ox + oy * oy - r * r
+        disc = b * b - c
+        if disc < 0:
+            return None
+        s = sqrt(disc)
+        t = min((-b - s, -b + s), key=abs)
+        x, y = px + t * ux, py + t * uy
+        tx, ty = Yo - y, x - Xo           # perpendicular to the radius
+    else:
+        hit = surface.intersection(line)
+        pts = ([hit] if isinstance(hit, Point) else
+               [g for g in getattr(hit, "geoms", []) if isinstance(g, Point)])
+        if not pts:
+            return None
+        q = min(pts, key=lambda g: g.distance(pt))
+        x, y = q.x, q.y
+        seg = None
+        scoords = list(surface.coords)
+        for (x1, y1), (x2, y2) in zip(scoords, scoords[1:]):
+            d = LineString([(x1, y1), (x2, y2)]).distance(q)
+            if (x2, y2) != (x1, y1) and (seg is None or d < seg[0]):
+                seg = (d, x2 - x1, y2 - y1)
+        if seg is None:
+            return None
+        tx, ty = seg[1], seg[2]
+    if tx < 0 or (tx == 0 and ty < 0):
+        tx, ty = -tx, -ty
+    return x, y, atan2(ty, tx)
+
+
 def _corner_claim_is_this_slice(x_cross, x_l, x_r, i, base_mid_y, right_facing):
     """Whether this slice claims a crossing that lands on a shared slice corner.
 
@@ -2391,14 +2451,21 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
                                  (x_r + _ux * _ext, y_rb + _uy * _ext)])
 
         # 2) For each reinforcement line crossing this base, evaluate the available
-        # tension and route it by the line's Dir/Appl settings:
-        #   tangent + active  -> the classical scalar p (the pre-v12 behavior)
-        #   tangent + passive -> scalar p_pt (methods apply it with psi = alpha,
-        #                        factored by FS)
-        #   axial             -> component sums at angle psi (the line's own
-        #                        inclination) with the crossing point folded into
-        #                        first-moment sums, so any moment center works:
-        #                        M about (Xo,Yo) = Yo*cx - my + mx - Xo*cy
+        # tension and route it into component sums at an angle psi, with the
+        # crossing point folded into first-moment sums, so any moment center works:
+        # M about (Xo,Yo) = Yo*cx - my + mx - Xo*cy. Active lines go to the pa_
+        # sums, passive ones (factored by FS) to the pp_ sums.
+        #   axial   -> psi is the line's own inclination, at the crossing.
+        #   tangent -> the line is flexible and turns to lie along the slip
+        #              surface: psi is the surface's own direction where the line
+        #              crosses it, at that point (_surface_crossing). It used to
+        #              take the slice base's chord angle at the base's center, so
+        #              the force turned by a whole slice's angle each time its
+        #              crossing moved to the next slice, and the factor of safety
+        #              jumped by about 0.002 (600a).
+        # The scalar columns p and p_pt (a force along the base at its center)
+        # are still read by every method, for slice tables built by hand; the
+        # slicer leaves them zero.
         p_sum = 0.0        # tangent, active (legacy column)
         p_pt_sum = 0.0     # tangent, passive
         pa_cx = pa_cy = pa_mx = pa_my = 0.0   # axial, active
@@ -2459,28 +2526,33 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
             else:
                 p_passive += t_i
 
+            # Force at angle psi, applied at (fx, fy). Components are stored in
+            # the REAL frame (cos(psi) > 0); each solution method applies its
+            # own right-facing flip.
+            fx, fy = intersec.x, intersec.y
             if rl["dir"] == "tangent":
-                if rl["appl"] == "active":
-                    p_sum += t_i
+                hit = _surface_crossing(intersec, rl["geom"], bool(on_arc_all[i]),
+                                        Xo if circular else 0.0,
+                                        Yo if circular else 0.0,
+                                        R if circular else 0.0, clipped_surface)
+                if hit is not None:
+                    fx, fy, psi_i = hit
                 else:
-                    p_pt_sum += t_i
+                    psi_i = atan2(y_rb - y_lb, x_r - x_l)
+                reinf_crossings[-1]["psi"] = degrees(psi_i)
             else:
-                # Axial: force at the line's own inclination, applied at the
-                # crossing point. Components are stored in the REAL frame
-                # (cos(psi) > 0); each solution method applies its own
-                # right-facing flip, exactly as it does for the tangent force.
                 psi_i = rl["psi"]
-                ci, si = cos(psi_i), sin(psi_i)
-                if rl["appl"] == "active":
-                    pa_cx += t_i * ci
-                    pa_cy += t_i * si
-                    pa_mx += t_i * si * intersec.x
-                    pa_my += t_i * ci * intersec.y
-                else:
-                    pp_cx += t_i * ci
-                    pp_cy += t_i * si
-                    pp_mx += t_i * si * intersec.x
-                    pp_my += t_i * ci * intersec.y
+            ci, si = cos(psi_i), sin(psi_i)
+            if rl["appl"] == "active":
+                pa_cx += t_i * ci
+                pa_cy += t_i * si
+                pa_mx += t_i * si * fx
+                pa_my += t_i * ci * fy
+            else:
+                pp_cx += t_i * ci
+                pp_cy += t_i * si
+                pp_mx += t_i * si * fx
+                pp_my += t_i * ci * fy
 
         # Now p_sum is the TOTAL T‐pull acting at this slice's base.
         # === END: "Reinforcement lines" ===

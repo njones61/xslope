@@ -74,7 +74,7 @@ $\beta$ = inclination of the distributed load (perpendicular to slope) <br>
 $k_hW$ = horizontal seismic force for pseudo-static seismic analysis <br>
 $k_vW$ = vertical seismic force, positive downward <br>
 $c.g.$ = center of gravity of the slice <br>
-$P$ = reinforcement force at point $r$ on the base of the slice, at angle $\psi$ from horizontal ($\psi = \alpha$ for tangent/flexible reinforcement, the default; $\psi$ = the line's own inclination for axial/rigid reinforcement) <br>
+$P$ = reinforcement force at point $r$ on the base of the slice, at angle $\psi$ from horizontal ($\psi$ = the direction of the slip surface where the line crosses it for tangent/flexible reinforcement, the default; $\psi$ = the line's own inclination for axial/rigid reinforcement) <br>
 $T$ = tension crack water force <br>
 $H$ = pile/pier force at point $e$ on the failure surface <br>
 $\theta_p$ = angle of pile force from horizontal (positive = counterclockwise/upward) <br>
@@ -94,7 +94,7 @@ The total base normal is $N = N' + u\,\Delta\ell$, and the mobilized base shear 
 
 with $N = N' + u\,\Delta\ell$. As in the basic case, equations (6) and (7) are solved together by iteration on $F$. Note that $T$ only applies to the side of the uppermost slice ($T = 0$ for all other slices).
 
-The direction of the reinforcement force follows the line's **Dir** setting. For **Tangent** (flexible reinforcement, the default) $\psi = \alpha$ — the force reorients parallel to the base of the slice — and equations (6)-(7) reduce to the classical $P\sin\alpha$ / $P\cos\alpha$ forms. For **Axial** (rigid supports such as nails and tiebacks) $\psi$ is the inclination of the reinforcement line itself, so the same two components are simply evaluated at $\psi$. Note that in the [OMS](oms.md) and [Bishop](bishop.md) methods, tangent reinforcement enters the moment equation as a bare $\sum P$: those methods sum moments about the center of a circular surface, and a force acting tangent to that circle has a moment arm of exactly $R$, so the $R$ cancels — a shortcut that holds *only* for the tangent direction; the axial case requires the full component moment arms given on those pages.
+The direction of the reinforcement force follows the line's **Dir** setting. For **Tangent** (flexible reinforcement, the default) $\psi$ is the direction of the slip surface where the line crosses it — the force reorients along the surface — which on a circle differs from the base angle $\alpha$ by at most half the angle the base spans; with $\psi = \alpha$ equations (6)-(7) would reduce to the classical $P\sin\alpha$ / $P\cos\alpha$ forms. For **Axial** (rigid supports such as nails and tiebacks) $\psi$ is the inclination of the reinforcement line itself, so the same two components are simply evaluated at $\psi$. Note that in the [OMS](oms.md) and [Bishop](bishop.md) methods, tangent reinforcement enters the moment equation as a bare $\sum P$: those methods sum moments about the center of a circular surface, and a force acting tangent to that circle has a moment arm of exactly $R$, so the $R$ cancels — a shortcut that holds *only* for the tangent direction; the axial case requires the full component moment arms given on those pages.
 
 Once again, the correction factor $f_o$ is applied to account for the neglect of inter-slice shear as shown in equation (5) above.
 

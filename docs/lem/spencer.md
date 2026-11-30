@@ -29,7 +29,7 @@ where:
 > $d$ = point of action for the normal force on the top of the slice<br>
 > $T$ = shear force on the top of the slice<br>
 > $R$ = reinforcement force at point $r = (x_r, y_r)$ on the base of the slice, at angle $\psi$ from horizontal<br>
-> $\psi$ = reinforcement force angle: $\psi = \alpha$ for tangent/flexible reinforcement (the default), or the line's own inclination for axial/rigid reinforcement<br>
+> $\psi$ = reinforcement force angle: the direction of the slip surface where the line crosses it for tangent/flexible reinforcement (the default), or the line's own inclination for axial/rigid reinforcement<br>
 > $V$ = resultant force of water in tension crack (only applies to last slice)<br>
 > $c$ = point of action for the resultant force of water in the tension crack<br>
 > $H$ = pile/pier force at point $e$ on the failure surface<br>
@@ -65,7 +65,7 @@ M_o &= - P \sin \beta (y_p - y_b) - P \cos \beta (x_p - x_b) - T \cos \beta (y_p
 
 Note that counter-clockwise moments are positive (right-hand rule).
 
-For tangent reinforcement the moment terms involving $R$ vanish because the force acts at the base center $(x_b, y_b)$, making its moment arms zero. For axial reinforcement, $r$ is the actual crossing point on the base, so the arms $(y_r - y_b)$ and $(x_f - x_b)$ are small but nonzero; the direction effect is carried primarily through the force components in (1)-(2) and the interslice force propagation. The line load acts at point $f$ on the top of the slice, so its moment arms are generally significant.
+Point $r$ is where the reinforcement line crosses the slip surface, so the arms $(y_r - y_b)$ and $(x_r - x_b)$ are small but nonzero; the direction effect is carried primarily through the force components in (1)-(2) and the interslice force propagation. The line load acts at point $f$ on the top of the slice, so its moment arms are generally significant.
 
 The shear force on the base of the slice is:
 

@@ -2232,14 +2232,13 @@ def spencer(slice_df, tol=1e-4, max_iter = 100, debug_level=0, residual_hook=Non
     ll_b  = np.radians(_c12('ll_beta'))
     ll_x  = _c12('ll_x'); ll_y = _c12('ll_y')
 
-    # psi/x_r/y_r below carry the TANGENT-direction reinforcement only — the 'p'
-    # column (Dir = tangent, Appl = active) and its passive twin 'p_pt'. A tangent
-    # line is treated as flexible: its force turns to lie along the failure surface
-    # at the slice base, so psi is the base angle alpha and the force acts at the
-    # center of the base. Reinforcement declared Dir = axial never reaches this
-    # branch: slice.py resolves it at the line's OWN inclination into the pa_*
-    # (active) and pp_* (passive) component and first-moment sums read above
-    # (slice.py, "Reinforcement lines"), which each method adds separately.
+    # psi/x_r/y_r below carry the scalar 'p' column (a force along the slice
+    # base at its center) and its passive twin 'p_pt', for slice tables built by
+    # hand: generate_slices leaves both zero. It resolves every reinforcement
+    # crossing into the pa_* (active) and pp_* (passive) component and
+    # first-moment sums read above -- an axial line at its own inclination, a
+    # tangent line along the slip surface where it crosses it (slice.py,
+    # "Reinforcement lines") -- which each method adds separately.
     psi = alpha  # psi is the angle of the tangent reinforcement force from the horizontal
     y_r = y_cb  # y_r is the y-coordinate of the point of action of the reinforcement
     x_r = x_c  # x_r is the x-coordinate of the point of action of the reinforcement

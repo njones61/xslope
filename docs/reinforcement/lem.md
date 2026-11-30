@@ -130,10 +130,9 @@ $\psi$ measured from the horizontal — the same reference the slice base inclin
 
 The **Dir** setting sets $\psi$:
 
-- **Tangent to slip surface** ($\psi = \alpha$) — the **default**. Flexible
-  reinforcement cannot resist bending; as the sliding mass moves, the reinforcement deforms with it and the force
-  reorients tangent to the slip surface, whatever the line's own inclination. The angle between the force and the
-  base, $\alpha - \psi$, is then zero. FHWA suggests this direction for geotextiles and geogrids
+- **Tangent to slip surface** ($\psi$ = the direction of the slip surface where the line crosses it) — the
+  **default**. Flexible reinforcement cannot resist bending; as the sliding mass moves, the reinforcement deforms
+  with it and the force reorients tangent to the slip surface, whatever the line's own inclination. FHWA suggests this direction for geotextiles and geogrids
   ([GEC 11](https://www.fhwa.dot.gov/engineering/geotech/pubs/nhi10025/nhi10025.pdf), Section 8.3.3), and it is
   discussed by Duncan & Wright (2005). Where the reinforcement crosses sand or gravel the direction makes little
   difference: tilting the force adds to its moment but takes away from the normal force on the base and the strength
@@ -147,18 +146,24 @@ The **Dir** setting sets $\psi$:
   grouted tiebacks, and anchored bars carry their force along their own axis; the soil cannot reorient them.
 
 The direction affects each solution method the same way a [pile force](../piles/lem.md) does: the force is resolved into components
-normal and tangential to the slice base — $P\sin(\alpha - \psi)$ normal (zero for tangent) and
-$P\cos(\alpha - \psi)$ tangential — and for moment-based methods it contributes a moment about the circle center
-through its real moment arm at point $r$.
+normal and tangential to the slice base — $P\sin(\alpha - \psi)$ normal and $P\cos(\alpha - \psi)$ tangential —
+and for moment-based methods it contributes a moment about the circle center through its real moment arm at point
+$r$, where the line crosses the slip surface.
+
+A tangent force is applied at that crossing, along the slip surface there. On a circle the base of a slice is a
+straight chord, whose angle $\alpha$ is the circle's direction at the middle of the base, so the force differs from
+it by up to half the angle the base spans and has a small component across the base. Taking $\psi = \alpha$
+instead would turn the force through a whole slice's angle each time its crossing moved into the next slice, and the
+factor of safety would jump with it.
 
 ![The force direction for Dir = Tangent and Dir = Axial at a slice base](../lem/images/reinf_direction.png){width=874}
 
-Tangent reinforcement acts with its whole magnitude along the base and has no component across it. Axial
+Tangent reinforcement acts along the slip surface, with almost its whole magnitude along the base. Axial
 reinforcement has a smaller component along the base, and the remainder presses the sliding mass onto the base,
 where it adds frictional resistance $P\sin(\alpha - \psi)\tan\phi$. Which of the two gives the larger factor of
 safety therefore depends on $\phi$ and on the angle between the line and the surface it crosses. For tangent reinforcement on a circular surface the force is tangent to
-the circle and its moment arm is exactly $R$, which is why the classical formulation reduces to a bare $\sum P$ in
-the OMS and Bishop denominators. The per-method equations are given on the
+the circle and its moment arm is exactly $R$, which is why the classical formulation, which takes the force along
+the base, reduces to a bare $\sum P$ in the OMS and Bishop denominators. The per-method equations are given on the
 [OMS](../lem/oms.md), [Bishop](../lem/bishop.md), [Janbu](../lem/janbu.md), [force equilibrium](../lem/force_eq.md), [Spencer](../lem/spencer.md),
 and [Morgenstern-Price](../lem/mprice.md) pages.
 
@@ -222,7 +227,7 @@ force:
 ![The crossing table for the LEM-8 critical circle with 10 ft pullout lengths](../lem/images/reinf_crossings_pullout.png){width=579}
 
 Lines 2 and 6 are limited from end 1, at the slope face, and Lines 3 to 5 from end 2, behind the surface. The five
-forces total 3,535 lb/ft, and Spencer's factor of safety drops from 1.589 to 1.540.
+forces total 3,563 lb/ft, and Spencer's factor of safety drops from 1.588 to 1.541.
 
 ## References
 

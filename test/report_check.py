@@ -4539,7 +4539,7 @@ def test_every_reinforcement_force_reaches_the_slice_table():
     from xslope.units import labels
 
     fails = []
-    want_fs = {("tangent", "active"): 1.609, ("tangent", "passive"): 1.499,
+    want_fs = {("tangent", "active"): 1.611, ("tangent", "passive"): 1.500,
                ("axial", "active"): 1.621, ("axial", "passive"): 1.509}
 
     def table(path, d, a):

@@ -98,9 +98,9 @@ The **distributed load** resultant force $D$ is calculated from the distributed 
 
 The **seismic forces** are pseudo-static forces acting through the center of gravity of the slice. The horizontal force $k_hW$ is the horizontal seismic coefficient $k_h$ multiplied by the weight of the slice $W$, and it is assumed to act in the direction of sliding. The vertical force $k_vW$ is the vertical seismic coefficient $k_v$ multiplied by $W$. It is signed: positive acts downward and adds to the weight, negative acts upward and takes it away. Because it acts through the same point as the weight, the equations below carry the two together as $W(1 + k_v)$. Both coefficients are user-defined inputs, depending on the seismic conditions of the site.
 
-The **reinforcement force** $P$ is applied at the point $r = (x_r, y_r)$ where a reinforcement line crosses the base of the slice, in a direction resisting sliding. Its magnitude is the available tensile capacity of the line at the crossing point, interpolated from the line's capacity envelope (tensile strength, pullout development, and end anchorage — see the [reinforcement page](../reinforcement/lem.md)). Its *direction* depends on the line's **Dir** setting in the input:
+The **reinforcement force** $P$ is applied at the point $r = (x_r, y_r)$ where a reinforcement line crosses the slip surface, in a direction resisting sliding. Its magnitude is the available tensile capacity of the line at the crossing point, interpolated from the line's capacity envelope (tensile strength, pullout development, and end anchorage — see the [reinforcement page](../reinforcement/lem.md)). Its *direction* depends on the line's **Dir** setting in the input:
 
-- **Tangent** (the default): flexible reinforcement (geosynthetics) is assumed to bend with the sliding mass so the force acts parallel to the base of the slice, i.e. $\psi = \alpha$.
+- **Tangent** (the default): flexible reinforcement (geosynthetics) is assumed to bend with the sliding mass so the force acts along the slip surface: $\psi$ is the surface's direction at point $r$. On a circle the base of the slice is a chord, and $\psi$ differs from its angle $\alpha$ by at most half the angle the base spans.
 - **Axial**: rigid reinforcement (soil nails, tiebacks) carries the force along its own axis, so $\psi$ equals the inclination of the reinforcement line itself.
 
 Whether $P$ is factored by the safety factor depends on the line's **Appl** setting: **Active** (the default) treats $P$ as a known allowable force that is *not* divided by $F$; **Passive** treats $P$ as an ultimate capacity that mobilizes with the soil and *is* divided by $F$. The equations below are written for the active case.
@@ -121,7 +121,7 @@ This is defined by considering the forces parallel to N, or perpendicular to the
 
 >$N = W(1 + k_v) \cos \alpha + D \cos(\alpha - \beta) - k_hW \sin \alpha - T \sin \alpha + H \sin(\alpha - \theta_p) + P \sin(\alpha - \psi) + L \sin(\alpha - \delta)$
 
-Note that for tangent reinforcement ($\psi = \alpha$) the reinforcement term vanishes — a force parallel to the base has no normal component, which recovers the classical flexible-reinforcement formulation. For axial reinforcement the normal component $P\sin(\alpha - \psi)$ increases the effective stress on the base, adding frictional resistance. Similarly, a straight-down line load ($\delta = -90°$) contributes $L\sin(\alpha + 90°) = L\cos\alpha$, exactly as a weight should.
+For tangent reinforcement the reinforcement term is small — a force along the slip surface has almost no component across the chord, and with $\psi = \alpha$ the term vanishes, which is the classical flexible-reinforcement formulation. For axial reinforcement the normal component $P\sin(\alpha - \psi)$ increases the effective stress on the base, adding frictional resistance. Similarly, a straight-down line load ($\delta = -90°$) contributes $L\sin(\alpha + 90°) = L\cos\alpha$, exactly as a weight should.
 
 The effective normal force is:
 
@@ -162,11 +162,11 @@ Notice that for the distributed load, $D$, because the load is at an oblique ang
 
 The reinforcement force $P$ at angle $\psi$, the pile force $H$ at angle $\theta_p$, and the line load $L$ at angle $\delta$ are each decomposed the same way: a horizontal component with a vertical moment arm from the circle center to the point of application, and a vertical component with a horizontal moment arm. For the reinforcement and pile forces both components create resisting moments. For the line load the sign of each term follows from $\delta$ and the location of point $f$ — a straight-down load ($\delta = -90°$) on the driving side of the circle center produces a driving moment, as it should.
 
-**Tangent reinforcement shortcut.** When Dir = Tangent, $\psi = \alpha$ and point $r$ lies on the circle, so the force is tangent to the circle and its moment arm is exactly $R$:
+**Tangent reinforcement shortcut.** When Dir = Tangent, point $r$ lies on the circle and the force is tangent to the circle there, so its moment arm is exactly $R$:
 
->$P \cos \alpha \, (Y_o - y_r) + P \sin \alpha \, (x_r - X_o) = P \cdot R$
+>$P \cos \psi \, (Y_o - y_r) + P \sin \psi \, (x_r - X_o) = P \cdot R$
 
-so the two component terms collapse to the single term $R \sum P$ used in the classical flexible-reinforcement formulation. The general component form below is required only for Dir = Axial.
+so the two component terms collapse to the single term $R \sum P$ used in the classical flexible-reinforcement formulation.
 
 We can now add these moments to the limit equilibrium equation (6). The mobilized shear force is $S_{mob} = S/F$, where $S$ is the full shear strength. The reinforcement force $P$ (when Appl = Active), the pile force $H$, and the line load $L$ are known applied forces and are **not** factored by $F$. (When Appl = Passive, the $P$ terms join the shear term on the mobilized side and are divided by $F$.) Taking moments about the center of the circle:
 
@@ -189,7 +189,7 @@ Substituting (5) into the numerator and dividing by $R$, we get:
 Note that:
 
 - The reinforcement force $P$ (Appl = Active), the pile force $H$, the line load $L$, and the distributed load resisting moment $D \sin \beta\, a_{dy}$ appear in the **denominator** because they are known forces that are **not** factored by the safety factor $F$
-- For Dir = Tangent ($\psi = \alpha$), the reinforcement moment term reduces to $\sum P$ (moment arm exactly $R$) and the reinforcement term in the numerator vanishes — recovering the classical formulation
+- For Dir = Tangent, the reinforcement moment term reduces to $\sum P$ (moment arm exactly $R$) and the reinforcement term in the numerator is small; with $\psi = \alpha$ it vanishes, which is the classical formulation
 - The water force $T$ only applies to the uppermost slice
 
 ### Composite Surfaces

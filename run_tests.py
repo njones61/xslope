@@ -11383,6 +11383,13 @@ MODULE_CHECKS = {
         "The base of a slice on a circle is as long as the arc it follows: on a "
         "phi = 0 slope with a circle meeting the crest vertically, OMS and Bishop "
         "match the exact c R L / (W x), and the bases sum to the surface length."),
+    'reinforcement_tangent': (
+        'reinforcement_tangent_check.py',
+        "A tangent reinforcement force acts where its line crosses the slip "
+        "surface, along the surface there: on a circle, the circle's tangent, so "
+        "its moment about the center is T R. It used to take the slice base's "
+        "chord angle, and the factor of safety jumped each time a crossing moved "
+        "into the next slice."),
     'dload_pass2b': (
         'dload_direction_check.py',
         "The FEM's lumped surface-load fallback must take the direction a "
@@ -19409,7 +19416,7 @@ _COST_RANK = {'fem_reliability': 6, 'reliability_mc': 6, 'reliability_rs': 6, 'f
               'spencer_root': 3, 'base_normal_sign': 3, 'pile_symmetry': 3,
               'rapid_drained_surface': 3, 'noncircular_kink': 3,
               'fem_yield_coefficient': 1, 'vertical_seismic': 2, 'seismic2_factor': 2, 'strength_ratio': 2,
-              'indep_bishop': 3, 'tension_crack_symmetry': 2, 'face_load': 2, 'circle_arc': 2, 'plastic_flag': 2,
+              'indep_bishop': 3, 'tension_crack_symmetry': 2, 'face_load': 2, 'circle_arc': 2, 'reinforcement_tangent': 2, 'plastic_flag': 2,
               'dload_pass2b': 2, 'hybrid_criterion': 4, 'units_check': 2,
               'plot_aspect_limits': 2,
               'reinforce_mesh_geometry': 2, 'bonded_junction': 2, 'joint_mesh': 3,
@@ -19996,6 +20003,12 @@ def main():
         tests.append({'type': 'circle_arc',
                       'file': 'a phi = 0 circle meeting the crest vertically',
                       'method': 'OMS, Bishop, Spencer', 'source': 'circle_arc'})
+        # A tangent reinforcement force took the slice base's chord angle at the
+        # base's center, so it turned by a slice's angle whenever its crossing
+        # moved into the next slice (Spencer jumped about 0.002).
+        tests.append({'type': 'reinforcement_tangent',
+                      'file': 'tangent layers on a circle and its mirror image',
+                      'method': 'six methods', 'source': 'reinforcement_tangent'})
         # A record file is read the same way whichever layout it is in, and
         # the Newmark integration treats both directions alike.
         tests.append({'type': 'newmark_record',

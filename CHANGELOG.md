@@ -16,6 +16,19 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   read from the loads that carry on into each slice. Two verification results
   move in the third decimal: VP60's Spencer F is 1.010 (Slide 1.009) and FHWA
   E5's searched Spencer F is 1.639.
+- A tangent reinforcement force (Dir = Tangent, such as a geogrid) acts where
+  its line crosses the slip surface, along the surface there. It used to act
+  along the straight base of the slice it crossed, so it turned through a whole
+  slice's angle each time its crossing moved into the next slice, and the factor
+  of safety jumped: by about 0.002 in Spencer as the layers of a reinforced
+  slope were moved up 0.02 ft at a time. Spencer's jumps are now about a third
+  as large, and those of Morgenstern-Price, Bishop, Lowe-Karafiath and the
+  Corps of Engineers are smaller too; OMS and Janbu show jumps of up to 0.004
+  where the force meets a slice corner. Reinforced results move in the third
+  decimal: Tutorial LEM-8's Spencer search finds 1.588 (it was 1.589) on a
+  slightly different circle, and FHWA Example E1's searched surface gives
+  1.429 (it was 1.427). See
+  [Force Direction](https://xslope.org/en/latest/reinforcement/lem/#force-direction-dir).
 - GeoStudio (SLOPE/W) import: a tension crack line that starts on a vertical
   face, such as a wall, was read as one of constant depth, with no note. The
   point on the face was measured from the toe instead of the crest and dropped.

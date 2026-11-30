@@ -1011,7 +1011,7 @@ def lem08_plots():
     print("   reinforced %.4f (Xo %.2f Yo %.2f depth %.3f, ΣP %.0f) · "
           "unreinforced %.4f (Xo %.2f Yo %.2f depth %.3f)"
           % (crit["FS"], crit["Xo"], crit["Yo"], crit["Depth"],
-             crit["slices"]["p"].sum(), crit_b["FS"], crit_b["Xo"],
+             crit["slices"]["p_active"].sum(), crit_b["FS"], crit_b["Xo"],
              crit_b["Yo"], crit_b["Depth"]))
 
 
@@ -1079,7 +1079,7 @@ def lem08_lengths():
                                                         r.get("tend2", 0.0))))
         print("   %2d ft  FS %.4f  ΣT %5.0f  crossings %d  (Xo %.2f Yo %.2f "
               "depth %.3f)  each crossing (x, ft to nearer end, T) %s"
-              % (length, crit["FS"], crit["slices"]["p"].sum(), crossed,
+              % (length, crit["FS"], crit["slices"]["p_active"].sum(), crossed,
                  crit["Xo"], crit["Yo"], crit["Depth"],
                  " ".join("(%.2f, %.1f, %.0f)" % (x, d, t)
                           for x, d, t in tension)))
@@ -4964,7 +4964,7 @@ def fem02_pullout_law():
               "(%.3f, %.3f) exit (%.3f, %.3f) · ΣP %.0f %s"
               % (tag, FEM02_METHOD, crit["FS"], crit["Xo"], crit["Yo"],
                  crit["Yo"] - crit["Depth"], xs[0], ys[0], xs[-1], ys[-1],
-                 crit["slices"]["p"].sum(), _u["force_per_len"]))
+                 crit["slices"]["p_active"].sum(), _u["force_per_len"]))
 
     # ---- the finite element half: one run, blank Tres ------------------------ #
     # The mesh is built from the model as the page meshes it, and the law is

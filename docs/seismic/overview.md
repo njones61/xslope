@@ -146,7 +146,7 @@ To apply a method's strength reduction in a single-stage analysis, enter the red
 analysis, set the [stage 2 strength factor](two_stage.md#factor) instead.
 
 **Peak accelerations.** For a site in the United States, the U.S. Geological Survey's
-[Unified Hazard Tool](https://earthquake.usgs.gov/hazards/interactive/) gives the peak ground acceleration on rock
+[Earthquake Hazard Toolbox](https://earthquake.usgs.gov/nshmp/) gives the peak ground acceleration on rock
 for a latitude and longitude. Two levels are commonly analyzed: a 10 percent and a 2 percent probability of being
 exceeded in 50 years, return periods of about 475 and 2,475 years.
 

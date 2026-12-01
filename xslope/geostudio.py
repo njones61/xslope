@@ -3261,8 +3261,12 @@ def _axis_circle_from_columns(zf, prefix, rows):
 def _search_option(gsz, analysis_name):
     """How an analysis's slip surfaces were made, for classifying its saved trial rows.
 
-    Returns ``{'found', 'option', 'optimized', 'inherited', 'axis'}``. ``axis`` is
-    True when the search names a moment axis (``<Axis>``). ``option`` is the
+    Returns ``{'found', 'option', 'optimized', 'inherited', 'axis', 'entry_exit_x'}``.
+    ``axis`` is True when the search names a moment axis (``<Axis>``).
+    ``entry_exit_x`` is ``(x_min, x_max)`` for an entry-and-exit search: the x-span of
+    its two ranges together (a range given as a single point counts as that point). SLOPE/W's slip surface is the arc between a
+    point in each range, so no part of it lies outside that span, even where the full
+    circle runs on below the ground past it. None for any other search. ``option`` is the
     ``<SlipSurface><Option>`` of the search that made the surfaces: None for the default
     entry-and-exit search, which GeoStudio writes as no ``<Option>`` at all. A
     ``FromOther`` analysis solved its parent's surface, so it answers with the parent's
@@ -3275,7 +3279,7 @@ def _search_option(gsz, analysis_name):
     SLOPE/W solved, where the root XML may have been edited since.
     """
     none = {"found": False, "option": None, "optimized": False, "inherited": False,
-            "axis": False}
+            "axis": False, "entry_exit_x": None}
     zf = gsz["zip"]
     names = zf.namelist()
     folder = _result_folder(gsz, analysis_name)
@@ -3312,8 +3316,18 @@ def _search_option(gsz, analysis_name):
         if option != "FromOther":
             optimized = (_text(slip, "IsOptimizationOn", "") or "").lower() == "true"
             axis = slip is not None and slip.find("Axis") is not None
+            span = None
+            ee = slip.find("EntryExit") if slip is not None else None
+            if option is None and ee is not None:
+                def _xs(tags):
+                    return [float(p.get("X")) for p in (ee.find(t) for t in tags)
+                            if p is not None and p.get("X") is not None]
+                xl = _xs(("LeftSideLeftPt", "LeftSideRightPt"))
+                xr = _xs(("RightSideLeftPt", "RightSideRightPt"))
+                if xl and xr:
+                    span = (min(xl + xr), max(xl + xr))
             return {"found": True, "option": option, "optimized": optimized,
-                    "inherited": inherited, "axis": axis}
+                    "inherited": inherited, "axis": axis, "entry_exit_x": span}
         inherited = True
         aid = parents.get(aid)
     return none

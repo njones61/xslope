@@ -5606,6 +5606,21 @@ _ACCEL_START = 300
 #: history the scaled step cannot undo, which is where acceleration cannot help.
 _ACCEL_OFF_WINDOW = 2000
 _ACCEL_OFF_FRACTION = 0.5
+#: SHRINK (a measurement switch, off by default). With it off, a step the
+#: safeguard refuses because the scaled state would change a pair's status
+#: (`rejected_status`) or trip the residual latch (`rejected_latch`) is taken at
+#: plain pace, as above. With it on, the multiplier is halved until the SAME test,
+#: on the same joint_state call with the same arguments, accepts it, and the step
+#: is taken at that multiplier; the halving stops at the first value not above 1,
+#: and the step is then taken at plain pace as before. Never below 1 (the floor),
+#: never for a dilation refusal (the sweep's own dilation is history no multiplier
+#: undoes), never before `_acc['start']` (no step is proposed there). A shrunk step
+#: is an accepted step everywhere the accelerator counts (the auto-off window, the
+#: record's `accepted` and its alpha statistics), and the record adds `shrunk`,
+#: `shrunk_status`, `shrunk_latch`, `shrink_tests` and `sum_alpha_shrunk`. Off,
+#: no candidate is tested, every step and counter is what it was, and the record
+#: has no such key (measured byte-identical: joint_speed_r2_accel_shrink report).
+ACCEL_SHRINK = False
 
 _JOINT_VERDICT_WARMUP = 5000      # sweeps before either verdict may be read
 _JOINT_WINDOW_FRAC = 0.5          # trailing fraction of the history both read
@@ -8813,6 +8828,7 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
     else:
         _acc_on = bool(ACCELERATE_DEFAULT)
     _acc = None
+    _acc_shrink = False
     if _acc_on:
         if joint_relief_on:
             raise ValueError(
@@ -8842,6 +8858,11 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
                     # The auto-off window's opening sweep, and the reading that
                     # switched acceleration off (None while it has not).
                     off_window_opened_at=None, off_reading=None)
+        # SHRINK (see ACCEL_SHRINK): its counters exist only with it on.
+        _acc_shrink = bool(ACCEL_SHRINK)
+        if _acc_shrink:
+            _acc.update(shrink=True, shrunk=0, shrunk_status=0, shrunk_latch=0,
+                        shrink_tests=0, sum_alpha_shrunk=0.0)
         _acc_ref_evp = [np.empty_like(g_['evp']) for g_ in gp_groups]
         _acc_ref_slip = np.empty_like(joint_slip) if has_joints else None
         _acc_ref_dil = (np.empty_like(joint_dil)
@@ -9179,6 +9200,9 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
             if ACCEL_TRACE_SINK is not None:
                 _acc_trace = dict(F=float(F), alpha=[], outcome=[], pair_chg=[],
                                   gp_chg=[], gnorm=[], oob=[])
+                if _acc_shrink:
+                    # The multiplier the formula proposed (outcome 3 = shrunk).
+                    _acc_trace['proposed'] = []
                 ACCEL_TRACE_SINK.append(_acc_trace)
             _acc_win = collections.deque(maxlen=int(_ACCEL_OFF_WINDOW))
             _acc_win_acc = 0
@@ -10316,6 +10340,7 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
                           else 0.5 * (_acc_g + _acc_g_prev))
                 _alpha = 1.0
                 _acc_outcome = 0
+                _acc_shrunk_now = False
                 if (iteration >= _acc['start']
                         and _acc['switched_off_at'] is None):
                     if _acc_pair_chg or _acc_gp_chg:
@@ -10342,6 +10367,7 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
                                                _ACCEL_ALPHA_MAX))
                 if _acc_pair_chg:
                     _acc_last_pair_chg = iteration
+                _acc_alpha_prop = _alpha
                 if _alpha != 1.0 and has_joints:
                     # The safeguard: the scaled state may not change any pair's
                     # status, trip the residual latch or add dilation.
@@ -10372,6 +10398,41 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
                         elif (joint_slipped is not None and bool(np.any(
                                 _st_try["slipping"] & ~joint_slipped))):
                             _why = 'rejected_latch'
+                    if (_why is not None and _acc_shrink
+                            and _why != 'rejected_dilation'):
+                        # SHRINK (see ACCEL_SHRINK): halve the multiplier until
+                        # the same test passes. Each candidate is read by the
+                        # same joint_state call on the same arguments, and the
+                        # step below applies exactly the u and slip_p tested
+                        # (the same products and sums, in IEEE arithmetic).
+                        _a_try = 0.5 * _alpha
+                        while _a_try > 1.0:
+                            _acc['shrink_tests'] += 1
+                            _u_try[free_dofs] = _acc_prev + _a_try * _acc_g
+                            _s_try = _acc_ref_slip + _a_try * (joint_slip
+                                                               - _acc_ref_slip)
+                            _st_try = joint_state(
+                                joint_data, _u_try, joint_cj_r, joint_tanphi_r,
+                                slip_p=_s_try, open_prev=joint_open,
+                                slipped=joint_slipped, res_r=joint_res_r,
+                                dil_p=joint_dil,
+                                slip_prev=joint_state_last["slipping"],
+                                tcut_r=joint_tcut_r)
+                            if not (bool(np.any(_st_try["open"]
+                                                != joint_state_last["open"]))
+                                    or bool(np.any(_st_try["slipping"]
+                                                   != joint_state_last["slipping"]))
+                                    or (joint_slipped is not None and bool(np.any(
+                                        _st_try["slipping"] & ~joint_slipped)))):
+                                break
+                            _a_try *= 0.5
+                        if _a_try > 1.0:
+                            _acc['shrunk'] += 1
+                            _acc['shrunk_' + _why[len('rejected_'):]] += 1
+                            _acc['sum_alpha_shrunk'] += _a_try
+                            _alpha = _a_try
+                            _why = None
+                            _acc_shrunk_now = True
                     if _why is not None:
                         _acc['rejected'] += 1
                         _acc[_why] += 1
@@ -10407,7 +10468,10 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
                     _acc_L = loads_oob
                 if _acc_trace is not None:
                     _acc_trace['alpha'].append(float(_alpha))
-                    _acc_trace['outcome'].append(int(_acc_outcome))
+                    _acc_trace['outcome'].append(int(3 if _acc_shrunk_now
+                                                     else _acc_outcome))
+                    if _acc_shrink:
+                        _acc_trace['proposed'].append(float(_acc_alpha_prop))
                     _acc_trace['pair_chg'].append(bool(_acc_pair_chg))
                     _acc_trace['gp_chg'].append(bool(_acc_gp_chg))
                     _acc_trace['gnorm'].append(float(_acc_gnorm))

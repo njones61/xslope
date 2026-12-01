@@ -55,6 +55,13 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   no strength. SLOPE/W's Pit Slope Design example now matches SLOPE/W to within
   0.3% on every slip surface. See
   [GeoStudio files](https://xslope.org/en/latest/usage/geostudio/).
+- Strength reduction on a model with rock joints runs faster. Each iteration
+  now skips two kinds of work that never changed the result: recalculating
+  rock that is set to stay elastic, and visiting the zero-stiffness line
+  elements that carry each joint. Every result is the same to the last digit.
+  The slowest jointed verification models take a little under 60% of their
+  former time (RJ-3 and RJ-5) and about three-quarters (RJ-20). See
+  [Running a Jointed Model](https://xslope.org/en/latest/fem/joints/#running-a-jointed-model).
 
 ## 1.1.1 — 2026-11-29
 

@@ -545,7 +545,7 @@ class ProjectDocument(QObject):
         self.slope_data = sd
         self.path = None
         self.results.clear()
-        self.style = {}                    # Slide2 carries no colour info to keep
+        self.style = {}                    # the import does not read Slide2's colours
         self._undo.clear()
         self._redo.clear()
         self._clean_index = None      # freshly imported, never saved -> dirty
@@ -562,9 +562,9 @@ class ProjectDocument(QObject):
         concept of bundling scenarios/analyses in one file — so there is no picker
         step: read and convert happen in one call (the engine's ``read_fez`` +
         ``fez_to_slope_data``). Material zones, strengths and water conditions arrive
-        already identified, so there is nothing to map; what RS2 defines and xslope
-        cannot (its SSR settings, joints, reinforcement, loads) is returned as
-        caveats rather than dropped in silence. RS2's slope-stability answer is a
+        already identified, so there is nothing to map; what the import does not
+        bring across (among others the SSR search areas, joints and supports) is
+        named in the caveats rather than dropped in silence. RS2's slope-stability answer is a
         finite-element SSR field, not a limit-equilibrium surface, so the import
         NEVER carries a failure surface — the document still opens for editing (the
         caveat says so) and the user defines circles afterward, same as an unsolved
@@ -580,7 +580,7 @@ class ProjectDocument(QObject):
         self.slope_data = sd
         self.path = None
         self.results.clear()
-        self.style = {}                    # RS2 carries no colour info to keep
+        self.style = {}                    # the import does not read RS2's colours
         self._undo.clear()
         self._redo.clear()
         self._clean_index = None      # freshly imported, never saved -> dirty

@@ -130,8 +130,11 @@ def cp_from_layer_top(mat, polygons, mat_id, program, model):
     increase with depth). The vendor measures depth from the layer's top above each
     slice; ``cp`` measures it from the one elevation r_elev. Where the top is level
     the two are the same strength. Where it is not, r_elev is the highest point of
-    the top, so XSLOPE's strength is never above the vendor's, and the caveat gives
-    the largest difference.
+    the top, so wherever the top is lower XSLOPE measures a greater depth and, with a
+    strength that grows with depth, gives the HIGHER strength, the unsafe side (on the
+    suite's fixture, a top from y = 6 to 18 with c/p = 2: 22.3 above the vendor's on
+    the slice where the top is lowest). The caveat says so and gives the largest
+    difference.
     """
     name = mat.get('name')
     lo, hi = material_top_range(polygons, mat_id)
@@ -147,11 +150,12 @@ def cp_from_layer_top(mat, polygons, mat_id, program, model):
     if hi - lo <= tol or rate == 0:
         return [what]
     gap = abs(rate) * (hi - lo)
-    side = "lower" if rate > 0 else "higher"
+    side = ("higher than {p}'s, which is on the unsafe side" if rate > 0
+            else "lower than {p}'s").format(p=program)
     return [f"{what}. {program} measures depth from the top of the layer above each "
             f"slice, and this layer's top is not level: it runs from y = {lo:g} to "
             f"y = {hi:g}. XSLOPE measures depth from y = {hi:g}, so where the top is "
-            f"lower, XSLOPE's strength is {side} than {program}'s, by up to {gap:g}."]
+            f"lower, XSLOPE's strength is {side}, by up to {gap:g}."]
 
 
 # === v20 SSR-zone sentinel Mat IDs (polygon sheet) ===

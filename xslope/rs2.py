@@ -30,18 +30,27 @@ This module reads that text and builds an xslope ``slope_data``:
   - import_fez(path, template, out_path): the script route — parse and write an
     xslope .xlsx input file.
 
-Only what RS2 and xslope have in common is imported. Everything else is reported
-as a caveat rather than silently dropped: the SSR/strength-reduction settings
-(xslope's analog is the FEM ``solve_ssrm`` path — the LEM import records them as
-metadata, it does not fabricate an equivalent), strength models other than
-Mohr-Coulomb, finite-element pore-pressure fields and transient seepage, joints,
-liners, bolts/piles, field stress and line loads. Distributed loads DO cross:
-RS2's explicit ponded-water, normal and vertical distributed loads are priced into
-xslope distributed loads (see ``_distributed_loads_to_dloads``) — a ``normal`` load
-perpendicular to the surface, a ``vertical`` one straight down (the dloads sheet's
-Direction). So does a ``global angle`` load aimed a quarter turn, which is also
-straight down, once the file's OWN solved traction deck confirms which way it points
-(see ``_parse_traction_deck``). Loads at any other angle are reported-not-imported.
+Only what RS2 and xslope have in common is imported; everything else in the file is
+named in a caveat rather than silently dropped. What crosses besides the geometry,
+materials and water: the horizontal and vertical seismic coefficients, a gravity
+field stress with K = 1 (as ``k0``), whether the SSR also reduces the tensile
+strength (``tension_srf``), a model in MPa (converted to kPa), the last stage of a
+staged model, line loads whose direction the file's solved force deck confirms, and
+distributed loads: RS2's explicit ponded-water loads (tied to a piezometric line or
+given as a total head), normal and vertical loads are priced into xslope distributed
+loads (see ``_distributed_loads_to_dloads``) — a ``normal`` load perpendicular to
+the surface, a ``vertical`` one straight down (the dloads sheet's Direction). So does
+a ``global angle`` load aimed a quarter turn, which is also straight down, once the
+file's OWN solved traction deck confirms which way it points (see
+``_parse_traction_deck``). Loads at any other angle are reported-not-imported.
+
+Reported, not imported: the SSR search settings (xslope's analog is the FEM
+``solve_ssrm`` path), SSR search and exclusion areas, strength models other than
+Mohr-Coulomb (xslope has Hoek-Brown and the power curve, but this import does not
+read their parameters), dilation, the brittle drop in tensile strength,
+finite-element pore-pressure fields and transient seepage, joints (networks and
+joints drawn as boundaries), structural support (liners, geotextiles, bolts),
+staged loads and axisymmetric models.
 
 Material ELASTIC constants cross too: RS2 states a linear-elastic ``nu``/``E`` pair
 for every material and solves its published SSR with it, so the pair is an input and
@@ -70,9 +79,10 @@ site); version 11.028 seen.
 import os
 import re
 import zipfile
+from math import cos, radians, sin
 
 from shapely.geometry import LineString, Point, Polygon
-from shapely.ops import polygonize, unary_union
+from shapely.ops import polygonize, split, unary_union
 
 from .fileio import build_ground_surface_from_polygons, main_sheet_cell
 from .units import GAMMA_W, classify_elastic, units_check, normalize_unit_system
@@ -93,6 +103,17 @@ _MODEL_NAMES = {
     "GeneralizedHoekBrown": "generalized Hoek-Brown",
     "DruckerPrager": "Drucker-Prager",
     "PowerCurve": "power-curve (nonlinear) strength",
+}
+# What xslope offers for each model the import does not map, so the caveat says what
+# to do rather than claiming a model xslope has is missing.
+_MODEL_XSLOPE = {
+    "GeneralizedHoekBrown": ("XSLOPE's hb option is the same model, but this import "
+                             "does not read RS2's Hoek-Brown parameters. Enter sigma_ci, "
+                             "GSI, mi and D on the mat sheet with option hb"),
+    "PowerCurve": ("XSLOPE's pow option is the same curve, but this import does not read "
+                   "RS2's power-curve parameters. Enter them on the mat sheet with option "
+                   "pow"),
+    "DruckerPrager": "XSLOPE has no Drucker-Prager strength",
 }
 
 # The SSR (Shear-Strength-Reduction) settings we surface as metadata. RS2 reduces
@@ -136,6 +157,18 @@ _WATER_MODE_GRID = 4
 # read defensively with a length guard.
 _GAMMA_TOKEN = 1
 _RU_TOKEN = 68
+# Token 67 is RS2's Hu-type pore-pressure reduction for a piezometric-line material:
+# 1 reduces the pressure by cos^2 of the line's slope (xslope's 'phreatic' line), 0
+# leaves it gamma_w times the vertical depth ('piezo'). Decoded against RS2's own
+# solved nodal pore pressure under sloping parts of the line: it separates the two
+# readings in all 34 files where they differ (31 plain, 3 reduced).
+_HU_TOKEN = 67
+
+# A model in "Metric MPa" states stresses and moduli in MPa and unit weights in
+# MN/m3. xslope's metric system is kPa and kN/m3, so those values are multiplied by
+# 1000 (the convention of the RS2 joint verification builder); lengths are meters
+# either way.
+_MPA_TO_KPA = 1000.0
 
 
 # --------------------------------------------------------------------------------------
@@ -232,8 +265,10 @@ def _parse_boundaries(lines):
     """The v6-geometry boundaries: ``[{'type': str, 'pts': [(x, y), ...]}, ...]``.
 
     Each boundary carries only its defining vertices (its discretization — the FE
-    meshing subdivision — is skipped). ``type`` is 'external', 'material' or
-    'pile_geotextile'.
+    meshing subdivision — is skipped). ``type`` is 'external', 'material',
+    'excavation', 'joint' or 'pile_geotextile'. ``closed`` is True when RS2 writes one
+    discretized segment per vertex, so the last vertex joins the first (Joint #021's
+    42-vertex excavation; every material boundary in the public set is open).
     """
     s, e = _block(lines, "v6 geometry start:")
     if s < 0:
@@ -243,7 +278,7 @@ def _parse_boundaries(lines):
     while i < e:
         m = re.match(r'\s*type:\s*"([^"]+)"', lines[i])
         if m:
-            cur = {"type": m.group(1), "pts": []}
+            cur = {"type": m.group(1), "pts": [], "segments": 0}
             boundaries.append(cur)
             i += 1
             continue
@@ -252,7 +287,11 @@ def _parse_boundaries(lines):
             if boundaries:
                 boundaries[-1]["pts"] = pts
             continue
+        if boundaries and re.match(r"\s*disc on segment \d+ start:", lines[i]):
+            boundaries[-1]["segments"] += 1
         i += 1
+    for b in boundaries:
+        b["closed"] = len(b["pts"]) >= 3 and b.pop("segments") == len(b["pts"])
     return boundaries
 
 
@@ -263,11 +302,22 @@ def _parse_material_mesh_seeds(lines):
     so it cannot build the zones by itself (unlike Slide2's cells), but each
     triangle lies inside exactly one zone and names its material. That is enough to
     label the polygons the boundaries polygonize into.
+
+    A staged model gives each triangle a material per stage (``stage 1: 1`` /
+    ``stage 2: 0``, where 0 is no material: an excavated region). The import takes the
+    LAST stage, so ``seeds`` carries each triangle's last-stage material. Returns
+    ``(seeds, n_stages, n_changed)``: the number of stages, and how many seed
+    triangles change material between the first stage and the last.
     """
     s, e = _block(lines, "materials mesh start:")
     if s < 0:
-        return []
-    seeds = []
+        return [], 1, 0
+    n_stages = 1
+    for k in range(s, min(s + 4, e)):
+        m = re.match(r"\s*num valid stages:\s*(\d+)", lines[k])
+        if m:
+            n_stages = max(1, int(m.group(1)))
+    seeds, changed = [], 0
     i = s
     while i < e:
         if lines[i].strip().startswith("P1:"):
@@ -275,14 +325,22 @@ def _parse_material_mesh_seeds(lines):
                 x, y = lines[k].split(":", 1)[1].split(",")
                 return (float(x), float(y))
             tri = Polygon([pt(i), pt(i + 1), pt(i + 2)])
-            mm = next((k for k in range(i, min(i + 8, e))
-                       if lines[k].strip().startswith("stage 1:")), None)
-            if mm is not None and tri.is_valid and tri.area > 0:
-                seeds.append((tri, int(lines[mm].split(":", 1)[1])))
-            i += 3
+            stages = {}
+            k = i + 3
+            while k < e and not re.match(r"\s*element \d+ end:", lines[k]):
+                m = re.match(r"\s*stage (\d+):\s*(-?\d+)", lines[k])
+                if m:
+                    stages[int(m.group(1))] = int(m.group(2))
+                k += 1
+            if stages and tri.is_valid and tri.area > 0:
+                last = stages.get(n_stages, stages[max(stages)])
+                first = stages.get(1, last)
+                seeds.append((tri, last))
+                changed += first != last
+            i = k
             continue
         i += 1
-    return seeds
+    return seeds, n_stages, changed
 
 
 def _parse_material_types(lines):
@@ -330,10 +388,20 @@ def _parse_material_types(lines):
             cur = {"num": int(m.group(1)), "name": m.group(2).strip() or f"material {m.group(1)}",
                    "model": "", "c": 0.0, "phi": 0.0, "t_cut": None, "tr": None,
                    "phi_b": None, "air_entry": None, "use_unsat": None,
-                   "elastic_model": "", "E": None, "nu": None}
+                   "elastic_model": "", "E": None, "nu": None, "dil": 0.0,
+                   "gamma_w": None}
             mats.append(cur)
             continue
         if cur is None:
+            continue
+        # The 'solid properties' line carries the pore fluid's density and gravity
+        # ('rhoS: 3.08 rhoF: 1.00034 ... Gravity: 9.80665'); their product is the
+        # model's unit weight of water (9.81 kN/m3, 62.4 pcf, 0.00981 MN/m3 in the
+        # verification files, and 1 or 10 in a few groundwater ones).
+        if "rhoF:" in ln and "Gravity:" in ln:
+            sp = dict(re.findall(r"(\w+):\s*(-?[\d.eE+]+)", ln))
+            if "rhoF" in sp and "Gravity" in sp:
+                cur["gamma_w"] = _fnum(sp["rhoF"]) * _fnum(sp["Gravity"])
             continue
         m = re.match(r"Plasticity Specifications:\s*(\S+)", ln.strip())
         if m:
@@ -370,6 +438,7 @@ def _parse_material_types(lines):
                 cur["air_entry"] = _fnum(params["Air_Entry"])
             if "UseUnsaturated" in params:
                 cur["use_unsat"] = _fnum(params["UseUnsaturated"])
+            cur["dil"] = _fnum(params.get("dil"), 0.0)
             continue
         # A Mohr-Coulomb cohesion that changes with depth below a datum (RS2's "datum
         # dependent" cohesion), on the line after the strength line:
@@ -531,14 +600,6 @@ def _parse_material_piezos(lines):
     return out
 
 
-def _count_block_children(lines, header, child_prefix):
-    """Count children (lines beginning with ``child_prefix``) inside a start/end block."""
-    s, e = _block(lines, header)
-    if s < 0:
-        return 0
-    return sum(1 for i in range(s + 1, e) if lines[i].strip().startswith(child_prefix))
-
-
 def _kv_in(lines, start, end, key):
     """First ``key: value`` value in [start, end), stripped, or None.
 
@@ -584,6 +645,9 @@ def _parse_one_distributed_load(lines, start, end):
         "magnitude1": _fnum(g("magnitude1"), 1.0),
         "magnitude2": _fnum(g("magnitude2"), 1.0),
         "is_groundwater": gbool("is_groundwater"),
+        "use_calculated_pwp": gbool("use_calculated_pwp"),
+        "total_head": _fnum(g("totalhead1"), None),
+        "is_staged": gbool("is staged"),
         "uses_piezos": gbool("usesPiezos"),
         "uses_grids": gbool("usesGrids"),
         "piezo_id": int(_fnum(g("piezoID"), 0)),
@@ -619,6 +683,111 @@ def _parse_distributed_loads(lines):
         loads.append(_parse_one_distributed_load(lines, i, j))
         i = j + 1
     return loads
+
+
+def _parse_line_loads(lines):
+    """The ``new line loads`` block as a list of load dicts (empty if absent).
+
+    The block closes with ``new lineloads end:`` (no space), and each load is a
+    ``Line load K start:``/``end:`` sub-block with ``the_point: x, y`` and the same
+    ``... Settings`` keys a distributed load has.
+    """
+    s = _find(lines, "new line loads start:")
+    if s < 0:
+        return []
+    e = s + 1
+    while e < len(lines) and not re.match(r"\s*new line ?loads end:", lines[e]):
+        e += 1
+    loads = []
+    i = s + 1
+    while i < e:
+        m = re.match(r"\s*Line load (\d+) start:", lines[i], re.I)
+        if not m:
+            i += 1
+            continue
+        j = i + 1
+        while j < e and not re.match(rf"\s*Line load {m.group(1)} end:", lines[j], re.I):
+            j += 1
+
+        def g(key):
+            return _kv_in(lines, i, j, key)
+
+        pt = (g("the_point") or "").split(",")
+        loads.append({
+            "name": (g("strLoadName") or "").strip().strip('"'),
+            "point": ((_fnum(pt[0]), _fnum(pt[1])) if len(pt) == 2 else None),
+            "type": (g("type") or "").strip().strip('"').lower(),
+            "angle": _fnum(g("angle")),
+            "flip_angle": (g("flip angle") or "").strip().lower() == "yes",
+            "magnitude": _fnum(g("magnitude1"), 0.0),
+            "is_staged": (g("is staged") or "").strip().lower() == "yes",
+        })
+        i = j + 1
+    return loads
+
+
+def _parse_force_deck(lines):
+    """The solved ``forces:`` deck: ``[(x, y, fx, fy), ...]`` at mesh nodes, in the
+    model's own units. ``[]`` when the file was never solved or has no nodal force."""
+    s = _find(lines, "forces:")
+    if s < 0:
+        return []
+    rows = []
+    for i in range(s + 1, len(lines)):
+        m = re.match(r"\s*n:\s*(\d+)\s+fx:\s*(\S+)\s+fy:\s*(\S+)", lines[i])
+        if not m:
+            break
+        rows.append((int(m.group(1)), _fnum(m.group(2)), _fnum(m.group(3))))
+    if not rows:
+        return []
+    n_start = next((i for i, ln in enumerate(lines) if ln.startswith("nodes:")), -1)
+    if n_start < 0:
+        return []
+    nodes = _parse_mesh_nodes(lines, n_start)
+    return [(nodes[n][0], nodes[n][1], fx, fy) for n, fx, fy in rows if n in nodes]
+
+
+def _line_loads_to_lloads(loads, force_deck, scale=1.0):
+    """RS2 line loads -> xslope lloads rows, or a reason each one was left out.
+
+    A ``global angle`` line load with no flip pushes along its stored angle,
+    measured from +x, which is the lloads sheet's Angle. That reading is taken only
+    when the file's own solved ``forces:`` deck confirms it: a nodal force at the
+    load's point equal to magnitude x (cos a, sin a). The four line loads in the
+    public verification files (joint #001 a-d, angle 0) are confirmed this way: RS2
+    solved each as fx = +magnitude, fy = 0. Any other load type, a flipped one, or a
+    file with no deck to check against is reported, not guessed at.
+    Returns ``(lloads, notes)``.
+    """
+    out, notes = [], []
+    for ld in loads:
+        name = ld.get("name") or "unnamed line load"
+        pt = ld.get("point")
+        if ld.get("type") != "global angle" or ld.get("flip_angle") or pt is None:
+            notes.append(f"'{name}' was not imported: its direction setting "
+                         f"('{ld.get('type')}'"
+                         + (", flipped" if ld.get("flip_angle") else "")
+                         + ") has not been checked against a solved RS2 file")
+            continue
+        m, a = ld["magnitude"], ld["angle"]
+        want = (m * cos(radians(a)), m * sin(radians(a)))
+        tol = 1e-6 * max(abs(m), 1e-12)
+        hit = [f for f in force_deck
+               if abs(f[0] - pt[0]) <= 1e-6 * max(1.0, abs(pt[0]))
+               and abs(f[1] - pt[1]) <= 1e-6 * max(1.0, abs(pt[1]))]
+        if not hit or any(abs(f[2] - want[0]) > tol or abs(f[3] - want[1]) > tol
+                          for f in hit):
+            notes.append(
+                f"'{name}' was not imported: "
+                + ("the file carries no solved nodal force at its point"
+                   if not hit else "RS2's own solved force at its point "
+                   f"({hit[0][2]:g}, {hit[0][3]:g}) does not match magnitude {m:g} at "
+                   f"{a:g} degrees")
+                + ", so its direction could not be confirmed")
+            continue
+        out.append({"x": float(pt[0]), "y": float(pt[1]), "P": float(m * scale),
+                    "angle": float(a), "label": name})
+    return out, notes
 
 
 # --------------------------------------------------------------------------------------
@@ -840,7 +1009,7 @@ def _deck_confirms_vertical(block, deck):
     return True, ""
 
 
-def _distributed_loads_to_dloads(loads, piezos, gamma_water, deck=()):
+def _distributed_loads_to_dloads(loads, piezos, gamma_water, deck=(), stress_scale=1.0):
     """Convert parsed RS2 distributed loads into xslope dload blocks.
 
     Returns ``(dloads, dirs, report)``: each dload block is a list of
@@ -852,6 +1021,15 @@ def _distributed_loads_to_dloads(loads, piezos, gamma_water, deck=()):
       referenced piezo. This is deliberately NOT the ground-vs-piezo synthesis the
       .gsz/Slide2 importers use: RS2's piezo is a whole-domain surface, so that
       synthesis would invent a spurious plateau — RS2's own load object is authoritative.
+    * A **ponded-water load given as a total head** (``is_groundwater`` with neither a
+      piezo nor a grid, ``totalhead1: H``) is priced as ``gamma_w * max(0, H - y)``, with
+      a vertex added where a segment crosses y = H so the pressure is zero above the
+      water. Scored against the solved traction decks of the 52 such loads in the
+      public verification files, with each file's own gamma_w: 51 agree at every deck
+      node; the 52nd differs at one node just above the water line (0.014 kPa), where
+      RS2 integrates over an element side that straddles it. A ponded load that takes
+      its pressure from RS2's computed pore pressure (``use_calculated_pwp``) needs the
+      finite-element groundwater solution and is reported.
     * A **plain numeric load** imports directly. ``type: "normal"`` becomes a
       Direction='normal' dload (perpendicular to the surface, xslope's historical
       behaviour); ``type: "vertical"`` becomes a Direction='vertical' one — dead weight,
@@ -873,14 +1051,21 @@ def _distributed_loads_to_dloads(loads, piezos, gamma_water, deck=()):
       the assembled edge traction at each mesh node of the loaded boundary.
     * Anything with **no xslope equivalent** — a shear/parallel ``type``, an angle that
       is not a quarter turn, a reversed (``flip angle``) non-angled load, or a
-      grid-driven groundwater load with no readable piezo — is skipped and counted.
+      groundwater load priced from a pore-pressure grid or the computed pore pressure —
+      is skipped and counted.
 
     ``deck`` is the model's solved traction deck (:func:`_parse_traction_deck`); an
-    empty one simply means no ``global angle`` load can be confirmed.
+    empty one simply means no ``global angle`` load can be confirmed. ``stress_scale``
+    multiplies a plain load's magnitude (1000 for a model in MPa); a water load is
+    priced from ``gamma_water``, which the caller has already scaled.
     """
     dloads, dirs = [], []
-    report = {"water": 0, "plain": 0, "vertical": 0, "global_vertical": 0,
-              "skipped": 0, "peak": 0.0, "notes": []}
+    report = {"water": 0, "water_head": 0, "plain": 0, "vertical": 0,
+              "global_vertical": 0, "skipped": 0, "peak": 0.0, "notes": []}
+    if stress_scale != 1.0 and deck:
+        # The deck is in the file's own stress unit; the blocks are scaled.
+        deck = [[(x, y, qx * stress_scale, qy * stress_scale) for x, y, qx, qy in side]
+                for side in deck]
 
     def _skip(load, why):
         report["skipped"] += 1
@@ -912,22 +1097,47 @@ def _distributed_loads_to_dloads(loads, piezos, gamma_water, deck=()):
             continue
 
         pts = pl = None
+        head_h = None
         if load.get("is_groundwater"):
-            if not load.get("uses_piezos"):       # grid- or head-driven; no piezo to read
-                _skip(load, "it is a grid-driven groundwater load with no piezometric "
-                            "line to price it from")
+            if load.get("use_calculated_pwp"):
+                _skip(load, "it is a ponded-water load priced from RS2's computed pore "
+                            "pressure, which needs the finite-element groundwater "
+                            "solution this import does not carry")
                 continue
-            pts = piezos.get(load.get("piezo_id", 0))
-            if not pts or len(pts) < 2:
-                _skip(load, "the piezometric line it names is missing or degenerate")
+            if load.get("uses_grids"):
+                _skip(load, "it is a ponded-water load priced from RS2's pore-pressure "
+                            "grid, which this import does not read")
                 continue
-            pl = LineString(pts)
+            if not load.get("uses_piezos"):
+                head_h = load.get("total_head")
+                if head_h is None:
+                    _skip(load, "it is a ponded-water load that names no piezometric "
+                                "line, grid or total head to price it from")
+                    continue
+            else:
+                pts = piezos.get(load.get("piezo_id", 0))
+                if not pts or len(pts) < 2:
+                    _skip(load, "the piezometric line it names is missing or degenerate")
+                    continue
+                pl = LineString(pts)
 
         m1 = load.get("magnitude1", 1.0)
         m2 = load.get("magnitude2", 1.0) if load.get("triangular") else m1
         n = len(verts)
         block = []
-        for idx, (x, y) in enumerate(verts):
+        if head_h is not None:
+            # Total head: gamma_w * max(0, H - y), linear along each segment below the
+            # water, so a vertex where a segment crosses y = H keeps it exact.
+            for idx, (x, y) in enumerate(verts):
+                if idx:
+                    x0, y0 = verts[idx - 1]
+                    if (y0 - head_h) * (y - head_h) < 0:
+                        t = (head_h - y0) / (y - y0)
+                        block.append({"X": float(x0 + t * (x - x0)), "Y": float(head_h),
+                                      "Normal": 0.0})
+                block.append({"X": float(x), "Y": float(y),
+                              "Normal": float(gamma_water * max(0.0, head_h - y))})
+        for idx, (x, y) in enumerate(verts if head_h is None else []):
             mag = m1 + (m2 - m1) * (idx / (n - 1) if n > 1 else 0.0)
             if pl is not None:
                 head = _y_on(pl, x)
@@ -935,7 +1145,7 @@ def _distributed_loads_to_dloads(loads, piezos, gamma_water, deck=()):
                     head = pts[0][1] if x < pts[0][0] else pts[-1][1]
                 normal = mag * gamma_water * max(0.0, head - y)
             else:
-                normal = mag
+                normal = mag * stress_scale
             block.append({"X": float(x), "Y": float(y), "Normal": float(normal)})
 
         if not any(abs(p["Normal"]) > 1e-9 for p in block):
@@ -957,6 +1167,8 @@ def _distributed_loads_to_dloads(loads, piezos, gamma_water, deck=()):
         report["peak"] = max(report["peak"], max(abs(p["Normal"]) for p in block))
         if pl is not None:
             report["water"] += 1
+        elif head_h is not None:
+            report["water_head"] += 1
         elif direction == "normal":
             report["plain"] += 1
         elif from_global_angle:
@@ -978,9 +1190,10 @@ def read_fez(path):
     the geometry boundaries, the material-mesh seed triangles, the water sources
     (the per-material ``iStaticWaterMode``/``piezo_to_use`` selectors in
     ``static_water``, the piezometric lines, the per-material ru, and the grid point
-    count), the distributed loads (parsed for pricing into dloads), and counts of the
-    features that will be reported but not imported (joints, liners, bolts/piles,
-    line loads).
+    count), the distributed and line loads (and the solved force deck that confirms a
+    line load's direction), the seismic coefficients, the field stress, the number of
+    stages, and counts of the features that will be reported but not imported (joint
+    networks, bolts).
 
     Coordinates are as-authored; no unit conversion is applied here.
 
@@ -1020,14 +1233,42 @@ def read_fez(path):
         row = prop_rows.get(m["num"])
         m["gamma"] = _row_token(row, _GAMMA_TOKEN)
         m["ru"] = _row_token(row, _RU_TOKEN)
+        m["hu"] = int(_row_token(row, _HU_TOKEN))
         material_ru[m["num"]] = m["ru"]
 
     # The solved traction deck is only ever consulted to settle a ``global angle``
     # load's direction, and reading it walks the whole mesh, so it is parsed only when
-    # such a load is present — every other model pays nothing for it.
+    # such a load is present — every other model pays nothing for it. The same for the
+    # nodal force deck and line loads.
     dist_loads = _parse_distributed_loads(lines)
     deck = (_parse_traction_deck(lines)
             if any(_global_angle_is_vertical(ld) for ld in dist_loads) else [])
+    line_loads = _parse_line_loads(lines)
+    force_deck = _parse_force_deck(lines) if line_loads else []
+    seeds, n_stages, stage_changes = _parse_material_mesh_seeds(lines)
+
+    def _first_row(header):
+        """Tokens of the first line after a column-0 ``header`` (``seismic:``)."""
+        k = _find(lines, header)
+        return lines[k + 1].split() if 0 <= k < len(lines) - 1 else []
+
+    def _header_count(block_header, count_key):
+        """The ``num ...: N`` count a block states in its own header."""
+        k = _find(lines, block_header)
+        if k < 0:
+            return 0
+        for j in range(k + 1, min(k + 4, len(lines))):
+            m = re.match(rf"\s*{re.escape(count_key)}:\s*(\d+)", lines[j], re.I)
+            if m:
+                return int(m.group(1))
+        return 0
+
+    # Pseudo-static seismic, in its own 'seismic:' section: 'kh kv f1 f2 f3'.
+    seis = _first_row("seismic:")
+    # Initial stress, 'field stress:': token 0 is the type (1 = gravity, 0 =
+    # constant) and tokens 7 and 8 the horizontal-to-vertical stress ratios (in and
+    # out of plane). Every slope model in the public set is gravity with 1 and 1.
+    fs = _first_row("field stress:")
 
     return {
         "path": str(path),
@@ -1038,7 +1279,16 @@ def read_fez(path):
         "units": md.get("RFCunits", ""),
         "materials": mats,                                   # 1-based order
         "boundaries": _parse_boundaries(lines),
-        "seeds": _parse_material_mesh_seeds(lines),
+        "seeds": seeds,                         # last-stage material per seed triangle
+        "num_stages": n_stages,
+        "stage_changes": stage_changes,
+        "seismic": [_fnum(t) for t in seis[:2]],
+        "field_stress": ({"type": int(_fnum(fs[0], -1)),
+                          "k": (_fnum(fs[7]), _fnum(fs[8])) if len(fs) > 8 else None}
+                         if fs else None),
+        "axisymmetric": md.get("option", "").strip().lower() == "axisymmetric",
+        "line_loads": line_loads,
+        "force_deck": force_deck,
         "piezos": _parse_piezos(lines),
         "material_piezos": _parse_material_piezos(lines),
         "static_water": _parse_static_water_modes(lines),   # {num: {mode, piezo}}
@@ -1047,14 +1297,16 @@ def read_fez(path):
         "gw_type": gw_type,
         "distributed_loads": dist_loads,
         "traction_deck": deck,               # solved edge tractions; [] when unsolved
+        # Each block states its own count in its header ('num bolts: 5'); counting
+        # child lines counted a bolt's start and end lines, a network's every segment,
+        # and missed line loads entirely (their block closes 'new lineloads end:').
         "counts": {
-            "distributed_loads": _count_block_children(
-                lines, "new distributed loads start:", "distributed load"),
-            "line_loads": _count_block_children(
-                lines, "new line loads start:", "line load"),
-            "bolts": _count_block_children(lines, "bolts start:", "bolt"),
-            "joint_networks": _count_block_children(
-                lines, "joint networks start:", "joint"),
+            "distributed_loads": _header_count("new distributed loads start:",
+                                               "num distributed loads"),
+            "line_loads": _header_count("new line loads start:", "num Line loads"),
+            "bolts": _header_count("bolts start:", "num bolts"),
+            "joint_networks": _header_count("joint networks start:",
+                                            "num joint networks"),
         },
     }
 
@@ -1091,47 +1343,102 @@ def _detect_units(rfcunits):
     return "unknown", _GAMMA_W_METRIC
 
 
-def _polygonize_zones(boundaries, seeds, caveats):
+def _polygonize_zones(boundaries, seeds, caveats, names=None):
     """Build ``polygons`` (each ``{'polygon', 'mat_id'}``) from the RS2 geometry.
 
-    RS2 stores an external boundary polygon plus internal *material* boundaries —
-    open polylines that cut the domain into zones. Node them together and polygonize
-    to recover the zone faces, then label each face with the material of whichever
-    seed triangle falls inside it. Returns (polygons, used_material_numbers).
+    RS2 stores an external boundary polygon plus internal *material* and *excavation*
+    boundaries — open or closed polylines that cut the domain into zones. Node them
+    together and polygonize to recover the zone faces, then label each face with the
+    material of the seed triangles inside it (their last-stage material; see
+    :func:`_parse_material_mesh_seeds`). A face whose seeds are all material 0 — RS2's
+    code for no material, an excavated or empty region — is left out, and a face left
+    with a hole where such a region was is split into hole-free parts, since an xslope
+    zone has no holes. Joint boundaries are not cut along, so a face can hold seeds of
+    several materials; it takes the first and the caveat says so. ``names`` maps RS2
+    material numbers to names for that caveat. Returns (polygons, used_material_numbers).
     """
     ext = next((b for b in boundaries if b["type"] == "external"), None)
     if ext is None or len(ext["pts"]) < 3:
         raise ValueError("This model has no external boundary to import.")
-    mat_bounds = [b for b in boundaries if b["type"] == "material"]
+    cut_bounds = [b for b in boundaries if b["type"] in ("material", "excavation")]
 
     edges = [LineString(ext["pts"] + [ext["pts"][0]])]
-    for b in mat_bounds:
+    for b in cut_bounds:
         if len(b["pts"]) >= 2:
-            edges.append(LineString(b["pts"]))
+            # An excavation outlines a region, so it is closed even where the file
+            # does not say so.
+            closed = b.get("closed") or (b["type"] == "excavation" and len(b["pts"]) >= 3)
+            edges.append(LineString(b["pts"] + ([b["pts"][0]] if closed else [])))
     faces = list(polygonize(unary_union(edges)))
     if not faces:
         raise ValueError("This model's boundaries did not enclose any zone.")
 
-    polygons = []
-    used = []
-    unlabelled = 0
+    names = names or {}
+    labelled, used = [], []
+    unlabelled = excavated = 0
     for f in faces:
-        mat_num = None
+        nums = []
         for tri, num in seeds:
             rp = tri.representative_point()
-            if f.contains(rp) or f.touches(rp):
-                mat_num = num
-                break
-        if mat_num is None:
+            if (f.contains(rp) or f.touches(rp)) and num not in nums:
+                nums.append(num)
+        if not nums:
             unlabelled += 1
             continue
-        polygons.append({"polygon": Polygon(f.exterior.coords), "_mat_num": mat_num})
+        if all(n == 0 for n in nums):
+            excavated += 1
+            continue
+        mat_num = nums[0]
+        if len(nums) > 1:
+            n_joint = sum(1 for b in boundaries if b["type"] == "joint")
+            listed = ", ".join(
+                (f"{n} ('{names[n]}')" if n in names else
+                 f"{n} (no material)" if n == 0 else f"{n}") for n in nums)
+            caveats.append(
+                f"a zone of area {f.area:.4g} holds RS2 seeds of materials {listed}. "
+                f"RS2 divides that region"
+                + (f" along its {n_joint} joint boundaries, which this import does not "
+                   f"cut along," if n_joint else " along boundaries this import does not "
+                   "cut along,")
+                + f" so it came across as one zone of material {mat_num}"
+                + (f" ('{names[mat_num]}')" if mat_num in names else "")
+                + ". Its zoning is not RS2's; redraw the zones before solving")
+        labelled.append((f, mat_num))
+
+    # Split a face around any hole no other zone fills (an excavation), with a
+    # vertical cut through each hole, until no part has a hole.
+    polygons = []
+    for f, mat_num in labelled:
+        parts = [f]
+        if f.interiors:
+            others = [g for g, _ in labelled if g is not f]
+            for ring in f.interiors:
+                hole = Polygon(ring)
+                if any(g.contains(hole.representative_point()) for g in others):
+                    continue
+                xc = hole.representative_point().x
+                ymin, ymax = f.bounds[1] - 1.0, f.bounds[3] + 1.0
+                nxt = []
+                for part in parts:
+                    if part.interiors:
+                        nxt.extend(split(part, LineString([(xc, ymin), (xc, ymax)])).geoms)
+                    else:
+                        nxt.append(part)
+                parts = nxt
+        for part in parts:
+            if part.area > 0:
+                polygons.append({"polygon": Polygon(part.exterior.coords),
+                                 "_mat_num": mat_num})
         if mat_num not in used:
             used.append(mat_num)
     if unlabelled:
         caveats.append(
             f"{unlabelled} geometry zone(s) had no RS2 material seed inside them and "
             f"were dropped — check the imported geometry is complete")
+    if excavated:
+        caveats.append(
+            f"{excavated} region(s) hold no material in the stage imported (RS2's "
+            f"material 0: excavated or empty) and were left out of the model")
     if not polygons:
         raise ValueError("No geometry zone could be matched to a material.")
 
@@ -1214,10 +1521,10 @@ def fez_to_slope_data(d):
     RS2's slope-stability result is a finite-element SSR field, not a limit-
     equilibrium surface, so NO failure surface is imported: the model arrives with
     geometry, materials and water, and you must define circles or a non-circular
-    surface before it will solve (or reload — an input file with no surface does not
-    validate). The SSR settings are recorded as a caveat, because xslope's analog is
-    the separate FEM ``solve_ssrm`` path and inventing an LEM search would answer a
-    different question than the file asks.
+    surface before a limit equilibrium solve (it reloads without one). The SSR
+    settings are recorded as a caveat, because xslope's analog is the separate FEM
+    ``solve_ssrm`` path and inventing an LEM search would answer a different question
+    than the file asks; the Tension SRF and K0 settings it needs do come across.
     """
     caveats = []
     unit_system, gamma_water = _detect_units(d.get("units"))
@@ -1226,8 +1533,35 @@ def fez_to_slope_data(d):
             f"this RS2 model declares no unit system (RFCunits={d.get('units')!r}); "
             f"imported assuming metric with unit weight of water {gamma_water:g} — "
             f"check it before solving")
+    # A model in MPa: stresses, moduli and unit weights x 1000 into kPa and kN/m3.
+    scale = _MPA_TO_KPA if "mpa" in (d.get("units") or "").lower() else 1.0
+    # The model's own unit weight of water (rhoF x Gravity on its materials), when the
+    # file states one; the unit system's standard value otherwise.
+    gw_file = next((m["gamma_w"] for m in d["materials"] if m.get("gamma_w")), None)
+    if gw_file:
+        gamma_water = gw_file * scale
+    if scale != 1.0:
+        caveats.append(
+            f"this RS2 model is in MPa ('{d.get('units')}'). XSLOPE's metric system is "
+            f"kPa, so its stresses, moduli and unit weights were multiplied by 1000 (the "
+            f"unit weight of water is {gamma_water:.4g} kN/m3); lengths are meters either "
+            f"way")
+    std_gw = _GAMMA_W_IMPERIAL if unit_system == "imperial" else _GAMMA_W_METRIC
+    if gw_file and abs(gamma_water - std_gw) > 0.02 * std_gw:
+        caveats.append(
+            f"this RS2 model sets the unit weight of water to {gamma_water:.4g}, not the "
+            f"usual {std_gw:g}; it was imported as set")
 
-    polygons, used = _polygonize_zones(d["boundaries"], d["seeds"], caveats)
+    names = {m["num"]: m["name"] for m in d["materials"]}
+    polygons, used = _polygonize_zones(d["boundaries"], d["seeds"], caveats, names)
+    if int(d.get("num_stages") or 1) > 1:
+        caveats.append(
+            f"this RS2 model has {d['num_stages']} stages; the import takes the zones "
+            f"and materials of the last one"
+            + (f" ({d['stage_changes']} material seed(s) change between the first stage "
+               f"and the last, as where a region is excavated)"
+               if d.get("stage_changes") else "")
+            + ". Earlier stages are not imported")
 
     # Materials, in the order the zones use them, renumbered 0-based to match mat_id.
     by_num = {m["num"]: m for m in d["materials"]}
@@ -1238,11 +1572,24 @@ def fez_to_slope_data(d):
         name = src["name"] if src else f"material {num}"
         mat = _blank_material(name)
         if src is None:
-            caveats.append(f"a zone uses RS2 material {num}, which the file does not "
-                           f"define — imported with no strength; set it before solving")
+            caveats.append(
+                f"a zone is assigned RS2 material {num}, which the file does not define"
+                + (" (0 is RS2's code for no material)" if num == 0 else "")
+                + " — imported with no strength; set it before solving")
             mat["option"] = "mc"
             materials.append(mat)
             continue
+        if scale != 1.0:
+            src = dict(src)
+            for k in ("c", "t_cut", "tr", "gamma", "E", "air_entry"):
+                if src.get(k) is not None:
+                    src[k] = src[k] * scale
+            if src.get("c_datum"):
+                cd0 = dict(src["c_datum"])
+                cd0["rate"] = cd0["rate"] * scale
+                if cd0.get("cutoff") is not None:
+                    cd0["cutoff"] = cd0["cutoff"] * scale
+                src["c_datum"] = cd0
         model = src.get("model") or ""
         c, phi, gamma = src["c"], src["phi"], src["gamma"]
 
@@ -1280,10 +1627,17 @@ def fez_to_slope_data(d):
 
         if model and model != _MC_MODEL:
             label = _MODEL_NAMES.get(model, f"the {model} model")
+            offer = _MODEL_XSLOPE.get(model, "XSLOPE does not read this strength model")
             caveats.append(
-                f"material '{name}' uses RS2's {label}, which xslope does not have — "
-                f"imported as Mohr-Coulomb with c = {c:g}, phi = {phi:g}, which is NOT "
-                f"the same strength; check it before solving")
+                f"material '{name}' uses RS2's {label}. {offer}. It was imported as "
+                f"Mohr-Coulomb with c = {c:g}, phi = {phi:g}, which is NOT the same "
+                f"strength; check it before solving")
+        if (src.get("dil") or 0.0) > 0.0:
+            caveats.append(
+                f"material '{name}' has a dilation angle of {src['dil']:g} in RS2. XSLOPE's "
+                f"finite element analysis holds dilation at zero (plastic flow with no "
+                f"change of volume), so it was not imported, and XSLOPE's strength "
+                f"reduction factor can differ from RS2's")
         mat.update(option="mc", gamma=gamma, c=c, phi=phi)
         cd = src.get("c_datum")
         if model == _MC_MODEL and cd and cd["on"]:
@@ -1323,14 +1677,16 @@ def fez_to_slope_data(d):
                 f"material '{name}' came across with NO STRENGTH (c = 0, phi = 0) — set "
                 f"its strength before solving or the factor of safety is meaningless")
 
-        # Brittle failure: RS2's residual tensile Tr (a post-peak drop to a lower
-        # tension limit) has no xslope analog. Report it rather than pretend the peak
-        # cutoff is the whole story.
-        if src.get("tr"):
+        # Brittle failure: a residual tensile strength Tr BELOW the peak T is a drop
+        # after the peak that xslope does not model (Tr equal to T is no drop at all).
+        t_pk, t_res = src.get("t_cut"), src.get("tr")
+        if t_pk is not None and t_res is not None and t_res < t_pk:
             caveats.append(
-                f"material '{name}' has an RS2 residual/brittle tensile strength "
-                f"(Tr = {src['tr']:g}), a post-peak strength drop xslope does not "
-                f"model — only the peak strength was imported")
+                f"material '{name}' has an RS2 residual tensile strength Tr = {t_res:g} "
+                f"below its peak T = {t_pk:g}: after it cracks in tension, RS2 drops its "
+                f"tensile strength to Tr. XSLOPE keeps the peak (t_cut = {t_pk:g}) "
+                f"throughout, so where tension governs, its finite element factor of "
+                f"safety will be higher than RS2's")
 
     if e_fallback:
         # Name each substitution, and name the elastic model that produced no readable
@@ -1440,9 +1796,11 @@ def fez_to_slope_data(d):
     if fe_names or (gw_type and gw_type != "Static Analysis"):
         caveats.append(
             f"THE FACTOR OF SAFETY WILL BE WRONG: pore pressure comes from RS2's "
-            f"'{gw_type or 'finite-element'}' finite-element groundwater analysis, which "
-            f"xslope cannot read from this file — imported as zero. Run the seepage "
-            f"analysis in xslope, or set a piezo line, before solving")
+            f"'{gw_type or 'finite-element'}' finite-element groundwater analysis. The "
+            f"file holds RS2's boundary conditions and permeabilities but not its solved "
+            f"pore pressures, and the import does not set up the seepage, so pore "
+            f"pressure was imported as zero. Run the seepage analysis in xslope, or set "
+            f"a piezo line, before solving")
     if unknown:
         caveats.append(
             "THE FACTOR OF SAFETY WILL BE WRONG: material(s) "
@@ -1466,6 +1824,24 @@ def fez_to_slope_data(d):
             f"the model uses {len(used_piezo_ids)} piezometric lines; xslope takes "
             f"one, so the first was imported")
 
+    # The line's Type: RS2 sets its Hu-type reduction per material (material-property
+    # token 67), xslope one rule per line. 'phreatic' (cos^2 of the line's slope) only
+    # when every material on the line uses the reduction; 'piezo' (gamma_w times the
+    # vertical depth, RS2's default) otherwise.
+    by_num_all = {m["num"]: m for m in d["materials"]}
+    on_line = [num for num, mat in zip(used, materials) if mat["u"] == "piezo"]
+    reduced = [num for num in on_line if int((by_num_all.get(num) or {}).get("hu", 0)) == 1]
+    piezo_phreatic = bool(on_line) and len(reduced) == len(on_line)
+    if reduced and not piezo_phreatic:
+        caveats.append(
+            f"material(s) {', '.join(repr(names.get(n, n)) for n in reduced)} reduce "
+            f"the pore pressure below the piezometric line by cos^2 of the line's slope "
+            f"in RS2, while the other materials on the line take the full pressure. "
+            f"XSLOPE applies one rule to the whole line, so it was imported as Type "
+            f"piezo, and those materials get the full pressure, gamma_w times the "
+            f"vertical depth. Where the line slopes, their pore pressure is higher than "
+            f"RS2's and the factor of safety lower")
+
     # --- SSR settings (metadata, not fabricated) ---------------------------------
     srf = d.get("srf", {})
     if (srf.get("strength_reduction_analysis") or "").upper() == "ON":
@@ -1479,16 +1855,18 @@ def fez_to_slope_data(d):
             + ". Its critical SRF is the factor of safety, found by an FE run — not a "
             "limit-equilibrium search. xslope's analog is the FEM solve_ssrm path; "
             "these settings are recorded but no LEM search was created from them")
-        # tensilestrength_SRF is a run option: whether RS2 also reduces the tensile
-        # strength alongside c and tan(phi) during the SSR search. xslope's solve_ssrm
-        # reduces the shear strength only, so a per-material t_cut it imported is held
-        # fixed through the search — worth flagging when the RS2 run reduced it too.
-        if _fnum(srf.get("tensilestrength_SRF", 0)):
+    # tensilestrength_SRF is a run option: whether RS2's SSR also reduces the tensile
+    # strength by the trial factor. It is xslope's Tension SRF setting, so it is
+    # carried whenever the file states it (the engine's default, blank, reduces it).
+    tension_srf = None
+    if "tensilestrength_SRF" in srf:
+        tension_srf = bool(_fnum(srf.get("tensilestrength_SRF"), 0.0))
+        if (srf.get("strength_reduction_analysis") or "").upper() == "ON":
             caveats.append(
-                "the RS2 SSR run also reduced tensile strength by the strength-reduction "
-                "factor (tensilestrength_SRF is on); xslope's solve_ssrm reduces only the "
-                "shear strength and holds any imported t_cut fixed, so a tension-driven "
-                "critical SRF may differ")
+                f"RS2's strength reduction {'also reduces' if tension_srf else 'holds'} "
+                f"the tensile strength (tensilestrength_SRF = "
+                f"{int(tension_srf)}); the main sheet's Tension SRF was set to "
+                f"{'YES' if tension_srf else 'NO'} to match")
 
     # --- distributed loads -> dloads ---------------------------------------------
     # RS2 stores ponded water as explicit "Ponded Water Load" objects in this block,
@@ -1498,13 +1876,24 @@ def fez_to_slope_data(d):
     # ground-vs-piezo synthesis wrong here). See _distributed_loads_to_dloads.
     dloads, dload_dirs, dl_report = _distributed_loads_to_dloads(
         d.get("distributed_loads", []), piezos, gamma_water,
-        deck=d.get("traction_deck") or [])
-    if dl_report["water"]:
+        deck=d.get("traction_deck") or [], stress_scale=scale)
+    n_water = dl_report["water"] + dl_report["water_head"]
+    if n_water:
         caveats.append(
-            f"{dl_report['water']} RS2 ponded-water load(s) were imported as distributed "
-            f"loads (the water pressure gamma_w*depth on the submerged boundary, up to "
-            f"{dl_report['peak']:.1f} at the deepest point) — RS2 stores these explicitly, "
-            f"so they are carried")
+            f"{n_water} RS2 ponded-water load(s) were imported as distributed loads (the "
+            f"water pressure gamma_w*depth on the submerged boundary, up to "
+            f"{dl_report['peak']:.1f} at the deepest point"
+            + (f"; {dl_report['water_head']} of them given in RS2 as a total head, "
+               f"priced as gamma_w x (head - y)" if dl_report["water_head"] else "")
+            + ") — RS2 stores these explicitly, so they are carried")
+    staged = [ld.get("name") or "unnamed load" for ld in d.get("distributed_loads", [])
+              if ld.get("is_staged")]
+    if staged:
+        caveats.append(
+            f"load(s) {', '.join(repr(n) for n in staged)} are staged in RS2 (their "
+            f"magnitude changes from stage to stage). XSLOPE has no load stages; the "
+            f"import took each one's first magnitude, which may not be the magnitude in "
+            f"the stage RS2's factor of safety comes from")
     if dl_report["plain"]:
         caveats.append(
             f"{dl_report['plain']} distributed load(s) were imported directly from RS2 "
@@ -1533,56 +1922,104 @@ def fez_to_slope_data(d):
 
     # --- things reported but not imported ----------------------------------------
     counts = d.get("counts", {})
-    if counts.get("joint_networks"):
-        caveats.append(f"{counts['joint_networks']} joint network(s) are defined in RS2 "
-                       f"but were NOT imported — xslope has no jointed-rock model")
+    n_joint_bnd = sum(1 for b in d["boundaries"] if b["type"] == "joint")
+    if counts.get("joint_networks") or n_joint_bnd:
+        what = " and ".join(
+            w for w in (
+                f"{counts['joint_networks']} joint network(s)"
+                if counts.get("joint_networks") else "",
+                f"{n_joint_bnd} joint(s) drawn as boundaries" if n_joint_bnd else "")
+            if w)
+        caveats.append(
+            f"{what} are defined in RS2 but were NOT imported. XSLOPE's joints sheet "
+            f"carries joints (strength, stiffness and the joint generators); enter them "
+            f"there. Without them the joints' slip and block mechanisms are missing, and "
+            f"XSLOPE's factor of safety will usually be higher than RS2's")
     n_pile = sum(1 for b in d["boundaries"] if b["type"] == "pile_geotextile")
     if n_pile or counts.get("bolts"):
         caveats.append(
             f"{n_pile + counts.get('bolts', 0)} reinforcement element(s) (bolts / "
-            f"piles / geotextiles) are defined in RS2 but were NOT imported — RS2's "
-            f"structural support does not map onto xslope's reinforcement, and guessing "
-            f"the force would be worse than omitting it; the factor of safety will be "
-            f"lower than RS2's. Add reinforcement by hand if needed")
-    if counts.get("line_loads"):
-        caveats.append(
-            f"{counts.get('line_loads', 0)} line load(s) are defined in RS2 but were NOT "
-            f"imported — add them by hand; the factor of safety will differ")
+            f"piles / geotextiles) are defined in RS2 but were NOT imported. XSLOPE's "
+            f"reinforce sheet can represent RS2's geotextiles and their interface joints "
+            f"(strength, residual strength, axial stiffness, interface stiffness and "
+            f"strength) and bolts; enter them there. Without them the factor of safety "
+            f"will be lower than RS2's")
 
-    # Pseudo-static seismic: ``seismic: kh kv f1 f2 f3`` — horizontal and vertical
-    # coefficients first, then load factors (surveyed across the 298 public
-    # verification models; every one is static, kh = kv = ±0). The horizontal
-    # coefficient maps onto xslope's k. RS2's vertical coefficient is positive
-    # UPWARD (its help, Seismic Loading), xslope's positive downward, so it is
-    # imported with its sign flipped.
+    # Line loads: imported where the solved force deck confirms the direction.
+    line_loads, ll_notes = _line_loads_to_lloads(
+        d.get("line_loads", []), d.get("force_deck") or [], scale)
+    if line_loads:
+        caveats.append(
+            f"{len(line_loads)} RS2 line load(s) were imported on the lloads sheet "
+            f"(magnitude and angle from +x as RS2 stores them, confirmed against the "
+            f"file's own solved nodal forces). A line load must sit on the ground "
+            f"surface; check that its point does")
+    if ll_notes:
+        caveats.append(
+            f"{len(ll_notes)} RS2 line load(s) were NOT imported — " + "; ".join(ll_notes)
+            + ". Add them on the lloads sheet by hand; the factor of safety will differ")
+    if any(ld.get("is_staged") for ld in d.get("line_loads", [])):
+        caveats.append(
+            "a line load is staged in RS2 (its magnitude changes from stage to stage); "
+            "the import took its first magnitude")
+    if d.get("axisymmetric"):
+        caveats.append(
+            "this RS2 model is axisymmetric. XSLOPE analyzes plane strain only, so the "
+            "model came across as a plane section and its results will not match RS2's")
+
+    # Pseudo-static seismic, from RS2's own 'seismic:' section ('kh kv f1 f2 f3').
+    # The horizontal coefficient is signed in RS2 as in xslope's finite element
+    # analysis, + toward +x: all 15 seismic files in the public verification set point
+    # it toward their toe (-0.1 to -0.432 on the 9 slopes that face -x, +0.03 on the 6
+    # that face +x), and the corpus build of #004 carries RS2's -0.15. RS2's vertical
+    # coefficient is positive UPWARD (its help, Seismic Loading), xslope's positive
+    # downward, so it is imported with its sign flipped.
     k_seismic = 0.0
     k_vertical = 0.0
-    _seis = str(d.get("model_description", {}).get("seismic", "")).split()
-    if _seis:
-        kh = _fnum(_seis[0])
-        kv = _fnum(_seis[1]) if len(_seis) > 1 else 0.0
-        if kh:
-            k_seismic = kh
-            caveats.append(
-                f"a horizontal seismic coefficient ({kh:g}) was imported as k — RS2's "
-                f"sign/direction convention has not been verified against a solved "
-                f"seismic RS2 model (none exist in the public verification set), so "
-                f"check the pseudo-static force direction before trusting the result")
-        if kv:
-            k_vertical = -kv
-            caveats.append(
-                f"a vertical seismic coefficient ({kv:g}, positive upward in RS2) "
-                f"was imported as k_v = {k_vertical:g}, positive downward in xslope")
+    _seis = d.get("seismic") or []
+    kh = _seis[0] if _seis else 0.0
+    kv = _seis[1] if len(_seis) > 1 else 0.0
+    if kh:
+        k_seismic = kh
+        caveats.append(
+            f"a horizontal seismic coefficient of {kh:g} was imported as k = {kh:g}. "
+            f"XSLOPE's limit equilibrium applies its size toward the toe; its finite "
+            f"element analysis reads the sign as the direction, the same as RS2 "
+            f"({'-x' if kh < 0 else '+x'} here)")
+    if kv:
+        k_vertical = -kv
+        caveats.append(
+            f"a vertical seismic coefficient ({kv:g}, positive upward in RS2) "
+            f"was imported as k_v = {k_vertical:g}, positive downward in xslope")
+
+    # Initial stress: a gravity field stress with horizontal-to-vertical ratio K
+    # is xslope's K0 (main sheet), when K is the same in and out of plane.
+    k0 = None
+    fs = d.get("field_stress")
+    if fs and fs.get("type") == 1 and fs.get("k") and abs(fs["k"][0] - fs["k"][1]) < 1e-9:
+        k0 = fs["k"][0]
+    elif fs and fs.get("type") == 1 and fs.get("k"):
+        caveats.append(
+            f"RS2's gravity field stress uses different horizontal-to-vertical ratios "
+            f"in and out of plane ({fs['k'][0]:g}, {fs['k'][1]:g}); XSLOPE's K0 is one "
+            f"value, so it was left blank. Set K0 on the main sheet before a finite "
+            f"element run")
+    elif fs and fs.get("type") == 0:
+        caveats.append(
+            "RS2's initial stress is a constant field stress, which XSLOPE does not "
+            "have; K0 was left blank, so XSLOPE's finite element analysis starts from "
+            "gravity. This matters only for a finite element run")
 
     caveats.append(
         "no failure surface was imported — an RS2 slope-stability model defines an SSR "
         "finite-element analysis, which has no xslope slip surface to take. Define "
-        "circles or a non-circular surface before solving (an input file with no "
-        "surface will not re-load)")
+        "circles or a non-circular surface before a limit equilibrium solve")
 
     caveats.append(
         f"this model is in {unit_system} units — xslope is unit-agnostic and imports "
-        f"the numbers as they are, so results come back in the same system")
+        f"the numbers as they are"
+        + (" (after the MPa to kPa conversion above)" if scale != 1.0 else "")
+        + ", so results come back in the same system")
 
     slope_data = {
         "template_version": None,
@@ -1609,8 +2046,11 @@ def fez_to_slope_data(d):
         "materials": materials,
         "piezo_line": piezo_line,
         "piezo_line2": [],
-        "piezo_phreatic": True,
-        "piezo_phreatic2": True,
+        # The line's Type from the connected materials' token 67 (see the water pass).
+        "piezo_phreatic": piezo_phreatic,
+        "piezo_phreatic2": False,
+        "k0": k0,
+        "tension_srf": tension_srf,
         "circular": False,
         "circles": [],
         "non_circ": [],
@@ -1621,7 +2061,7 @@ def fez_to_slope_data(d):
         "reinforce_lines": [],
         "reinforcement_lines": [],
         "pile_lines": [],
-        "line_loads": [],
+        "line_loads": line_loads,
         "seepage_bc": {"specified_heads": [], "specified_fluxes": [], "exit_face": []},
         "seepage_bc2": {"specified_heads": [], "specified_fluxes": [], "exit_face": []},
         "has_seepage_bc2": False,
@@ -1639,7 +2079,7 @@ def fez_to_slope_data(d):
     # mode would therefore be wrong here, not merely redundant: the vendor's own load
     # object is authoritative, and the import keeps it, with Water loads = manual.
     cell = main_sheet_cell("water_loads")
-    if dl_report["water"]:
+    if n_water:
         caveats.append(
             f"the main sheet's water-load mode ({cell}) was set to MANUAL, and the RS2 "
             "ponded-water load(s) above are what carries the water's weight. xslope's "
@@ -1651,9 +2091,12 @@ def fez_to_slope_data(d):
     else:
         caveats.append(
             f"the main sheet's water-load mode ({cell}) was set to MANUAL: RS2 stores "
-            "ponded water as explicit load objects (this model defines none), and its "
-            "piezometric surface is a whole-domain surface, so xslope's automatic "
-            "ground-against-piezo derivation does not describe an RS2 model")
+            "ponded water as explicit load objects (none was imported from this model"
+            + (", and the ones it defines are listed above as not imported"
+               if any(ld.get("is_groundwater") for ld in d.get("distributed_loads", []))
+               else "")
+            + "), and its piezometric surface is a whole-domain surface, so xslope's "
+              "automatic ground-against-piezo derivation does not describe an RS2 model")
     # Unit sanity cross-checks as caveats -- warnings, never errors (units plan phase 2).
     caveats.extend(units_check(slope_data))
     return slope_data, caveats

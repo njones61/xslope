@@ -1570,8 +1570,9 @@ class MainWindow(QMainWindow):
         and water conditions are already identified — so the only prompt is which
         scenario to import, since a .slmd usually holds several (a base case plus
         variants) and they can differ in geometry and water as well as materials.
-        Whatever xslope cannot represent (supports/anchors, loads, Slide2's search
-        definition) comes back as caveats and is shown, not dropped quietly. Most
+        Whatever the import does not bring across (among others supports, loads and
+        Slide2's search definition) comes back as caveats and is shown, not dropped
+        quietly. Most
         Slide2 tutorial models are search-only, so the import routinely arrives with
         no failure circle — the document still opens for editing (the caveat says
         so) and the user defines circles afterward. Left unsaved so the user reviews
@@ -1629,8 +1630,8 @@ class MainWindow(QMainWindow):
         A .fez holds exactly one model — RS2 has no notion of bundling several
         scenarios/analyses in one file the way a .gsz or .slmd does — so there is no
         scenario picker: the only prompt is which file to open. Geometry, materials
-        and water conditions import directly; what RS2 defines and xslope cannot
-        (its Shear-Strength-Reduction settings, joints, reinforcement, loads) comes
+        and water conditions import directly; what the import does not bring across
+        (among others the strength-reduction search areas, joints and supports) comes
         back as caveats and is shown, not dropped quietly. RS2's slope-stability
         result is a finite-element SSR field, not a limit-equilibrium search, so the
         import NEVER carries a failure surface — the document still opens for

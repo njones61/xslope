@@ -53,6 +53,34 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   stabilizing-pile example, XSLOPE's factors of safety are within 0.2% of
   SLOPE/W's (the median over its trial circles), where they were 8.5% low. See
   [Reinforcement](https://xslope.org/en/latest/usage/geostudio/#reinforcement).
+- Slide2 and RS2 import: every water table and piezometric line came in as Type
+  `phreatic`, which lowers the pore pressure by cos² of the line's slope. Neither
+  program does that by default: Slide2's Hu = 1 and RS2's plain piezometric line
+  both take the full pressure, γw times the vertical depth. A line now comes in
+  as `piezo` unless every material on it uses the reduction (Slide2's Hu Auto,
+  RS2's Hu-type option), and a note names any material that differs. On
+  Slide2's Hand Calculation 2, the ratio of Bishop's wet to dry factor of
+  safety was 6.2% higher than Slide2's, on the unsafe side; it is now within
+  0.4%. See
+  [Slide2 water](https://xslope.org/en/latest/usage/rocscience/#water) and
+  [RS2 water](https://xslope.org/en/latest/usage/rocscience/#water-and-loads).
+- Slide2 import: several material and model settings were read wrongly or not
+  at all, with no note. An ru ratio came in as zero; the unsaturated friction
+  angle φb and the unit weight below the water table were not read; a material
+  with a Shear/Normal function strength came in as impenetrable, so no slip
+  surface could enter it, and now comes in as a power curve fitted to the
+  function; a tension crack filled to the water table came in dry; and the
+  horizontal seismic coefficient pointed the wrong way in a finite element run.
+  See [Slide2](https://xslope.org/en/latest/usage/rocscience/#slide2).
+- RS2 import: a model in MPa came in with its soil a thousand times too light
+  against its water. Its stresses, moduli and unit weights are now converted to
+  kPa and kN/m³. The seismic coefficients were never read; ponded water given
+  as a total head, and line loads, were dropped with no note; and a staged model
+  came in at its first stage, not the last one, which the strength reduction
+  runs on. On RS2's verification model #003, with its seismic coefficient,
+  initial stress and tensile setting, XSLOPE's strength reduction factor is
+  0.954 against RS2's 0.97 (it was 1.349). See
+  [RS2](https://xslope.org/en/latest/usage/rocscience/#rs2).
 
 ### Changed
 
@@ -61,6 +89,14 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   no strength. SLOPE/W's Pit Slope Design example now matches SLOPE/W to within
   0.3% on every slip surface. See
   [GeoStudio files](https://xslope.org/en/latest/usage/geostudio/).
+- Slide2 and RS2 import: more of the model comes across. Slide2 brings its
+  material names and number of slices. RS2 brings a gravity field stress as K0
+  and whether its strength reduction also reduces the tensile strength (Tension
+  SRF). Whatever the import leaves out is named in a note with its likely
+  effect on the factor of safety, among them Slide2's rapid drawdown, B-bar,
+  weak layers and Sarma's method. Notes that said XSLOPE lacks a feature it has,
+  such as Hoek-Brown, joints and supports, now say where to enter it. See
+  [Rocscience Import](https://xslope.org/en/latest/usage/rocscience/).
 - Strength reduction on a model with rock joints runs faster. Each iteration
   now skips two kinds of work that never changed the result: recalculating
   rock that is set to stay elastic, and visiting the zero-stiffness line

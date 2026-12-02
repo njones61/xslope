@@ -12921,6 +12921,9 @@ AUDIT_CHECK_MODULES = {
     # water table, the older tie-back capacity tag, the phreatic switch, partial
     # factors, and what the skill says an import carries.
     'gsz_gaps': ('gsz_gaps_check.py', 'gsz'),
+    # The Slide2 and RS2 import fixes of the 2026-12 import audit (batch A): water
+    # line types, misreads, dropped features and the notes. Rides --slide2 and --rs2.
+    'rocscience_import': ('rocscience_import_check.py', 'rocscience'),
     # Bond and end capacity act only in the ground: a bar drawn past the ground
     # surface against the same bar trimmed there, LEM (both pullout laws) and FEM.
     'reinforce_in_ground': ('reinforce_in_ground_check.py', 'roundtrip'),
@@ -16347,7 +16350,7 @@ model description:
   design_selection: 0
 
 material types:
-  soil1 = type: 0 water: 1 wtable: 1 c: 5 phi: 30 uw: 19 hutype: 0 withru: 0 phib: 15
+  soil1 = type: 0 water: 1 wtable: 1 c: 5 phi: 30 uw: 19 hutype: 0 withru: 0 gw_phi_b: 15
   soil2 = type: 5 water: 1 wtable: 1 c: 25 phi: 32 uw: 20 hutype: 0 withru: 0
 
 vertices:
@@ -16425,8 +16428,10 @@ def run_slide2_import_test(test):
 
         sd, caveats = slide2_to_slope_data(d)
 
-        # Two materials, two zones. soil1 is Mohr-Coulomb (with a phi_b); soil2 is Slide2's
-        # Infinite Strength type, which must import as an ELASTIC (impenetrable) material.
+        # Two materials, two zones. soil1 is Mohr-Coulomb (with a phi_b, Slide2's key
+        # 'gw_phi_b'); soil2 is type 5, Slide2's Shear/Normal function (Tutorial 39). This
+        # file holds no 'strength functions' record for it, so it comes across as
+        # Mohr-Coulomb with its own c/phi, and the note must say it is not the same.
         mats = sd["materials"]
         if len(mats) != 2:
             problems.append(f"{len(mats)} materials, expected 2")
@@ -16438,24 +16443,27 @@ def run_slide2_import_test(test):
                                 f"expected 5/30/19")
             if mats[0].get("option") != "mc":
                 problems.append(f"soil1 option={mats[0].get('option')!r}, expected 'mc'")
-            # v17: a Slide2 unsaturated friction angle maps to phi_b (encoding unverified).
+            # A Slide2 unsaturated friction angle (gw_phi_b) maps to phi_b.
             if mats[0].get("phi_b") != 15.0:
                 problems.append(f"soil1 phi_b={mats[0].get('phi_b')!r}, expected 15.0")
-            # soil2 type 5 -> elastic, unit weight kept, no invented strength.
-            if mats[1].get("option") != "elastic":
-                problems.append(f"soil2 option={mats[1].get('option')!r}, expected "
-                                f"'elastic' (Slide2 Infinite Strength did not map)")
+            # soil2 type 5 with no function in the file -> Mohr-Coulomb c/phi, unit
+            # weight kept.
+            if (mats[1].get("option"), round(mats[1].get("c", 0), 3),
+                    round(mats[1].get("phi", 0), 3)) != ("mc", 25.0, 32.0):
+                problems.append(f"soil2 came across as option={mats[1].get('option')!r} "
+                                f"c={mats[1].get('c')} phi={mats[1].get('phi')}, "
+                                f"expected mc 25/32")
             if round(mats[1].get("gamma", 0), 3) != 20.0:
-                problems.append(f"soil2 gamma={mats[1].get('gamma')}, expected 20 "
-                                f"(the elastic material lost its unit weight)")
-        # The mappings must be reported, and the elastic material must NOT be flagged as
-        # zero-strength.
-        if not any("Infinite Strength" in c and "soil2" in c for c in caveats):
-            problems.append("Slide2 Infinite Strength -> elastic was not reported")
+                problems.append(f"soil2 gamma={mats[1].get('gamma')}, expected 20")
+        # The mappings must be reported, and soil2 must NOT be flagged as zero-strength.
+        if not any("Shear/Normal function" in c and "soil2" in c and "NOT the same" in c
+                   for c in caveats):
+            problems.append("the Slide2 Shear/Normal material without a function was "
+                            "not reported as a different strength")
         if not any("unsaturated" in c.lower() and "soil1" in c for c in caveats):
             problems.append("the Slide2 phi_b import was not reported")
         if any("NO STRENGTH" in c and "soil2" in c for c in caveats):
-            problems.append("the elastic material was wrongly flagged as zero-strength")
+            problems.append("soil2 was wrongly flagged as zero-strength")
         if len(sd["polygons"]) != 2:
             problems.append(f"{len(sd['polygons'])} polygons, expected 2 (the "
                             f"triangular cells did not union per material)")
@@ -16589,7 +16597,7 @@ def run_slide2_strength_test(test):
     from xslope.slice import generate_slices
 
     base = ("  soil1 = type: 0 water: 1 wtable: 1 c: 5 phi: 30 uw: 19 hutype: 0 "
-            "withru: 0 phib: 15\n"
+            "withru: 0 gw_phi_b: 15\n"
             "  soil2 = type: 5 water: 1 wtable: 1 c: 25 phi: 32 uw: 20 hutype: 0 "
             "withru: 0\n")
     assert base in _SYNTH_SLI
@@ -16932,7 +16940,7 @@ material 1: soilA
  Elastic Properties: LinearElastic
   nu: 0.3 E: 50000
  Plasticity Specifications: MohrCoulomb
-  C: 5 phi: 30 dil: 0 T: 5 Cr: 5 phir: 30 Tr: 5 Apply_SSR: 1 Phi_b: 12 Air_Entry: 5 UseUnsaturated: 1
+  C: 5 phi: 30 dil: 0 T: 5 Cr: 5 phir: 30 Tr: 0 Apply_SSR: 1 Phi_b: 12 Air_Entry: 5 UseUnsaturated: 1
 material 2: soilB
  solid properties:
   rhoS: 2 rhoF: 1 porosity: 0.5
@@ -17384,6 +17392,8 @@ def run_rs2_import_test(test):
             problems.append("the 'Non' -> elastic mapping was not reported as a caveat")
         if not any("unsaturated" in c.lower() and "soilA" in c for c in caveats):
             problems.append("the RS2 unsaturated (phi_b) import was not reported")
+        # soilA's tensile strength drops from T = 5 to a residual Tr = 0 after failure
+        # (brittle); XSLOPE keeps T, so the drop must be reported.
         if not any("brittle" in c.lower() or "residual" in c.lower() for c in caveats):
             problems.append("RS2's residual/brittle tensile Tr was not reported")
         if not any("tensilestrength_SRF" in c or "reduced tensile" in c for c in caveats):
@@ -17581,7 +17591,7 @@ def run_rs2_strength_test(test):
     import zipfile
     from xslope.rs2 import read_fez, fez_to_slope_data
 
-    line = ("  C: 5 phi: 30 dil: 0 T: 5 Cr: 5 phir: 30 Tr: 5 Apply_SSR: 1 Phi_b: 12 "
+    line = ("  C: 5 phi: 30 dil: 0 T: 5 Cr: 5 phir: 30 Tr: 0 Apply_SSR: 1 Phi_b: 12 "
             "Air_Entry: 5 UseUnsaturated: 1\n")
     assert line in _SYNTH_FEA
 
@@ -20754,6 +20764,10 @@ def main():
                       'method': '-', 'source': 'rs2'})
         if not run_all:
             print("Including 4 RS2 import tests")
+    # The batch-A import fixes for both programs (test/rocscience_import_check.py),
+    # enqueued once when either flag runs.
+    if run_slide2 or run_rs2:
+        tests.extend(_audit_module_tests('rocscience'))
 
     # Interface (joint) elements. The mesh split's fixture rides the round trip;
     # --joints wants it too, and adds it only when that scope is not already

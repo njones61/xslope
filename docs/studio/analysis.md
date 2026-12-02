@@ -936,16 +936,20 @@ down. A load RS2 aims straight down by *global angle* is vertical too, and cross
 when the model's own solved edge tractions confirm which way it points — RS2 writes that
 same downward load two contradictory ways, so the file's solved tractions decide it, and a
 model that was never solved leaves the load out rather than guessing. Materials bring
-their Young's modulus and Poisson's ratio across as well, for the FEM. Whatever RS2
-defines that cannot cross (its SSR settings, joints, reinforcement, line loads, and loads
-at an arbitrary angle or reversed to pull away from the boundary) comes back in the
+their Young's modulus and Poisson's ratio across as well, for the FEM. Line loads cross
+the same way, where the model's solved nodal forces confirm their direction, and so do
+the seismic coefficients, a gravity field stress (as K0), and whether the strength
+reduction also reduces the tensile strength. Whatever RS2 defines that does not cross
+(among others its strength-reduction search areas, joints, supports, and loads at an
+arbitrary angle or reversed to pull away from the boundary) comes back in the
 post-import notes dialog, named one by one.
 Each material's pore-pressure source (piezometric line,
 r<sub>u</sub> ratio, pressure grid, or a groundwater analysis) is read per material — see
 [the mat worksheet's pore-pressure options](../usage/input_template.md#worksheet-mat) for exactly what
 each source becomes and which ones import as zero with a warning. RS2's stability
 result is an SSR field rather than a slip surface, so the import never carries a failure
-surface — you define circles afterward.
+surface — you define circles afterward. [Rocscience Import](../usage/rocscience.md) lists
+what each Rocscience import brings across and what it leaves out.
 
 **Undrained strengths.** Each importer maps the vendor's undrained strength models onto
 XSLOPE's own where the two give the same strength, and names the rest in the notes:

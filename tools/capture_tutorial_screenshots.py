@@ -4139,7 +4139,11 @@ def _main_window(model_or_builder, name, width=1500, height=950):
             d.hide()
     win.show()
     _settle()
-    win.canvas.render_inputs(win.doc.slope_data)
+    # Studio's own render, not the canvas's bare one: it passes the document's
+    # style, which is where an import keeps the source program's material colors.
+    # Drawn without it, an imported model comes out in the default palette, which
+    # is not what the reader sees.
+    win._render()
     _settle()
     win.canvas._render_timer.stop()
     win.canvas._render_current()

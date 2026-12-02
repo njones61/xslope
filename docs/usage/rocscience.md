@@ -27,7 +27,7 @@ finish.
 *scenarios*, a master scenario and variants of it that can differ in geometry, water,
 materials and loads, so Studio lists them and asks for one:
 
-![The Slide2 scenario chooser, listing six scenarios that belong to two Slide2 models in one file](../studio/images/analysis_slide2_import_dialog.png){width=633}
+![The Slide2 scenario chooser, listing six scenarios that belong to two Slide2 models in one file](../studio/images/analysis_slide2_import_dialog.png){width=604}
 
 The list gives scenario names in the order the file stores them. A `.slmd` can also
 hold more than one Slide2 *model*, each with its own scenarios and often its own Master

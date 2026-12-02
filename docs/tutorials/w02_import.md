@@ -164,22 +164,25 @@ The import runs from the same menu. Click
 Take the first, **Spencer**, and click **OK**. (A file holding one analysis skips
 this step.)
 
-![The notes reported by the GeoStudio import: four of them, on the imported circle, the reservoir, the tension crack and the unit system](images/w02_gsz_notes.png){width=708}
+![The notes reported by the GeoStudio import: five of them, on the imported circle, the search window, the reservoir, the tension crack, and the unit system](images/w02_gsz_notes.png){width=708}
 
-Four notes come back. The failure surface came from one of SLOPE/W's own trial
+Five notes come back. The failure surface came from one of SLOPE/W's own trial
 circles rather than a search, and the note gives
-SLOPE/W's factor of safety on it, 1.934 by Spencer. Water stands above the ground
+SLOPE/W's factor of safety on it, 1.934 by Spencer. SLOPE/W's entry and exit
+ranges came across as the search window, so a search in XSLOPE enters and exits
+the slope where SLOPE/W's did. Water stands above the ground
 surface, so XSLOPE derives the reservoir from the piezometric line — adding a load
 block by hand would count it twice. The tension crack imported at depth 5.00, the
-cracked crest layer. And the model is metric, so answers come back in kN/m³, m and
+cracked crest layer. And the model is metric, so answers come back in kN/m³, m, and
 kPa.
 
 ![Studio after the GeoStudio import: the clay core inside the granular fill on the hard base, the piezometric line, the derived reservoir load and SLOPE/W's own circle](images/w02_gsz_window.png){width=1000}
 
 We want the two programs on the same surface, so this run goes on the imported
-circle. Click **Run LEM**, choose **Spencer**, set **Analysis** to **Single
-surface**, and click **Run**. XSLOPE returns **FS = 1.939** against SLOPE/W's 1.934
-— a difference of 0.3% on identical geometry, materials and water. The same dam is
+circle. Click **Run LEM**. It opens on **Spencer**, the method the SLOPE/W analysis
+used, with its 30 slices. Set **Analysis** to **Single surface** and click **Run**.
+XSLOPE returns **FS = 1.939** against SLOPE/W's 1.934
+— a difference of 0.3% on identical geometry, materials, and water. The same dam is
 worked from a hand-built input file at
 [§2.25 of the GeoStudio verification page](../verification/geostudio.md#gs-2-25),
 which solves Slide's critical circle and Baker & Leshchinsky's own surface rather
@@ -192,18 +195,20 @@ than this one.
   φ′ = 45°, γ = 24.
 - **The reservoir is applied once** — the loads sheet is empty, water loads
   automatic.
-- **The imported circle is SLOPE/W's, not a search result.** A free search finds a
-  lower minimum of its own.
+- **The imported circle is SLOPE/W's, not a search result.** A search, kept to the
+  imported window, finds a lower minimum of its own.
 
 ### What does not come across
 
-Zones, strengths, water, loads, reinforcement and the tension crack all
-import, and if the picked analysis reads its pore pressures from a solved
-SEEP/W analysis in the same file, that solved field comes along as the model's
-seepage solution (the SEEP/W model itself does not convert). What stays behind:
-SLOPE/W's search definition — a file saved without a solved surface arrives
-with no failure surface — reinforcement sets and an inclined tension crack.
-Anything XSLOPE does not support comes in as
+Zones, strengths, water, loads, reinforcement, the tension crack, and SLOPE/W's
+search limits all import, and if the picked analysis reads its pore pressures
+from a solved SEEP/W analysis in the same file, that solved field comes along as
+the model's seepage solution (the SEEP/W model itself does not convert). A
+reinforcement set arrives as the lines it lays out. The search limits arrive as a
+search window, not a surface, so a file saved without a solved surface arrives
+with no failure surface. What stays behind: a block search or an automatic
+search, which a search window cannot describe, and a tension crack defined by an
+angle. Anything XSLOPE does not support comes in as
 the nearest fit and is named in the notes, which also say when that would
 change the answer.
 
@@ -231,14 +236,16 @@ horizontal base.
 With the zip unpacked, we start the import. Click **File → Import Slide2…** and
 choose `Tutorial 28 Seismic.slmd`.
 
-![The Slide2 scenario picker: the master scenario and the four the tutorial builds on it](images/w02_slide2_scenarios.png){width=633}
+![The Slide2 scenario picker: the master scenario and the four the tutorial builds on it](images/w02_slide2_scenarios.png){width=604}
 
 The picker opens on **Master Scenario**, so select **No Seismic** and click
-**OK**. Three notes come back: the model is metric; Slide2 was set to run
-Spencer, so we solve with Spencer too and the comparison stays like-for-like;
-and no failure surface was imported — this scenario defines a search (grid,
-block, path or metaheuristic), which does not translate, rather than a single
-surface. So a starting circle has to be added before anything can solve. We
+**OK**. Four notes come back. No failure surface was imported, because this
+scenario defines a search (grid, block, path, or metaheuristic) rather than a
+single surface, and the search itself does not translate. Its slope limits come
+across as a search window, which keeps both ends of a surface between x = 20 and
+70 m. Slide2 was set to run Spencer, so the import sets XSLOPE's method to
+Spencer too, and the comparison stays like-for-like. And the model is metric.
+With no surface, a starting circle has to be added before anything can solve. We
 open the circles editor and add a row: **Xo** = 40, **Yo** = 45, **Option** =
 `Intercept`, **Xi** = 30, **Yi** = 25 — the center two slope heights above the
 toe, on a circle through it, the placement
@@ -246,9 +253,8 @@ toe, on a circle through it, the placement
 
 ![Studio after the Slide2 import, with the starting circle added: three soil layers over a horizontal base](images/w02_slide2_window.png){width=1000}
 
-The model now has everything a search needs. Click **Run LEM**, choose
-**Spencer** and **Auto search**, leave **Number of slices** at 40, and click
-**Run**.
+The model has everything a search needs. Click **Run LEM**. It opens on
+**Spencer** and **Auto search**, with Slide2's 50 slices, so click **Run**.
 The search returns **FS = 1.372** against Slide2's published 1.360, a difference
 of 0.9% that
 [problem 104 of the Slide2 verification page](../verification/rocscience.md#vp104)

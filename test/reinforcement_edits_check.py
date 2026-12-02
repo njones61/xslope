@@ -76,8 +76,8 @@ def _model():
     return load_slope_data(REINF_FILE)
 
 
-def _reinforcement_force(slope_data):
-    """Total tangent-active reinforcement pull the slices carry, in one number.
+def _slices(slope_data):
+    """The slice table on the model's first circle.
 
     ``check_inputs=False`` is deliberate: the preflight refuses a bad vocabulary
     before the engine sees it, and this check is about what the ENGINE does when
@@ -86,7 +86,22 @@ def _reinforcement_force(slope_data):
     from xslope.slice import generate_slices
     _, (df, _fs) = generate_slices(slope_data, circle=slope_data['circles'][0],
                                    num_slices=40, check_inputs=False, debug=False)
-    return float(df['p'].sum())
+    return df
+
+
+def _reinforcement_force(slope_data):
+    """Total active reinforcement pull the slices carry, in one number: the slice
+    table's p_active, every active line's force in any direction. (Since a tangent
+    force acts along the slip surface at its crossing, the slicer carries it in the
+    pa_ component sums and leaves the old tangent column p at zero.)"""
+    return float(_slices(slope_data)['p_active'].sum())
+
+
+def _reinforcement_direction(slope_data):
+    """The active pull's x and y components summed over the slices, which tell a
+    tangent force from an axial one."""
+    df = _slices(slope_data)
+    return float(df['pa_cx'].sum()), float(df['pa_cy'].sum())
 
 
 def _vocabulary_leg():
@@ -125,6 +140,10 @@ def _vocabulary_leg():
         if abs(blank - reference) > 1e-9:
             failures.append(f"a blank Dir/Appl no longer defaults to tangent/active: "
                             f"{blank} vs {reference}")
+        got, want = _reinforcement_direction(sd), _reinforcement_direction(_model())
+        if max(abs(g - w) for g, w in zip(got, want)) > 1e-9:
+            failures.append(f"a blank Dir no longer defaults to tangent: active pull "
+                            f"components {got} vs {want}")
     return failures
 
 

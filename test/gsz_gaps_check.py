@@ -20,6 +20,13 @@
   6. THE SKILL. It said no import carries a failure surface; a solved .gsz carries
      SLOPE/W's critical circle. Its two copies must stay byte-identical.
 
+Checks 7 to 17 hold later fixes, each described in its own docstring. Checks 18 to 25
+hold batch A of the 2026-12 GeoStudio import audit: the unsaturated friction angle and
+its cap, a circle cut at SLOPE/W's entry and exit points, the method and slice count,
+the features dropped with no note, SIGMA/W meshes, surcharge direction and a
+geosynthetic's load orientation, the older crack name, perpendicular piles, high
+strength and reinforcement sets, and the notes that now name their feature.
+
 SLOPE/W's own files are Seequent's copyrighted material and are not in this
 repository. The checks that read them look for local copies (``GSZ_VENDOR_CORPUS``
 and the 2025.2 examples zip in ``GSZ_DOWNLOADS``) and skip cleanly when they are
@@ -729,8 +736,8 @@ def check_anchor_import():
     develops pullout over its <BondLength> only, so its capacity is the smaller of
     the tensile capacity and pullout x bond length. <FofSDependent>true is passive.
     A shear force is named in the notes. A pile carries only its shear force, so it
-    imports as one tangent '(shear)' line, or as nothing when that shear is
-    perpendicular to it; on SLOPE/W's Yamagami example its critical circle solves to
+    imports as one tangent '(shear)' line, or as an XSLOPE pile row when that shear
+    is perpendicular to it; on SLOPE/W's Yamagami example its critical circle solves to
     within 1% of SLOPE/W's."""
     fails = []
     with tempfile.TemporaryDirectory() as td:
@@ -793,10 +800,13 @@ def check_anchor_import():
             fails.append("9: a Pile product was still named as a type XSLOPE does not "
                          "map")
         lines = got["pile_perp"][0].get("reinforcement_lines") or []
-        if lines or not any("pile 'pile'" in c and "perpendicular" in c
-                            and "not imported" in c for c in got["pile_perp"][1]):
-            fails.append(f"9: a pile with a perpendicular shear imported "
-                         f"{len(lines)} line(s), or its omission was not stated")
+        piles = got["pile_perp"][0].get("pile_lines") or []
+        if lines or len(piles) != 1 or not _close(piles[0]["H"], 50.0) or \
+                not any("pile 'pile'" in c and "perpendicular" in c
+                        and "XSLOPE pile" in c for c in got["pile_perp"][1]):
+            fails.append(f"9: a pile with a perpendicular shear of 50 imported "
+                         f"{len(lines)} line(s) and piles {piles}; expected one "
+                         f"XSLOPE pile with H = 50, named in the notes")
 
         from xslope.solve import janbu, spencer
         path = _vendor("Yamagami Stabilizing Piles.gsz")
@@ -1372,6 +1382,536 @@ def check_crack_on_vertical_face():
     return fails
 
 
+# --------------------------------------------------------------------------------
+# Batch A of the 2026-12 import audit (r2_geostudio_audit, rows I#), checks 18-25.
+# --------------------------------------------------------------------------------
+
+def _example(td, zip_name, member):
+    """One file of one of SLOPE/W's 2025.2 example zips, written to ``td``, or None."""
+    z = os.path.join(GSZ_DOWNLOADS, zip_name)
+    if not os.path.isfile(z):
+        return None
+    try:
+        data = zipfile.ZipFile(z).read(member)
+    except KeyError:
+        return None
+    p = os.path.join(td, os.path.basename(member).replace(" ", "_"))
+    with open(p, "wb") as fh:
+        fh.write(data)
+    return p
+
+
+def _entry(root):
+    return root.find("./StabilityItems/StabilityItem/Entry")
+
+
+def _control(root):
+    entry = _entry(root)
+    ctl = entry.find("Control")
+    return ctl if ctl is not None else ET.SubElement(entry, "Control")
+
+
+def _add_points(root, pts):
+    """Append local DataPoints; returns their numbers."""
+    dps = _entry(root).find("DataPoints")
+    n = max(int(d.get("Number")) for d in dps)
+    for k, (x, y) in enumerate(pts, start=1):
+        ET.SubElement(dps, "DataPoint", Number=str(n + k), X=str(x), Y=str(y))
+    dps.set("Len", str(len(dps)))
+    return [n + k for k in range(1, len(pts) + 1)]
+
+
+def _note(cav, *words):
+    """The first caveat holding every one of ``words``, or ''."""
+    return next((c for c in cav if all(w in c for w in words)), "")
+
+
+def check_phi_b():
+    """18 (I19, I20). SLOPE/W's unsaturated friction angle is <UnsatPhiB> on the
+    material; the importer read <PhiB>, which no file has, and dropped it with no note.
+    It imports as phi_b, and MaxSuction, where the material's piezometric surface has
+    CapSuction on, as s_cap. A material whose suction strength comes from its
+    water-content function (SlopeSuctionModel Function) takes no phi_b and is named."""
+    fails = []
+    with tempfile.TemporaryDirectory() as td:
+        base, _ = _export(_built_model(), td, "base")
+
+        def unsat(root, cap=True, function=False):
+            _set_fill(root, UnsatPhiB="15", **({"SlopeSuctionModel": "Function"}
+                                               if function else {}))
+            ps = _entry(root).find("./PiezometricSurfaces/PiezometricSurface")
+            ps.find("CapSuction").text = "true" if cap else "false"
+            ps.find("MaxSuction").text = "20"
+        got = {}
+        for name, kw in (("capped", {}), ("uncapped", {"cap": False}),
+                         ("function", {"function": True})):
+            p = _mutate(base, os.path.join(td, f"{name}.gsz"),
+                        lambda r, kw=kw: unsat(r, **kw))
+            got[name] = _import(p, 1, critical_surface=False)[1]
+        sd, cav = got["capped"]
+        fill = _mat(sd, "fill")
+        if fill.get("phi_b") != 15.0 or fill.get("s_cap") != 20.0:
+            fails.append(f"18: <UnsatPhiB>15 with the suction capped at 20 imported as "
+                         f"phi_b = {fill.get('phi_b')}, s_cap = {fill.get('s_cap')}")
+        if not _note(cav, "'fill' (phi_b = 15)", "s_cap", "at 20"):
+            fails.append("18: the phi_b note does not name the material, phi_b and cap")
+        if any("threshold model" in c for c in cav):
+            fails.append("18: the suction cap is still reported as not converted")
+        fill = _mat(got["uncapped"][0], "fill")
+        if fill.get("phi_b") != 15.0 or fill.get("s_cap") is not None:
+            fails.append(f"18: an uncapped surface gave s_cap = {fill.get('s_cap')}")
+        sd, cav = got["function"]
+        if _mat(sd, "fill").get("phi_b") is not None or \
+                not _note(cav, "'fill'", "volumetric water content function"):
+            fails.append("18: a suction strength from the water-content function took "
+                         "a phi_b, or was not named")
+
+        from xslope.solve import mprice, spencer
+        mp = lambda d: mprice(d, f_type="half_sine")   # noqa: E731
+        zip_ = "2025.2 SLOPEW Examples.zip"
+        for member, aid, solver in (("SLOPE2D/SLOPE Tutorial.gsz", 1, spencer),
+                                    ("SLOPE2D/Basic Sensitivity Stability Analysis.gsz",
+                                     1, spencer),
+                                    ("SLOPE2D/Factors Controlling Rainfall-Induced "
+                                     "Instability.gsz", 4, mp)):
+            path = _example(td, zip_, member)
+            if path is None:
+                continue
+            g, (sd, _cav) = _import(path, aid, critical_surface=False)
+            a = next(a for a in g["analyses"] if a["id"] == aid)
+            fs = _critical_fs(g, a, sd, solver)
+            if fs is None or abs(fs[0] / fs[1] - 1.0) > 0.005:
+                fails.append(f"18: {os.path.basename(member)}, {a['name']}: {fs} on "
+                             f"SLOPE/W's critical circle (XSLOPE, SLOPE/W); expected "
+                             f"within 0.5% (3% to 50% low without phi_b)")
+    return fails
+
+
+def check_entry_exit_arc():
+    """19 (I54). An entry-and-exit search's surface is the arc between its entry and
+    exit points. A circle through an exit at the toe runs on below the level ground
+    beyond, and imported whole it slid a heavier mass: SLOPE/W's Tension cracks
+    example, analyses 1 and 3, came out 44% and 47% high. The arc imports as a
+    non-circular surface; a circle that stays inside the ranges is unchanged."""
+    import math
+    from shapely.geometry import LineString
+    from xslope.geostudio import _entry_exit_arc
+    fails = []
+    ground = LineString([(0, 20), (20, 20), (30, 10), (50, 10)])
+    # Through the toe, (30, 10), to the precision a saved file gives: a hair inside
+    # the vertex, so the slicer finds no crossing there and runs on to x = 38.
+    xo, yo = 34.0, 26.0
+    r = math.hypot(30 - xo, 10 - yo) * (1.0 + 1e-9)
+    got = _entry_exit_arc(ground, xo, yo, r, ((15.0, 22.0), (30.0, 30.0)))
+    if not got:
+        fails.append(f"19: a circle through the toe that runs on under the level "
+                     f"ground gave {got!r}, not an arc")
+    else:
+        pts, (x_in, x_out), (_x_lo, x_hi) = got
+        on_arc = all(abs(math.hypot(x - xo, y - yo) - r) <= 1e-6 * r
+                     for x, y in pts[1:-1])
+        if not on_arc or abs(x_out - 30.0) > 1e-9 or not 15.0 <= x_in <= 22.0 \
+                or x_hi <= 30.0 + 1e-6 or pts[-1][0] != pts[-2][0]:
+            fails.append(f"19: the arc runs {x_in:.4g} to {x_out:.4g} (full circle "
+                         f"to {x_hi:.4g}); expected the arc from the crest to the toe, "
+                         f"on the circle, with a stub at each end")
+    inside = _entry_exit_arc(ground, 30.0, 40.0, math.hypot(30 - 30, 10 - 40) + 0.5,
+                             ((0.0, 25.0), (25.0, 50.0)))
+    if inside is not None:
+        fails.append("19: a circle inside its ranges was cut")
+
+    with tempfile.TemporaryDirectory() as td:
+        path = _example(td, "2025.2 SLOPEW Examples.zip", "SLOPE2D/Tension cracks.gsz")
+        if path is not None:
+            from xslope.geostudio import read_gsz_results
+            from xslope.slice import generate_slices
+            from xslope.solve import mprice
+            for aid in (1, 2):
+                g, (sd, cav) = _import(path, aid)
+                a = next(a for a in g["analyses"] if a["id"] == aid)
+                if sd.get("circles") or not sd.get("non_circ"):
+                    fails.append(f"19: Tension cracks, {a['name']}: the full circle "
+                                 f"was imported, not the arc")
+                    continue
+                ok, res = _quiet(generate_slices, sd, non_circ=sd["non_circ"],
+                                 num_slices=30, debug=False, check_inputs=False)
+                fs = _quiet(mprice, res[0], f_type="half_sine")[1]["FS"] if ok else None
+                sw = min(t["fs"] for t in read_gsz_results(g, a["name"])
+                         if t["circular"])
+                if fs is None or abs(fs / sw - 1.0) > 0.005:
+                    fails.append(f"19: Tension cracks, {a['name']}: the imported arc "
+                                 f"solves to {fs} against SLOPE/W's {sw:.4f}; expected "
+                                 f"within 0.5%")
+    return fails
+
+
+def check_method_and_slices():
+    """20 (I61, I59). SLOPE/W's <Method> and <NumberOfSlicesPerSlip> become the main
+    sheet's LEM method and Number of slices (30, SLOPE/W's default, when the tag is
+    absent), and survive the written input file. A finite element stress method is
+    named and leaves the method blank."""
+    from xslope.geostudio import import_gsz
+    from xslope.fileio import load_slope_data
+    fails = []
+    with tempfile.TemporaryDirectory() as td:
+        base, _ = _export(_built_model(), td, "base")
+
+        def setup(root, method, slices=None):
+            root.find("./Analyses/Analysis/Method").text = method
+            slip = _entry(root).find("SlipSurface")
+            if slip is None:
+                slip = ET.SubElement(_entry(root), "SlipSurface")
+            if slices:
+                ET.SubElement(slip, "NumberOfSlicesPerSlip").text = str(slices)
+        for method, slices, want_m, want_n in (("Bishop", 50, "bishop", 50),
+                                               ("Morgenstern-Price", None, "mprice", 30),
+                                               ("CorpsOfEng2", None, "corps", 30),
+                                               ("Lowe-Karafiath", 40, "lowe", 40),
+                                               ("FE_Sigma", None, None, 30)):
+            p = _mutate(base, os.path.join(td, f"m_{method}.gsz"),
+                        lambda r, m=method, s=slices: setup(r, m, s))
+            _g, (sd, cav) = _import(p, 1, critical_surface=False)
+            if (sd.get("lem_method"), sd.get("num_slices")) != (want_m, want_n):
+                fails.append(f"20: <Method>{method} with {slices} slices imported as "
+                             f"{sd.get('lem_method')}, {sd.get('num_slices')}; expected "
+                             f"{want_m}, {want_n}")
+            if method == "FE_Sigma" and not _note(cav, "finite element stress method"):
+                fails.append("20: a finite element stress method was not named")
+        p = os.path.join(td, "m_Bishop.gsz")
+        out = os.path.join(td, "bishop.xlsx")
+        _quiet(import_gsz, p, None, out, 1)
+        back = _quiet(load_slope_data, out)
+        if (back.get("lem_method"), back.get("num_slices")) != ("bishop", 50):
+            fails.append(f"20: the written input file reads back "
+                         f"{back.get('lem_method')}, {back.get('num_slices')}")
+    return fails
+
+
+def check_silent_drops_named():
+    """21 (I21, I22, I52, I64, I4, line loads). Each was dropped with no note, or
+    refused with the wrong reason: suction strength from the water-content function
+    (in 18), pore-air pressure, a tension crack by angle, a sensitivity analysis, a
+    line load of zero or less, and a 3D analysis ("no material regions")."""
+    from xslope.geostudio import read_gsz, gsz_to_slope_data
+    fails = []
+    with tempfile.TemporaryDirectory() as td:
+        base, _ = _export(_built_model(), td, "base")
+
+        def pore_air(root):
+            _set_fill(root, PoreAirPressure="30")
+
+        def angle_crack(root):
+            tc = ET.SubElement(_entry(root), "TensionCrack")
+            ET.SubElement(tc, "TensionOption").text = "Angle"
+            ET.SubElement(tc, "Angle").text = "120"
+
+        def sensitivity(root):
+            a = root.find("./Analyses/Analysis")
+            ss = ET.SubElement(a, "SampleSettings")
+            ET.SubElement(ss, "Type").text = "Sensitivity"
+            mods = ET.SubElement(ss, "SensitivityModifiers", Len="1")
+            m = ET.SubElement(mods, "Modifier")
+            ET.SubElement(m, "Key").text = "Materials[1].Applied.EffectivePhi"
+            ET.SubElement(m, "Entry", Function="Range(Mean=0,Delta=1,Steps=5)")
+
+        def line_loads(root):
+            n1, n2 = _add_points(root, [(50.0, 20.0), (55.0, 20.0)])
+            lps = ET.SubElement(_entry(root), "LineLoadPoints")
+            for n, v in ((n1, "0"), (n2, "-40")):
+                lp = ET.SubElement(lps, "LineLoadPoint")
+                ET.SubElement(lp, "ID").text = str(n)
+                ll = ET.SubElement(lp, "LineLoad")
+                ET.SubElement(ll, "Value").text = v
+
+        def three_d(root):
+            g = root.find("./Geometries/Geometry")
+            st = g.find("Settings")
+            if st is None:
+                st = ET.SubElement(g, "Settings")
+            ET.SubElement(st, "Kind").text = "3D"
+
+        for name, fn, words in (
+                ("pore_air", pore_air, ("'fill' (u_a = 30)", "pore-air")),
+                ("angle", angle_crack, ("tension crack by an angle", "120")),
+                ("sensitivity", sensitivity, ("sensitivity analysis", "'fill'",
+                                              "EffectivePhi")),
+                ("line_loads", line_loads, ("negative value", "-40"))):
+            p = _mutate(base, os.path.join(td, f"{name}.gsz"), fn)
+            _g, (sd, cav) = _import(p, 1, critical_surface=False)
+            if not _note(cav, *words):
+                fails.append(f"21: {name} is not named in the notes ({words})")
+            if name == "line_loads":
+                if sd.get("line_loads") or not _note(cav, "value of zero"):
+                    fails.append("21: a line load of zero or less was imported, or "
+                                 "the zero one not named")
+            if name == "angle" and sd["tcrack_depth"]:
+                fails.append("21: a crack by angle imported a crack depth")
+        p = _mutate(base, os.path.join(td, "three_d.gsz"), three_d)
+        try:
+            _quiet(gsz_to_slope_data, read_gsz(p), 1)
+            fails.append("21: a 3D analysis imported")
+        except ValueError as exc:
+            if "three-dimensional" not in str(exc):
+                fails.append(f"21: a 3D analysis was refused with {exc}")
+    return fails
+
+
+def check_ply_meshes():
+    """22 (I31). A SIGMA/W mesh's version is 10, written 0a 00 straight after the
+    header's newline; skipping every newline byte there read the whole file a byte
+    off and crashed with a raw struct.error. A quadratic mesh's 3-node lines
+    (shape_kind 1) are not elements, and a short file is a ValueError."""
+    import struct
+    from xslope.geostudio import _read_ply
+    fails = []
+    head = ("ply\nformat binary_little_endian 1.0\nelement version 1\n"
+            "property ushort major\nproperty ushort minor\nelement node 3\n"
+            "property double x\nproperty double y\nelement element 2\n"
+            "property uchar shape_kind\nproperty list uchar uint id\nend_header\n")
+    body = struct.pack("<HH", 10, 7)
+    body += b"".join(struct.pack("<dd", *p) for p in ((0, 0), (1, 0), (0, 1)))
+    body += struct.pack("<BB3I", 2, 3, 1, 2, 3) + struct.pack("<BB3I", 1, 3, 1, 3, 2)
+    try:
+        ply = _read_ply(head.encode() + body)
+        if ply["version"][0] != {"major": 10, "minor": 7} or \
+                ply["node"][2] != {"x": 0.0, "y": 1.0}:
+            fails.append(f"22: a mesh whose data starts with 0a 00 read as "
+                         f"{ply['version']}")
+    except Exception as exc:
+        fails.append(f"22: a mesh whose data starts with 0a 00 raised {exc!r}")
+    try:
+        _read_ply(head.encode() + body[:-6])
+        fails.append("22: a truncated mesh read without complaint")
+    except ValueError:
+        pass
+    except Exception as exc:
+        fails.append(f"22: a truncated mesh raised {type(exc).__name__}, not ValueError")
+
+    with tempfile.TemporaryDirectory() as td:
+        path = _example(td, "2025.2 SIGMAW Examples.zip",
+                        "SIGMA2D/Rapid Drawdown with Consolidation.gsz")
+        if path is not None:
+            from xslope.geostudio import gsz_mesh
+            g = _import(path, 6, critical_surface=False)[0]
+            try:
+                mesh = gsz_mesh(g, "Stability using SIGMA pwp")
+                kinds = sorted(set(int(k) for k in mesh["element_types"]))
+                if kinds != [6, 8]:
+                    fails.append(f"22: the SIGMA/W mesh read element sizes {kinds}, "
+                                 f"not 6- and 8-node elements alone")
+            except Exception as exc:
+                fails.append(f"22: SLOPE/W's SIGMA/W-parent mesh raised {exc!r}")
+    return fails
+
+
+def check_loads_and_orientation():
+    """23 (I34, I46). A surcharge is vertical unless it says Normal. SLOPE/W's
+    vertical force on a column is the fill's unit weight x depth x the column's width,
+    and xslope's vertical load acts along the slice top, so on sloping ground the
+    pressure is scaled by cos(beta). A geosynthetic's load orientation 1 is along the
+    slice base (tangent); between 0 and 1 it is named."""
+    import math
+    fails = []
+    with tempfile.TemporaryDirectory() as td:
+        base, _ = _export(_built_model(), td, "base")
+
+        def surcharge(root, direction):
+            # A fill 1 deep (vertically) over the 31-degree slope from x = 20 to 30.
+            ids = _add_points(root, [(20.0, 12.0), (30.0, 18.0)])
+            scs = ET.SubElement(_entry(root), "Surcharges", Len="1")
+            sc = ET.SubElement(scs, "Surcharge")
+            ET.SubElement(sc, "ID").text = "1"
+            dps = ET.SubElement(sc, "DataPoints", Len="2")
+            for i in ids:
+                ET.SubElement(dps, "DataPoint").text = str(i)
+            ET.SubElement(sc, "Pressure").text = "20"
+            if direction:
+                ET.SubElement(sc, "Direction").text = direction
+        for direction, want in (("", "vertical"), ("Normal", "normal")):
+            p = _mutate(base, os.path.join(td, f"sc_{want}.gsz"),
+                        lambda r, d=direction: surcharge(r, d))
+            _g, (sd, _cav) = _import(p, 1, critical_surface=False)
+            if sd.get("dload_dirs") != [want] * len(sd["dloads"]) or not sd["dloads"]:
+                fails.append(f"23: a surcharge with Direction {direction or '(none)'} "
+                             f"imported as {sd.get('dload_dirs')}")
+                continue
+            # The load along the ground: sum of (q1 + q2) / 2 x segment length.
+            total = sum((p1["Normal"] + p2["Normal"]) / 2.0
+                        * math.hypot(p2["X"] - p1["X"], p2["Y"] - p1["Y"])
+                        for b in sd["dloads"] for p1, p2 in zip(b, b[1:]))
+            expect = 20.0 * 1.0 * 10.0 if want == "vertical" else \
+                20.0 * 1.0 * math.hypot(10.0, 6.0)
+            if abs(total - expect) > 1e-6 * expect:
+                fails.append(f"23: the {want} surcharge carries {total:.4f} along the "
+                             f"slope; SLOPE/W's is {expect:.4f}")
+
+        for orient, want_dir, named in (("1", "tangent", "load orientation of 1"),
+                                        ("0.5", "axial", "between 0 and 1")):
+            prod = {"Name": "grid", "ID": "1", "Type": "Geosynthetic", "Tensile": "100",
+                    "PlateCapacity": "100", "PulloutResistance": "10",
+                    "ForceOrientation": orient}
+            p = _mutate(base, os.path.join(td, f"geo_{orient}.gsz"),
+                        lambda r, q=prod: _add_reinforcement(r, q))
+            _g, (sd, cav) = _import(p, 1, critical_surface=False)
+            rl = sd["reinforcement_lines"][0]
+            if rl["dir"] != want_dir or not _note(cav, named):
+                fails.append(f"23: a geosynthetic with load orientation {orient} "
+                             f"imported with Dir = {rl['dir']}, or was not named")
+
+        path = _example(td, "2025.2 SLOPEW Examples.zip",
+                        "SLOPE2D/Material Model Mohr Coulomb.gsz")
+        if path is not None:
+            from xslope.solve import mprice
+            g, (sd, _cav) = _import(path, 2, critical_surface=False)
+            a = next(a for a in g["analyses"] if a["id"] == 2)
+            fs = _critical_fs(g, a, sd, lambda d: mprice(d, f_type="half_sine"))
+            if sd.get("dload_dirs") != ["normal"] or fs is None or \
+                    abs(fs[0] / fs[1] - 1.0) > 0.005:
+                fails.append(f"23: SLOPE/W's Normal surcharge on a slope imported "
+                             f"{sd.get('dload_dirs')} and solves to {fs} (XSLOPE, "
+                             f"SLOPE/W); expected normal, within 0.5%")
+    return fails
+
+
+def check_small_imports():
+    """24 (I51, I45, I16, I49). The crack line under its older name 'Line' imports; a
+    pile whose shear is perpendicular to it becomes an xslope pile line with H = the
+    shear / spacing (SLOPE/W's Snailz example: 8% low without it); High Strength is
+    elastic; a reinforcement set's lines are imported and the note says so."""
+    fails = []
+    with tempfile.TemporaryDirectory() as td:
+        base, _ = _export(_built_model(), td, "base")
+
+        def crack(root):
+            ids = _add_points(root, [(40.0, 18.0), (60.0, 18.0)])
+            tc = ET.SubElement(_entry(root), "TensionCrack")
+            ET.SubElement(tc, "TensionOption").text = "Line"
+            dps = ET.SubElement(tc, "DataPoints", Len="2")
+            for i in ids:
+                ET.SubElement(dps, "DataPoint").text = str(i)
+        p = _mutate(base, os.path.join(td, "line.gsz"), crack)
+        _g, (sd, cav) = _import(p, 1, critical_surface=False)
+        if not _close(sd["tcrack_depth"], 2.0) or any("'Line'" in c for c in cav):
+            fails.append(f"24: a crack line named 'Line' imported at depth "
+                         f"{sd['tcrack_depth']}, not 2")
+
+        pile = {"Name": "pile", "ID": "1", "Type": "Pile", "Shear": "60",
+                "ShearOption": "Perpendicular", "Spacing": "2"}
+        p = _mutate(base, os.path.join(td, "pile.gsz"),
+                    lambda r: _add_reinforcement(r, pile))
+        _g, (sd, cav) = _import(p, 1, critical_surface=False)
+        piles = sd.get("pile_lines") or []
+        if len(piles) != 1 or not _close(piles[0]["H"], 30.0) or \
+                sd.get("reinforcement_lines") or not _note(cav, "XSLOPE pile"):
+            fails.append(f"24: a pile with a perpendicular shear of 60 at spacing 2 "
+                         f"imported as piles {piles}, lines "
+                         f"{sd.get('reinforcement_lines')}")
+
+        def high(root):
+            for m in root.findall(ST):
+                if m.findtext("Name") == "foundation":
+                    m.find("SlopeModel").text = "HighStrength"
+        p = _mutate(base, os.path.join(td, "high.gsz"), high)
+        _g, (sd, cav) = _import(p, 1, critical_surface=False)
+        if _mat(sd, "foundation")["option"] != "elastic" or \
+                not _note(cav, "'foundation'", "High Strength"):
+            fails.append("24: a High Strength material did not import as elastic, "
+                         "with a note")
+
+        def rset(root):
+            _add_reinforcement(root, {"Name": "bar", "ID": "1", "Type": "Nail",
+                                      "Tensile": "100", "PlateCapacity": "100",
+                                      "PulloutResistance": "10"})
+            sets = ET.SubElement(_entry(root), "ReinforcementSets", Len="1")
+            ET.SubElement(sets, "ReinforcementSet")
+        p = _mutate(base, os.path.join(td, "set.gsz"), rset)
+        _g, (sd, cav) = _import(p, 1, critical_surface=False)
+        if len(sd["reinforcement_lines"]) != 1 or \
+                not _note(cav, "reinforcement set", "count them twice") or \
+                any("NOT imported" in c and "set" in c for c in cav):
+            fails.append("24: a reinforcement set's note does not say its lines were "
+                         "imported")
+
+        path = _vendor("Snailz - Reinforced Slope.gsz")
+        if path is not None:
+            g, (sd, _cav) = _import(path, 1, critical_surface=False)
+            piles = sd.get("pile_lines") or []
+            if len(piles) != 1 or not _close(piles[0]["H"], 5900.0):
+                fails.append(f"24: Snailz's micropile imported as {piles}")
+        path = _vendor("Zhu And Lee - Heterogeneous Slope.gsz")
+        if path is not None:
+            from xslope.solve import mprice
+            g, (sd, _cav) = _import(path, 1, critical_surface=False)
+            a = next(a for a in g["analyses"] if a["id"] == 1)
+            fs = _critical_fs(g, a, sd, lambda d: mprice(d, f_type="half_sine"))
+            if not sd["tcrack_depth"] or fs is None or abs(fs[0] / fs[1] - 1.0) > 0.003:
+                fails.append(f"24: Zhu and Lee's crack line ('Line') imported at depth "
+                             f"{sd['tcrack_depth']} and solves to {fs}; expected the "
+                             f"crack, within 0.3%")
+    return fails
+
+
+def check_notes_name_features():
+    """25 (I37, I60, I62, I26, I13-I15, I47, I48). Each used to arrive as a generic
+    "not recognized" or "a model xslope does not have" note; each now names what it
+    is and, where measured, which way the factor of safety moves."""
+    fails = []
+    with tempfile.TemporaryDirectory() as td:
+        base, _ = _export(_built_model(), td, "base")
+
+        def staged(root):
+            ET.SubElement(_control(root), "StagedPseudoStaticAnalysis").text = \
+                "EffectiveStrength"
+
+        def side(root):
+            root.find("./Analyses/Analysis/Method").text = "Morgenstern-Price"
+            ET.SubElement(_control(root), "SideFunction", SideFnType="Trapezoidal",
+                          Y1="1", X2="0.3")
+
+        def weak(root):
+            ws = ET.SubElement(_entry(root), "WeakSurfaces", Len="1")
+            w = ET.SubElement(ws, "WeakSurface")
+            pts = ET.SubElement(w, "Points", Len="2")
+            ET.SubElement(pts, "Pt", X="10", Y="5")
+            ET.SubElement(pts, "Pt", X="50", Y="5")
+            ET.SubElement(w, "ID").text = "1"
+            mid = next(m.findtext("ID") for m in root.findall(ST)
+                       if m.findtext("Name") == "foundation")
+            ET.SubElement(w, "MaterialId").text = mid
+
+        def model(name, fields):
+            def fn(root):
+                for m in root.findall(ST):
+                    if m.findtext("Name") == "fill":
+                        m.find("SlopeModel").text = name
+                _set_fill(root, **fields)
+            return fn
+
+        def user(root):
+            _add_reinforcement(root, {"Name": "custom", "ID": "1",
+                                      "Type": "UserDefined"})
+
+        cases = (
+            ("staged", staged, ("staged pseudo-static", "EffectiveStrength")),
+            ("side", side, ("Trapezoidal interslice function",)),
+            ("weak", weak, ("weak surface", "'foundation'")),
+            ("aniso_fn", model("AnisotropicFn", {"CAnisoFnNum": "1"}),
+             ("anisotropic function model",)),
+            ("aniso", model("AnisotropicStrength", {"CHorz": "20", "CVert": "25"}),
+             ("anisotropic strength model", "c = 20", "c = 25")),
+            ("compound", model("CompoundStrength", {}), ("compound strength model",)),
+            ("user", user, ("user-defined type",)),
+        )
+        for name, fn, words in cases:
+            p = _mutate(base, os.path.join(td, f"n_{name}.gsz"), fn)
+            _g, (_sd, cav) = _import(p, 1, critical_surface=False)
+            if not _note(cav, *words):
+                fails.append(f"25: {name} is not named in the notes ({words})")
+            if any("does not recognize" in c for c in cav):
+                fails.append(f"25: {name} still draws an unrecognized-element note")
+    return fails
+
+
 CHECKS = [
     ("1. gamma_sat written on export", check_gamma_sat_export),
     ("2. unit weight above the water table", check_unit_weight_import),
@@ -1390,6 +1930,14 @@ CHECKS = [
     ("15. a shear-normal Hoek-Brown curve", check_shear_normal_hoek_brown),
     ("16. SLOPE/W's Hoek-Brown model", check_hoek_brown_model),
     ("17. a crack line from a vertical face", check_crack_on_vertical_face),
+    ("18. phi_b and the suction cap", check_phi_b),
+    ("19. a circle cut at entry and exit", check_entry_exit_arc),
+    ("20. the method and slice count", check_method_and_slices),
+    ("21. silent drops named", check_silent_drops_named),
+    ("22. SIGMA/W and quadratic meshes", check_ply_meshes),
+    ("23. surcharge direction, load orientation", check_loads_and_orientation),
+    ("24. crack 'Line', piles, high strength", check_small_imports),
+    ("25. notes that name their feature", check_notes_name_features),
 ]
 
 

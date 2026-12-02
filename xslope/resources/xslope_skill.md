@@ -1342,7 +1342,9 @@ for c in caveats:
   complete model — it means nothing crashed.
 - **Check for a failure surface after importing.** A solved `.gsz` brings SLOPE/W's critical
   circle as one trial circle (SLOPE/W's answer on it, not a search; the caveats give its factor
-  of safety). A Slide2 file brings its specified circle or non-circular surface, and a DXF the
+  of safety), or, where SLOPE/W's surface stops at its entry and exit points short of the full
+  circle, that arc as a non-circular surface. It also sets the LEM method and number of slices
+  from the analysis. A Slide2 file brings its specified circle or non-circular surface, and a DXF the
   circles on a layer mapped to them. An unsolved `.gsz`, a search-only Slide2 file and an RS2
   SSR model bring none. If `circles` and `non_circ` are both empty, add one (the generators are
   the fastest route), and run a search before reporting a critical factor of safety.

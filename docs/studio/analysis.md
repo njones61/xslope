@@ -982,12 +982,12 @@ gives the SLOPE/W definitions in full.
 `.gsz`. It needs a polygon-based model (material zones), since a profile-line model has
 no regions to map onto.
 
-In both directions nothing is dropped without notice: whatever cannot cross the format boundary —
-SLOPE/W's search definition, reinforcement, piles, loads, non-Mohr-Coulomb strengths — is
+In both directions nothing is dropped without notice: whatever does not cross the format
+boundary, such as SLOPE/W's search definition or a strength model XSLOPE does not have, is
 listed in a notes dialog and in the Log pane, so you know exactly what to re-create by
 hand.
 
-Units are one thing a `.gsz` does not carry: the format has no unit-system field, so
+A `.gsz` states its unit system, and the import reads it. Where a file leaves it out,
 XSLOPE infers it from the unit weight of water and does not guess when that value is
 neither metric nor imperial. See
 [GeoStudio Import/Export](../usage/geostudio.md) for the full mapping table, the

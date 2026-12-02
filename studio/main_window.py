@@ -1512,10 +1512,10 @@ class MainWindow(QMainWindow):
 
         A .gsz needs no mapping wizard — its geometry, materials and water conditions
         are already identified — so the only prompt is which analysis to import, since
-        a file usually holds several and they can differ in materials. Whatever xslope
-        cannot represent (SLOPE/W's search definition, reinforcement sets, unsupported
-        strength or pore-pressure options) comes back as notes and is shown, not
-        dropped quietly. Left unsaved so the user reviews it and Saves As."""
+        a file usually holds several and they can differ in materials. Whatever the
+        import does not bring across (among others SLOPE/W's search definition and
+        strength or pore-pressure options XSLOPE does not have) comes back as notes
+        and is shown, not dropped quietly. Left unsaved so the user reviews it and Saves As."""
         if not self._confirm_discard():
             return
         start = os.path.dirname(self._recent[0]) if self._recent else ""

@@ -53,6 +53,33 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   stabilizing-pile example, XSLOPE's factors of safety are within 0.2% of
   SLOPE/W's (the median over its trial circles), where they were 8.5% low. See
   [Reinforcement](https://xslope.org/en/latest/usage/geostudio/#reinforcement).
+- GeoStudio (SLOPE/W) import: the unsaturated friction angle φb was never read,
+  because the import looked for a tag SLOPE/W does not write, so suction added no
+  strength. φb now imports, with SLOPE/W's suction cap as `s_cap`. On SLOPE/W's
+  rainfall examples XSLOPE's factors of safety were up to 50% low; they are now
+  within 0.1%. See
+  [Water and pore pressure](https://xslope.org/en/latest/usage/geostudio/#water-and-pore-pressure).
+- GeoStudio (SLOPE/W) import: where SLOPE/W's critical surface is a circle cut off
+  at its entry and exit points, the import took the whole circle, which runs on
+  under the ground and slides a heavier mass. On SLOPE/W's tension crack examples
+  that gave factors of safety 44% and 47% high. The import now takes the arc
+  between the two points, as a non-circular surface, and the two programs agree
+  to within 0.1%. See
+  [The failure surface](https://xslope.org/en/latest/usage/geostudio/#the-failure-surface).
+- GeoStudio (SLOPE/W) import: a pile whose shear acts perpendicular to it came in
+  with no force. It now comes in as an XSLOPE pile with that force. On SLOPE/W's
+  Snailz example XSLOPE was 8.0% low and is now 1.3% low. A tension crack saved
+  under its older name came in as no crack and now imports, and a crack set by
+  an angle is named in a note. See
+  [Reinforcement](https://xslope.org/en/latest/usage/geostudio/#reinforcement) and
+  [Tension cracks](https://xslope.org/en/latest/usage/geostudio/#tension-cracks).
+- GeoStudio (SLOPE/W) import: the note on reinforcement sets said to enter their
+  lines by hand, but the import already brings every line a set generates, so
+  following the note doubled the reinforcement. The note now says the lines are
+  in. A vertical surcharge on sloping ground came in pushing normal to the
+  ground; it now pushes straight down, as SLOPE/W applies it.
+- GeoStudio (SLOPE/W) import: a model whose pore pressure comes from a SIGMA/W
+  analysis stopped the import with an error. It now imports.
 - Slide2 and RS2 import: every water table and piezometric line came in as Type
   `phreatic`, which lowers the pore pressure by cos² of the line's slope. Neither
   program does that by default: Slide2's Hu = 1 and RS2's plain piezometric line
@@ -89,6 +116,13 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   no strength. SLOPE/W's Pit Slope Design example now matches SLOPE/W to within
   0.3% on every slip surface. See
   [GeoStudio files](https://xslope.org/en/latest/usage/geostudio/).
+- GeoStudio (SLOPE/W) import: the analysis's method and number of slices come
+  across, and Studio's Run LEM dialog opens on them. A High Strength material
+  imports as `elastic`, which no slip surface enters. Whatever the import leaves
+  out is named in a note with its likely effect on the factor of safety, among
+  them strength from the water-content function, pore-air pressure and SLOPE/W's
+  finite element stress methods. See
+  [Method and number of slices](https://xslope.org/en/latest/usage/geostudio/#method-and-number-of-slices).
 - Slide2 and RS2 import: more of the model comes across. Slide2 brings its
   material names and number of slices. RS2 brings a gravity field stress as K0
   and whether its strength reduction also reduces the tensile strength (Tension

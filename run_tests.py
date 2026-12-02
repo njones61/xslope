@@ -12931,6 +12931,9 @@ AUDIT_CHECK_MODULES = {
     # Bond and end capacity act only in the ground: a bar drawn past the ground
     # surface against the same bar trimmed there, LEM (both pullout laws) and FEM.
     'reinforce_in_ground': ('reinforce_in_ground_check.py', 'roundtrip'),
+    # The ground surface built from material polygons is the top of the model,
+    # also where a rising base carries more vertices than the ground line (850a).
+    'ground_surface': ('ground_surface_check.py', 'roundtrip'),
     # Not an audit check, wired the same way: a git worktree finds the main
     # checkout's row timings and the private test repo beside the main checkout.
     'runner_home': ('runner_home_check.py', 'preflight'),

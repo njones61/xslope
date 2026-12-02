@@ -27,6 +27,7 @@ import numpy as np
 import pandas as pd
 from lxml import etree
 from shapely.geometry import LineString, Point, Polygon
+from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
 from .mesh import import_mesh_from_json, build_polygons
@@ -60,33 +61,32 @@ def build_ground_surface_from_polygons(polygons):
         # Disjoint zones: use the largest connected component for the surface.
         domain = max(domain.geoms, key=lambda g: g.area)
 
-    ring = list(domain.exterior.coords)[:-1]  # drop the closing duplicate vertex
+    # Walk the outline counter-clockwise. The material is then always on the left
+    # of the direction of travel, so the walk runs left to right along the bottom
+    # of the model and right to left along the top: the top boundary is exactly the
+    # stretch from the top-right corner round to the top-left corner. (Choosing the
+    # stretch with the higher average vertex elevation instead picks the base when
+    # a base rising across the section carries more high vertices than a sparse
+    # ground line does.)
+    ring = list(orient(domain, sign=1.0).exterior.coords)[:-1]  # drop the closing duplicate vertex
     n = len(ring)
     if n < 3:
         return LineString([]), domain
 
-    # The leftmost and rightmost vertices (ties broken by highest elevation) split
-    # the exterior ring into two arcs; the one with the higher mean elevation is
-    # the top boundary.
+    # The leftmost and rightmost vertices, ties broken by the highest elevation:
+    # the top-left and top-right corners where a side is vertical.
     imin = min(range(n), key=lambda i: (ring[i][0], -ring[i][1]))
     imax = max(range(n), key=lambda i: (ring[i][0], ring[i][1]))
 
-    def arc(a, b):
-        path, i = [], a
-        while True:
-            path.append(ring[i])
-            if i == b:
-                break
-            i = (i + 1) % n
-        return path
-
-    arc1, arc2 = arc(imin, imax), arc(imax, imin)
-    mean_y = lambda a: sum(p[1] for p in a) / len(a)
-    upper = arc1 if mean_y(arc1) >= mean_y(arc2) else arc2
+    upper, i = [], imax
+    while True:
+        upper.append(ring[i])
+        if i == imin:
+            break
+        i = (i + 1) % n
 
     # Order the surface left-to-right.
-    if upper[0][0] > upper[-1][0]:
-        upper = upper[::-1]
+    upper = upper[::-1]
 
     return LineString(upper), domain
 

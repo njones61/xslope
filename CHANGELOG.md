@@ -145,6 +145,14 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   against SLOPE/W's 0.689, where it reported no solution. Surfaces that solved
   before keep their answers. See
   [Morgenstern–Price](https://xslope.org/en/latest/lem/mprice/).
+- A model drawn as polygons whose base rises across the section could take the
+  base for the ground surface, so no circle could be cut. The ground was the
+  stretch of the outline with the higher average corner elevation, which a
+  rising base with many corners can win over a ground line with few; it is now
+  the top of the outline, from the top-right corner round to the top-left. Of
+  1,294 ground surfaces built from the GeoStudio, Slide2 and RS2 example files
+  and XSLOPE's own workbooks, only the 8 RS2 models of Ng and Shi's cut slope
+  change. See [the polygon sheet](https://xslope.org/en/latest/usage/input_template/#worksheet-polygon).
 
 ### Changed
 

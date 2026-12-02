@@ -25,7 +25,10 @@ hold batch A of the 2026-12 GeoStudio import audit: the unsaturated friction ang
 its cap, a circle cut at SLOPE/W's entry and exit points, the method and slice count,
 the features dropped with no note, SIGMA/W meshes, surcharge direction and a
 geosynthetic's load orientation, the older crack name, perpendicular piles, high
-strength and reinforcement sets, and the notes that now name their feature.
+strength and reinforcement sets, and the notes that now name their feature. Checks 26
+to 29 hold batch B: a non-circular critical surface from SLOPE/W's saved slices, the
+search window, a shear-normal curve as a fitted power curve, and a spatial
+pore-pressure function as a seepage field.
 
 SLOPE/W's own files are Seequent's copyrighted material and are not in this
 repository. The checks that read them look for local copies (``GSZ_VENDOR_CORPUS``
@@ -1181,8 +1184,8 @@ def _hb_envelope(sigma_n, sci, mb, s, a):
 def check_shear_normal_hoek_brown():
     """A ShearNormalFn curve whose points lie on a Generalized Hoek-Brown envelope
     imports as option hb, with D = 0 and a note that the fit cannot separate
-    sigma_ci, m_i and D. Any other curve keeps the unmapped Mohr-Coulomb fallback
-    and its note."""
+    sigma_ci, m_i and D. Any other curve imports as XSLOPE's power curve (option
+    pow) fitted by least squares, with a note giving the misfit."""
     import numpy as np
     from xslope.hoekbrown import hb_constants
     fails = []
@@ -1213,11 +1216,12 @@ def check_shear_normal_hoek_brown():
                    for c in got["hb"][1]):
             fails.append("15: the hb mapping and D = 0 were not stated in the notes")
         m = _mat(got["bent"][0], "foundation")
-        if m["option"] != "mc" or not any(
-                "'foundation'" in c and "ShearNormalFn" in c and "NOT the same" in c
-                for c in got["bent"][1]):
+        if m["option"] != "pow" or not any(
+                "'foundation'" in c and "shear-normal" in c and "power curve" in c
+                and "root mean square" in c for c in got["bent"][1]):
             fails.append(f"15: a curve 1% off a Hoek-Brown envelope imported as "
-                         f"{m['option']}, or without the unmapped-model note")
+                         f"{m['option']}, or without the power-curve note and its "
+                         f"misfit")
 
         path = _slopew_example(td, "SLOPE2D/Eurocode design Case 2.gsz")
         if path is not None:
@@ -1233,11 +1237,11 @@ def check_shear_normal_hoek_brown():
         path = _slopew_example(td, "SLOPE2D/Material Model Shear Normal.gsz")
         if path is not None:
             _g, (sd, cav) = _import(path, 1, critical_surface=False)
-            if any(m["option"] == "hb" for m in sd["materials"]) or sum(
-                    "ShearNormalFn" in c and "NOT the same" in c for c in cav) != 2:
+            if any(m["option"] != "pow" for m in sd["materials"]) or sum(
+                    "shear-normal" in c and "power curve" in c for c in cav) != 2:
                 fails.append("15: SLOPE/W's Material Model Shear Normal curves, which "
-                             "are not Hoek-Brown envelopes, were mapped, or lost their "
-                             "notes")
+                             "are not Hoek-Brown envelopes, were not fitted with the "
+                             "power curve, or lost their notes")
     return fails
 
 
@@ -1912,6 +1916,375 @@ def check_notes_name_features():
     return fails
 
 
+
+# --------------------------------------------------------------------------------
+# 26 to 29. Batch B of the 2026-12 GeoStudio import audit
+# --------------------------------------------------------------------------------
+
+def _with_results(src, dst, fn, files):
+    """``src`` with ``fn(root)`` applied to its model XML (or None) and the result
+    files ``files`` ({archive name: text}) added, written to ``dst``."""
+    root, name = _root(src)
+    if fn is not None:
+        fn(root)
+    with zipfile.ZipFile(dst, "w") as zf:
+        zf.writestr(name, ET.tostring(root, encoding="unicode"))
+        for n, text in files.items():
+            zf.writestr(n, text)
+    return dst
+
+
+def _built_ground_y(x):
+    """The built model's ground: y = 8 to x = 15, up to 20 at x = 35, then level."""
+    return 8.0 if x <= 15.0 else (20.0 if x >= 35.0 else 8.0 + (x - 15.0) * 0.6)
+
+
+def _block_columns(vertices, n=30, old=False):
+    """A column file for the slip ``vertices`` on the built model, ``n`` columns."""
+    import math
+    xs = [vertices[0][0] + (vertices[-1][0] - vertices[0][0]) * k / n for k in range(n + 1)]
+    xs = sorted(set(xs) | {x for x, _ in vertices})
+
+    def y_at(x):
+        for (x0, y0), (x1, y1) in zip(vertices, vertices[1:]):
+            if min(x0, x1) <= x <= max(x0, x1) and x1 != x0:
+                return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+        return vertices[-1][1]
+    if old:
+        rows = ["ColumnNum,X,Y,ColumnWidth,TopAlphaX,BotAlphaX,GroundSurfaceY"]
+        for k, (a, b) in enumerate(zip(xs, xs[1:]), start=1):
+            xc, w = 0.5 * (a + b), b - a
+            yb = 0.5 * (y_at(a) + y_at(b))
+            bot = math.atan2(y_at(b) - y_at(a), w)
+            top = math.atan2(_built_ground_y(b) - _built_ground_y(a), w)
+            rows.append(f"{k},{xc!r},{yb!r},{w!r},{top!r},{bot!r},"
+                        f"{0.5 * (_built_ground_y(a) + _built_ground_y(b))!r}")
+    else:
+        rows = ["ColumnNum,XLeft,XRight,YBackTopLeft,YBackTopRight,YBackBotLeft,"
+                "YBackBotRight"]
+        for k, (a, b) in enumerate(zip(xs, xs[1:]), start=1):
+            rows.append(f"{k},{a!r},{b!r},{_built_ground_y(a)!r},{_built_ground_y(b)!r},"
+                        f"{y_at(a)!r},{y_at(b)!r}")
+    return "\n".join(rows)
+
+
+def check_noncircular_surface():
+    """26 (I55). SLOPE/W's critical slip surface, where it is not a circle XSLOPE can
+    build (a block, fully specified, optimized or composite surface), imports exactly
+    as a non-circular surface through the base corners of the slices SLOPE/W saved
+    for it, from a file of either column format; a file without the slices imports
+    no surface and says why. On SLOPE/W's own block and fully specified examples it
+    reproduces SLOPE/W's factor of safety and sliding weight."""
+    fails = []
+    block = [(45.0, 20.0), (38.0, 5.0), (18.0, 5.0), (10.0, 8.0)]
+    rows = ("SlipNum,SlipFOS,SlipCenterX,SlipCenterY,SlipRadiusX,SlipWeight,"
+            "SlipOrigSearchMethod\n7,1.5,28.0,30.0,25.0,100.0,4\n")
+    with tempfile.TemporaryDirectory() as td:
+        base, _ = _export(_built_model(), td, "base")
+
+        def opt(root):
+            ss = _entry(root).find("SlipSurface")
+            if ss is None:
+                ss = ET.SubElement(_entry(root), "SlipSurface")
+            ET.SubElement(ss, "Option").text = "Block"
+        for label, old in (("new", False), ("old", True)):
+            p = _with_results(base, os.path.join(td, f"block_{label}.gsz"), opt,
+                              {"base/001/slip_surface.csv": rows,
+                               "base/001/column_7.csv": _block_columns(block, old=old)})
+            _g, (sd, cav) = _import(p, 1)
+            nc = [(p_["X"], p_["Y"]) for p_ in sd.get("non_circ") or []]
+            inner = nc[1:-1]
+            ok = (len(inner) == len(block) and not sd.get("circles") and
+                  not sd["circular"] and
+                  all(abs(a[0] - b[0]) < 1e-6 and abs(a[1] - b[1]) < 1e-6
+                      for a, b in zip(sorted(inner), sorted(block))))
+            if not ok or not _note(cav, "a block surface", "base corners", "4 points"):
+                fails.append(f"26: a block surface saved in the {label} column format "
+                             f"imported as {nc} and circles {sd.get('circles')}; "
+                             f"expected its four corners and a note")
+                continue
+            from xslope.slice import generate_slices
+            ok2, res = _quiet(generate_slices, sd, non_circ=sd["non_circ"], num_slices=30,
+                              debug=False, check_inputs=False)
+            if not ok2:
+                fails.append(f"26: the imported block surface ({label} format) does not "
+                             f"slice: {res}")
+        p = _with_results(base, os.path.join(td, "block_none.gsz"), opt,
+                          {"base/001/slip_surface.csv": rows})
+        _g, (sd, cav) = _import(p, 1)
+        if sd.get("non_circ") or sd.get("circles") or \
+                not _note(cav, "non-circular", "a block surface", "no saved slices"):
+            fails.append("26: a block surface with no saved slices imported a surface, "
+                         "or its note does not say why none was")
+
+    with tempfile.TemporaryDirectory() as td:
+        from xslope.geostudio import read_gsz_results
+        from xslope.slice import generate_slices
+        from xslope.solve import mprice, spencer
+        for path, aid, solver in (
+                (_example(td, "2025.2 SLOPEW Examples.zip",
+                          "SLOPE2D/Search Techniques Block Specified.gsz"), 1, spencer),
+                (_vendor("Zhu - Four Layer Slope.gsz"), 1,
+                 lambda d: mprice(d, f_type="half_sine"))):
+            if path is None:
+                continue
+            g, (sd, cav) = _import(path, aid)
+            a = next(a for a in g["analyses"] if a["id"] == aid)
+            crit = min(read_gsz_results(g, a["name"]), key=lambda t: t["fs"])
+            ok, res = _quiet(generate_slices, sd, non_circ=sd.get("non_circ") or None,
+                             num_slices=30, debug=False, check_inputs=False) \
+                if sd.get("non_circ") else (False, "no surface")
+            fs = _quiet(solver, res[0])[1]["FS"] if ok else None
+            w = float(res[0]["w"].sum()) if ok else None
+            if fs is None or abs(fs / crit["fs"] - 1.0) > 0.002 or \
+                    abs(w / crit["weight"] - 1.0) > 1e-4:
+                fails.append(f"26: {os.path.basename(path)}, {a['name']}: the imported "
+                             f"slip solves to {fs} (weight {w}) against SLOPE/W's "
+                             f"{crit['fs']:.4f} ({crit['weight']:.1f}); expected within "
+                             f"0.2% and 0.01%")
+    return fails
+
+
+def check_search_window():
+    """27 (I56). SLOPE/W's search limits become the circles sheet's search window: the
+    entry and exit ranges (the range over the higher ground is the entry), a grid of
+    centers as the center box, the lowest radius line as the maximum tangent depth,
+    the slip surface limits of a grid search as both ranges, and the minimum depth.
+    A range given as a point is left out and named. The radius points are read by
+    their position in the DataPoints, which is what GeoStudio's numbering means where
+    it repeats a number (SLOPE/W's Grid and Radius example)."""
+    fails = []
+    with tempfile.TemporaryDirectory() as td:
+        base, _ = _export(_built_model(), td, "base")
+
+        def entry_exit(root, point=False):
+            ss = _entry(root).find("SlipSurface")
+            if ss is None:
+                ss = ET.SubElement(_entry(root), "SlipSurface")
+            ee = ET.SubElement(ss, "EntryExit")
+            ET.SubElement(ee, "LeftSideLeftPt", X="2", Y="8")
+            if point:
+                ET.SubElement(ee, "LeftOption").text = "Point"
+            else:
+                ET.SubElement(ee, "LeftSideRightPt", X="10", Y="8")
+            ET.SubElement(ee, "RightSideLeftPt", X="40", Y="20")
+            ET.SubElement(ee, "RightSideRightPt", X="55", Y="20")
+        for point in (False, True):
+            p = _mutate(base, os.path.join(td, f"ee{point}.gsz"),
+                        lambda r, pt=point: entry_exit(r, pt))
+            _g, (sd, cav) = _import(p, 1, critical_surface=False)
+            sw = sd.get("search_window") or {}
+            want = {"entry_x_min": 40.0, "entry_x_max": 55.0}
+            if not point:
+                want.update(exit_x_min=2.0, exit_x_max=10.0)
+            if sw != want or not _note(cav, "search window", "entry x = 40 to 55"):
+                fails.append(f"27: an entry and exit search{' with a point exit' if point else ''} "
+                             f"imported the window {sw}; expected {want}, with a note")
+            if point and not _note(cav, "single point x = 2"):
+                fails.append("27: an exit given as a point was not named as left out")
+
+        def grid(root):
+            # Grid corners 1-3; radius corners 4-7, the lower two at one point, written
+            # as GeoStudio writes coincident points: Number repeated, then skipped.
+            n0 = max(int(d.get("Number")) for d in _entry(root).find("DataPoints"))
+            ids = _add_points(root, [(20.0, 40.0), (20.0, 30.0), (40.0, 30.0),
+                                     (10.0, 6.0), (50.0, 6.0), (10.0, 2.0), (50.0, 2.0)])
+            dps = _entry(root).find("DataPoints")
+            for d in dps:
+                if d.get("Number") == str(ids[6]):
+                    d.set("Number", str(ids[5]))      # 'repeated'; position still ids[6]
+            ss = _entry(root).find("SlipSurface")
+            if ss is None:
+                ss = ET.SubElement(_entry(root), "SlipSurface")
+            ET.SubElement(ss, "Option").text = "GridAndRadius"
+            ET.SubElement(ss, "Grid", PointUL=str(ids[0]), PointLL=str(ids[1]),
+                          PointLR=str(ids[2]), NumXInc="4", NumYInc="4")
+            ET.SubElement(ss, "Radius", PointUL=str(ids[3]), PointUR=str(ids[4]),
+                          PointLL=str(ids[5]), PointLR=str(ids[6]), UsePoints="true")
+            ET.SubElement(ss, "Limit", XLeft="5", XRight="55")
+            ET.SubElement(ss, "MinimumDepth").text = "1.5"
+        p = _mutate(base, os.path.join(td, "grid.gsz"), grid)
+        _g, (sd, cav) = _import(p, 1, critical_surface=False)
+        sw = sd.get("search_window") or {}
+        want = {"center_box_x_min": 20.0, "center_box_x_max": 40.0,
+                "center_box_y_min": 30.0, "center_box_y_max": 40.0,
+                "max_tangent_depth": 2.0, "entry_x_min": 5.0, "entry_x_max": 55.0,
+                "exit_x_min": 5.0, "exit_x_max": 55.0, "min_slip_depth": 1.5}
+        if sw != want or not _note(cav, "grid and radius", "center box",
+                                   "maximum tangent depth"):
+            fails.append(f"27: a grid and radius search imported the window {sw}; "
+                         f"expected {want}, with a note")
+
+    with tempfile.TemporaryDirectory() as td:
+        path = _example(td, "2025.2 SLOPEW Examples.zip", "SLOPE2D/Grid and Radius.gsz")
+        if path is not None:
+            _g, (sd, cav) = _import(path, 1, critical_surface=False)
+            want = {"center_box_x_min": 22.0, "center_box_x_max": 35.0,
+                    "center_box_y_min": 24.0, "center_box_y_max": 32.0,
+                    "max_tangent_depth": 7.0}
+            if sd.get("search_window") != want:
+                fails.append(f"27: Grid and Radius, analysis 1: window "
+                             f"{sd.get('search_window')}, expected {want}")
+            _g, (sd, cav) = _import(path, 3, critical_surface=False)
+            if "max_tangent_depth" in (sd.get("search_window") or {}) or \
+                    not _note(cav, "radius lines meet at the point (35, 10)"):
+                fails.append("27: Grid and Radius, Toe failure: its radius point (35, 10) "
+                             "was not read by position, or not named as left out")
+    return fails
+
+
+def check_shear_normal_power_curve():
+    """28 (I12). A shear-normal curve that is not a Hoek-Brown envelope imports as
+    XSLOPE's power curve, tau = a (sigma + d)^b + c, fitted by least squares, with a
+    note giving the misfit. The shift d keeps the curve's slope finite at zero normal
+    stress: SLOPE/W's Material Model Shear Normal example, two curves through the
+    origin, went from 10% above SLOPE/W to within 0.1% on its 12 most critical
+    circles, where the fit with d = 0 put XSLOPE 18% below it."""
+    fails = []
+    curve = [(0.0, 0.0), (10.0, 10.0), (30.0, 25.0), (50.0, 35.0), (60.0, 38.0),
+             (100.0, 45.0)]
+    with tempfile.TemporaryDirectory() as td:
+        base, _ = _export(_built_model(), td, "base")
+        p = _mutate(base, os.path.join(td, "sn.gsz"),
+                    lambda r: _set_shear_normal(r, curve))
+        _g, (sd, cav) = _import(p, 1, critical_surface=False)
+        m = _mat(sd, "foundation")
+        if m["option"] != "pow" or not m.get("pow_d", 0) > 0:
+            fails.append(f"28: a shear-normal curve through the origin imported as "
+                         f"{m['option']} with pow_d {m.get('pow_d')}; expected pow, d > 0")
+        else:
+            fit = [m["pow_a"] * (s + m["pow_d"]) ** m["pow_b"] + m["pow_c"]
+                   for s, _t in curve]
+            worst = max(abs(f_ - t) for f_, (_s, t) in zip(fit, curve))
+            if worst > 0.05 * 45.0 or not _note(cav, "'foundation'", "power curve",
+                                                "root mean square"):
+                fails.append(f"28: the fitted power curve misses the curve by {worst:.3g} "
+                             f"(more than 5% of its peak), or the note gives no misfit")
+        path = _slopew_example(td, "SLOPE2D/Material Model Shear Normal.gsz")
+        if path is not None:
+            from xslope.geostudio import read_gsz_results
+            from xslope.slice import generate_slices
+            from xslope.solve import mprice
+            g, (sd, _cav) = _import(path, 1, critical_surface=False)
+            a = g["analyses"][0]
+            rows = sorted((t for t in read_gsz_results(g, a["name"]) if t["circular"]),
+                          key=lambda t: t["fs"])[:12]
+            errs = []
+            for t in rows:
+                circle = {"Xo": t["xo"], "Yo": t["yo"], "R": t["r"], "Depth": None,
+                          "Y": None, "Option": "Depth"}
+                ok, res = _quiet(generate_slices, sd, circle=circle, num_slices=30,
+                                 debug=False, check_inputs=False)
+                if ok:
+                    ok2, r = _quiet(mprice, res[0], f_type="half_sine")
+                    if ok2:
+                        errs.append(r["FS"] / t["fs"] - 1.0)
+            med = statistics.median(errs) if errs else None
+            if len(errs) != len(rows) or med is None or abs(med) > 0.005:
+                fails.append(f"28: Material Model Shear Normal: {len(errs)} of "
+                             f"{len(rows)} circles solved, median error {med}; expected "
+                             f"all, within 0.5%")
+    return fails
+
+
+def _set_spatial_water(root, pts, mesh=None):
+    """Make the analysis's water SLOPE/W's spatial function: pressure heads at
+    ``pts`` [(x, y, head)], with its own interpolation mesh ``mesh`` ((nodes,
+    elements), 1-based) or none."""
+    for w in root.findall("./WaterItems/WaterItem/Entry"):
+        rii = w.find("ResultInputInfo")
+        if rii is None:
+            rii = ET.SubElement(w, "ResultInputInfo")
+        for c in list(rii):
+            rii.remove(c)
+        ET.SubElement(rii, "Option").text = "3DFunction"
+        ET.SubElement(rii, "DataGGID").text = "3DFns-1"
+    fns = root.find("Functions")
+    if fns is None:
+        fns = ET.SubElement(root, "Functions")
+    f3 = ET.SubElement(ET.SubElement(fns, "Func3Ds", Len="1"), "Fn3D")
+    ET.SubElement(f3, "ID").text = "1"
+    ET.SubElement(f3, "Name").text = "heads"
+    ET.SubElement(f3, "OutputType").text = "PressureHead"
+    ET.SubElement(f3, "Model").text = "LinearInterpolation"
+    pe = ET.SubElement(f3, "Points", Len=str(len(pts)))
+    for x, y, z in pts:
+        ET.SubElement(pe, "Points_", X=repr(x), Y=repr(y), Z=repr(z))
+    if mesh is not None:
+        nodes, elements = mesh
+        ee = ET.SubElement(f3, "Elements", Len=str(len(elements)))
+        for e in elements:
+            ET.SubElement(ee, "Elements_", ID=",".join(str(i) for i in e))
+        ne = ET.SubElement(f3, "Nodes", Len=str(len(nodes) + 1))
+        ET.SubElement(ne, "Nodes_")
+        for x, y in nodes:
+            ET.SubElement(ne, "Nodes_", X=repr(x), Y=repr(y))
+
+
+def check_spatial_pore_pressure():
+    """29 (I29). SLOPE/W's spatial pore-pressure function imports as XSLOPE's seepage
+    field: on SLOPE/W's own interpolation mesh where the file holds one, else on a
+    triangulation of its points, with u = gamma_w x the pressure head and every
+    material on 'seep'. On SLOPE/W's Spatial Function example XSLOPE goes from 40%
+    above SLOPE/W (no water) to within 0.4% on its 12 most critical circles, the
+    water SLOPE/W stands on the toe recovered from the function."""
+    fails = []
+    xs, ys = [0.0, 20.0, 40.0, 60.0], [0.0, 10.0, 20.0]
+    pts = [(x, y, max(0.0, 12.0 - y)) for x in xs for y in ys]
+    nodes = [(x, y) for x in xs for y in ys]
+    quads = [[i * 3 + j + 1, (i + 1) * 3 + j + 1, (i + 1) * 3 + j + 2, i * 3 + j + 2]
+             for i in range(3) for j in range(2)]
+    with tempfile.TemporaryDirectory() as td:
+        base, _ = _export(_built_model(), td, "base")
+        for label, mesh, words in (("points", None, "triangulation"),
+                                   ("mesh", (nodes, quads), "own interpolation mesh")):
+            p = _mutate(base, os.path.join(td, f"fn_{label}.gsz"),
+                        lambda r, m=mesh: _set_spatial_water(r, pts, m))
+            _g, (sd, cav) = _import(p, 1, critical_surface=False)
+            mesh_got = sd.get("mesh")
+            ok = mesh_got is not None and sd.get("seep_u") is not None and all(
+                m.get("u") == "seep" for m in sd["materials"])
+            if ok:
+                import numpy as np
+                want = np.array([9.807 * max(0.0, 12.0 - y) for _x, y in mesh_got["nodes"]])
+                ok = np.allclose(sd["seep_u"], want, atol=1e-9) and \
+                    len(mesh_got["elements"]) == (6 if mesh else len(mesh_got["elements"]))
+            if not ok or not _note(cav, "3DFunction", words):
+                fails.append(f"29: a spatial function ({label}) imported mesh "
+                             f"{None if mesh_got is None else len(mesh_got['nodes'])} "
+                             f"nodes and u {sd.get('seep_u') is not None}; expected the "
+                             f"field on the {words}, every material on seep, and a note")
+
+        path = _slopew_example(td, "SLOPE2D/Pore-Water Pressures Defined Using a "
+                                   "Spatial Function.gsz")
+        if path is not None:
+            from xslope.geostudio import read_gsz_results
+            from xslope.slice import generate_slices
+            from xslope.solve import mprice
+            g, (sd, cav) = _import(path, 3, critical_surface=False)
+            a = next(a for a in g["analyses"] if a["id"] == 3)
+            rows = sorted((t for t in read_gsz_results(g, a["name"]) if t["circular"]),
+                          key=lambda t: t["fs"])[:12]
+            errs = []
+            for t in rows:
+                circle = {"Xo": t["xo"], "Yo": t["yo"], "R": t["r"], "Depth": None,
+                          "Y": None, "Option": "Depth"}
+                ok, res = _quiet(generate_slices, sd, circle=circle, num_slices=30,
+                                 debug=False, check_inputs=False)
+                if ok:
+                    ok2, r = _quiet(mprice, res[0], f_type="half_sine")
+                    if ok2:
+                        errs.append(r["FS"] / t["fs"] - 1.0)
+            worst = max(errs, key=abs) if errs else None
+            if len(errs) != len(rows) or worst is None or abs(worst) > 0.01 or \
+                    sd.get("water_loads") != "manual" or not sd.get("dloads"):
+                fails.append(f"29: Spatial Function example: {len(errs)} of {len(rows)} "
+                             f"circles solved, worst error {worst}, water loads "
+                             f"{sd.get('water_loads')}; expected all within 1%, with the "
+                             f"toe's water recovered")
+    return fails
+
+
 CHECKS = [
     ("1. gamma_sat written on export", check_gamma_sat_export),
     ("2. unit weight above the water table", check_unit_weight_import),
@@ -1938,6 +2311,10 @@ CHECKS = [
     ("23. surcharge direction, load orientation", check_loads_and_orientation),
     ("24. crack 'Line', piles, high strength", check_small_imports),
     ("25. notes that name their feature", check_notes_name_features),
+    ("26. a non-circular critical surface", check_noncircular_surface),
+    ("27. the search window", check_search_window),
+    ("28. a shear-normal power curve", check_shear_normal_power_curve),
+    ("29. a spatial pore-pressure function", check_spatial_pore_pressure),
 ]
 
 

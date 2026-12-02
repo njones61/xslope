@@ -1342,9 +1342,10 @@ for c in caveats:
   complete model — it means nothing crashed.
 - **Check for a failure surface after importing.** A solved `.gsz` brings SLOPE/W's critical
   circle as one trial circle (SLOPE/W's answer on it, not a search; the caveats give its factor
-  of safety), or, where SLOPE/W's surface stops at its entry and exit points short of the full
-  circle, that arc as a non-circular surface. It also sets the LEM method and number of slices
-  from the analysis. A Slide2 file brings its specified circle or non-circular surface, and a DXF the
+  of safety). Where SLOPE/W's critical surface is not a circle, or stops at its entry and exit
+  points short of the full circle, it arrives as a non-circular surface built from SLOPE/W's
+  saved slices. The import also sets the LEM method, the number of slices and, from SLOPE/W's
+  search definition, the search window. A Slide2 file brings its specified circle or non-circular surface, and a DXF the
   circles on a layer mapped to them. An unsolved `.gsz`, a search-only Slide2 file and an RS2
   SSR model bring none. If `circles` and `non_circ` are both empty, add one (the generators are
   the fastest route), and run a search before reporting a critical factor of safety.
@@ -1352,15 +1353,16 @@ for c in caveats:
   analysis imports its standard deviations onto the materials (`sigma_gamma`/`sigma_c`/
   `sigma_phi`), so a reliability run is ready. A staged rapid drawdown imports both water lines
   and each undrained soil's d and psi: run it with `rapid=True`. Partial factors (Eurocode 7) are
-  not applied; the caveats name them. A parent SEEP/W pore-pressure field does not fit
-  in a spreadsheet and is written beside the .xlsx as `{base}_mesh.json` + `{base}_seep.csv` —
+  not applied; the caveats name them. A parent SEEP/W pore-pressure field, or a spatial
+  pore-pressure function, does not fit in a spreadsheet and is written beside the .xlsx as
+  `{base}_mesh.json` + `{base}_seep.csv` —
   **keep all three files together or the model silently reverts to dry.**
 - `import_slmd(..., scenario=None)` picks the scenario. `import_dxf(..., material_map=...)`
   brings in geometry only — the mat sheet gets layer names as placeholders and you fill in the
   properties.
 - **Water-load mode is decided by what the vendor file states**, and the caveats name it: `.gsz`
   with a piezometric surface and Slide2 arrive `auto` (both carry water as a surface); `.gsz` fed
-  by a SEEP/W field and RS2 arrive `manual` (the reservoir is an explicit load object there, or
+  by a SEEP/W field or a spatial pore-pressure function, and RS2, arrive `manual` (the reservoir is an explicit load object there, or
   recovered from a field nothing downstream can re-derive). Do not "tidy" an imported model by
   moving its water between the two — that is how a reservoir gets counted twice or lost.
 - The GeoStudio path also goes outward: `export_gsz(slope_data, "out.gsz")`. It writes `gamma`

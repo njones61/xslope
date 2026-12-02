@@ -9,7 +9,7 @@ these files already identify their material zones, strengths and water, so the i
 needs no layer-mapping wizard. Each import builds a new project and returns a list of
 notes naming everything that did not come across exactly. Read them before you solve:
 most imported models still need a failure surface, and some need their water, loads,
-supports or strengths set by hand.
+supports or strengths checked or set by hand.
 
 Rocscience publishes sample models on the
 [Slide2 tutorials page](https://www.rocscience.com/help/slide2/tutorials) and the
@@ -30,10 +30,9 @@ materials and loads, so Studio lists them and asks for one:
 ![The Slide2 scenario chooser, listing six scenarios that belong to two Slide2 models in one file](../studio/images/analysis_slide2_import_dialog.png){width=633}
 
 The list gives scenario names in the order the file stores them. A `.slmd` can also
-hold more than one Slide2 *model*, each with its own scenarios; the chooser lists the
-first model's scenarios, then the next model's, without naming the model, so names can
-repeat. In the file shown, the first four rows belong to one model and the last two to
-another, and each model has its own Master Scenario.
+hold more than one Slide2 *model*, each with its own scenarios and often its own Master
+Scenario. In such a file each row reads *Model: Scenario*, for example *Drawdown -
+Duncan Wright Wong: Master Scenario*, so no two rows read the same.
 
 **File → Import RS2 (.fez)…** opens a file picker for `.fez` files. A `.fez` holds one
 model, so there is nothing to choose.
@@ -58,9 +57,11 @@ slope_data, notes = slide2_to_slope_data(d, scenario=1)
 slope_data, notes = fez_to_slope_data(read_fez("model.fez"))
 ```
 
-`scenario` takes an index from `list_scenarios` or a scenario name, and defaults to the
-first scenario. A name selects the first scenario that has it, so pass the index when
-names repeat. To write an XSLOPE input file directly:
+`scenario` takes an index from `list_scenarios`, or a name, and defaults to the first
+scenario. A name can be the one `list_scenarios` gives (*Model: Scenario* in a file with
+several models) or the scenario's own name, which selects the first scenario that has
+it. `slide2_style(d, scenario)` returns the scenario's material colors in the form
+Studio's style file uses. To write an XSLOPE input file directly:
 
 ```python
 from xslope.slide2 import import_slmd
@@ -113,28 +114,38 @@ RS2 model say to leave it on `manual` unless you rebuild the water definition.
 | Slide2 | XSLOPE |
 |---|---|
 | Material cells (Slide2 fills each material region with triangles) | Material zones (`polygons`), one for each connected region of a material |
-| Materials, in Slide2's numbering, with the names Slide2 shows | `mat_id` in the same order, with the same names |
+| Materials, in Slide2's numbering, with the names and colors Slide2 shows | `mat_id` in the same order, with the same names; Studio takes the colors |
 | Unit weight, and the unit weight below the water table | `gamma`, and `gamma_sat` |
 | Mohr-Coulomb (c, φ) | `option='mc'` with c and φ |
 | Undrained, constant cohesion | `option='mc'` with c = S<sub>u</sub> and φ = 0 |
 | Undrained, F(Depth from Top of Layer) | `option='cp'`, measured from the top of the layer |
+| Generalized Hoek-Brown | `option='hb'` with σ<sub>ci</sub>, GSI, m<sub>i</sub> and D |
+| SHANSEP | `option='ratio'`, approximately, see [Strength](#strength) |
 | Shear/Normal function | `option='pow'`, a power curve fitted to the function's points |
 | Tensile Strength option on a Mohr-Coulomb material | `t_cut` |
 | Unsaturated φ<sup>b</sup> | `phi_b`, with `s_cap` left blank |
 | Water table, on the materials Slide2 connects to it | Piezometric line, with `u = piezo` on those materials; Type `piezo` or `phreatic` from the materials' Hu setting |
 | R<sub>u</sub> | `u = ru`, with the same value |
+| Rapid drawdown: the drawdown line and the undrained R envelope | Piezometric line 2, and d and ψ on the mat sheet, see [Rapid drawdown](#rapid-drawdown) |
 | Unit weight of water | `gamma_water` |
 | Horizontal and vertical seismic coefficients | k, signed by Slide2's failure direction, and k<sub>v</sub> |
+| End anchored supports, grouted tiebacks and geosynthetics | Lines on the [reinforce sheet](input_template.md#worksheet-reinforce), see [Supports](#supports) |
+| RSPile piles | Lines on the [piles sheet](input_template.md#worksheet-piles), approximately, see [Supports](#supports) |
+| Distributed loads, normal to the boundary or vertical | [dloads](input_template.md#worksheet-dloads) blocks with the same Direction |
+| A weak layer | A thin zone of the weak material, approximately, see [Weak layers](#weak-layers) |
 | A specified circle | A trial circle |
 | A specified non-circular surface | A non-circular surface, with Movement blank so XSLOPE infers the direction of sliding |
+| A search's slope limits and grid of slip centers | The circles sheet's [search window](input_template.md#search-window-optional), approximately |
+| The methods Slide2 runs | The main sheet's **LEM method** |
 | Number of slices | The main sheet's **Number of slices** |
 | Tension crack | `tcrack_depth` at the crack's deepest point, and `tcrack_water` from Slide2's crack water setting |
+| Normal random variables of cohesion, friction angle and unit weight | Standard deviations in the mat sheet's [sigma columns](input_template.md#standard-deviations) |
 | Units (Metric or Imperial) | The **Units** setting, see [Unit systems](#unit-systems) |
 
 The ground surface and the model's outer boundary are derived from the zones. Only
-materials that some zone uses are imported. A file with no material names, or with two
-materials of the same name, keeps Slide2's internal identifiers (`soil1`, `soil2`, …)
-for them. Material colors are not carried.
+materials that some zone or weak layer uses are imported. A file with no material
+names, or with two materials of the same name, keeps Slide2's internal identifiers
+(`soil1`, `soil2`, …) for them.
 
 ### Water
 
@@ -160,19 +171,62 @@ XSLOPE applies the full pressure.
 same value. A material connected to the water table that also has an r<sub>u</sub>
 keeps the water table only, and a note says so.
 
-**Other water sources** import as zero pore pressure, with a warning that begins
-*THE FACTOR OF SAFETY WILL BE WRONG* (or *MAY BE WRONG*): Slide2's finite element
-groundwater analysis, a water pressure grid, and any other water method. Run the
-seepage in XSLOPE or set a piezometric line before solving. A transient groundwater
-model imports a single state, and the notes ask you to check the water condition.
+**Transient groundwater.** Slide2 does not store the pore pressures of its transient
+finite element groundwater analysis, but it does store the water table it computed at
+each stage. The import uses the last stage's water table as the piezometric line, read
+as Type `piezo`, for every material, and a note that begins *THE FACTOR OF SAFETY MAY
+BE WRONG* names the stage and its time. A water table carries none of the transient
+flow that sets Slide2's own pore pressures, so the factor of safety can differ
+substantially from Slide2's: on Rocscience's transient tutorial model, XSLOPE's Bishop
+search gives 1.20 at 6 days, where Slide2 reports about 1.5. To take another stage, pass
+its 0-based index as `stage=` to `slide2_to_slope_data`. For a closer answer, run the
+[transient seepage](../seep/transient.md) in XSLOPE.
 
-**Excess pore pressure and rapid drawdown.** Slide2 can add excess pore pressure from
-the weight placed over a material with a B-bar coefficient. XSLOPE has no B-bar, so
-only the initial pore pressure is imported, and a note says XSLOPE's factor of safety
-will be higher than Slide2's. A rapid drawdown scenario imports with its full-pool
-water table only, without its drawdown line or method, so XSLOPE solves the full-pool
-case and its factor of safety is much higher; the note says so. Set up
-[rapid drawdown](../lem/rapid.md) in XSLOPE to analyze the drawdown.
+**Other water sources** import as zero pore pressure, with a warning that begins
+*THE FACTOR OF SAFETY WILL BE WRONG* (or *MAY BE WRONG*): Slide2's steady finite
+element groundwater analysis, a water pressure grid, and any other water method. Run
+the seepage in XSLOPE or set a piezometric line before solving.
+
+**Excess pore pressure.** Slide2 can add excess pore pressure from the weight placed
+over a material with a B-bar coefficient, and from loads marked as causing it. XSLOPE
+has no B-bar, so only the initial pore pressure is imported, and a note says XSLOPE's
+factor of safety will be higher than Slide2's.
+
+### Rapid drawdown
+
+A Slide2 rapid drawdown scenario by Duncan, Wright and Wong's method imports as
+XSLOPE's [rapid drawdown](../lem/rapid.md) analysis, which is the same three-stage
+method. The water table becomes piezometric line 1, the full pool, and the drawdown
+line becomes piezometric line 2, read with the same Type. Each material that Slide2
+treats as undrained gives its total stress R envelope (c<sub>R</sub>, φ<sub>R</sub>),
+which the import converts to the K<sub>c</sub> = 1 envelope XSLOPE reads, d and ψ on
+the mat sheet, by Duncan, Wright and Brandon's equations for an envelope drawn tangent
+to the circles ([When the lab reports an R envelope](../lem/rapid.md#r-envelope)), as
+Slide2 does. On Pilarcitos Dam, c<sub>R</sub> = 60 psf and φ<sub>R</sub> = 23° on
+φ′ = 45° give d = 64.1 psf and ψ = 24.4°. The other materials keep their drained
+strengths in every stage. Run the imported model with **Rapid drawdown** ticked in
+Studio's Run LEM dialog; an ordinary run solves the full pool.
+
+Two differences remain, and the notes name them:
+
+- Slide2's default interpolation of the undrained strength is VandenBerge and Wright's
+  (2016); XSLOPE interpolates linearly on the consolidation stress ratio, as Duncan,
+  Wright and Wong (1990) did, so the two factors of safety can differ slightly.
+- Slide2's Lowe and Karafiath method and its Army Corps of Engineers method take the
+  same inputs and import the same way, but XSLOPE runs Duncan, Wright and Wong's three
+  stages for both. Its factor of safety is at most Lowe and Karafiath's, which stops
+  after two stages, and usually higher than the Corps method's.
+
+| Rocscience's Pilarcitos Dam model | Slide2 | XSLOPE, imported, Bishop search |
+|---|---|---|
+| Full pool | 2.5 | 2.500 |
+| Duncan, Wright and Wong | 1.047 | 1.042 |
+| Lowe and Karafiath | 1.051 | 1.042 (Duncan, Wright and Wong) |
+| Army Corps of Engineers | 0.822 | 1.042 (Duncan, Wright and Wong) |
+
+Slide2's B-bar drawdown method has no counterpart. Such a scenario, and one with no
+drawdown line, imports with its full-pool water table only, and a note says XSLOPE's
+factor of safety will be higher than Slide2's, usually much higher.
 
 ### Strength
 
@@ -185,10 +239,34 @@ its strength there is higher than Slide2's, on the unsafe side; the note gives t
 top's range of elevation and the largest difference. An undrained material with any
 other cohesion type imports with a constant c and φ = 0, and the notes say so.
 
+**Generalized Hoek-Brown.** Slide2 gives the uniaxial compressive strength
+σ<sub>ci</sub>, GSI, m<sub>i</sub> and the disturbance factor D, which are XSLOPE's
+`hb` inputs, and stores the m<sub>b</sub>, s and a it derives from them; the import
+checks that XSLOPE derives the same three, and a note names any difference. A material
+given m<sub>b</sub>, s and a directly imports with the GSI, m<sub>i</sub> and D that
+reproduce them. Slide2 can also vary D or GSI across a material, for example with
+distance from a damage polyline; XSLOPE's `hb` holds them constant, so the material
+imports with its base values throughout, and the note says where Slide2's rock mass is
+weaker. Split the zone and give each part its own D or GSI to follow it.
+
+**SHANSEP.** Slide2's SHANSEP strength is τ = A + S σ′<sub>v</sub> OCR<sup>m</sup>.
+XSLOPE's [`ratio`](../lem/overview.md#undrained-strength-ratio) option is SHANSEP at an
+overconsolidation ratio of 1, S<sub>u</sub> = max(c, ratio × σ′<sub>v</sub>), so the
+material imports with ratio = S and c = A. The overconsolidation ratio and m are not
+read: where the clay is overconsolidated, XSLOPE's strength and factor of safety are
+lower than Slide2's, and the note says so. On Rocscience's staged-embankment model in
+the long term (S = 0.5, m = 0.85, an OCR from 1 to 3), XSLOPE's Spencer search gives
+1.36 against Slide2's 1.57; with the ratio raised to the OCR = 3 value everywhere it
+gives 1.60. A SHANSEP material with Slide2's material-dependent vertical stress factors,
+which count only part of a new lift's weight toward its effective stress, has no
+XSLOPE counterpart and imports with no strength.
+
 **Shear/Normal function.** Slide2 defines this strength as a table of shear strength
 against normal stress. XSLOPE has no tabulated strength, so the import fits its power
-curve, τ = pow_a σ′<sup>pow_b</sup> + pow_c, to the table's points at zero or positive
-normal stress by least squares. The note gives the fitted curve, how far it is from the
+curve, τ = pow_a (σ′ + pow_d)<sup>pow_b</sup> + pow_c, to the table's points at zero or
+positive normal stress by least squares. The offset pow_d keeps the curve from turning
+vertical at zero normal stress, which would give the slices with the least normal stress
+an unrealistic friction angle. The note gives the fitted curve, how far it is from the
 table on average and at most, and where. Check the curve at low normal stress and
 beyond the table's last point.
 
@@ -205,13 +283,95 @@ suction above the water table with no limit unless `s_cap` is set, and Slide2's
 air-entry value is not a suction cap, so `s_cap` is left blank and the note asks you to
 set it if the suction strength needs one.
 
-**Other strength models.** Anisotropic and generalized anisotropic strengths have no
-XSLOPE equivalent. Generalized Hoek-Brown and SHANSEP do (`hb`, and `ratio` for
-SHANSEP at an overconsolidation ratio of 1), but the import does not read their
-parameters. Each of these imports as Mohr-Coulomb with whatever c and φ the file lists
-for it, often zero, and the note says this is *NOT the same strength* and, for
-Hoek-Brown and SHANSEP, which XSLOPE option to enter the parameters in. A zero c and φ
-add a note that the material *came across with NO STRENGTH*.
+**Anisotropic strengths.** Slide2's anisotropic and generalized anisotropic strengths
+have no XSLOPE equivalent. Each imports as Mohr-Coulomb with whatever c and φ the file
+lists for it, often zero, and the note says this is *NOT the same strength*. A zero c
+and φ add a note that the material *came across with NO STRENGTH*.
+
+### Supports
+
+Slide2 gives each support a force diagram: the force it can apply where a slip surface
+crosses it, the smallest of its failure modes at that point. XSLOPE's reinforcement
+gives each line a [capacity envelope](../reinforcement/overview.md#capacity-along-a-line)
+in the same way, and the import maps each support type onto it. Capacities stay per
+support, with Slide2's out-of-plane spacing as **Spacing**. Slide2's Active force
+application is **Appl** `active`, and Passive is `passive`.
+
+| Slide2 support | XSLOPE line |
+|---|---|
+| End anchored, tensile capacity T | Type `anchor`, Tmax = T, Lp1 = Lp2 = 0, along the bar |
+| Grouted tieback: tensile capacity, plate capacity, bond strength and a bonded length measured from its far end | Type `tieback`, along the bar: Tmax = the smaller of the tensile capacity and the bond strength times the bonded length, Lp1 = 0 at the head, Lp2 = Tmax ÷ the bond strength at the far end |
+| Geosynthetic: long-term strength, connection strength at the slope face, and pullout adhesion and friction angle | Type `geosynthetic`: Tmax = the long-term strength, Tend = the connection strength at the end at the face, and Adhesion and Delta with the coverage folded in |
+| RSPile pile | A pile at the same place, with S = the spacing and H left blank |
+
+**Tiebacks.** In its free length a tieback holds the smallest of its tensile capacity,
+its plate capacity and the bond over the whole bonded length; in the bonded length the
+bond behind the crossing and the plate plus the bond in front of it also limit it. With
+the plate at least as strong as the tieback's other limits, as in every tieback in
+Rocscience's tutorial models, the XSLOPE line above is the same diagram. A weaker plate
+caps Tmax at the plate capacity, which is exact in the free length and slightly low in
+the bonded length, and a note says so.
+
+**Geosynthetics.** Slide2's pullout strength is the adhesion plus the vertical
+effective stress times the tangent of the friction angle, on both faces, times the
+strip coverage. That is XSLOPE's Adhesion and Delta law with
+Adhesion = coverage × adhesion and tan Delta = coverage × tan φ. A geosynthetic set
+**Parallel to Reinforcement** imports with **Dir** `axial`. Notes name a pullout
+strength that Slide2 varies by material, a connection strength that varies with depth,
+any other anchorage or orientation, and external loads that Slide2 adds to the
+overburden, since XSLOPE's overburden is the soil's weight only.
+
+**RSPile piles.** Slide2 takes each pile's resistance from a separate RSPile model,
+which the Slide2 file does not hold. The pile's position, spacing and force application
+come across, but H is left blank, and the model checks stop a limit equilibrium run
+until H, or the pile diameter for Ito and Matsui's method, is entered on the piles
+sheet.
+
+Other support types, such as soil nails and micro-piles, are not imported. A note names
+them and says that without them XSLOPE's factor of safety will be lower than Slide2's;
+XSLOPE's [reinforce](input_template.md#worksheet-reinforce) and
+[piles](input_template.md#worksheet-piles) sheets hold both.
+
+On Rocscience's tieback tutorial model, Slide2's non-circular search with Bishop's
+method gives 0.982 without its five tiebacks and 1.390 with them. XSLOPE's circular
+Bishop search on the imported model gives 0.985 without and 1.461 with.
+
+### Loads
+
+A Slide2 distributed load runs along the boundary between two points. A constant load
+normal to the boundary imports as a [dloads](input_template.md#worksheet-dloads) block
+with Direction `normal`, and a vertical one with Direction `vertical`, following the
+ground surface between the two points. The note lists each load: *1 Slide2 distributed
+load(s) imported on the dloads sheet with the same Direction: 50 normal from x = 70 to
+80*. On Rocscience's materials-and-loading model, the 50 kPa load takes XSLOPE's
+Bishop search from 0.860 to 0.785, against Slide2's 0.798. A load at another
+orientation or with another distribution, a reversed load, and a line load are not
+imported, and the note names them.
+
+Water loads stay **auto**: Slide2's loads are surcharges, and the water table still
+supplies the ponded water ([Standing water in the two programs](#standing-water-in-the-two-programs)).
+
+### Weak layers
+
+A Slide2 weak layer is a line with its own material and no thickness, which Slide2's
+search follows. XSLOPE has no zero-thickness layer, so each weak layer imports as a zone
+of the weak material hanging below the line, 1% of the model's height thick, cut out of
+the zones it crosses. The note gives the thickness. A circular search can only graze so
+thin a zone; a non-circular search started along it, with
+[Generate non-circular surface](preflight.md#generating-a-starting-surface), can follow
+it. The factor of safety depends on the thickness and can differ from Slide2's in
+either direction:
+
+- On Rocscience's first weak-layer model, a non-circular Spencer search along the
+  0.4 m zone gives 0.894, and 0.798 with the zone 2 m thick. Slide2 gives 0.798 by
+  Bishop's method for the same material drawn as a 2 m layer, and reports a slightly
+  different value for the weak layer line.
+- On its landfill model with three liners, Slide2's surface follows the lowest liner,
+  with a factor of safety of about 1.31. XSLOPE's circular Spencer search gives 1.37,
+  and a non-circular search started along the middle liner slides down that liner's
+  steep side, at 0.82.
+
+To use another thickness, move the zone's lower edge on the polygon sheet.
 
 ### Seismic
 
@@ -226,7 +386,7 @@ A scenario set to compute a critical seismic coefficient or Newmark displacement
 imports as a static model with a note: those are analyses, which XSLOPE runs itself
 (`xslope.seismic.yield_coefficient` and `newmark_displacement`, or in Studio).
 
-### Failure surfaces
+### Failure surfaces and methods
 
 Most of Rocscience's tutorial models, and many other Slide2 models, define a *search*
 for the critical surface rather than a single surface. A Slide2 search does not come
@@ -234,8 +394,24 @@ across, so such a scenario imports with no failure surface and a note that begin
 *no failure surface was imported — this scenario defines a SEARCH*. Add a starting
 circle or a non-circular surface
 ([Generating a starting surface](preflight.md#generating-a-starting-surface)), then run
-XSLOPE's own search; the circles sheet can bound a circular search with a
-[search window](input_template.md#search-window-optional).
+XSLOPE's own search.
+
+The search's limits do come across, as the circles sheet's
+[search window](input_template.md#search-window-optional), and a note lists them.
+Slide2's slope limits bound where a surface may meet the ground: with one set of
+limits, both ends lie between them, and with a second set, one end lies in each. The
+end on the toe side is XSLOPE's exit and the end on the crest side its entry, as
+Slide2's failure direction says. A grid search's grid of slip centers becomes the
+center box. The window bounds XSLOPE's circular search, which refines its own grid
+rather than Slide2's, and XSLOPE's non-circular search does not read it.
+
+Slide2's methods fill the main sheet's **LEM method**, which Studio's Run LEM dialog
+opens on: the one method when Slide2 runs one that XSLOPE has, and `all` when it runs
+several, since the dialog solves one method at a time and leaves its own default in
+place for `all`. Slide2's Janbu simplified is XSLOPE's `janbu`, which reports the
+simplified factor of safety beside its corrected one. Sarma's method has no XSLOPE
+counterpart; a scenario that runs only Sarma's method leaves the cell blank, and the
+note says so.
 
 A specified circle imports as a trial circle, with a note suggesting a search for
 XSLOPE's own critical surface. A specified non-circular surface imports as drawn; Slide2
@@ -248,36 +424,39 @@ depth. A crack Slide2 fills with water imports full; one set to Slide2's "Use Wa
 Table" fills to the water table's elevation at the crack, and is dry where the water
 table is below the crack's base.
 
+### Probabilistic inputs
+
+Slide2's Normal random variables of cohesion, friction angle and unit weight import as
+standard deviations in the mat sheet's
+[sigma columns](input_template.md#standard-deviations), for XSLOPE's
+[reliability analyses](../reliability/taylor.md). XSLOPE samples a Normal variable
+without Slide2's relative minimum and maximum, and the note gives them where they cut
+the distribution short. Other distributions and other properties, the sampling settings,
+correlations between variables, and random seismic, water table or support variables are
+not imported, and the notes name them. On Rocscience's probabilistic tutorial model,
+Slide2's Monte Carlo analysis of its critical circle gives a reliability index of 1.2
+and a probability of failure of 10.2%; XSLOPE's Taylor series method on its own
+critical circle gives 1.15 and 12.6% (normal).
+
 ### What does not come across
 
 The notes report each of these when a model has it:
 
-- **The search definition**, as above.
-- **Supports**: tiebacks, soil nails, geosynthetics, piles and the rest. XSLOPE's
-  [reinforce sheet](input_template.md#worksheet-reinforce) can represent Slide2's
-  tiebacks, nails and geosynthetics; until you enter them there, the factor of safety
-  will be lower than Slide2's.
-- **External loads**, distributed and line. Add them on the
-  [dloads](input_template.md#worksheet-dloads) and
-  [lloads](input_template.md#worksheet-lloads) sheets.
-- **Weak layers**, the zero-thickness lines Slide2 gives their own material. Neither the
-  line nor a material used only by it is imported. A weak layer usually controls the
-  critical surface, so XSLOPE's factor of safety will be higher than Slide2's; model it
-  as a thin polygon of the weak material.
-- **B-bar excess pore pressure and rapid drawdown**, as described under
-  [Water](#water).
+- **The search itself**, as above.
+- **Supports other than end anchored supports, grouted tiebacks and geosynthetics**,
+  and the resistance of RSPile piles.
+- **Loads other than constant distributed loads normal to the boundary or vertical.**
+- **Anisotropic strengths**, and the parts of Hoek-Brown and SHANSEP strengths described
+  under [Strength](#strength).
+- **B-bar excess pore pressure, a B-bar rapid drawdown, and pore pressure from a water
+  pressure grid or a steady groundwater analysis**, as described under [Water](#water).
 - **Sarma's method and non-vertical slices.** XSLOPE cuts vertical slices and has no
   Sarma method, so its factor of safety on the same surface differs.
 - **Partial factors.** XSLOPE applies none, so a model set up for a design standard such
   as Eurocode 7 gives an unfactored factor of safety.
-- **Probabilistic, sensitivity and back analysis settings, and spatial variability.**
-  None of these changes the deterministic factor of safety. Enter standard deviations
-  in the mat sheet's [sigma columns](input_template.md#standard-deviations) for XSLOPE's
-  reliability analyses. XSLOPE does not model spatial variability.
-
-A note also lists the methods Slide2 was set to run, for example *Slide2 was set to run:
-Spencer — solve with the matching xslope method for comparison*. When the list includes
-Sarma's method, the note says XSLOPE does not have it.
+- **Sensitivity and back analysis settings, spatial variability, and the probabilistic
+  settings named above.** None of these changes the deterministic factor of safety.
+  XSLOPE does not model spatial variability.
 
 ## RS2
 
@@ -472,15 +651,17 @@ The notes are the record of what the import changed or left out:
 
 | A note that… | Means |
 |---|---|
-| Begins *THE FACTOR OF SAFETY WILL BE WRONG* or *MAY BE WRONG* | A water source did not cross and pore pressure was set to zero. Set the water before solving |
+| Begins *THE FACTOR OF SAFETY WILL BE WRONG* or *MAY BE WRONG* | A water source did not cross, and pore pressure was set to zero, or it crossed only as a water table. Check the water before solving |
 | Begins *no failure surface was imported* | Add circles or a non-circular surface before a limit equilibrium run |
-| Says something was *NOT imported* | Supports, loads, joints, weak layers or analysis settings to add by hand if the analysis needs them; the note says which way the factor of safety moves without them |
+| Says something was *NOT imported* | Supports, loads, joints or analysis settings to add by hand if the analysis needs them; the note says which way the factor of safety moves without them |
+| Says something was imported *APPROXIMATELY* | A Slide2 weak layer, RSPile pile, search window or transient water table that came across in a simpler form; the note says what differs |
 | Says a strength is *NOT the same strength*, or came across with *NO STRENGTH* | Set that material's strength by hand |
 | Names the water-load mode, the analysis methods, the SSR settings, the stages or the unit system | Information about the imported model |
 
 - Import replaces the current project. Studio asks to discard unsaved changes first and
   leaves the imported model unsaved, so you can review it and **Save As**.
-- Only one piezometric line is imported from either program.
-- Material colors are not carried.
+- Only one piezometric line is imported from either program, two for a Slide2 rapid
+  drawdown.
+- RS2's material colors are not carried.
 - XSLOPE does not export to Slide2 or RS2. The formats it both reads and writes are
   [GeoStudio](geostudio.md) and [DXF](dxf.md).

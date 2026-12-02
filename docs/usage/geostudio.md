@@ -65,6 +65,7 @@ import refuses it and says so.
 | **Spatial Mohr-Coulomb** with a cohesion that is a straight line in elevation, on φ = 0 | `option='cp'`, see below |
 | **Hoek-Brown**, entered as σ<sub>ci</sub>, m<sub>i</sub>, GSI, and D | `option='hb'` with the same four values, see below |
 | **Shear-normal function** whose points lie on a Generalized Hoek-Brown envelope | `option='hb'` on that envelope, with D = 0, see below |
+| **Shear-normal function** of any other shape | `option='pow'`, the power curve fitted to the function's points, see below |
 | **Bedrock** (impenetrable) and **High Strength** | `option='elastic'` — an impenetrable material, see below |
 | **Unsaturated friction angle** φ<sup>b</sup>, and the cap on the suction that counts | `phi_b`, and `s_cap`, see below |
 | Material color | The zone color in Studio |
@@ -72,6 +73,7 @@ import refuses it and says so.
 | **Ru**, per material | `u = ru`, with the same value |
 | **Water above the ground surface** | **A distributed load** — see below |
 | **A parent SEEP/W analysis's pore-pressure field** | The `seep` option, on SEEP/W's own mesh — see below |
+| **A spatial pore-pressure function** (pressure heads at points) | The `seep` option, on SLOPE/W's own interpolation mesh through the points — see below |
 | **A staged rapid drawdown**: two piezometric surfaces and the drawdown strengths | XSLOPE's rapid drawdown: piezometric lines 1 and 2, and d and ψ — see below |
 | **Surcharges** (a wedge of fill above the ground — the surcharge pressure is its *unit weight*), vertical or normal to the ground | `dloads`, varying with the depth of fill, with the same direction — see below |
 | **Reinforcement** — nails, geosynthetics, anchors, and tiebacks | `reinforcement_lines` — see below |
@@ -82,7 +84,8 @@ import refuses it and says so.
 | Unit weight of water | `gamma_water` |
 | Horizontal and vertical seismic coefficients | `k_seismic`, `k_vertical` |
 | Analysis method and number of slices | The main sheet's **LEM method** and **Number of slices**, see below |
-| SLOPE/W's critical circle, if the file was solved and it fits | A single trial circle, or the arc between SLOPE/W's entry and exit points as a non-circular surface, see below |
+| **SLOPE/W's critical surface**, if the file was solved | A single trial circle; the arc between SLOPE/W's entry and exit points; or, for any other surface, the surface itself from SLOPE/W's saved slices, as a non-circular surface — see below |
+| **SLOPE/W's search**: entry and exit ranges, the grid of centers, the radius lines, the slip surface limits, and the minimum depth | The search window on the circles sheet, see below |
 
 The ground surface and domain are derived from the zones, as for any polygon-based model.
 
@@ -162,8 +165,22 @@ as such a curve, and the imported model reproduces SLOPE/W's slice strengths to 
 0.01% and its factor of safety to within 1.1% on the critical circle. The points cannot
 separate σ<sub>ci</sub>, m<sub>i</sub> and D, since other combinations give the same
 envelope, so the import sets D = 0 and fits GSI, m<sub>i</sub> and σ<sub>ci</sub>. The
-notes give the fitted values. A shear-normal curve that is not a Hoek-Brown envelope
-falls under the next paragraph.
+notes give the fitted values.
+
+**Any other shear-normal function.** XSLOPE has no tabulated strength, so a shear-normal
+curve of any other shape imports as the [power curve](../lem/overview.md),
+`option='pow'`: τ = a (σ′ + d)<sup>b</sup> + c, fitted by least squares to the
+function's points. The shift d keeps the curve's slope finite at zero normal stress. XSLOPE takes each slice's
+strength from the curve's tangent at the slice's normal stress, and a curve through the
+origin with d = 0 grows infinitely steep there. On SLOPE/W's Material Model Shear Normal
+example, whose two curves start at the origin, the fitted curves bring XSLOPE from 10%
+above SLOPE/W's factor of safety to within 0.1% on its 12 most critical circles (1.5% on
+the critical one); fitted with d = 0, the same curves put XSLOPE 18% below. On SLOPE/W's
+Rock Joint example the "Barton and Choubey" and "Power curve" functions fit to within
+0.05% of their peak strength, and XSLOPE reproduces SLOPE/W's factor of safety on each
+critical block surface to within 0.03%. The notes give the fitted curve and its largest
+misfit. Between its points SLOPE/W follows a spline through them, and beyond the last
+point the power curve keeps rising.
 
 **Models XSLOPE does not have.** Three SLOPE/W models make the strength depend on the
 inclination of the slice base, which XSLOPE has no form of, and the notes name each:
@@ -340,10 +357,10 @@ own per-slice surcharge forces do. In that example the load matters more than th
 pressures: of the 13% of factor of safety lost without this treatment, most comes from
 the missing reservoir rather than the missing pore pressures.
 
-This is the one import that writes a water load, and it sets **Water loads** to
-`manual` so the engine does not derive a second one. XSLOPE's automatic mode reads a
-piezometric line or seepage head boundaries; an imported head field is neither, so a
-model left on `auto` here would simply have no reservoir. Keep the mode on `manual`
+This import, and that of a spatial function (below), write a water load, and set
+**Water loads** to `manual` so the engine does not derive a second one. XSLOPE's
+automatic mode reads a piezometric line or seepage head boundaries; an imported head
+field is neither, so a model left on `auto` here would simply have no reservoir. Keep the mode on `manual`
 unless you replace the field with a water definition the engine can read.
 
 !!! warning "Importing a transient analysis"
@@ -356,6 +373,28 @@ unless you replace the field with a water definition the engine can read.
     lowest. The choice, the
     full list of steps and their factors of safety are all reported, and `step='NNN'`
     takes any other.
+
+### Pore pressure from a spatial function
+
+SLOPE/W can also take its pore pressure from a **spatial function**: a set of points,
+each with a pressure head, which it interpolates between. XSLOPE holds such a field the
+way it holds a SEEP/W field, on a mesh with a pore pressure at each node, so the import
+brings it in as XSLOPE's `seep` option, with u = γ<sub>w</sub> × the pressure head at each
+point. Where the file holds the mesh SLOPE/W interpolates the function on (quadrilaterals
+and triangles through the points), that mesh is used, and XSLOPE's pore pressure is
+SLOPE/W's own: on SLOPE/W's Spatial Function example and on Lanester's embankment it
+matches SLOPE/W's saved pore pressure to 0.001 kPa at every slice of the critical slip
+surface. A file without that mesh is triangulated through the points, which can differ
+from SLOPE/W between the points (by up to 1.8 kPa on Lanester's critical slip surface).
+A slice base outside the points gets no pore pressure, and the notes say where the points
+do not cover the model.
+
+SLOPE/W loads the ground with the water the function puts above it, as it does for a
+SEEP/W field, and the import recovers that reservoir the same way, from the pressure at
+the ground. On the Spatial Function example the recovered water, 4.1 kPa at its deepest,
+is what SLOPE/W puts on its toe, and the import brings XSLOPE from 40% above SLOPE/W's
+factor of safety (no water) to within 0.4% on its 12 most critical circles; without the
+toe's water it would be 2.8% low.
 
 ### Staged rapid drawdown {#staged-rapid-drawdown}
 
@@ -556,9 +595,10 @@ reinforcement and up to 26% below it with the add-in. Re-create them by hand.
 
 ### The failure surface
 
-If the file was saved *solved*, XSLOPE imports **SLOPE/W's critical circle** as one trial
-circle, which makes the model complete and lets you compare the two programs on identical
-geometry. Run a search afterwards to find XSLOPE's own critical surface.
+If the file was saved *solved*, XSLOPE imports **SLOPE/W's critical surface**, which makes
+the model complete and lets you compare the two programs on identical geometry. Run a
+search afterwards to find XSLOPE's own critical surface. A critical circle imports as one
+trial circle.
 
 SLOPE/W's entry and exit search makes each trial surface the arc of a circle between an
 entry point and an exit point. Where the circle runs on below the ground past one of
@@ -571,26 +611,76 @@ SLOPE/W's factor of safety to within 0.1%, where the full circle was 44% above i
 
 A search with a moment axis saves the axis in place of each circle's center; the import
 then recovers the critical circle's center from SLOPE/W's saved slices, and the other
-circles of that search are not used. If the critical circle will not build on the model
-(SLOPE/W may have scored a *composite* surface, truncated along a bedrock boundary, or
-the circle may reach past the end of a piezometric line), XSLOPE takes the most critical
-of SLOPE/W's circles that does build, or imports no surface if none does, and the
-caveats report either case. An *optimized* search ends on a non-circular surface, which
-SLOPE/W saves with a circle fitted to it; XSLOPE imports the most critical circle of the
-search before the optimization instead, and the caveats give SLOPE/W's lower, optimized
-factor of safety.
+circles of that search are not used.
+
+**Any other critical surface** imports from SLOPE/W's saved slices. SLOPE/W saves the
+slices of its critical slip surface, and the corners of their bases are the surface it
+solved, vertex for vertex. The import takes them as an XSLOPE non-circular surface,
+keeping only the points where the surface bends, so a block surface arrives as its few
+straight legs. This covers a block surface, a fully specified one, an optimized one, one
+from SLOPE/W's automatic search, one taken from a parent analysis, and a critical circle
+that will not build as a circle on the model (SLOPE/W may have truncated it along a
+bedrock boundary into a *composite* surface). An end at the bottom of a tension crack is carried up to the
+ground, where XSLOPE's own crack cuts it at the crack's depth. Over the 64 such analyses
+in SLOPE/W's examples and verification files, the sliding mass weighs what SLOPE/W's
+does to within 0.001%, except on SLOPE/W's Unit Weight Definition example, whose unit
+weight changes at the water table (0.06%) or with the water content (5%; see
+[Materials](#materials)). XSLOPE's method solves 53 of them, and on 43 its factor of
+safety is within 0.5% of SLOPE/W's. Nine of the other ten differ where the notes say the
+model differs: an interslice function XSLOPE does not have, distributed reinforcement,
+an anisotropic or compound strength, a weak surface, a staged pseudo-static analysis, or
+a unit weight from the water content. On the tenth, a block surface with water in its
+toe wedge, XSLOPE's methods do not agree with each other. The 11 it cannot solve use a
+finite element stress method, a strength XSLOPE does not have, or Bishop's method on a
+surface that is not a circle, or do not converge.
+
+Where an optimized search or a composite surface also has a circle XSLOPE can build, the
+circles sheet holds the most critical such circle as a starting circle for a circular
+search, and the main sheet's **Surface family** is set to non-circular, so a run solves
+SLOPE/W's surface. XSLOPE's Bishop and Ordinary methods take moments about a circle's
+center and cannot solve a non-circular surface; the notes say so when the analysis uses
+one of them. If the file holds no slices for the critical surface, or XSLOPE's slicer
+refuses it, the import falls back to the most critical circle that does build, or to no
+surface, and the notes give the reason.
+
+### The search window
+
+SLOPE/W's search becomes the [search window](../lem/search.md#search-window-limits) on the
+circles sheet, which XSLOPE's own circular search keeps to, so a search looks where
+SLOPE/W looked:
+
+| SLOPE/W | XSLOPE search window |
+|---|---|
+| Entry and exit ranges | The entry and exit ranges. XSLOPE's entry is the surface's higher end, so the range over the higher ground is the entry range |
+| Grid of centers | The center box, the grid's bounding box |
+| Radius (tangent) lines, in a grid and radius search or an entry and exit search that uses them | The maximum tangent depth, the elevation of the lowest line |
+| Slip surface limits of a grid and radius search, where narrower than the ground | Both the entry and the exit range |
+| Minimum depth | The minimum slip depth |
+
+The ranges and a rectangular grid are exact. XSLOPE searches the whole box rather than
+SLOPE/W's grid points, and the notes name what is approximate: a slanted grid, whose
+bounding box is larger than the grid; an inclined lowest radius line, taken at its lowest
+point across the search; the highest radius line, which the window does not carry, so
+XSLOPE also tries shallower circles; and the minimum depth, which XSLOPE measures
+vertically at the deepest slice. Two limits have no counterpart and are named instead: a
+range given as a single point, and radius lines collapsed to a point that every circle
+passes through. A block or automatic search has no counterpart in the window.
+
+On SLOPE/W's Grid and Radius, Search Techniques Entry Exit, and Baker and Leshchinsky
+examples, XSLOPE's own search, run with the imported window and the imported circle as
+its start, lands inside every limit, at a factor of safety 0.3% to 0.6% below SLOPE/W's.
 
 ### What does not come across, and why
 
 Import **reports every one of these** — it never drops something that changes the answer
 without telling you. Read the caveats it returns.
 
-- **The search definition.** SLOPE/W's entry and exit ranges, grid, and radius lines are
-  not imported. A solved file brings SLOPE/W's critical surface instead, as above.
-- **A non-circular critical surface.** A block, fully specified, or automatic-search
-  surface is not imported, nor is one taken from a parent analysis with such a surface;
-  the model arrives with no failure surface, and the notes say why. XSLOPE's non-circular
-  surface can hold one, entered by hand.
+- **Parts of the search.** A block or automatic search, a range given as a point,
+  radius lines collapsed to a point, and the highest radius line have no counterpart in
+  the search window, as above.
+- **A critical surface without saved slices.** Where the file holds no slices for a
+  non-circular critical surface, no surface is imported, and the notes say why.
+  XSLOPE's non-circular surface can hold one, entered by hand.
 - **Weak surfaces.** SLOPE/W bends a trial surface along a weak surface once it reaches
   one, with the strength of the material the weak surface names. XSLOPE has no weak
   surface, so it solves the circle with the strengths of the zones the circle crosses,
@@ -617,13 +707,9 @@ without telling you. Read the caveats it returns.
   Where GeoStudio's crack line sits at a varying depth, the deepest is taken and the note
   gives the range, so the factor of safety differs from SLOPE/W's. A crack defined by an
   angle is not imported, as above.
-- **Spatial pore-pressure functions and B-bar.** A spatial function (pressure heads at
-  points) imports as zero pore pressure, with a note. XSLOPE has no B-bar, so where
-  SLOPE/W adds B-bar's excess pore pressure to a piezometric line, the line imports and
-  the excess pressure does not. The caveats report both. The spatial function is one-way:
-  export *writes* one (it is how a seepage field crosses), but import does not read one
-  back, so an XSLOPE model exported and re-imported returns dry, with a caveat reporting
-  it.
+- **B-bar.** XSLOPE has no B-bar, so where SLOPE/W adds B-bar's excess pore pressure to
+  a piezometric line, the line imports and the excess pressure does not. The caveats
+  report it.
 - **The SEEP/W analysis itself** — its mesh is imported, but its conductivity functions
   and boundary conditions are not, so XSLOPE cannot *re-solve* the seepage problem, only
   read the answer SEEP/W already computed. An **unsolved** SEEP/W-fed file therefore

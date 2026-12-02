@@ -107,8 +107,8 @@ fs_cache, converged, search_path, circle_cache = circular_search(
 
 Use these limits when a slope has several competing local minima and the question at hand is about a specific one of them, not whichever is lowest. [RS2-61](../verification/rs2.md#rs2-61) is a worked example: the same homogeneous-slope geometry has a global minimum (Spencer 1.338, matching Slide2's 1.336) and a separate upper-face local minimum (Spencer 1.437, matching Slide2's 1.443) that an unconstrained search never reports, because it always finds the lower global value first. An `entry_range` / `exit_range` / `tangent_depth` window isolates the upper-face family instead.
 
-!!! note "API only"
-    These search-window limits are available at the `circular_search()` / test-tag level only — there is no dialog control for them in XSLOPE Studio. Set them from the API, or via a `circular_search` test tag (`center_box`, `entry_range`, `exit_range`, `tangent_depth`, each a `;`-separated list of numbers).
+!!! note "Where to set them"
+    The limits are the **Search window** block of the [circles sheet](../usage/input_template.md#search-window-optional), edited in XSLOPE Studio by the **Search window** group of the circles editor. From Python, pass them to `circular_search()`. The GeoStudio and Slide2 imports fill the window from the vendor's own search definition.
 
 ## Non-Circular Failure Surfaces
 

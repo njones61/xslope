@@ -1,4 +1,4 @@
-"""Standing checks on the Slide2 and RS2 import fixes of the 2026-12 import audit, batch A.
+"""Standing checks on the Slide2 and RS2 import fixes of the 2026-12 import audit, batches A and B.
 
 Each check holds one fix, on a file built here and, where Rocscience's own file shows
 it, on that file too:
@@ -22,6 +22,21 @@ it, on that file too:
       in the methods note.
    12. THE LAYER-TOP NOTE (fileio.cp_from_layer_top) pointed the wrong way: XSLOPE's
       strength is the higher one where the top is lower.
+  Slide2, batch B (features the file holds that XSLOPE can represent)
+   B1. SUPPORTS: a grouted tieback's envelope is Slide2's force diagram point for
+       point; geosynthetics, end anchored supports and RSPile piles (Tutorials 06, 37).
+   B2. DISTRIBUTED LOADS, normal and vertical (Tutorials 02 and 12).
+   B3. RAPID DRAWDOWN by Duncan, Wright and Wong: line 2 and d = 64.1, psi = 24.4 from
+       c_R = 60, phi_R = 23 on phi' = 45 (Tutorial 17).
+   B4-B5. HOEK-BROWN as option hb, reproducing Slide2's mb, s, a (Tutorial 40), and
+       SHANSEP as option ratio (Tutorial 31).
+   B6. THE LEM METHOD from Slide2's methods, and the SEARCH WINDOW from its slope
+       limits and grid.
+   B7. A WEAK LAYER as a thin zone of its material (Tutorial 35).
+   B8. NORMAL RANDOM VARIABLES as the sigma columns (Tutorial 08).
+   B9-B11. MODEL NAMES in the scenario list, material COLORS, and a TRANSIENT water
+       table (Tutorials 17 and 19).
+   B12. All of it through the .xlsx writer and the loader.
   RS2
    13. THE PIEZOMETRIC LINE'S TYPE, from material-property token 67, against RS2's own
        solved nodal pore pressures.
@@ -272,7 +287,8 @@ def check_s2_shear_normal():
         fails.append(f"a Shear/Normal material imported as {m['option']!r}, not pow")
     else:
         pts = [(0, 0), (100, 60), (200, 98.5), (400, 161.7)]
-        worst = max(abs(m["pow_a"] * s ** m["pow_b"] + m["pow_c"] - t) for s, t in pts)
+        worst = max(abs(m["pow_a"] * (s + (m.get("pow_d") or 0.0)) ** m["pow_b"]
+                        + m["pow_c"] - t) for s, t in pts)
         if worst > 3.0:
             fails.append(f"the fitted power curve misses the function by {worst:.3g}")
     if not _has(cav, "soil2", "Shear/Normal function", "Shale Curve", "power curve"):
@@ -422,16 +438,19 @@ def check_s2_notes():
             if not _has(cav, *want):
                 fails.append(f"methods {code}: Sarma not named in the methods note")
     cases = [
-        ("Tutorial 35 Weak Layer 1.slmd", 1, ("weak layer", "NOT imported", "higher")),
+        ("Tutorial 35 Weak Layer 1.slmd", 1, ("weak layer", "APPROXIMATELY", "thick")),
         ("Tutorial 12 Excess Pore Pressure.slmd", 1, ("B-bar", "higher")),
         ("Tutorial 17 Rapid Drawdown.slmd", 1, ("rapid drawdown", "Duncan, Wright and "
-                                                "Wong", "full-pool", "higher")),
+                                                "Wong", "piezo line 2",
+                                                "Rapid drawdown ticked")),
+        ("Tutorial 13 Rapid Drawdown.slmd", 1, ("rapid drawdown", "B-bar", "full-pool",
+                                                "higher")),
         ("Tutorial 28 Seismic.slmd", 4, ("Newmark", "not imported")),
         ("Tutorial 26 Sarma Non-Vertical Slices.slmd", 2, ("non-vertical slices",)),
         ("Tutorial 08 Probabilistic Analysis.slmd", 0, ("probabilistic", "NOT imported")),
         ("Tutorial 09 Sensitivity Analysis.slmd", 0, ("sensitivity", "NOT imported")),
         ("Tutorial 33 Spatial Variability.slmd", 0, ("spatially variable",)),
-        ("Tutorial 06 Support.slmd", 2, ("support", "reinforce sheet", "LOWER")),
+        ("Tutorial 06 Support.slmd", 2, ("grouted tieback", "reinforce sheet", "Lp2")),
     ]
     for name, scen, words in cases:
         path = _tutorial(name)
@@ -458,6 +477,492 @@ def check_cp_layer_top_note():
                                         "by up to 24"):
         return [f"the sloping-top note reads {notes}"]
     return []
+
+
+# --------------------------------------------------------------------------------------
+# Batch B: a Slide2 model built here with supports, loads, a rapid drawdown, a weak
+# layer, search limits, random variables and colors
+# --------------------------------------------------------------------------------------
+
+_SLI_B = """model description:
+  version: 9.027
+  methods: {methods}
+  units: metric
+  seismic: 0
+  seismicv: 0
+  water: hu
+  direction: right to left
+  gammaw: 9.81
+  mode: {mode}
+  circularsearch: {csearch}
+  advanced_options: yes
+  advanced_options_type: {adv}
+  advanced_options_rdd_method: {rdd}
+  rdd_interpolation_method: 1
+  transient: no
+  design_selection: 0
+
+material types:
+  soil1 = type: 0 water: 1 wtable: 1 c: 5 phi: 30 uw: 19 hutype: 0 withru: 0 rd_undrained: 0
+  soil2 = type: 0 water: 1 wtable: 1 c: 0 phi: 45 uw: 20 hutype: 0 withru: 0 rd_undrained: 1 rd_type: 0 rd_cr: 60 rd_phir: 23
+  soil3 = type: 0 water: 1 wtable: 1 c: 0 phi: 12 uw: 18 hutype: 0 withru: 0
+{extra_mats}
+anchor types:
+  anchor1 = type: 2 fa: 0 sp: 2 cap: 100 pc: {pc} bst: 0 bs: 15 bt: 1 bl: 50 shear_cap_flag: 0 comp_cap_flag: 0 fo_flag: 1 fo_ang: 30
+  anchor2 = type: 4 fa: 1 ts: 40 fo_flag: 1 anch: 2 po_type: 1 po_adh: 2 po_fric: 30 cov_perc: 80 ss_mod: 1 conn_strength_depth_dep: 0 conn_strength: 30 gg_ue: 1
+  anchor3 = type: 1 fa: 0 sp: 1.5 cap: 50 fo_flag: 1 fo_ang: 30 ea_common_type: empty
+  anchor4 = type: 7 fa: 0 sp: 3 cap: 100 resistance_type: 2 rspile_filename: C:\\Data Files\\pile model.rspile2
+  anchor5 = type: 3 fa: 0 sp: 1 cap: 10
+
+pullout strengths:
+  anchor2:
+    soil1 = 2 30
+
+material properties:
+  Upper clay    red: 10  green: 20  blue: 30  has_hatch: 0
+  Lower clay    red: 40  green: 50  blue: 60  has_hatch: 0
+  Weak seam    red: 70  green: 80  blue: 90  has_hatch: 0
+  Tieback A    red: 0  green: 0  blue: 255
+  Geogrid B    red: 75  green: 0  blue: 130
+  Bar C    red: 0  green: 255  blue: 0
+  Pile D    red: 255  green: 0  blue: 255
+  Nail E    red: 255  green: 0  blue: 0
+
+vertices:
+  1 x: 0  y: 0
+  2 x: 40  y: 0
+  3 x: 40  y: 6
+  4 x: 0  y: 6
+  5 x: 40  y: 18
+  6 x: 20  y: 18
+  7 x: 0  y: 9
+  8 x: 40  y: 15
+  11 x: 0  y: 7
+  12 x: 40  y: 7
+  13 x: 5  y: 9
+  14 x: 35  y: 11
+
+cells:
+  1  vertices: [1,2,3] material: soil2
+  2  vertices: [1,3,4] material: soil2
+  3  vertices: [4,3,5] material: soil1
+  4  vertices: [4,5,6] material: soil1
+
+water table:
+  from_boreholes: 0  vertices: [7,8]
+
+drawdown line:
+  unique_id: {{BBBBBBBB-0000-0000-0000-000000000001}} vertices: [11,12]
+
+weak layers:
+{weak}
+exterior:
+  1  vertices: [1,2,5,6,4]
+
+anchors:
+  1 x1: 10 y1: 12 x2: 24.7721162951831 y2: 9.395277334996  material: anchor1 group_id: 1
+  2 x1: 13.3333333333333 y1: 14 x2: 30 y2: 14  material: anchor2 group_id: 2
+  3 x1: 16 y1: 15.6 x2: 30 y2: 13  material: anchor3 group_id: 3
+  4 x1: 30 y1: 18 x2: 30 y2: 2  material: anchor4 group_id: 4
+  5 x1: 6 y1: 9.6 x2: 20 y2: 8  material: anchor5 group_id: 5
+
+forces:
+  1 type: 0 x1: 35 y1: 18 x2: 25 y2: 18 angle: 270 load: 50 load2: 50 stage2: 0
+  2 type: 0 x1: 21 y1: 18 x2: 24 y2: 18 angle: 270 load: 10 load2: 10 stage2: 1
+  3 type: 0 x1: 36 y1: 18 x2: 39 y2: 18 angle: 90 load: 5 load2: 5 stage2: 0
+
+dist load group:
+  num: 3
+  begin: 0   end: 0
+  orient: 0   angle: 0   flip: 0 polyGUID: {{C1}}
+  type: 0   params: 1
+    50
+  begin: 1   end: 1
+  orient: 4   angle: 0   flip: 0 polyGUID: {{C2}}
+  type: 0   params: 1
+    10
+  begin: 2   end: 2
+  orient: 0   angle: 0   flip: 1 polyGUID: {{C3}}
+  type: 0   params: 1
+    5
+
+slope limits:
+  {limits}
+
+grids:
+  1: x1: 5 y1: 25  x2: 25 y2: 45  nx: 20 ny: 20 unique_id: {{G1}}
+
+material random vars:
+  num: 3
+    0, 0, 2, 1, 3, 3, 5, {{R1}}
+    0, 1, 3, 0, 5, 5, 30, {{R1}}
+    1, 2, 2, 0.5, 1.5, 1.5, 20, {{R2}}
+
+circular analysis:
+  slices: 30
+"""
+
+_WEAK_B = "  1 unique_id: {W1} vertices: [13,14]  id: 1 mat: soil3 suppress: 0\n"
+
+
+def _write_slim_b(td, stem, **kw):
+    """A .slim built from ``_SLI_B``; keyword arguments replace its parts."""
+    parts = dict(methods="8", mode="0", csearch="0", adv="2", rdd="0", pc="100",
+                 extra_mats="", weak=_WEAK_B,
+                 limits="x1: 0 y1: 6 x2: 12 y2: 13.2 x3: 20 y3: 18 x4: 40 y4: 18")
+    parts.update(kw)
+    path = os.path.join(td, stem + ".slim")
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr(stem + ".sli", _SLI_B.format(**parts))
+    return path
+
+
+def _slide2_force_diagram(s, L, cap, pc, bs, lb):
+    """Slide2's grouted tieback force at distance s from its head: in the free
+    length min(cap, pc, bs Lb); in the bonded length (the last lb, from the far end)
+    min(cap, pc + bs (s - Lf), bs (L - s))."""
+    lf = L - lb
+    if s <= lf:
+        return min(cap, pc, bs * lb)
+    return min(cap, pc + bs * (s - lf), bs * (L - s))
+
+
+def check_s2_supports():
+    """B1. Tiebacks, geosynthetics and end anchored supports onto the reinforce sheet,
+    RSPile piles onto the piles sheet; Tutorials 06 and 37."""
+    import math as _m
+    from xslope.fileio import reinforce_available_tension
+    fails = []
+    for pc in ("100", "60"):
+        with tempfile.TemporaryDirectory() as td:
+            sd, cav = _slide2(_write_slim_b(td, "sup" + pc, pc=pc))
+        rows = {r["label"]: r for r in sd["reinforcement_lines"]}
+        tb = rows.get("Tieback A")
+        if tb is None:
+            fails.append(f"pc {pc}: the grouted tieback was not imported")
+            continue
+        L = _m.dist((tb["x1"], tb["y1"]), (tb["x2"], tb["y2"]))
+        sp = tb["spacing"]
+        if (tb["type"], tb["dir"], tb["appl"], sp, tb["lp1"]) != ("tieback", "axial",
+                                                                 "active", 2.0, 0.0):
+            fails.append(f"pc {pc}: tieback came in as {tb['type']} {tb['dir']} "
+                         f"{tb['appl']} spacing {sp} Lp1 {tb['lp1']}")
+        worst = 0.0
+        for k in range(101):
+            s = L * k / 100
+            want = _slide2_force_diagram(s, L, 100.0, float(pc), 15.0, 0.5 * L) / sp
+            got = reinforce_available_tension(s, L - s, tb["t_max"], tb["lp1"],
+                                              tb["lp2"], tb["tend1"], tb["tend2"])
+            worst = max(worst, (want - got) if pc == "60" else abs(want - got))
+            if pc == "60" and got > want + 1e-9:
+                fails.append(f"pc 60: XSLOPE's tieback carries {got:.4g} at s = {s:.3g}, "
+                             f"above Slide2's {want:.4g}")
+                break
+        if pc == "100" and worst > 1e-9:
+            fails.append(f"the tieback envelope misses Slide2's force diagram by {worst:.3g}")
+        if pc == "60" and not _has(cav, "Tieback A", "plate capacity 60"):
+            fails.append("a tieback whose plate is weaker than its bond was not reported")
+    with tempfile.TemporaryDirectory() as td:
+        sd, cav = _slide2(_write_slim_b(td, "sup"))
+    rows = {r["label"]: r for r in sd["reinforcement_lines"]}
+    gg = rows.get("Geogrid B")
+    want_delta = _m.degrees(_m.atan(0.8 * _m.tan(_m.radians(30))))
+    if gg is None or gg["type"] != "geosynthetic" or gg["appl"] != "passive" or \
+            gg["dir"] != "axial" or not _close(gg["t_max"], 40.0) or \
+            not _close(gg["adhesion"], 1.6) or not _close(gg["delta"], want_delta) or \
+            not _close(gg["tend1"], 30.0) or gg["tend2"] != 0.0:
+        fails.append(f"the geosynthetic came in as {gg}")
+    if not _has(cav, "Geogrid B", "external loads"):
+        fails.append("a geosynthetic Slide2 loads with external loads was not reported")
+    bar = rows.get("Bar C")
+    if bar is None or bar["type"] != "anchor" or not _close(bar["t_max"], 50 / 1.5) \
+            or (bar["lp1"], bar["lp2"]) != (0.0, 0.0):
+        fails.append(f"the end anchored support came in as {bar}")
+    piles = sd.get("pile_lines") or []
+    if len(piles) != 1 or piles[0]["H"] is not None or piles[0]["S"] != 3.0 or \
+            piles[0]["label"] != "Pile D":
+        fails.append(f"the RSPile pile came in as {piles}")
+    if not _has(cav, "RSPile", "pile model.rspile2", "H, the force"):
+        fails.append("the RSPile pile's note does not name its RSPile model and H")
+    if "Nail E" in rows or not _has(cav, "Nail E", "NOT imported", "lower"):
+        fails.append("a support type the import does not read was imported or not named")
+    if sd.get("reinforce_lines") is None or len(sd["reinforce_lines"]) != 3:
+        fails.append("the LEM point lists were not built for the imported lines")
+
+    t06 = _tutorial("Tutorial 06 Support.slmd")
+    if t06:
+        sd, cav = _slide2(t06, 2)
+        rl = sd["reinforcement_lines"]
+        if len(rl) != 5 or not all(_close(r["t_max"], 100.0) and
+                                   _close(r["lp2"], 100.0 / 15.0) and r["lp1"] == 0.0
+                                   for r in rl):
+            fails.append("Tutorial 06's five tiebacks did not import as Tmax 100, "
+                         "Lp2 6.67")
+        if _slide2(t06, 1)[0]["reinforcement_lines"]:
+            fails.append("Tutorial 06's No Support scenario imported a support")
+    t37 = _tutorial("Tutorial 37 Geotextile Retaining Wall.slmd")
+    if t37:
+        sd, cav = _slide2(t37)
+        rl = sd["reinforcement_lines"]
+        ts = sorted({round(r["t_max"], 3) for r in rl})
+        if len(rl) != 16 or ts != [42.78, 71.868, 111.246] or \
+                not all(r["appl"] == "passive" and _close(r["delta"], 41.0)
+                        and r["tend1"] == r["t_max"] for r in rl):
+            fails.append("Tutorial 37's 16 geosynthetics did not import with their "
+                         "strengths, Delta 41 and the connection at the face")
+    return fails
+
+
+def check_s2_loads():
+    """B2. Distributed loads onto the dloads sheet with the same Direction."""
+    fails = []
+    with tempfile.TemporaryDirectory() as td:
+        sd, cav = _slide2(_write_slim_b(td, "loads"))
+    blocks = [[(p["X"], p["Y"], p["Normal"]) for p in b] for b in sd["dloads"]]
+    want = [[(25.0, 18.0, 50.0), (35.0, 18.0, 50.0)], [(21.0, 18.0, 10.0), (24.0, 18.0, 10.0)]]
+    if blocks != want or sd.get("dload_dirs") != ["normal", "vertical"]:
+        fails.append(f"loads came in as {blocks} {sd.get('dload_dirs')}")
+    if not _has(cav, "excess pore pressure", "B-bar"):
+        fails.append("a load Slide2 marks as causing excess pore pressure was not named")
+    if not _has(cav, "load 3", "pulling away", "NOT imported"):
+        fails.append("a reversed load was not reported")
+    if sd.get("water_loads") != "auto":
+        fails.append("water loads did not stay auto beside Slide2's own loads")
+    t02 = _tutorial("Tutorial 02 Materials and Loading.slmd")
+    if t02:
+        sd, _ = _slide2(t02)
+        if [[(p["X"], p["Y"], p["Normal"]) for p in b] for b in sd["dloads"]] != \
+                [[(70.0, 40.0, 50.0), (80.0, 40.0, 50.0)]] or sd["dload_dirs"] != ["normal"]:
+            fails.append("Tutorial 02's 50 kPa normal load did not import")
+    t12 = _tutorial("Tutorial 12 Excess Pore Pressure.slmd")
+    if t12:
+        sd, _ = _slide2(t12, 2)
+        if sd["dload_dirs"] != ["vertical"] or sd["dloads"][0][0]["Normal"] != 10.0:
+            fails.append("Tutorial 12's 10 kPa vertical load did not import")
+    return fails
+
+
+def check_s2_rapid_drawdown():
+    """B3. Duncan, Wright and Wong: line 2 and the Kc = 1 envelope; Tutorial 17."""
+    fails = []
+    with tempfile.TemporaryDirectory() as td:
+        sd, cav = _slide2(_write_slim_b(td, "rdd"))
+        sd_bb, cav_bb = _slide2(_write_slim_b(td, "rdd3", rdd="3"))
+        sd_lk, cav_lk = _slide2(_write_slim_b(td, "rdd2", rdd="2"))
+    m = sd["materials"]
+    if sd["piezo_line2"] != [(0.0, 7.0), (40.0, 7.0)] or sd["piezo_phreatic2"]:
+        fails.append(f"the drawdown line came in as {sd['piezo_line2']}")
+    if not (abs(m[1]["d"] - 64.1) < 0.05 and abs(m[1]["psi"] - 24.4) < 0.05):
+        fails.append(f"c_R 60, phi_R 23 on phi' 45 gave d {m[1]['d']}, psi {m[1]['psi']}; "
+                     f"Duncan, Wright and Brandon give 64.1 and 24.4")
+    if m[0]["d"] or m[0]["psi"]:
+        fails.append("a drained material was given d and psi")
+    if not _has(cav, "Rapid drawdown ticked") or not _has(cav, "VandenBerge"):
+        fails.append("the rapid drawdown notes are missing")
+    if sd_bb["piezo_line2"] or not _has(cav_bb, "B-bar", "NOT imported"):
+        fails.append("a B-bar drawdown was imported as Duncan, Wright and Wong")
+    if not sd_lk["piezo_line2"] or not _has(cav_lk, "Lowe and Karafiath", "all three"):
+        fails.append("a Lowe and Karafiath drawdown did not import with its note")
+    t17 = _tutorial("Tutorial 17 Rapid Drawdown.slmd")
+    if t17:
+        got = []
+        for k in (1, 2, 3):
+            sd, _ = _slide2(t17, k)
+            got.append((tuple(sd["piezo_line"]), tuple(sd["piezo_line2"]),
+                        round(sd["materials"][0]["d"], 3), round(sd["materials"][0]["psi"], 3)))
+        if got[0][1] != ((0.0, 37.0), (260.0, 37.0)) or len(set(got)) != 1 or \
+                abs(got[0][2] - 64.1) > 0.05:
+            fails.append(f"Tutorial 17's three drawdown models imported as {got}")
+        if _slide2(t17, 0)[0]["piezo_line2"]:
+            fails.append("Tutorial 17's full-pool model imported a drawdown line")
+    return fails
+
+
+def check_s2_hoek_brown_shansep():
+    """B4-B5. Hoek-Brown as option hb; SHANSEP as option ratio; Tutorials 40 and 31."""
+    from xslope.slide2 import _hb_invert
+    from xslope.hoekbrown import hb_constants
+    fails = []
+    mats = ("  soil4 = type: 8 water: 1 wtable: 0 mb: 1.67677248751797 s: "
+            "0.00386592013947281 a: 0.505733559924319 sigc: 58000 uw: 27 hutype: 0\n"
+            "  soil5 = type: 18 water: 1 wtable: 1 uw: 19 hutype: 0 shansepA: 0 "
+            "shansepS: 0.25 shansepm: 0.8 shansepmd: 0\n"
+            "  soil6 = type: 18 water: 1 wtable: 1 uw: 19 hutype: 0 shansepA: 0 "
+            "shansepS: 0.25 shansepm: 0.8 shansepmd: 1\n")
+    from xslope.slide2 import _strength
+    f4, _, _, n4, _ = _strength("rock", dict(re.findall(r"(\w+):\s*(\S+)", mats.splitlines()[0])),
+                                hb=({"gsi": "50", "mi": "10", "disturbance": "0",
+                                     "use_gsi_mi_d": "1"}, {}, {}, {}))
+    if (f4["option"], f4["hb_sci"], f4["hb_gsi"], f4["hb_mi"], f4["hb_d"]) != \
+            ("hb", 58000.0, 50.0, 10.0, 0.0) or n4:
+        fails.append(f"Hoek-Brown came in as {f4} with notes {n4}")
+    f5, _, _, n5, _ = _strength("clay", dict(re.findall(r"(\w+):\s*(\S+)", mats.splitlines()[1])))
+    if (f5["option"], f5["cp"], f5["c"]) != ("ratio", 0.25, 0.0) or \
+            not _has(n5, "overconsolidation", "lower"):
+        fails.append(f"SHANSEP came in as {f5}")
+    f6, _, _, n6, _ = _strength("clay", dict(re.findall(r"(\w+):\s*(\S+)", mats.splitlines()[2])))
+    if f6["option"] != "mc" or f6["c"] or not _has(n6, "material-dependent", "no strength"):
+        fails.append("a SHANSEP material with lift factors was not refused")
+    for g, mi, d in ((50.0, 10.0, 0.0), (35.0, 17.0, 0.7), (80.0, 5.0, 1.0)):
+        inv = _hb_invert(*[float(v) for v in hb_constants(g, mi, d)])
+        if inv is None or max(abs(a - b) for a, b in zip(inv, (g, mi, d))) > 1e-6:
+            fails.append(f"mb, s, a of GSI {g}, mi {mi}, D {d} inverted to {inv}")
+    t40 = _tutorial("Tutorial 40 Damage Regions (initial).slmd")
+    if t40:
+        sd, cav = _slide2(t40)
+        m = sd["materials"][0]
+        if (m["option"], m["hb_sci"], m["hb_gsi"], m["hb_mi"], m["hb_d"]) != \
+                ("hb", 58000.0, 50.0, 10.0, 0.0) or _has(cav, "differ from the ones"):
+            fails.append("Tutorial 40's rock mass did not import as hb 58000/50/10/0 "
+                         "reproducing Slide2's mb, s and a")
+        sd, cav = _slide2(_tutorial("Tutorial 40 Damage Regions (final).slmd"))
+        if sd["materials"][0]["option"] != "hb" or not _has(cav, "damage polyline"):
+            fails.append("Tutorial 40's varying D was not reported")
+    t31 = _tutorial("Tutorial 31 Staged Embankment on Clay - SHANSEP method long term.slmd")
+    if t31:
+        sd, cav = _slide2(t31)
+        clay = sd["materials"][0]
+        if (clay["option"], clay["cp"]) != ("ratio", 0.5) or \
+                not _has(cav, "from 1 to 3"):
+            fails.append("Tutorial 31's long-term clay did not import as ratio 0.5")
+    return fails
+
+
+def check_s2_methods_window():
+    """B6. The LEM method cell, and the search window from slope limits and grid."""
+    from xslope.slide2 import _lem_method
+    fails = []
+    for val, want in ((8, "spencer"), (2, "bishop"), (6, "all"), (648, "all"),
+                      (512, None), (128, "mprice")):
+        if _lem_method(val)[0] != want:
+            fails.append(f"methods {val} set LEM method {_lem_method(val)[0]!r}, not {want!r}")
+    with tempfile.TemporaryDirectory() as td:
+        sd, cav = _slide2(_write_slim_b(td, "win"))
+        sd1, _ = _slide2(_write_slim_b(td, "win1", limits="x1: 2 y1: 7.2 x2: 38 y2: 18",
+                                       csearch="2"))
+    sw = sd.get("search_window") or {}
+    want = {"entry_x_min": 20.0, "entry_x_max": 40.0, "exit_x_min": 0.0, "exit_x_max": 12.0,
+            "center_box_x_min": 5.0, "center_box_x_max": 25.0,
+            "center_box_y_min": 25.0, "center_box_y_max": 45.0}
+    if sw != want or sd.get("lem_method") != "spencer":
+        fails.append(f"two sets of limits and a grid came in as {sw}")
+    if sd1.get("search_window") != {"entry_x_min": 2.0, "entry_x_max": 38.0,
+                                    "exit_x_min": 2.0, "exit_x_max": 38.0}:
+        fails.append(f"one set of limits (auto refine) came in as {sd1.get('search_window')}")
+    t28 = _tutorial("Tutorial 28 Seismic.slmd")
+    if t28:
+        sd, _ = _slide2(t28, 1)
+        if sd.get("lem_method") != "spencer" or (sd.get("search_window") or {}).get(
+                "exit_x_max") != 70.0:
+            fails.append("Tutorial 28's Spencer and slope limits did not import")
+    return fails
+
+
+def check_s2_weak_layers():
+    """B7. A weak layer as a thin zone of its material under the line; Tutorial 35."""
+    fails = []
+    with tempfile.TemporaryDirectory() as td:
+        sd, cav = _slide2(_write_slim_b(td, "weak"))
+        sd0, _ = _slide2(_write_slim_b(td, "noweak", weak=""))
+    names = [m["name"] for m in sd["materials"]]
+    weak = [p for p in sd["polygons"] if names[p["mat_id"]] == "Weak seam"]
+    area = sum(p["polygon"].area for p in weak)
+    t = 0.18                                  # 1% of the model's height, 18
+    want = 30.0 * t                           # the line runs 30 across the zone
+    if not weak or abs(area - want) > 1e-6 * want:
+        fails.append(f"the weak seam's zone has area {area}, expected {want}")
+    if any(p["polygon"].interiors for p in sd["polygons"]) or \
+            abs(sum(p["polygon"].area for p in sd["polygons"])
+                - sum(p["polygon"].area for p in sd0["polygons"])) > 1e-6:
+        fails.append("carving the weak layer changed the model's area or left a hole")
+    if not _has(cav, "Weak seam", "0.18 thick", "APPROXIMATELY"):
+        fails.append("the weak layer's note does not give its thickness")
+    for name, k, n in (("Tutorial 35 Weak Layer 1.slmd", 1, 1),
+                       ("Tutorial 35 Weak Layer 2.slmd", 0, 3)):
+        path = _tutorial(name)
+        if path:
+            sd, cav = _slide2(path, k)
+            mats = [m["name"] for m in sd["materials"]]
+            zones = [p for p in sd["polygons"]
+                     if mats[p["mat_id"]] in ("weak layer", "Lining")]
+            if len(zones) < n:
+                fails.append(f"{name}: {len(zones)} weak-layer zone(s), expected {n}")
+    return fails
+
+
+def check_s2_random_variables():
+    """B8. Normal random variables as the sigma columns; Tutorial 08."""
+    fails = []
+    with tempfile.TemporaryDirectory() as td:
+        sd, cav = _slide2(_write_slim_b(td, "rv"))
+    m = sd["materials"]
+    if (m[0]["sigma_c"], m[0]["sigma_phi"], m[1]["sigma_gamma"]) != (1.0, 0.0, 0.5):
+        fails.append(f"sigma columns came in as {m[0]['sigma_c']}, {m[0]['sigma_phi']}, "
+                     f"{m[1]['sigma_gamma']}")
+    if not _has(cav, "friction angle", "not Normal", "NOT imported"):
+        fails.append("a non-Normal random variable was not named")
+    t08 = _tutorial("Tutorial 08 Probabilistic Analysis.slmd")
+    if t08:
+        m = _slide2(t08)[0]["materials"][0]
+        if (m["sigma_c"], m["sigma_phi"], m["sigma_gamma"]) != (1.0, 3.0, 0.5):
+            fails.append("Tutorial 08's standard deviations did not import as 1, 3, 0.5")
+    return fails
+
+
+def check_s2_names_colors_transient():
+    """B9-B11. Model names in the scenario list, colors, and a transient water table."""
+    from xslope.slide2 import read_slide2, list_scenarios, slide2_style
+    fails = []
+    with tempfile.TemporaryDirectory() as td:
+        path = _write_slim_b(td, "col")
+        style = slide2_style(read_slide2(path))
+    if style != {"materials": {"0": {"color": "#0a141e"}, "1": {"color": "#28323c"},
+                               "2": {"color": "#46505a"}}}:
+        fails.append(f"colors came in as {style}")
+    t17 = _tutorial("Tutorial 17 Rapid Drawdown.slmd")
+    if t17:
+        d = read_slide2(t17)
+        names = [s["name"] for s in list_scenarios(d)]
+        if len(set(names)) != 4 or names[1] != "Drawdown - Duncan Wright Wong: Master Scenario":
+            fails.append(f"Tutorial 17's scenarios list as {names}")
+        if not _has(_slide2(t17, names[3])[1], "Army Corps"):
+            fails.append("selecting a scenario by its listed name failed")
+    t28 = _tutorial("Tutorial 28 Seismic.slmd")
+    if t28 and [s["name"] for s in list_scenarios(read_slide2(t28))][1] != "No Seismic":
+        fails.append("a one-model file's scenario names changed")
+    t19 = _tutorial("Tutorial 19 Transient + Slope Stability.slmd")
+    if t19:
+        sd, cav = _slide2(t19)
+        if len(sd["piezo_line"]) < 2 or not all(m["u"] == "piezo" for m in sd["materials"]) \
+                or not _has(cav, "MAY BE WRONG", "Stage 5", "50 days"):
+            fails.append("Tutorial 19's last-stage water table did not import")
+    return fails
+
+
+def check_s2_round_trip():
+    """B12. Everything batch B imports survives the .xlsx writer and the loader."""
+    from xslope.slide2 import import_slmd
+    from xslope.fileio import load_slope_data
+    fails = []
+    with tempfile.TemporaryDirectory() as td:
+        path = _write_slim_b(td, "rt")
+        sd, _ = _slide2(path)
+        xlsx = os.path.join(td, "rt.xlsx")
+        _quiet(import_slmd, path, None, xlsx)
+        rd = _quiet(load_slope_data, xlsx)
+    for key in ("lem_method", "search_window", "dload_dirs", "piezo_line2"):
+        if rd.get(key) != sd.get(key) and not (key == "piezo_line2" and
+                                               [tuple(p) for p in rd[key]] == sd[key]):
+            fails.append(f"{key} did not survive the round trip: {rd.get(key)}")
+    def key(r):        # the writer keeps ten significant figures
+        return (r["label"], round(r["t_max"], 6),
+                round(r["lp2"], 6) if r["lp2"] == r["lp2"] else None,
+                r["dir"], r["appl"], r["spacing"])
+    a = [key(r) for r in sd["reinforcement_lines"]]
+    b = [key(r) for r in rd["reinforcement_lines"]]
+    if a != b or len(rd.get("pile_lines") or []) != 1:
+        fails.append(f"supports did not survive the round trip: {b}")
+    return fails
 
 
 # --------------------------------------------------------------------------------------
@@ -901,6 +1406,15 @@ CHECKS = [
     ("7-10. Slide2 names, gamma_sat, phi_b, slices", check_s2_materials),
     ("11. Slide2 notes", check_s2_notes),
     ("12. layer-top note direction", check_cp_layer_top_note),
+    ("B1. Slide2 supports", check_s2_supports),
+    ("B2. Slide2 distributed loads", check_s2_loads),
+    ("B3. Slide2 rapid drawdown", check_s2_rapid_drawdown),
+    ("B4-B5. Slide2 Hoek-Brown and SHANSEP", check_s2_hoek_brown_shansep),
+    ("B6. Slide2 LEM method and search window", check_s2_methods_window),
+    ("B7. Slide2 weak layers", check_s2_weak_layers),
+    ("B8. Slide2 random variables", check_s2_random_variables),
+    ("B9-B11. Slide2 names, colors, transient", check_s2_names_colors_transient),
+    ("B12. Slide2 batch B round trip", check_s2_round_trip),
     ("13. RS2 piezometric line Type", check_rs2_piezo_type),
     ("14. RS2 model in MPa", check_rs2_mpa),
     ("15. RS2 total-head ponded water", check_rs2_total_head),

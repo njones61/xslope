@@ -15325,14 +15325,14 @@ def run_gsz_import_test(test):
             if any("NO pore pressure" in c for c in scav):
                 problems.append("the coupled export still reports the model as dry")
             # It must round-trip as a file: geometry and materials survive alongside the
-            # new block. (Our reader does not read a spatial function back — it reports
-            # it, loudly — so this proves the file, not the field.)
+            # new block. (The import reads the spatial function back as a field and names
+            # it in a note; this proves the file, not the field.)
             sback, sbcav = gsz_to_slope_data(read_gsz(seep_out), 1)
             if len(sback["polygons"]) != len(sd_seep["polygons"]):
                 problems.append("the coupled export lost zones")
             if not any("3DFunction" in c for c in sbcav):
-                problems.append("re-importing the coupled export did not report that its "
-                                "spatial pore-pressure function cannot be read back")
+                problems.append("re-importing the coupled export did not report its "
+                                "spatial pore-pressure function")
 
         # Reinforcement across the export round trip: an anchor's bond length, Appl =
         # passive (GeoStudio's F of S dependence) and an anchor's shear force, which
@@ -16845,7 +16845,7 @@ def run_slide2_water_corpus_test(test):
     """Every Slide2 tutorial model in the local corpus, on the water-load handover.
 
     Slide2 has one water statement and one treatment: the water table is a water
-    definition, so every scenario imports auto with an empty dloads sheet, and what
+    definition, so every scenario imports auto with only Slide2's own loads on the dloads sheet, and what
     the engine derives is what the import used to synthesise, vertex for vertex.
     Skips cleanly (0.0, None) when the local corpus is absent.
     """
@@ -16879,9 +16879,13 @@ def run_slide2_water_corpus_test(test):
             if sd.get("water_loads") != "auto":
                 problems.append(f"{label}: imported "
                                 f"{sd.get('water_loads')!r}, expected 'auto'")
-            if sd["dloads"]:
+            scen = d["scenarios"][sc["index"]]
+            n_loads = sum(1 for ln in scen["sections"].get("forces", [])
+                          if re.search(r"\bload:", ln))
+            if len(sd["dloads"]) > n_loads:
                 problems.append(f"{label}: imported {len(sd['dloads'])} distributed "
-                                f"load(s); a Slide2 import writes none")
+                                f"load(s) for Slide2's {n_loads}; a Slide2 import "
+                                f"writes no water load")
             synth = ponded_water_dload(sd["ground_surface"],
                                        sd.get("piezo_line") or [], sd["gamma_water"])
             if not synth:

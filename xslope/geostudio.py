@@ -37,21 +37,24 @@ slip-surface definition — see ``gsz_to_slope_data``).
 
 Only what SLOPE/W and xslope have in common is imported -- regions, materials
 (Mohr-Coulomb and undrained; SHANSEP as ``ratio``; S=f(depth) as ``cp``; Hoek-Brown as
-``hb``; bedrock and high strength as ``elastic``; the unsaturated friction angle as
-``phi_b``, with the suction cap as ``s_cap``), the piezometric surface (with SLOPE/W's
-phreatic correction where the analysis applies it), Ru, water above ground, a solved
-SEEP/W field, a staged rapid drawdown (both piezometric surfaces and the drawdown
+``hb``; a shear-normal curve as ``hb`` where it is a Hoek-Brown envelope and as a fitted
+``pow`` otherwise; bedrock and high strength as ``elastic``; the unsaturated friction
+angle as ``phi_b``, with the suction cap as ``s_cap``), the piezometric surface (with
+SLOPE/W's phreatic correction where the analysis applies it), Ru, water above ground, a
+solved SEEP/W field, a spatial pore-pressure function (as a seepage field on the
+function's points), a staged rapid drawdown (both piezometric surfaces and the drawdown
 strengths), a separate unit weight above the water table, surcharges (vertical or
 normal) and line loads, reinforcement and piles, the tension crack line, both seismic
-coefficients, the analysis method and number of slices, and the solved critical
-circle (cut at SLOPE/W's entry and exit points where the circle runs on past them).
+coefficients, the analysis method and number of slices, SLOPE/W's search limits (as the
+search window), and the solved critical surface: its circle (cut at SLOPE/W's entry and
+exit points where the circle runs on past them), or, where the critical surface is not
+a circle XSLOPE can build, the slip surface itself from SLOPE/W's saved slices.
 Everything else is reported as a caveat rather than silently dropped: unsupported
-strength models, unsupported pore-pressure options (B-bar and spatial functions),
-pore-air pressure and suction strength from a water-content function, partial
-factors, SLOPE/W's search definition and an optimized or non-circular critical
-surface, weak surfaces, a tension crack defined by an angle, a crack line of varying
-depth, a staged pseudo-static analysis, sensitivity settings and the finite element
-stress methods.
+strength models, unsupported pore-pressure options (B-bar), pore-air pressure and
+suction strength from a water-content function, partial factors, the parts of a search
+the window cannot hold, weak surfaces, a tension crack defined by an angle, a crack
+line of varying depth, a staged pseudo-static analysis, sensitivity settings and the
+finite element stress methods.
 """
 
 import csv
@@ -65,7 +68,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 
 import numpy as np
-from shapely.geometry import Polygon
+from shapely.geometry import LineString, Polygon
 
 from .fileio import (build_ground_surface_from_polygons, cp_from_layer_top,
                      main_sheet_cell)
@@ -398,10 +401,21 @@ def read_gsz(path):
         fid = _text(fn, "ID")
         if fid is None:
             continue
+        # SLOPE/W also stores the mesh it interpolates a function on: <Nodes> (the
+        # first slot empty, so the 1-based element IDs index the list directly) and
+        # <Elements>, quadrilaterals and triangles through the points. Not every file
+        # writes it.
         fn3ds[int(fid)] = {
             "name": _text(fn, "Name", ""), "output": _text(fn, "OutputType", ""),
+            "model": _text(fn, "Model", ""),
             "points": [(float(p.get("X")), float(p.get("Y")), float(p.get("Z")))
-                       for p in fn.findall("./Points/Points_")]}
+                       for p in fn.findall("./Points/Points_")],
+            "nodes": [(float(n.get("X")), float(n.get("Y")))
+                      if n.get("X") is not None and n.get("Y") is not None else None
+                      for n in fn.findall("./Nodes/Nodes_")],
+            "elements": [[int(i) for i in e.get("ID").split(",") if i.strip()]
+                         if e.get("ID") else None
+                         for e in fn.findall("./Elements/Elements_")]}
 
     # Boundary-condition library. The hydraulic ones encode their type in an
     # expression string, e.g. HydHeadvsTime(Variability=Constant,Value=8) or
@@ -438,6 +452,8 @@ def read_gsz(path):
         water[int(_text(w, "AnalysisID"))] = {
             "gamma_water": _num(entry, "UnitWaterWeight", _GAMMA_W_METRIC),
             "option": _text(entry.find("ResultInputInfo"), "Option", "None"),
+            # The function a 3DFunction option reads, e.g. "3DFns-1" for Fn3D ID 1.
+            "data": _text(entry.find("ResultInputInfo"), "DataGGID", ""),
         }
 
     # Reinforcement product library (top level, shared across analyses).
@@ -709,7 +725,7 @@ _ENTRY_ELEMENTS = {
     "Convergence": None,
     "InitialInputInfo": None,
     "ResultInputInfo": None,
-    "SlipSurface": None,           # the search — reported separately, deliberately skipped
+    "SlipSurface": None,           # the search: imported as the search window
     "ReinforcementLines": None,
     "LineLoadPoints": None,
     "Control": None,               # switches; each is checked against _CONTROL_HANDLED
@@ -790,6 +806,8 @@ _SURFACE_WORDS = {
     "specified": "a fully specified surface",
     "automatic": "a surface from SLOPE/W's automatic search",
     "optimized": "an optimized surface",
+    "axis": "a surface of a search about a moment axis, whose saved slices are not "
+            "one circle",
     "unknown": "a surface from a search XSLOPE does not recognize",
 }
 
@@ -837,6 +855,10 @@ _MODEL_FIELDS = {
     # placeholders; HoekBrownMB and HoekBrownS are its original (a = 0.5) form.
     "HoekBrown": {"UniaxialCompressiveStrength", "IsHoekBrownDerivedCalc",
                   "HoekBrownMB", "HoekBrownS"},
+    # A shear-normal material keeps the c' and phi' of its earlier model; the curve
+    # alone gives its strength (the power-curve fit to the curve alone reproduces
+    # SLOPE/W's answers on its Material Model Shear Normal example).
+    "ShearNormalFn": {"StrengthFnNum", "CohesionPrime", "PhiPrime"},
     "MohrCoulombSpatial": {"TauSigmaRatio", "CohesionPrime", "PhiPrime",
                            "SlopeCohesionModel",
                            "SlopePhiModel", "SlopeWeightModel", "CohesionFnNum",
@@ -988,7 +1010,35 @@ def _strength(src, mfns=None, sfns=None, fn3ds=None):
                 f"sigma_ci = {sci:.6g} and D = 0. The points cannot separate sigma_ci, "
                 f"m_i and D: other combinations give the same envelope, so D was set "
                 f"to 0"], False
-        # Any other curve: the fallback below, as for a model XSLOPE does not have.
+        # Any other curve: XSLOPE's power curve, fitted by least squares
+        # (_power_curve_fit). On SLOPE/W's Material Model Shear Normal example the fit
+        # moves XSLOPE from 10% above SLOPE/W to within 0.1% on its 12 most critical
+        # circles; its Rock Joint example's "Power curve" and "Barton and Choubey"
+        # curves fit to within 0.05% of their peak strength.
+        pts = (fn or {}).get("points") or []
+        expr = (fn or {}).get("function") or ""
+        fit = (_power_curve_fit(pts) if "OutputParam=ShearStress" in expr
+               and "InputParam=NormalStress" in expr else None)
+        if fit is not None:
+            a, b, cc, d, rms, worst, at, tau_at = fit
+            fname = fn["name"] or f"function {int(f('StrengthFnNum'))}"
+            lo, hi = min(p[0] for p in pts), max(p[0] for p in pts)
+            peak = max(p[1] for p in pts)
+            return {"option": "pow", "c": 0.0, "phi": 0.0, "pow_a": a, "pow_b": b,
+                    "pow_c": cc, "pow_d": d}, [
+                f"material '{name}' uses SLOPE/W's shear-normal strength function "
+                f"'{fname}', a curve through {len(pts)} points from a normal stress of "
+                f"{lo:g} to {hi:g}. XSLOPE has no tabulated strength, so it was imported "
+                f"as the power curve (option pow) fitted to those points by least "
+                f"squares: tau = {a:.5g} x (sigma + {d:.5g})^{b:.5g} + {cc:.5g}. The fit "
+                f"differs from the points by {rms:.3g} root mean square and by "
+                f"{worst:.3g} at most ({100 * worst / peak:.2g}% of the curve's peak "
+                f"strength), at a normal stress of {at:g}, where the curve gives "
+                f"{tau_at:.4g}. Between its points SLOPE/W follows a spline through "
+                f"them, and beyond its last point XSLOPE's curve keeps rising"
+                ] + unread(), False
+        # A curve that cannot be fitted: the fallback below, as for a model XSLOPE
+        # does not have.
 
     # Three SLOPE/W models whose strength depends on the slice base's inclination, which
     # xslope has no form of. Each is named for what it is.
@@ -1207,6 +1257,61 @@ def _hoek_brown_fit(fn):
 _HB_FIT_CACHE = {}
 
 
+def _power_curve_fit(points):
+    """XSLOPE's power curve, tau = a (sigma + d)^b + c, fitted by least squares to the
+    points of a SLOPE/W shear-normal curve: ``(a, b, c, d, rms, worst,
+    sigma_at_worst, tau_at_worst)``, or None when there are too few points to fit.
+
+    It starts from the Slide2 import's fit (``slide2._fit_power_curve``: d = 0, the
+    points at zero or positive normal stress) and frees d. The shift matters for a
+    curve that starts at the origin. With d = 0 the curve's slope grows without limit
+    toward zero normal stress, and XSLOPE's solvers, which take each slice's strength
+    as the curve's tangent at its normal stress, are driven off it: on SLOPE/W's
+    Material Model Shear Normal example the d = 0 fit puts XSLOPE 18% below SLOPE/W
+    on its circles (34% on the critical one; Bishop's m_alpha reaches -19 at three
+    slices), where the shifted fit is within 0.1% (1.5% on the critical one). The fit
+    kept is whichever of the two lies closer to the points."""
+    from scipy.optimize import least_squares
+    from .slide2 import _fit_power_curve
+    pts = sorted((float(s), float(t)) for s, t in points)
+    if len(pts) < 3:
+        return None
+    sn = np.array([p[0] for p in pts])
+    tau = np.array([p[1] for p in pts])
+    d_lo = max(0.0, -float(sn.min()))
+    scale = max(1.0, float(sn.max() - sn.min()))
+
+    def resid(q):
+        a, b, c, d = np.exp(q[0]), q[1], q[2], q[3]
+        return a * np.maximum(sn + d, 0.0) ** b + c - tau
+
+    cands = []
+    seed = _fit_power_curve(pts)
+    if seed is not None and d_lo == 0.0:
+        a0, b0, c0 = seed[0], seed[1], seed[2]
+        if a0 > 0:
+            cands.append((np.log(a0), b0, c0, 0.0))
+    starts = list(cands) + [(np.log(max(float(tau.max()), 1e-6)), 0.5, 0.0,
+                             d_lo + k * scale) for k in (0.01, 0.1, 1.0)]
+    lb = [-50.0, 0.05, -np.inf, d_lo]
+    ub = [50.0, 1.5, np.inf, d_lo + 100.0 * scale]
+    for x0 in starts:
+        x0 = [min(max(v, lo), hi) for v, lo, hi in zip(x0, lb, ub)]
+        try:
+            r = least_squares(resid, x0, bounds=(lb, ub), max_nfev=4000)
+            cands.append(tuple(r.x))
+        except Exception:                                  # noqa: BLE001
+            continue
+    if not cands:
+        return None
+    best = min(cands, key=lambda q: float(np.sum(resid(q) ** 2)))
+    res = resid(best)
+    k = int(np.argmax(np.abs(res)))
+    return (float(np.exp(best[0])), float(best[1]), float(best[2]), float(best[3]),
+            float(np.sqrt(np.mean(res ** 2))), float(abs(res[k])), float(sn[k]),
+            float(tau[k]))
+
+
 def _spatial_mc(name, s, f, sfns, fn3ds):
     """``(fields, notes)`` for SLOPE/W's Spatial Mohr-Coulomb material.
 
@@ -1398,6 +1503,149 @@ def _entry_exit_arc(ground_surface, xo, yo, r, ranges):
     arc = [(xa, ya + stub)] + arc + [(xb, yb + stub)]
     entry, exit_ = (xa, xb) if ya >= yb else (xb, xa)
     return arc, (entry, exit_), (x_lo, x_hi)
+
+
+def _column_bases(cols):
+    """The base of a saved slip, left to right, from the rows of its column file:
+    ``(points, (top_left, top_right))``, or None when the columns do not join up.
+
+    SLOPE/W saves the slices of the slips it reports in ``column_<SlipNum>.csv``. A
+    GeoStudio 2025 file gives each column's base corners (XLeft, YBackBotLeft,
+    XRight, YBackBotRight) and its top corners; an older one gives the base's center
+    (X, Y), the column width and the base inclination BotAlphaX, the angle whose
+    tangent is the base's dy/dx (on SLOPE/W's Block Specified example the two forms
+    agree to the last digit). Consecutive columns share a corner, so the corners are
+    the slip surface SLOPE/W solved, vertex for vertex. Points that lie on the line
+    through their neighbors (to 1e-7 of the surface's span) are dropped, which leaves
+    a block surface as its few straight legs and an optimized one as its vertices.
+    The top corners at the two ends say whether an end lies on the ground or below
+    it (at the bottom of a tension crack)."""
+    rows = []
+    try:
+        if cols and "XLeft" in cols[0]:
+            for c in cols:
+                rows.append((float(c["XLeft"]), float(c["YBackBotLeft"]),
+                             float(c["XRight"]), float(c["YBackBotRight"]),
+                             float(c["YBackTopLeft"]), float(c["YBackTopRight"])))
+        else:
+            for c in cols:
+                x, y, w = float(c["X"]), float(c["Y"]), float(c["ColumnWidth"])
+                tb, tt = math.tan(float(c["BotAlphaX"])), math.tan(float(c["TopAlphaX"]))
+                g = float(c["GroundSurfaceY"])
+                rows.append((x - w / 2, y - w / 2 * tb, x + w / 2, y + w / 2 * tb,
+                             g - w / 2 * tt, g + w / 2 * tt))
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not rows:
+        return None
+    rows.sort(key=lambda r: r[0])
+    span = max(1.0, rows[-1][2] - rows[0][0])
+    if any(math.hypot(a[2] - b[0], a[3] - b[1]) > 1e-6 * span
+           for a, b in zip(rows, rows[1:])):
+        return None
+    pts = [(r[0], r[1]) for r in rows] + [(rows[-1][2], rows[-1][3])]
+    keep = [pts[0]]
+    for i in range(1, len(pts) - 1):
+        (x0, y0), (x1, y1), (x2, y2) = keep[-1], pts[i], pts[i + 1]
+        dx, dy = x2 - x0, y2 - y0
+        d = math.hypot(dx, dy)
+        if d <= 0 or abs((x1 - x0) * dy - (y1 - y0) * dx) / d > 1e-7 * span:
+            keep.append(pts[i])
+    keep.append(pts[-1])
+    return keep, (rows[0][4], rows[-1][5])
+
+
+def _slip_ends(pts, ground_surface, domain_polygon):
+    """``pts``, a saved slip surface, with each end extended so that XSLOPE's slicer
+    finds where it meets the ground, or None when an end cannot be.
+
+    An end on the ground is continued a thousandth of the surface's span along its
+    last segment, which carries it just out of the soil, so the crossing is a clean
+    one rather than a touch at the very end (left as it is, 3 of SLOPE/W's 50 saved
+    non-circular slips did not slice). Where that segment would run back into the
+    soil, as at the foot of a wall, a short stub leans out of it instead. An end below
+    the ground, at the bottom of a tension crack, is carried up past the ground:
+    XSLOPE's own crack then cuts the surface at the crack's depth. Each extension
+    reaches past the end in x, so the slicer, which keeps the surface between its two
+    crossings, drops it."""
+    span = math.hypot(pts[-1][0] - pts[0][0], pts[-1][1] - pts[0][1])
+    if span <= 0:
+        return None
+    stub = 0.05 * span
+    tol = 1e-6 * max(1.0, span)
+    out = list(pts)
+    for end in (0, -1):
+        ex, ey = pts[end]
+        nx, ny = pts[1] if end == 0 else pts[-2]
+        away = -1.0 if nx > ex else 1.0
+        yg = _ground_above(ground_surface, ex, ey - tol)
+        ext = None
+        if yg is not None and yg - ey > tol:
+            h = yg - ey + stub
+            ext = (ex + away * 0.1 * h, ey + h)
+        else:
+            seg_len = math.hypot(ex - nx, ey - ny)
+            tries = ([((ex - nx) / seg_len, (ey - ny) / seg_len, 1e-3 * span)]
+                     if seg_len > 0 else [])
+            for dx, dy in ((0.1, 1.0), (1.0, 1.0), (1.0, 0.1)):
+                d = math.hypot(dx, dy)
+                tries.append((away * dx / d, dy / d, stub))
+            for ux, uy, d in tries:
+                if ux * away <= 1e-9:
+                    continue                   # does not reach past the end in x
+                p = (ex + d * ux, ey + d * uy)
+                seg = LineString([(ex + 1e-3 * d * ux, ey + 1e-3 * d * uy), p])
+                if seg.intersection(domain_polygon).length <= 1e-9 * d:
+                    ext = p
+                    break
+        if ext is None:
+            return None
+        out = [ext] + out if end == 0 else out + [ext]
+    return out
+
+
+def _saved_slip(gsz, analysis_name, step, num, slope_data):
+    """SLOPE/W's own slip surface ``num`` of an analysis, read from its saved columns,
+    as XSLOPE's non-circular surface: ``(non_circ, info)``, where ``info`` is
+    ``{'points': the number of the surface's own points, 'crack_end': True when an end
+    lies below the ground}``, or ``(None, reason)`` when it cannot be imported. The
+    surface is checked against XSLOPE's slicer on ``slope_data``."""
+    zf = gsz["zip"]
+    csv_name = _slip_csv_name(gsz, analysis_name, step)
+    if csv_name is None or not num:
+        return None, "the file holds no saved slices for it"
+    sub = csv_name.rsplit("/", 1)[0].lower() + "/"
+    names = {n.lower(): n for n in zf.namelist()}
+    name = names.get(f"{sub}column_{num}.csv")
+    if name is None:
+        return None, "the file holds no saved slices for it"
+    try:
+        cols = list(csv.DictReader(io.StringIO(zf.read(name).decode("utf-8-sig"))))
+    except (KeyError, UnicodeDecodeError, csv.Error):
+        cols = []
+    got = _column_bases(cols)
+    if got is None:
+        return None, "its saved slices do not join up into one surface"
+    pts, _tops = got
+    ground, domain = slope_data["ground_surface"], slope_data["domain_polygon"]
+    full = _slip_ends(pts, ground, domain)
+    if full is None:
+        return None, "XSLOPE cannot find where its ends meet the ground"
+    nc = [{"X": x, "Y": y, "Movement": None} for x, y in full]
+    from .slice import generate_slices          # local: slice imports fileio, we import both
+    probe = dict(slope_data, non_circ=nc, circles=[], circular=False)
+    try:
+        ok, res = generate_slices(probe, non_circ=nc, num_slices=12, debug=False,
+                                  check_inputs=False)
+    except Exception as exc:                     # noqa: BLE001
+        ok, res = False, str(exc)
+    if not ok:
+        return None, (f"XSLOPE's slicer refuses it on this model "
+                      f"(\"{str(res).strip().rstrip('.')}\")")
+    tol = 1e-6 * max(1.0, math.hypot(pts[-1][0] - pts[0][0], pts[-1][1] - pts[0][1]))
+    below = [(_ground_above(ground, x, y - tol), y) for x, y in (pts[0], pts[-1])]
+    return nc, {"points": len(pts),
+                "crack_end": any(yg is not None and yg - y > tol for yg, y in below)}
 
 
 # GeoStudio reinforcement Type -> xslope (type, dir, appl). Deliberately NOT
@@ -2061,6 +2309,69 @@ def _import_seep(gsz, analysis, step, caveats, polygons):
     return mesh, u, chosen
 
 
+def _spatial_pore_pressure(gsz, data_ref, gamma_water, polygons):
+    """SLOPE/W's spatial pore-pressure function (its water option '3DFunction') as an
+    XSLOPE pore-pressure field: ``(mesh, u, info)``, or ``(None, None, reason)``.
+
+    The function is a set of points, each with a pressure head, which SLOPE/W
+    interpolates between. Where the file also holds the mesh SLOPE/W interpolates on
+    (the function's <Nodes> and <Elements>, quadrilaterals and triangles through the
+    points), the field is that mesh, with u = gamma_w x the head at each node: XSLOPE's
+    interpolation within its elements then gives SLOPE/W's own pore pressure (to
+    0.001 kPa at every slice base of the critical slip surface on both of SLOPE/W's
+    examples, Lanester's embankment and its Spatial Function example). Without that
+    mesh the points are triangulated (Delaunay), which differs from SLOPE/W's mesh
+    between the points: by up to 1.8 kPa on Lanester's critical slip surface.
+    ``info`` is ``{'name', 'points', 'elements', 'own_mesh', 'model'}``."""
+    fns = gsz.get("fn3ds") or {}
+    m = re.match(r"\s*3DFns-(\d+)\s*$", data_ref or "")
+    fn = fns.get(int(m.group(1))) if m else None
+    if fn is None:
+        return None, None, "the file does not hold the spatial function it names"
+    name = fn.get("name") or "spatial function"
+    if (fn.get("output") or "") != "PressureHead":
+        return None, None, (f"its spatial function '{name}' gives "
+                            f"{fn.get('output') or 'an unstated quantity'}, not the "
+                            f"pressure head XSLOPE can read")
+    pts = fn.get("points") or []
+    if len(pts) < 3:
+        return None, None, f"its spatial function '{name}' has fewer than three points"
+    span = max(1.0, max(p[0] for p in pts) - min(p[0] for p in pts),
+               max(p[1] for p in pts) - min(p[1] for p in pts))
+    key = lambda x, y: (round(x / span, 9), round(y / span, 9))   # noqa: E731
+    head = {key(x, y): z for x, y, z in pts}
+
+    nodes = elements = None
+    own_mesh = False
+    own = fn.get("nodes") or []
+    els = [e for e in (fn.get("elements") or []) if e]
+    if own and own[0] is None and len(own) > 1 and all(own[1:]) and els and all(
+            len(e) in (3, 4) and all(1 <= i < len(own) for i in e) for e in els) \
+            and all(key(*n) in head for n in own[1:]):
+        nodes = np.array(own[1:], dtype=float)
+        heads = [head[key(x, y)] for x, y in own[1:]]
+        elements = [[i - 1 for i in e] for e in els]
+        own_mesh = True
+    if nodes is None:
+        from scipy.spatial import Delaunay
+        try:
+            tri = Delaunay(np.array([(x, y) for x, y, _ in pts], dtype=float))
+        except Exception:                                  # noqa: BLE001
+            return None, None, (f"the points of its spatial function '{name}' cannot "
+                                f"be triangulated (they lie on one line)")
+        nodes = np.array([(x, y) for x, y, _ in pts], dtype=float)
+        heads = [z for _, _, z in pts]
+        elements = [[int(i) for i in t] for t in tri.simplices]
+    types = np.array([len(e) for e in elements], dtype=int)
+    el = np.array([e + [0] * (8 - len(e)) for e in elements], dtype=int)
+    ensure_ccw_elements(nodes, el, types)
+    u = gamma_water * np.array(heads, dtype=float)
+    mesh = {"nodes": nodes, "elements": el, "element_types": types,
+            "element_materials": _element_materials(nodes, el, types, polygons)}
+    return mesh, u, {"name": name, "points": len(pts), "elements": len(el),
+                     "own_mesh": own_mesh, "model": fn.get("model") or ""}
+
+
 def _piezo_short_ends(line, ground_surface, domain_polygon, which="piezometric surface",
                       solved=True):
     """The import note for a piezometric line that stops short of the model's edges,
@@ -2616,12 +2927,15 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
         can differ in *materials* as well as in slip surface, so this choice is
         not cosmetic — see :func:`list_analyses`.
     critical_surface : bool
-        If the file was saved *solved*, import SLOPE/W's critical circle as the
-        single trial circle (default), or, where SLOPE/W's entry and exit points cut
-        the circle short, the arc between them as a non-circular surface. This is
-        SLOPE/W's answer, not a search definition — it is imported because it makes
-        the model complete and lets the two programs be compared on identical
-        geometry. Set False to import no surface and define your own search.
+        If the file was saved *solved*, import SLOPE/W's critical surface (default):
+        its critical circle as the single trial circle, or, where SLOPE/W's entry and
+        exit points cut the circle short, the arc between them as a non-circular
+        surface; where the critical surface is not a circle XSLOPE can build (a block,
+        fully specified, optimized or composite surface), the surface itself, from
+        SLOPE/W's saved slices, as a non-circular surface. This is SLOPE/W's answer,
+        not a search definition — it is imported because it makes the model complete
+        and lets the two programs be compared on identical geometry. Set False to
+        import no surface and define your own.
     step : str, optional
         For an analysis whose water comes from a *transient* SEEP/W run: which
         saved time step to import ('000', '001', …). An xslope model is one state
@@ -2639,10 +2953,12 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
 
     Notes
     -----
-    SLOPE/W's *search* definition (an entry/exit range or a grid-and-radius) is not
-    imported. If the file carries no results and ``critical_surface`` finds nothing,
-    the model arrives without a failure surface and you must define one before it
-    will solve — or reload, since an input file with no surface does not validate.
+    SLOPE/W's *search* (its entry and exit ranges, grid and radius lines, slip surface
+    limits and minimum depth) is imported as the circles sheet's search window, which
+    an XSLOPE search keeps to; see :func:`_search_window` for what is exact. If the
+    file carries no results and ``critical_surface`` finds nothing, the model arrives
+    without a failure surface and you must define one before it will solve — or
+    reload, since an input file with no surface does not validate.
     """
     caveats = []
 
@@ -2854,6 +3170,7 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
     # draw from it — a material not listed there is dry even when a surface exists.
     piezo_line = []
     seep = None
+    seep_source = "parent"          # where a seepage field came from: SEEP/W or a function
     option = water.get("option") or "None"
     uses = stab.get("material_piezo", {})
     surfaces = stab.get("piezo", {})
@@ -3007,13 +3324,46 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
                 "is simply absent. Solve the file in GeoStudio and re-import, or set a "
                 "piezo line, before you trust any number this model produces")
     elif option == "3DFunction":
-        caveats.append(
-            "THE FACTOR OF SAFETY WILL BE WRONG: pore pressure comes from SLOPE/W's "
-            "spatial function ('3DFunction': pressure heads at points, which SLOPE/W "
-            "interpolates between). The import does not read it, so pore pressure was "
-            "imported as "
-            "zero. XSLOPE can hold such a field as a seepage solution on a mesh "
-            "through the points; set that, a piezo line or ru before solving")
+        # Pressure heads at points, which SLOPE/W interpolates between: XSLOPE's
+        # seepage field on a mesh through the points (_spatial_pore_pressure). SLOPE/W
+        # loads the ground with the water the function puts above it, as it does for
+        # a SEEP/W field: on its Spatial Function example its saved column surcharge
+        # forces at the toe (4.1 kPa at the deepest) are what seep_ponded_dload
+        # recovers from the function at the ground (4.1 kPa), and recovering it takes
+        # XSLOPE on SLOPE/W's 12 most critical circles from 2.8% low to 0.2% low
+        # (median). So the reservoir is recovered below, as for a SEEP/W field.
+        fmesh, fu, finfo = _spatial_pore_pressure(gsz, water.get("data"), gamma_water,
+                                                   polygons)
+        if fmesh is None:
+            caveats.append(
+                f"THE FACTOR OF SAFETY WILL BE WRONG: pore pressure comes from SLOPE/W's "
+                f"spatial function ('3DFunction': pressure heads at points, which "
+                f"SLOPE/W interpolates between), but {finfo}, so pore pressure was "
+                f"imported as zero. Set a piezo line, ru or a seepage solution before "
+                f"solving")
+        else:
+            seep = (fmesh, fu, None)
+            seep_source = "function"
+            for mat in materials:
+                mat["u"] = "seep"
+            caveats.append(
+                f"pore pressure comes from SLOPE/W's spatial function '{finfo['name']}' "
+                f"(its '3DFunction' option): pressure heads at {finfo['points']} points, "
+                f"which SLOPE/W interpolates between"
+                + (f" ({finfo['model']})" if finfo["model"] else "")
+                + ". It was imported as XSLOPE's seepage field, with every material set "
+                  "to the 'seep' option and u = the unit weight of water x the pressure "
+                  "head at each point, "
+                + (f"on SLOPE/W's own interpolation mesh through the points "
+                   f"({finfo['elements']} elements), so XSLOPE's pore pressure between "
+                   f"them is SLOPE/W's"
+                   if finfo["own_mesh"] else
+                   f"on a triangulation of the points ({finfo['elements']} triangles); "
+                   f"the file does not hold SLOPE/W's own interpolation mesh, so between "
+                   f"the points XSLOPE's pore pressure can differ from SLOPE/W's")
+                + (". SLOPE/W's interpolation is "
+                   f"'{finfo['model']}', not linear, so it differs more"
+                   if finfo["model"] and finfo["model"] != "LinearInterpolation" else ""))
     elif option not in ("None", "", None, "PiezoSurface"):
         caveats.append(
             f"THE FACTOR OF SAFETY WILL BE WRONG: pore pressure comes from SLOPE/W's "
@@ -3137,56 +3487,45 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
         mesh, seep_u, seep_step = seep
         slope_data["mesh"] = mesh
         slope_data["seep_u"] = seep_u
-        step = seep_step
+        if seep_source == "parent":
+            step = seep_step
 
         mx0, my0, mx1, my1 = (mesh["nodes"][:, 0].min(), mesh["nodes"][:, 1].min(),
                               mesh["nodes"][:, 0].max(), mesh["nodes"][:, 1].max())
         dx0, dy0, dx1, dy1 = domain_polygon.bounds
         if mx0 > dx0 + 1e-6 or mx1 < dx1 - 1e-6 or my0 > dy0 + 1e-6 or my1 < dy1 - 1e-6:
+            what = ("SEEP/W mesh" if seep_source == "parent" else
+                    "mesh through the spatial function's points")
             caveats.append(
-                f"the SEEP/W mesh ({mx0:g}..{mx1:g}, {my0:g}..{my1:g}) does not cover "
+                f"the {what} ({mx0:g}..{mx1:g}, {my0:g}..{my1:g}) does not cover "
                 f"the whole slope model ({dx0:g}..{dx1:g}, {dy0:g}..{dy1:g}) — a slice "
                 f"base outside the mesh gets NO pore pressure, which is not the same as "
                 f"zero pore pressure being correct there. Check the uncovered ground")
 
-    # Failure surface. SLOPE/W's search definition is not imported, but a solved file
-    # records every trial surface it evaluated — take the critical one, so the model
-    # arrives complete and directly comparable.
+    # Failure surface. A solved file records every trial surface SLOPE/W evaluated,
+    # with its factor of safety: take the critical one, so the model arrives complete
+    # and directly comparable.
     trials = read_gsz_results(gsz, analysis["name"], step) if critical_surface else []
-    # Only circular trials. SLOPE/W writes a center and radius even for block and
-    # fully-specified surfaces, but they describe a circle FITTED to the surface, not
-    # the surface it solved -- importing one would silently swap the mechanism.
+    search = _search_option(gsz, analysis["name"])
+    # Circles are taken from their center and radius. SLOPE/W writes a center and
+    # radius for block and fully specified surfaces too, but they describe a circle
+    # FITTED to the surface, not the surface it solved -- importing one would silently
+    # swap the mechanism. Those surfaces come from SLOPE/W's saved slices instead
+    # (_saved_slip, below).
     circular = [t for t in trials if t["circular"]]
-    if trials and not circular:
-        worst = min(trials, key=lambda t: t["fs"])
-        caveats.append(
-            f"SLOPE/W's critical surface here is non-circular "
-            f"({_SURFACE_WORDS.get(worst['kind'], _SURFACE_WORDS['unknown'])}"
-            f"{', taken from its parent analysis' if worst.get('inherited') else ''}). "
-            f"XSLOPE's non-circular surface could hold it, but the import takes "
-            f"circles only, so no failure surface was imported; define one, or run a "
-            f"search")
-    # An optimized search's final surface is not a circle (see read_gsz_results), but
-    # the circles it searched first are, each with SLOPE/W's own FS. Rebuilding the
-    # optimized row's fitted circle scored Greco's layered slope 24.6% high; the most
-    # critical searched circle is a surface both programs can solve, so that one is
-    # imported, and the caveat says SLOPE/W's final answer is lower.
+    # An optimized search's final surface is not a circle (see read_gsz_results); the
+    # circles it searched first are, each with SLOPE/W's own FS.
     optimized = [t for t in trials if t["kind"] == "optimized"]
+    crit = min(trials, key=lambda t: t["fs"]) if trials else None
 
     # Does SLOPE/W's critical circle actually fit this model? It may not: with an
-    # impenetrable bedrock, SLOPE/W truncates the circle ALONG the bedrock and reports
-    # the FS of that composite surface. The circle itself then cuts below our domain
-    # floor, and importing it would hand the user a model that cannot be solved.
-    # SLOPE/W's own critical circle may not be one xslope can build -- with an
     # impenetrable bedrock SLOPE/W truncates the circle ALONG the bedrock and scores
     # that COMPOSITE surface, and the circle itself then cuts below our domain floor. So
-    # walk its trials from the most critical up and take the first that does build: the
-    # model still arrives complete and comparable, just on a slightly less severe circle.
+    # walk its trials from the most critical up and take the first that does build.
     # An entry-and-exit search's surface is the arc between its entry and exit points,
     # which is not the whole circle where the circle runs on below the ground past one
     # of them (_entry_exit_arc). Such a trial imports as that arc.
-    ranges = (_search_option(gsz, analysis["name"]).get("entry_exit_ranges")
-              if circular else None)
+    ranges = search.get("entry_exit_ranges") if circular else None
     chosen = rejected = chosen_arc = None
     for t in sorted(circular, key=lambda t: t["fs"]):
         trial = {"Xo": t["xo"], "Yo": t["yo"], "R": t["r"], "Depth": t["yo"] - t["r"]}
@@ -3202,7 +3541,69 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
         if rejected is None:
             rejected = t
 
-    if chosen is not None and chosen_arc is not None:
+    # SLOPE/W's critical slip, exactly, from its saved slices: where the critical
+    # surface is not a circle (a block, fully specified, optimized or automatic
+    # surface), and where it is a circle XSLOPE cannot build (a composite surface).
+    # SLOPE/W saves the slices of its critical slip; their base corners are the
+    # surface it solved, and XSLOPE's non-circular surface takes them as they are. On
+    # 40 such analyses of SLOPE/W's examples the sliding mass weighs what SLOPE/W's
+    # does to 0.001%.
+    slip, slip_why = None, None
+    if crit is not None and (not crit["circular"] or (rejected is crit and chosen is not crit)):
+        # SLOPE/W saves the slices of the slip it reports as critical. Where rows tie
+        # on the lowest FS (the same surface solved twice), that is the one whose
+        # slices are in the file.
+        ties = [t for t in trials if t["fs"] - crit["fs"] <= 1e-12 * crit["fs"]]
+        for t in sorted(ties, key=lambda t: t is not crit):
+            slip, slip_why = _saved_slip(gsz, analysis["name"], step, t.get("num"),
+                                         slope_data)
+            if slip is not None or slip_why != "the file holds no saved slices for it":
+                break
+    method_words = f"{'rapid drawdown ' if rapid else ''}FS = "
+    by = f"by {analysis['method'] or 'its method'}"
+    if slip is not None:
+        slope_data["non_circ"] = slip
+        slope_data["circular"] = False
+        crit_words = (_SURFACE_WORDS.get(crit["kind"], _SURFACE_WORDS["unknown"])
+                      if not crit["circular"] else
+                      f"the circle centered at ({crit['xo']:.4g}, {crit['yo']:.4g}) with "
+                      f"radius {crit['r']:.4g}, which XSLOPE cannot build as a circle on "
+                      f"this model"
+                      + (" (most likely SLOPE/W truncated it along the impenetrable "
+                         "bedrock, a COMPOSITE surface)"
+                         if any(m["option"] == "elastic" for m in materials) else ""))
+        note = (
+            f"the failure surface is SLOPE/W's own critical slip surface ({crit_words}"
+            f"{', taken from its parent analysis' if crit.get('inherited') else ''}; "
+            f"its {method_words}{crit['fs']:.3f} {by}), not a search. It was imported "
+            f"exactly, as a non-circular surface through the base corners of the slices "
+            f"SLOPE/W saved for it ({slip_why['points']} points"
+            + (", with its upper end at the bottom of the tension crack"
+               if slip_why["crack_end"] else "")
+            + "), so the two programs can be compared on the same surface; run a search "
+              "to find XSLOPE's own critical surface")
+        if slope_data.get("lem_method") in ("bishop", "oms"):
+            # SLOPE/W solves Bishop and the Ordinary method on any surface, about an
+            # axis; XSLOPE's take moments about a circle's center and refuse one that
+            # is not a circle.
+            note += (f". XSLOPE's {'Bishop' if slope_data['lem_method'] == 'bishop' else 'Ordinary'} "
+                     f"method takes moments about a circle's center, so it cannot solve "
+                     f"this surface; Spencer, Morgenstern-Price, Janbu, Corps of "
+                     f"Engineers and Lowe-Karafiath can")
+        if chosen is not None and chosen_arc is None:
+            # Kept as the starting circle of a circular search, which the imported
+            # search window (below) confines to where SLOPE/W looked.
+            slope_data["circles"] = [{"Xo": chosen["xo"], "Yo": chosen["yo"],
+                                      "R": chosen["r"],
+                                      "Depth": chosen["yo"] - chosen["r"]}]
+            slope_data["surface_family"] = "noncircular"
+            note += (f". The circles sheet also holds the most critical of SLOPE/W's "
+                     f"circles{' before the optimization' if optimized else ''} that "
+                     f"XSLOPE can build (its FS = {chosen['fs']:.3f}), as a starting "
+                     f"circle for a circular search, and the main sheet's Surface family "
+                     f"is set to non-circular, so a run solves the slip surface")
+        caveats.append(note)
+    elif chosen is not None and chosen_arc is not None:
         pts, (x_in, x_out), (x_lo, x_hi) = chosen_arc
         slope_data["non_circ"] = [{"X": x, "Y": y, "Movement": None} for x, y in pts]
         slope_data["circular"] = False
@@ -3210,8 +3611,7 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
                 if x < min(x_in, x_out) - 1e-9 or x > max(x_in, x_out) + 1e-9]
         caveats.append(
             f"the failure surface is a trial surface of SLOPE/W's own (its "
-            f"{'rapid drawdown ' if rapid else ''}FS = {chosen['fs']:.3f} by "
-            f"{analysis['method'] or 'its method'}), not a search. SLOPE/W's entry and "
+            f"{method_words}{chosen['fs']:.3f} {by}), not a search. SLOPE/W's entry and "
             f"exit search makes it the arc of the circle centered at "
             f"({chosen['xo']:.4g}, {chosen['yo']:.4g}) with radius {chosen['r']:.4g} "
             f"between its entry point at x = {x_in:.4g} and its exit point at "
@@ -3227,30 +3627,39 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
         slope_data["circular"] = True
         caveats.append(
             f"the failure surface is a trial circle of SLOPE/W's own (its "
-            f"{'rapid drawdown ' if rapid else ''}FS = "
-            f"{chosen['fs']:.3f} by {analysis['method'] or 'its method'}), not a search "
+            f"{method_words}{chosen['fs']:.3f} {by}), not a search "
             f"— it is imported so the model is complete and the two programs can be "
             f"compared on the same circle; run a search to find xslope's own critical "
             f"surface")
-    if chosen is not None:
-        if rejected is not None:
-            # The bedrock explanation is offered only where there is bedrock: on the
-            # verification files without any, the circle that will not build runs
-            # out of the model, or past the end of the piezometric line, instead.
-            bedrock_note = any(m["option"] == "elastic" for m in materials)
-            caveats.append(
-                f"note that the MOST critical of SLOPE/W's circles"
-                f"{' before the optimization' if optimized else ''} (its FS = "
-                f"{rejected['fs']:.3f}) is one xslope can't build on this model"
-                + (" — most likely a COMPOSITE surface, truncated along the "
-                   "impenetrable bedrock" if bedrock_note else
-                   " — it reaches past the end of the piezometric line"
-                   if _circle_past_line(rejected, short_lines, domain_polygon)
-                   else "")
-                + f". The {'circle' if chosen_arc is None else 'surface'} imported "
-                  f"above is the most critical one that does build, so its FS is "
-                  f"higher than SLOPE/W's")
-    elif circular:
+
+    if crit is not None and not crit["circular"] and slip is None and not circular:
+        caveats.append(
+            f"SLOPE/W's critical surface here is non-circular "
+            f"({_SURFACE_WORDS.get(crit['kind'], _SURFACE_WORDS['unknown'])}"
+            f"{', taken from its parent analysis' if crit.get('inherited') else ''}; its "
+            f"{method_words}{crit['fs']:.3f}). XSLOPE's non-circular surface could hold "
+            f"it, but {slip_why}, so no failure surface was imported; define one, or "
+            f"run a search")
+    if slip is None and chosen is not None and rejected is not None:
+        # The bedrock explanation is offered only where there is bedrock: on the
+        # verification files without any, the circle that will not build runs out of
+        # the model, or past the end of the piezometric line, instead.
+        bedrock_note = any(m["option"] == "elastic" for m in materials)
+        caveats.append(
+            f"note that the MOST critical of SLOPE/W's circles"
+            f"{' before the optimization' if optimized else ''} (its FS = "
+            f"{rejected['fs']:.3f}) is one xslope can't build on this model"
+            + (" — most likely a COMPOSITE surface, truncated along the "
+               "impenetrable bedrock" if bedrock_note else
+               " — it reaches past the end of the piezometric line"
+               if _circle_past_line(rejected, short_lines, domain_polygon)
+               else "")
+            + (f", and its saved slices could not be imported either, because "
+               f"{slip_why}" if slip_why and rejected is crit else "")
+            + f". The {'circle' if chosen_arc is None else 'surface'} imported "
+              f"above is the most critical one that does build, so its FS is "
+              f"higher than SLOPE/W's")
+    elif slip is None and chosen is None and circular:
         caveats.append(
             f"none of SLOPE/W's {len(circular)} trial circles can be built on this "
             f"model (its critical FS = {rejected['fs']:.3f}), so NO failure surface was "
@@ -3259,23 +3668,33 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
                if all(_circle_past_line(t, short_lines, domain_polygon)
                       for t in circular) else
                "Usually this means SLOPE/W scored COMPOSITE surfaces, truncated along "
-               "an impenetrable boundary"))
+               "an impenetrable boundary")
+            + (f". The critical one's saved slices could not be imported either, "
+               f"because {slip_why}" if slip_why and rejected is crit else ""))
     elif not trials:
         caveats.append(
-            "no failure surface was imported — the import does not bring in "
-            "SLOPE/W's search definition, and this file carries no solved circles to "
+            "no failure surface was imported — this file carries no solved surfaces to "
             "take one from; define circles or a non-circular surface before solving "
             "(an input file with no surface will not re-load)")
-    if optimized and circular:
+    if optimized and circular and slip is None:
         opt = min(optimized, key=lambda t: t["fs"])
         caveats.append(
             f"SLOPE/W optimized its critical circle into a non-circular surface (its "
-            f"FS = {opt['fs']:.3f}), which xslope can't take as a circle. "
+            f"FS = {opt['fs']:.3f}). XSLOPE's non-circular surface could hold it, but "
+            f"{slip_why or 'it was not imported'}. "
             + ("The circle imported is the most critical one SLOPE/W scored before "
                "the optimization, so its FS is higher than SLOPE/W's final answer"
                if chosen is not None else
                "None of the circles SLOPE/W scored before the optimization could be "
                "imported either"))
+
+    # SLOPE/W's search limits, as the circles sheet's search window: an XSLOPE search
+    # then looks where SLOPE/W looked.
+    window, window_note = _search_window(search, ground_surface)
+    if window:
+        slope_data["search_window"] = window
+    if window_note:
+        caveats.append(window_note)
 
     # --- distributed loads -------------------------------------------------------
     # A GeoStudio surcharge is NOT a uniform pressure, despite its <Pressure> tag: it is
@@ -3368,18 +3787,21 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
                 f"point, set the main sheet's {_water_loads_cell()} to manual with "
                 f"the load typed in")
     elif seep:
-        ponded = seep_ponded_dload(ground_surface, seep[0], seep[1], gamma_water)
+        ponded = seep_ponded_dload(ground_surface, seep[0], seep[1], gamma_water,
+                                   offset=None if seep_source == "parent" else 1e-6)
         if ponded:
             deepest = max(p["Normal"] for b in ponded for p in b) / (gamma_water or 1.0)
             dloads.extend(ponded)
             dload_dirs.extend(["normal"] * len(ponded))
             water_mode = "manual"
             caveats.append(
-                f"water stands against the slope in the SEEP/W field — SLOPE/W stores "
-                f"no water surface here at all, and derives the reservoir from the "
-                f"head field itself. xslope's automatic water loads read a piezometric "
-                f"line or seepage head boundaries, and an imported head field is "
-                f"neither, so this reservoir was recovered from the field and written "
+                f"water stands against the slope in the "
+                f"{'SEEP/W field' if seep_source == 'parent' else 'spatial function'} — "
+                f"SLOPE/W stores no water surface here at all, and derives the reservoir "
+                f"from the pore pressure itself. xslope's automatic water loads read a "
+                f"piezometric line or seepage head boundaries, and an imported pore-"
+                f"pressure field is neither, so this reservoir was recovered from the "
+                f"field and written "
                 f"as {len(ponded)} distributed load(s), up to {deepest:.2f} deep "
                 f"({gamma_water * deepest:.1f} pressure at the deepest point), with "
                 f"the main sheet's {_water_loads_cell()} set to manual. Do not "
@@ -3822,9 +4244,10 @@ def _parse_rgb(text):
 def read_gsz_results(gsz, analysis_name, step=None):
     """SLOPE/W's own solved trial slip surfaces for an analysis, if the file has them.
 
-    Returns ``[{'fs','xo','yo','r','weight','circular','kind','inherited'}, ...]`` — one
-    entry per trial surface SLOPE/W evaluated, with the factor of safety it computed.
-    Empty if the file was saved unsolved.
+    Returns ``[{'fs','xo','yo','r','weight','circular','kind','inherited','num'}, ...]``
+    — one entry per trial surface SLOPE/W evaluated, with the factor of safety it
+    computed. Empty if the file was saved unsolved. ``num`` is the row's SlipNum, which
+    names the file of its saved slices where SLOPE/W wrote them.
 
     ``step`` names a saved time step ('000', '001', …) for a transient analysis, which
     has a whole result set — and a different factor of safety on every surface — at each
@@ -3858,14 +4281,7 @@ def read_gsz_results(gsz, analysis_name, step=None):
     in search to explain away.
     """
     zf = gsz["zip"]
-    folder = _result_folder(gsz, analysis_name)
-    if folder is None:
-        return []
-    prefix = folder.lower() + "/"
-    if step is not None:
-        prefix += step.lower() + "/"
-    name = next((n for n in sorted(zf.namelist())
-                 if n.lower().startswith(prefix) and n.endswith("slip_surface.csv")), None)
+    name = _slip_csv_name(gsz, analysis_name, step)
     if name is None:
         return []
 
@@ -3919,8 +4335,24 @@ def read_gsz_results(gsz, analysis_name, step=None):
                 kind = "axis"
         out.append({"fs": fs, "xo": xo, "yo": yo, "r": radius, "weight": weight,
                     "circular": kind == "circle", "kind": kind,
-                    "inherited": search["inherited"]})
+                    "inherited": search["inherited"],
+                    "num": (row.get("SlipNum") or "").strip()})
     return out
+
+
+def _slip_csv_name(gsz, analysis_name, step=None):
+    """The archive name of an analysis's saved trial surfaces (``slip_surface.csv``)
+    at ``step``, or None when the file has none. The columns of the slips SLOPE/W
+    reports in full sit beside it, as ``column_<SlipNum>.csv``."""
+    folder = _result_folder(gsz, analysis_name)
+    if folder is None:
+        return None
+    prefix = folder.lower() + "/"
+    if step is not None:
+        prefix += step.lower() + "/"
+    return next((n for n in sorted(gsz["zip"].namelist())
+                 if n.lower().startswith(prefix) and n.endswith("slip_surface.csv")),
+                None)
 
 
 def _axis_circle_from_columns(zf, prefix, rows):
@@ -3963,7 +4395,9 @@ def _search_option(gsz, analysis_name):
     """How an analysis's slip surfaces were made, for classifying its saved trial rows.
 
     Returns ``{'found', 'option', 'optimized', 'inherited', 'axis', 'entry_exit_x',
-    'entry_exit_ranges'}``. ``axis`` is True when the search names a moment axis
+    'entry_exit_ranges', 'slip', 'points'}``. ``slip`` is that search's
+    ``<SlipSurface>`` element and ``points`` its analysis's DataPoints by position, for
+    :func:`_search_window`. ``axis`` is True when the search names a moment axis
     (``<Axis>``). ``entry_exit_x`` is ``(x_min, x_max)`` for an entry-and-exit search:
     the x-span of its two ranges together (a range given as a single point counts as
     that point). SLOPE/W's slip surface is the arc between a point in each range, so no
@@ -3982,7 +4416,8 @@ def _search_option(gsz, analysis_name):
     SLOPE/W solved, where the root XML may have been edited since.
     """
     none = {"found": False, "option": None, "optimized": False, "inherited": False,
-            "axis": False, "entry_exit_x": None, "entry_exit_ranges": None}
+            "axis": False, "entry_exit_x": None, "entry_exit_ranges": None,
+            "slip": None, "points": {}}
     zf = gsz["zip"]
     names = zf.namelist()
     folder = _result_folder(gsz, analysis_name)
@@ -4030,12 +4465,199 @@ def _search_option(gsz, analysis_name):
                 if xl and xr:
                     span = (min(xl + xr), max(xl + xr))
                     ranges = ((min(xl), max(xl)), (min(xr), max(xr)))
+            # The search's own points: Grid and Radius name them by number in this
+            # analysis's DataPoints. GeoStudio writes that list in order, and the
+            # order is what the numbers mean: where points coincide (radius lines
+            # collapsed to a point) it can repeat a Number attribute and skip the
+            # next, and only the position gives SLOPE/W's own "Toe failure" example
+            # four radius points at its toe.
+            pos = {i + 1: (float(d.get("X")), float(d.get("Y")))
+                   for i, d in enumerate(entry.findall("./DataPoints/DataPoint"))
+                   if d.get("X") is not None and d.get("Y") is not None}
             return {"found": True, "option": option, "optimized": optimized,
                     "inherited": inherited, "axis": axis, "entry_exit_x": span,
-                    "entry_exit_ranges": ranges}
+                    "entry_exit_ranges": ranges, "slip": slip, "points": pos}
         inherited = True
         aid = parents.get(aid)
     return none
+
+
+# SLOPE/W's searches that XSLOPE's circular search window has no part of, by option.
+# (A fully specified analysis searches nothing: its surfaces are the ones given.)
+_SEARCH_NAMES = {"Block": "block search", "Automatic": "automatic search"}
+
+
+def _search_window(search, ground_surface):
+    """SLOPE/W's search limits as XSLOPE's search window: ``(window, note)``.
+
+    ``search`` is :func:`_search_option`'s answer for the analysis (for one that takes
+    its parent's surfaces, the parent's search). ``window`` holds the circles sheet's
+    search-window keys that the search fixes (``fileio.SEARCH_WINDOW_KEYS``), or is
+    empty; ``note`` says what was imported, what is approximate and what has no
+    counterpart, or is None when the analysis has no search to speak of.
+
+    - **Entry and exit.** Each range is drawn along the ground, so its x-extent is the
+      range exactly. XSLOPE's entry is the surface's higher end and its exit the lower,
+      so the range over the higher ground is the entry range. A range given as a single
+      point cannot be a window (no continuous search lands exactly on it).
+    - **Grid and radius.** The grid of centers becomes the center box, its bounding box,
+      which is the grid itself when its sides are horizontal and vertical. XSLOPE
+      searches the whole box rather than SLOPE/W's grid points.
+    - **Radius (tangent) lines**, in a grid-and-radius search or an entry-and-exit
+      search that uses them: a circle is tangent to one of the lines, so its lowest
+      point is no deeper than the lowest line. That line's elevation is the maximum
+      tangent depth, exact for a level line; for an inclined one it is the line's
+      lowest point across the search, a bound that keeps every SLOPE/W circle. The
+      highest line is not carried: XSLOPE's tangent depth has no upper limit. Lines
+      collapsed to a point (every circle through that point) have no counterpart.
+    - **Slip surface limits** of a grid-and-radius search: SLOPE/W discards a surface
+      that enters or exits outside them (its message 998), which is an entry range and
+      an exit range both equal to the limits. Imported only where they are narrower
+      than the ground.
+    - **Minimum depth** becomes the minimum slip depth. XSLOPE measures the depth
+      vertically, at the deepest slice; SLOPE/W's manual does not say how it measures
+      its own.
+    """
+    slip = search.get("slip")
+    if slip is None:
+        return {}, None
+    pts = search.get("points") or {}
+    option = search.get("option")
+    xs_g = [x for x, _ in ground_surface.coords]
+    gx0, gx1 = min(xs_g), max(xs_g)
+    tol = 1e-6 * max(1.0, gx1 - gx0)
+    window, done, approx, left_out = {}, [], [], []
+
+    def fmt(v):
+        return f"{v:.4g}"
+
+    def ground_y(x):
+        return _y_on(ground_surface, min(max(x, gx0), gx1))
+
+    def point(attr_owner, attr):
+        num = attr_owner.get(attr) if attr_owner is not None else None
+        try:
+            return pts.get(int(num)) if num else None
+        except ValueError:
+            return None
+
+    if option is None and slip.find("EntryExit") is not None:
+        ee = slip.find("EntryExit")
+        sides = []
+        for side in ("Left", "Right"):
+            xs = [float(p.get("X")) for p in (ee.find(f"{side}Side{t}Pt")
+                                              for t in ("Left", "Right"))
+                  if p is not None and p.get("X") is not None]
+            single = (_text(ee, f"{side}Option", "") or "") == "Point"
+            if single or len(xs) == 1 or (xs and max(xs) - min(xs) <= tol):
+                xs = xs[:1]
+            sides.append(xs)
+        if all(sides):
+            # The range over the higher ground is the entry.
+            hi = [sum(ground_y(x) or 0.0 for x in xs) / len(xs) for xs in sides]
+            order = (0, 1) if hi[0] >= hi[1] else (1, 0)
+            for key, xs in zip(("entry", "exit"), (sides[order[0]], sides[order[1]])):
+                if len(xs) == 2:
+                    window[f"{key}_x_min"], window[f"{key}_x_max"] = min(xs), max(xs)
+                    done.append(f"{key} x = {fmt(min(xs))} to {fmt(max(xs))}")
+                else:
+                    left_out.append(
+                        f"the {key} is the single point x = {fmt(xs[0])}, which XSLOPE's "
+                        f"window cannot hold (no search lands exactly on a point); a "
+                        f"short {key} range around it can be entered by hand")
+    elif option == "GridAndRadius":
+        grid = slip.find("Grid")
+        ul, ll, lr = (point(grid, k) for k in ("PointUL", "PointLL", "PointLR"))
+        if ul and ll and lr:
+            ur = (ul[0] + lr[0] - ll[0], ul[1] + lr[1] - ll[1])
+            xs = [p[0] for p in (ul, ll, lr, ur)]
+            ys = [p[1] for p in (ul, ll, lr, ur)]
+            window.update(center_box_x_min=min(xs), center_box_x_max=max(xs),
+                          center_box_y_min=min(ys), center_box_y_max=max(ys))
+            if max(xs) - min(xs) <= tol and max(ys) - min(ys) <= tol:
+                done.append(f"its grid is the single center ({fmt(ul[0])}, "
+                            f"{fmt(ul[1])}), a center box of no size")
+            else:
+                done.append(f"its grid of centers as the center box x = {fmt(min(xs))} "
+                            f"to {fmt(max(xs))}, y = {fmt(min(ys))} to {fmt(max(ys))}")
+                if abs(ul[0] - ll[0]) > tol or abs(ll[1] - lr[1]) > tol:
+                    approx.append("the grid is a slanted parallelogram, so the center "
+                                  "box, its bounding box, is larger than the grid")
+        lim = slip.find("Limit")
+        if lim is not None and lim.get("XRight") is not None:
+            try:
+                xl, xr = float(lim.get("XLeft") or 0.0), float(lim.get("XRight"))
+            except ValueError:
+                xl = xr = None
+            if xl is not None and xr > xl and (xl > gx0 + tol or xr < gx1 - tol):
+                window.update(entry_x_min=xl, entry_x_max=xr, exit_x_min=xl,
+                              exit_x_max=xr)
+                done.append(f"its slip surface limits x = {fmt(xl)} to {fmt(xr)} as both "
+                            f"the entry and the exit range")
+
+    radius = slip.find("Radius")
+    if radius is not None and (option == "GridAndRadius" or (
+            option is None and (radius.get("UsePoints") or "").lower() == "true")):
+        corners = [point(radius, k) for k in ("PointUL", "PointUR", "PointLL", "PointLR")]
+        if all(corners):
+            lines = [(corners[0], corners[1]), (corners[2], corners[3])]
+            lines.sort(key=lambda ln: ln[0][1] + ln[1][1])
+            (a, b), (c, d) = lines
+            if math.hypot(b[0] - a[0], b[1] - a[1]) <= tol:
+                left_out.append(
+                    f"its radius lines meet at the point ({fmt(a[0])}, {fmt(a[1])}), "
+                    f"which every SLOPE/W circle passes through; XSLOPE's window has no "
+                    f"such limit")
+            else:
+                if abs(b[1] - a[1]) <= tol:
+                    floor = a[1]
+                    done.append(f"its lowest radius line as the maximum tangent depth, "
+                                f"y = {fmt(floor)}")
+                else:
+                    # A circle tangent to the line sits above the line's lowest point
+                    # across the search; the line runs on to the model's edges.
+                    xs = ([window["center_box_x_min"], window["center_box_x_max"]]
+                          if "center_box_x_min" in window else [gx0, gx1])
+                    slope = (b[1] - a[1]) / (b[0] - a[0]) if b[0] != a[0] else 0.0
+                    floor = min(a[1] + slope * (x - a[0]) for x in xs)
+                    done.append(f"its lowest radius line as the maximum tangent depth, "
+                                f"y = {fmt(floor)}")
+                    approx.append("that line is inclined, so the depth is its lowest "
+                                  "point across the search, which lets XSLOPE's circles "
+                                  "go deeper than SLOPE/W's in places")
+                window["max_tangent_depth"] = floor
+                top = max(c[1], d[1])
+                if top - floor > tol:
+                    approx.append(f"the highest radius line (up to y = {fmt(top)}) is "
+                                  f"not carried, so XSLOPE also tries circles shallower "
+                                  f"than SLOPE/W's")
+
+    min_depth = _num(slip, "MinimumDepth", None)
+    if min_depth is not None and min_depth > 0:
+        window["min_slip_depth"] = min_depth
+        done.append(f"its minimum depth, {fmt(min_depth)}, as the minimum slip depth")
+        approx.append("XSLOPE measures that depth vertically, at the deepest slice, and "
+                      "SLOPE/W's manual does not say how it measures its own")
+
+    if option in _SEARCH_NAMES and not window:
+        return {}, (f"SLOPE/W's {_SEARCH_NAMES[option]} has no counterpart in XSLOPE's "
+                    f"search window, so no search window was imported")
+    if not window and not left_out:
+        return {}, None
+    what = ("SLOPE/W's entry and exit search" if option is None else
+            "SLOPE/W's grid and radius search" if option == "GridAndRadius" else
+            f"SLOPE/W's {_SEARCH_NAMES.get(option, 'search')}")
+    note = (f"{what} was imported as the search window on the circles sheet, which "
+            f"XSLOPE's own search keeps to: " + "; ".join(done)
+            if done else f"{what} could not be imported as a search window")
+    if approx:
+        note += ". Approximate: " + "; ".join(approx)
+    if left_out:
+        note += ". Not imported: " + "; ".join(left_out)
+    if done:
+        note += (". A search finds XSLOPE's own critical circle within that window, "
+                 "which need not be SLOPE/W's")
+    return window, note
 
 
 # GeoStudio saves an analysis's results in a folder named after the analysis. A
@@ -4251,10 +4873,18 @@ def gsz_mesh(gsz, analysis_name, polygons=None):
     element_types = np.array(sizes, dtype=int)
     ensure_ccw_elements(nodes, elements, element_types)
 
-    # element_materials is 1-based, and every element must have one: fem.py and seep.py
-    # index straight into it. An element whose centroid lands in no zone (the mesh edge
-    # rounding outside a polygon) falls back to the first material rather than 0, which
-    # would index the wrong soil.
+    return {"nodes": nodes, "elements": elements, "element_types": element_types,
+            "element_materials": _element_materials(nodes, elements, element_types,
+                                                    polygons)}
+
+
+def _element_materials(nodes, elements, element_types, polygons):
+    """Each element's material, 1-based, from the zone its centroid falls in.
+
+    element_materials is 1-based, and every element must have one: fem.py and seep.py
+    index straight into it. An element whose centroid lands in no zone (the mesh edge
+    rounding outside a polygon) falls back to the first material rather than 0, which
+    would index the wrong soil."""
     mats = np.ones(len(elements), dtype=int)
     if polygons:
         from shapely.geometry import Point
@@ -4266,9 +4896,7 @@ def gsz_mesh(gsz, analysis_name, polygons=None):
                 if p["polygon"].contains(c):
                     mats[i] = p["mat_id"] + 1
                     break
-
-    return {"nodes": nodes, "elements": elements, "element_types": element_types,
-            "element_materials": mats}
+    return mats
 
 
 def gsz_seep_steps(gsz, analysis_name):
@@ -4345,7 +4973,7 @@ def read_gsz_seep(gsz, analysis_name, step=None, polygons=None):
     return mesh, u, chosen
 
 
-def seep_ponded_dload(ground_surface, mesh, u, gamma_water, n=200):
+def seep_ponded_dload(ground_surface, mesh, u, gamma_water, n=200, offset=None):
     """The water standing against the slope, derived from a seepage pore-pressure field.
 
     GeoStudio stores no ponded-water object *and* no water surface when the pore
@@ -4362,10 +4990,18 @@ def seep_ponded_dload(ground_surface, mesh, u, gamma_water, n=200):
     water on the face at the full-reservoir step and none at any drawn-down step, which
     is what SLOPE/W's own per-slice surcharge forces do.
 
+    ``offset`` is how far below the ground the field is sampled, as a fraction of the
+    ground's width: 1e-3 by default, which cancels exactly where the pressure is
+    hydrostatic. A spatial function's pressure need not be: where the head rises
+    faster than the depth (upward flow), the default reads a pond that is not there
+    (4 cm at Lanester's toe, where SLOPE/W applies none), so a function is sampled a
+    millionth of the width below the ground, inside SLOPE/W's own mesh.
+
     Returns dload blocks in xslope's form, or [] if nothing is submerged.
     """
     x0, _, x1, _ = ground_surface.bounds
-    d = max(1e-6, 1e-3 * (x1 - x0))       # sample just inside the mesh; the offset cancels
+    # sample just inside the mesh; the offset cancels where the pressure is hydrostatic
+    d = max(1e-6, (1e-3 if offset is None else offset) * (x1 - x0))
     tol = 1e-3 * (x1 - x0)                # below this, it is round-off, not a reservoir
 
     # Sample at the ground's OWN vertices as well as on an even grid. Without them the
@@ -5318,15 +5954,17 @@ def import_gsz(gsz_path, template, out_path, analysis_id=None, step=None):
     cell that says so (the writer refuses an older one rather than dropping the
     reservoir).
 
-    A pore-pressure FIELD from a parent SEEP/W analysis does not fit in a spreadsheet,
-    so it is written beside the .xlsx as the two sidecar files xslope reads it from:
+    A pore-pressure FIELD (from a parent SEEP/W analysis, or SLOPE/W's spatial
+    function) does not fit in a spreadsheet, so it is written beside the .xlsx as the
+    two sidecar files xslope reads it from:
     ``<name>_mesh.json`` and ``<name>_seep.csv``. Without them the .xlsx would say every
     material takes its pore pressure from a seepage solution, and there would be none —
     a dry model that looks like a wet one.
 
     Returns the caveat list from :func:`gsz_to_slope_data`. Read it — a clean
-    return does not mean a complete model: a file saved unsolved, or whose critical
-    surface is not a circle, imports with no failure surface.
+    return does not mean a complete model: a file saved unsolved, or one whose
+    critical surface cannot be built on the imported model, imports with no failure
+    surface.
     """
     from .fileio import save_slope_data_to_xlsx
     from .mesh import export_mesh_to_json
@@ -5343,7 +5981,7 @@ def import_gsz(gsz_path, template, out_path, analysis_id=None, step=None):
         export_seep_u(mesh["nodes"], u, f"{base}_seep.csv",
                       require_gamma_water(slope_data, "GeoStudio seep export"))
         caveats.append(
-            f"the SEEP/W pore-pressure field was written beside the input file as "
+            f"the pore-pressure field was written beside the input file as "
             f"{os.path.basename(base)}_mesh.json and {os.path.basename(base)}_seep.csv "
             f"— xslope reads a seepage solution from those, so keep all three together "
             f"or the model reverts to dry")

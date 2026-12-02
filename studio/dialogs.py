@@ -3512,8 +3512,9 @@ class Slide2ImportDialog(QDialog):
             "• Material zones, strengths and water conditions import automatically.\n"
             "• Scenarios can use different geometry and water conditions, so the "
             "choice matters.\n"
-            "• Supports/anchors, loads and Slide2's search are not imported — you "
-            "will get a list of what was left out."))
+            "• Supports, loads and rapid drawdown come across too; Slide2's search "
+            "becomes a search window.\n"
+            "• Anything that does not come across is listed after the import."))
 
         self.table = QTableWidget(len(scenarios), 1, self)
         self.table.setHorizontalHeaderLabels(["Scenario"])

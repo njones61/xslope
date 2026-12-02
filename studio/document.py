@@ -536,7 +536,7 @@ class ProjectDocument(QObject):
         says so) and the user defines circles afterward, same as an unsolved .gsz.
         REPLACES the current project (callers confirm discard); result is unsaved.
         Returns caveat strings."""
-        from xslope.slide2 import slide2_to_slope_data
+        from xslope.slide2 import slide2_to_slope_data, slide2_style
         from studio.editors import _resync_geometry
 
         sd, caveats = slide2_to_slope_data(d, scenario)
@@ -545,11 +545,11 @@ class ProjectDocument(QObject):
         self.slope_data = sd
         self.path = None
         self.results.clear()
-        self.style = {}                    # the import does not read Slide2's colours
+        self.style = slide2_style(d, scenario)   # keep the user's own material colours
         self._undo.clear()
         self._redo.clear()
         self._clean_index = None      # freshly imported, never saved -> dirty
-        self._style_dirty = False
+        self._style_dirty = bool(self.style)   # so the colours reach the sidecar on save
         self._dirty = True
         self.loaded.emit()
         self.dirty_changed.emit(True)

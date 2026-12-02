@@ -1570,11 +1570,10 @@ class MainWindow(QMainWindow):
         and water conditions are already identified — so the only prompt is which
         scenario to import, since a .slmd usually holds several (a base case plus
         variants) and they can differ in geometry and water as well as materials.
-        Whatever the import does not bring across (among others supports, loads and
-        Slide2's search definition) comes back as caveats and is shown, not dropped
-        quietly. Most
-        Slide2 tutorial models are search-only, so the import routinely arrives with
-        no failure circle — the document still opens for editing (the caveat says
+        Whatever the import does not bring across (Slide2's search itself, for
+        one, which arrives as a search window) comes back as caveats and is shown,
+        not dropped quietly. Most Slide2 tutorial models are search-only, so the
+        import routinely arrives with no failure circle — the document still opens for editing (the caveat says
         so) and the user defines circles afterward. Left unsaved so the user reviews
         it and Saves As."""
         if not self._confirm_discard():

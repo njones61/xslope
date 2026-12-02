@@ -1356,6 +1356,10 @@ def noncircular_search(slope_data, method_name, rapid=False, seismic2=False, dia
             return float('inf'), None, None, None, fs_cache
             
         df_slices, failure_surface = result
+        # A trial the slicer accepts but cuts into no slices (it lies along or above
+        # the ground) is rejected like any other inadmissible trial, not raised on.
+        if df_slices is None or len(df_slices) == 0 or 'alpha' not in df_slices:
+            return float('inf'), None, None, None, fs_cache
 
         # Admissibility guard: reject surfaces with an over-steep base segment. A
         # near-vertical base (typically running up to the toe) is geometrically

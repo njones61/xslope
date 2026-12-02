@@ -80,6 +80,9 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   ground; it now pushes straight down, as SLOPE/W applies it.
 - GeoStudio (SLOPE/W) import: a model whose pore pressure comes from a SIGMA/W
   analysis stopped the import with an error. It now imports.
+- A non-circular search stopped with an error when a trial surface gave no slices,
+  for example a trial lying along the ground. The trial is now rejected and the
+  search carries on.
 - Slide2 and RS2 import: every water table and piezometric line came in as Type
   `phreatic`, which lowers the pore pressure by cos² of the line's slope. Neither
   program does that by default: Slide2's Hu = 1 and RS2's plain piezometric line
@@ -123,6 +126,30 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   them strength from the water-content function, pore-air pressure and SLOPE/W's
   finite element stress methods. See
   [Method and number of slices](https://xslope.org/en/latest/usage/geostudio/#method-and-number-of-slices).
+- GeoStudio (SLOPE/W) import: a critical surface that is not a circle (a block,
+  fully specified or optimized surface) comes in as a non-circular surface built
+  from SLOPE/W's saved slices. Such an analysis used to arrive with no surface, or
+  with a less critical circle. Over the 64 analyses this applies to, the sliding
+  mass weighs the same as SLOPE/W's on 62, and of the 53 XSLOPE solves, 43 are
+  within 0.5% of SLOPE/W. SLOPE/W's search definition fills the search window
+  (entry and exit ranges, center box, tangent depth), and XSLOPE's own search run
+  with it stays inside every limit. A shear-normal strength curve imports as a
+  power curve fitted to its points (SLOPE/W's example, +10.2% → −0.1%), and a
+  spatial pore-pressure function as a pore-pressure field (SLOPE/W's example,
+  +40% → −0.2%). See
+  [The failure surface](https://xslope.org/en/latest/usage/geostudio/#the-failure-surface).
+- Slide2 import: supports, loads and rapid drawdown come across. Tiebacks,
+  geosynthetics and end-anchored supports go on the reinforce sheet, RSPile piles on
+  the piles sheet (their resistance is in a separate RSPile file, so H is left for
+  you to enter), and distributed loads on the dloads sheet. A Duncan, Wright and
+  Wong rapid drawdown imports as XSLOPE's own, with the drawdown line as piezometric
+  line 2 and the undrained envelope as d and ψ: on Rocscience's Tutorial 17, Bishop's
+  search gives 1.042 against Slide2's 1.047. Hoek-Brown imports as `hb` and SHANSEP
+  as `ratio` (at an overconsolidation ratio of 1, named in a note). Slide2's methods
+  set the LEM method, its slope limits and slip-center grid set the search window, a
+  weak layer becomes a thin zone, normal random variables fill the σ columns, and
+  Studio keeps Slide2's material colors. See
+  [Slide2](https://xslope.org/en/latest/usage/rocscience/#slide2).
 - Slide2 and RS2 import: more of the model comes across. Slide2 brings its
   material names and number of slices. RS2 brings a gravity field stress as K0
   and whether its strength reduction also reduces the tensile strength (Tension

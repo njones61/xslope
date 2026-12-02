@@ -962,6 +962,7 @@ XSLOPE's own where the two give the same strength, and names the rest in the not
 | SLOPE/W Spatial Mohr-Coulomb, cohesion a straight line in elevation, φ = 0 | `cp` with r_elev at the line's upper end | The zone reaches below the line's lower end |
 | Slide2 Undrained, constant | `mc` with φ = 0 | — |
 | Slide2 Undrained, F(Depth from Top of Layer) | `cp` from the top of the layer | The layer's top is not level |
+| Slide2 SHANSEP | `ratio` with ratio = S and c = A, at an OCR of 1 | The clay is overconsolidated, or A > 0 (XSLOPE takes the larger of A and S σ′<sub>v</sub>, Slide2 their sum) |
 | RS2 Mohr-Coulomb with cohesion changing below a datum (φ = 0) | `cp` with r_elev at the datum | The zone rises above the datum, or reaches RS2's cohesion cutoff |
 
 A strength cutoff the zone never reaches changes nothing, so it crosses silently. Slide2's
@@ -983,7 +984,7 @@ gives the SLOPE/W definitions in full.
 no regions to map onto.
 
 In both directions nothing is dropped without notice: whatever does not cross the format
-boundary, such as SLOPE/W's search definition or a strength model XSLOPE does not have, is
+boundary, such as a strength model XSLOPE does not have, is
 listed in a notes dialog and in the Log pane, so you know exactly what to re-create by
 hand.
 

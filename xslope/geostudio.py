@@ -1261,6 +1261,9 @@ _REINF_TYPE = {
 # example "Reinforcement with Anchors" types none of its four), and on the Tie-Back
 # Wall example an untyped product read as an anchor matches SLOPE/W's factor of safety.
 _REINF_DEFAULT_TYPE = "Anchor"
+# GeoStudio's pile carries a shear force and nothing else: no tensile capacity, no
+# pullout. It imports as that shear force alone (_reinforcement_shear).
+_PILE_TYPE = "Pile"
 
 
 def _reinforcement(product, line, ground_surface):
@@ -1361,7 +1364,7 @@ def _pullout_rate(product):
 
 
 def _reinforcement_shear(product, rline):
-    """The shear force of an anchor or nail as a second xslope line, or None.
+    """The shear force of an anchor, nail or pile as an xslope line, or None.
 
     SLOPE/W's anchor and nail carry an optional <Shear>, a force applied where the
     slip surface crosses the bar, parallel to the slip surface unless <ShearOption>
@@ -1374,12 +1377,17 @@ def _reinforcement_shear(product, rline):
     factor of safety on analysis 4's critical circle from 1.205 to 1.272 (SLOPE/W:
     1.275), and the residual is the same as analysis 1's, which has no shear.
 
+    A pile's <Shear> is applied the same way, and it is the only force a GeoStudio
+    pile carries, so the caller imports a pile as this line alone. On SLOPE/W's
+    Yamagami stabilizing-pile example this takes XSLOPE's factor of safety on
+    analysis 2's critical circle from 1.108 to 1.213 (SLOPE/W: 1.215).
+
     ``rline`` is the axial line already built from the same product and geometry. A
     shear perpendicular to the bar has no xslope equivalent and returns None (the
     caller reports it)."""
     shear = product.get("shear") or 0.0
     gtype = product.get("type") or _REINF_DEFAULT_TYPE
-    if shear <= 0 or gtype not in ("Anchor", "Nail"):
+    if shear <= 0 or gtype not in ("Anchor", "Nail", _PILE_TYPE):
         return None
     if (product.get("shear_option") or "").strip().lower() == "perpendicular":
         return None
@@ -2897,7 +2905,7 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
     from .fileio import build_reinforce_lines
 
     rlines = []
-    shear_lines = []        # an anchor's or nail's shear force, as a tangent line
+    shear_lines = []        # an anchor's, nail's or pile's shear force, as a tangent line
     bonded = set()          # anchors whose pullout develops over their bond length only
     for rl in stab.get("reinf_lines", []):
         product = gsz["reinforcements"].get(rl["reinforcement"])
@@ -2905,12 +2913,15 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
             caveats.append("a reinforcement line references a product the file does not "
                            "define — skipped")
             continue
-        rlines.append(_reinforcement(product, rl, ground_surface))
-        if rlines[-1]["type"] == "anchor" and _bond_limited(product, rl):
-            bonded.add(rlines[-1]["label"])
-        shear_line = _reinforcement_shear(product, rlines[-1])
+        bar = _reinforcement(product, rl, ground_surface)
+        shear_line = _reinforcement_shear(product, bar)
         if shear_line is not None:
             shear_lines.append(shear_line)
+        if product.get("type") == _PILE_TYPE:
+            continue        # no axial capacity: the pile is its shear line, if any
+        rlines.append(bar)
+        if bar["type"] == "anchor" and _bond_limited(product, rl):
+            bonded.add(bar["label"])
     n_axial = len(rlines)
     rlines += shear_lines
     if rlines:
@@ -2921,21 +2932,29 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
         # envelope means anything — the geometry, materials and water are all in
         # slope_data by now.
         attach_reinforce_pullout(slope_data)
-        kinds = sorted({r["type"] or "generic" for r in rlines[:n_axial]})
-        caveats.append(
-            f"{n_axial} reinforcement line(s) imported ({', '.join(kinds)}), acting "
-            f"along the bar as a known load — the convention that reproduces SLOPE/W's "
-            f"own factor of safety. GeoStudio's pullout resistance became xslope's bond "
-            f"length (Lp = Tmax / pullout rate), and its plate capacity the end capacity "
-            f"at the face")
+
+    # The notes follow the products the analysis uses, not the lines imported: a pile
+    # whose shear is perpendicular imports no line at all and must still be named.
+    used = [gsz["reinforcements"][rl["reinforcement"]]
+            for rl in stab.get("reinf_lines", [])
+            if rl["reinforcement"] in gsz["reinforcements"]]
+    piles = [p for p in used if p.get("type") == _PILE_TYPE]
+    bars = [p for p in used if p.get("type") != _PILE_TYPE]
+    if used:
+        if n_axial:
+            kinds = sorted({r["type"] or "generic" for r in rlines[:n_axial]})
+            caveats.append(
+                f"{n_axial} reinforcement line(s) imported ({', '.join(kinds)}), acting "
+                f"along the bar as a known load — the convention that reproduces "
+                f"SLOPE/W's own factor of safety. GeoStudio's pullout resistance became "
+                f"xslope's bond length (Lp = Tmax / pullout rate), and its plate capacity "
+                f"the end capacity at the face")
 
         # The interface pullout law. xslope has the same law, so a product using it
         # arrives as Adhesion/Delta rather than as an approximation -- but the length
         # measure GeoStudio multiplies it by is type-dependent, and a product whose
         # interface pair could not be expressed still has to say so.
-        used = [gsz["reinforcements"][rl["reinforcement"]] for rl in stab["reinf_lines"]
-                if rl["reinforcement"] in gsz["reinforcements"]]
-        older = sorted({p["name"] for p in used if p.get("plate_from_tensile")})
+        older = sorted({p["name"] for p in bars if p.get("plate_from_tensile")})
         if older:
             caveats.append(
                 f"reinforcement {', '.join(repr(n) for n in older)} states its capacity "
@@ -2951,7 +2970,7 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
                 f"from the soil interface (adhesion + friction on the effective "
                 f"overburden); xslope reads the same law, so it was imported as the "
                 f"Adhesion and Delta columns and the bond length is not used there")
-        unmapped = sorted({p["name"] for p in used
+        unmapped = sorted({p["name"] for p in bars
                            if p.get("calculated_pullout")
                            and (p.get("adhesion") or p.get("shear_angle"))
                            and not any(r["label"] == p["name"]
@@ -2964,7 +2983,9 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
                 f"xslope's law cannot express -- it needs an interface friction angle "
                 f"strictly between 0 and 90. The constant bond rate was imported "
                 f"instead; check the developed forces against GeoStudio")
-        spread = sorted({p["name"] for p in used
+        # (Not a pile: SLOPE/W puts a pile's whole shear on the one column the pile
+        # crosses, though the file carries no <ForceDistribution> for it.)
+        spread = sorted({p["name"] for p in bars
                          if (p.get("distribution") or "Concentrated") != "Concentrated"})
         if spread:
             caveats.append(
@@ -2973,7 +2994,7 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
                 f"rather than applying it at the slip surface; xslope applies it where "
                 f"the bar crosses the surface")
 
-        untyped = sorted({p["name"] for p in used if not p.get("type")})
+        untyped = sorted({p["name"] for p in bars if not p.get("type")})
         if untyped:
             caveats.append(
                 f"reinforcement {', '.join(repr(n) for n in untyped)} has no type in the "
@@ -2986,7 +3007,10 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
                 f"the smaller of the tensile capacity and the pullout resistance times "
                 f"the bond length, reached over that length from the buried end, as in "
                 f"SLOPE/W")
-        passive = sorted({p["name"] for p in used if p.get("fofs_dependent")})
+        passive = sorted({p["name"] for p in used if p.get("fofs_dependent")
+                          and (p.get("type") != _PILE_TYPE
+                               or _reinforcement_shear(p, {"label": p["name"]})
+                               is not None)})
         if passive:
             caveats.append(
                 f"reinforcement {', '.join(repr(n) for n in passive)} is F of S "
@@ -3003,10 +3027,10 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
                 f"states a bond diameter, so its pullout resistance is a shear strength "
                 f"on the bonded perimeter: it was multiplied by pi x the bond diameter "
                 f"to give the pullout per unit length of bar, as in SLOPE/W")
-        if shear_lines:
-            with_shear = sorted({p["name"] for p in used
-                                 if _reinforcement_shear(p, {"label": p["name"]})
-                                 is not None})
+        with_shear = sorted({p["name"] for p in bars
+                             if _reinforcement_shear(p, {"label": p["name"]})
+                             is not None})
+        if with_shear:
             caveats.append(
                 f"reinforcement {', '.join(repr(n) for n in with_shear)} "
                 f"also carries a shear force in GeoStudio, applied parallel to the slip "
@@ -3016,7 +3040,7 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
                 f"development length. It is a limit-equilibrium load: delete the "
                 f"'(shear)' lines before a finite element run, which would model them as "
                 f"bars")
-        sheared = sorted({p["name"] for p in used
+        sheared = sorted({p["name"] for p in bars
                           if (p.get("shear") or 0.0) > 0
                           and (p.get("type") or _REINF_DEFAULT_TYPE) in ("Anchor", "Nail")
                           and _reinforcement_shear(p, {"label": p["name"]}) is None})
@@ -3026,8 +3050,42 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
                 f"shear force in GeoStudio applied perpendicular to the bar, which "
                 f"XSLOPE's reinforcement lines do not have. It was not imported, so "
                 f"XSLOPE's factor of safety will be lower than SLOPE/W's")
+
+        # A pile is its shear force and nothing else.
+        pile_shear = sorted({p["name"] for p in piles
+                             if _reinforcement_shear(p, {"label": p["name"]})
+                             is not None})
+        if pile_shear:
+            caveats.append(
+                f"pile {', '.join(repr(n) for n in pile_shear)} carries only a shear "
+                f"force in GeoStudio, which SLOPE/W applies along the slip surface "
+                f"where the surface crosses the pile. It was imported as that force "
+                f"alone: a line on the pile labeled '(shear)', with Dir = tangent "
+                f"(along the failure surface), its shear force (divided by the "
+                f"spacing) as Tmax and no development length, so the full force acts "
+                f"wherever a slip surface crosses the pile. It is a limit-equilibrium "
+                f"load: delete the '(shear)' lines before a finite element run, which "
+                f"would model them as bars")
+        pile_perp = sorted({p["name"] for p in piles
+                            if (p.get("shear") or 0.0) > 0
+                            and _reinforcement_shear(p, {"label": p["name"]}) is None})
+        if pile_perp:
+            caveats.append(
+                f"pile {', '.join(repr(n) for n in pile_perp)} carries a shear force in "
+                f"GeoStudio applied perpendicular to the pile, which XSLOPE's "
+                f"reinforcement lines do not have, and a GeoStudio pile carries no "
+                f"other force. The pile was not imported, so XSLOPE's factor of safety "
+                f"will be lower than SLOPE/W's")
+        pile_none = sorted({p["name"] for p in piles if (p.get("shear") or 0.0) <= 0})
+        if pile_none:
+            caveats.append(
+                f"pile {', '.join(repr(n) for n in pile_none)} has no shear force in "
+                f"GeoStudio, the only force a GeoStudio pile carries, so it adds no "
+                f"force there and was not imported")
+
         other = sorted({f"{p['name']!r} ({p['type']})" for p in used
-                        if p.get("type") and p["type"] not in _REINF_TYPE})
+                        if p.get("type") and p["type"] not in _REINF_TYPE
+                        and p["type"] != _PILE_TYPE})
         if other:
             caveats.append(
                 f"reinforcement {', '.join(other)} is a GeoStudio type XSLOPE does not "

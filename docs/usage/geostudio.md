@@ -68,7 +68,7 @@ choice changes the model, so XSLOPE asks for it rather than guessing.
 | **A parent SEEP/W analysis's pore-pressure field** | The `seep` option, on SEEP/W's own mesh — see below |
 | **A staged rapid drawdown**: two piezometric surfaces and the drawdown strengths | XSLOPE's rapid drawdown: piezometric lines 1 and 2, and d and ψ — see below |
 | **Surcharges** (a wedge of fill above the ground — the surcharge pressure is its *unit weight*) | `dloads`, varying with the depth of fill. A vertical face under the surcharge carries none of it, as in SLOPE/W |
-| **Reinforcement** — nails, geosynthetics, anchors, tiebacks | `reinforcement_lines` — see below |
+| **Reinforcement** — nails, geosynthetics, anchors, tiebacks, and a pile's shear force | `reinforcement_lines` — see below |
 | **Line loads** (magnitude + trend/plunge) | `line_loads` |
 | **Tension crack** (+ percent filled with water) | `tcrack_depth`, `tcrack_water` |
 | **Unit weight above the water table**, where the material switches it on | `gamma` above the water table and `gamma_sat` below — see below |
@@ -400,8 +400,18 @@ Reinforcement with Anchors example, its analysis with shear then matches SLOPE/W
 factor of safety to within 0.3%, where leaving the shear out was 5.5% low. The
 `(shear)` line is a limit-equilibrium load: delete it before a finite element run, which
 would model it as a second bar. A shear force set to act **perpendicular** to the bar
-has no XSLOPE equivalent and is not imported. Neither are GeoStudio's pile and
-user-defined reinforcement types. The notes name each one.
+has no XSLOPE equivalent and is not imported. Neither are GeoStudio's user-defined
+reinforcement types. The notes name each one.
+
+**Piles.** A GeoStudio pile carries only a shear force, which SLOPE/W applies along the
+slip surface where the surface crosses the pile. It imports as that force alone: one
+`(shear)` line on the pile, with `dir='tangent'`, the shear force (divided by the
+spacing) as its `t_max`, and no development length or end capacity. On SLOPE/W's
+Yamagami stabilizing-pile example, this brings XSLOPE to within 0.2% of SLOPE/W's
+factors of safety (the median over its trial circles), where leaving the pile out was
+8.5% low. Like a bar's `(shear)` line, it is a limit-equilibrium load: delete it before
+a finite element run. A pile whose shear is set to act perpendicular to the pile is not
+imported, and the notes say so.
 
 Everything is converted to XSLOPE's **per unit width** convention by dividing through by
 the spacing, and GeoStudio's pullout resistance per unit length becomes the bond length

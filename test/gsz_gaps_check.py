@@ -721,14 +721,17 @@ def check_spatial_strength():
 
 
 # --------------------------------------------------------------------------------
-# 9. Reinforcement: the untyped default, the bond length, F of S dependence
+# 9. Reinforcement: the untyped default, the bond length, F of S dependence, piles
 # --------------------------------------------------------------------------------
 
 def check_anchor_import():
     """A product with no <Type> is GeoStudio's default, an anchor (axial). An anchor
     develops pullout over its <BondLength> only, so its capacity is the smaller of
     the tensile capacity and pullout x bond length. <FofSDependent>true is passive.
-    A shear force, and a type XSLOPE does not map, are named in the notes."""
+    A shear force is named in the notes. A pile carries only its shear force, so it
+    imports as one tangent '(shear)' line, or as nothing when that shear is
+    perpendicular to it; on SLOPE/W's Yamagami example its critical circle solves to
+    within 1% of SLOPE/W's."""
     fails = []
     with tempfile.TemporaryDirectory() as td:
         base, _ = _export(_built_model(), td, "base")
@@ -743,6 +746,8 @@ def check_anchor_import():
                      "BondLength": "5", "Tensile": "1000", "PlateCapacity": "1000",
                      "PulloutResistance": "100"},
             "pile": {"Name": "pile", "ID": "1", "Type": "Pile", "Shear": "50"},
+            "pile_perp": {"Name": "pile", "ID": "1", "Type": "Pile", "Shear": "50",
+                          "ShearOption": "Perpendicular"},
         }
         got = {}
         for name, prod in products.items():
@@ -770,10 +775,41 @@ def check_anchor_import():
         if not _close(rl["t_max"], 500.0):
             fails.append(f"9: a nail's BondLength capped it at {rl['t_max']}; nails are "
                          f"bonded over their whole length")
-        if not any("'pile' (Pile)" in c for c in got["pile"][1]):
-            fails.append("9: a Pile product was not named as unmapped")
+        # A pile carries only its shear force: one tangent '(shear)' line, the full
+        # force wherever it is crossed, and no axial line.
+        lines = got["pile"][0].get("reinforcement_lines") or []
+        if len(lines) != 1 or lines[0]["dir"] != "tangent" or \
+                not _close(lines[0]["t_max"], 50.0) or \
+                (lines[0]["lp1"], lines[0]["lp2"], lines[0]["tend1"],
+                 lines[0]["tend2"]) != (0.0, 0.0, 0.0, 0.0) or \
+                not lines[0]["label"].endswith("(shear)"):
+            fails.append(f"9: a pile with a shear force of 50 imported as "
+                         f"{[(r['label'], r['dir'], r['t_max']) for r in lines]}, not "
+                         f"one tangent '(shear)' line at 50 with no development length")
+        cav = got["pile"][1]
+        if not any("pile 'pile'" in c and "'(shear)'" in c for c in cav):
+            fails.append("9: the pile's shear line was not described in the notes")
+        if any("does not map" in c for c in cav):
+            fails.append("9: a Pile product was still named as a type XSLOPE does not "
+                         "map")
+        lines = got["pile_perp"][0].get("reinforcement_lines") or []
+        if lines or not any("pile 'pile'" in c and "perpendicular" in c
+                            and "not imported" in c for c in got["pile_perp"][1]):
+            fails.append(f"9: a pile with a perpendicular shear imported "
+                         f"{len(lines)} line(s), or its omission was not stated")
 
         from xslope.solve import janbu, spencer
+        path = _vendor("Yamagami Stabilizing Piles.gsz")
+        if path is not None:
+            from xslope.geostudio import read_gsz
+            g = read_gsz(path)
+            a = next(a for a in g["analyses"] if a["name"] == "2 With pile installed")
+            _g, (sd, _cav) = _import(path, a["id"], critical_surface=False)
+            got_fs = _critical_fs(g, a, sd, spencer)
+            if got_fs is None or abs(got_fs[0] / got_fs[1] - 1.0) > 0.01:
+                fails.append(f"9: Yamagami stabilizing piles, {a['name']}: {got_fs} on "
+                             f"SLOPE/W's critical circle (XSLOPE, SLOPE/W); expected "
+                             f"within 1%")
         path = _vendor("Pockoski and Duncan - Reinforcement.gsz")
         if path is not None:
             from xslope.geostudio import read_gsz
@@ -1345,7 +1381,7 @@ CHECKS = [
     ("6. the skill on imported surfaces", check_skill),
     ("7. a piezometric line short of the model", check_piezo_short_ends),
     ("8. spatial Mohr-Coulomb strengths", check_spatial_strength),
-    ("9. anchors: default type, bond, F of S", check_anchor_import),
+    ("9. anchors and piles: type, bond, F of S", check_anchor_import),
     ("10. saved circles of an axis search", check_axis_rows),
     ("11. a surcharge over a vertical face", check_surcharge_vertical_face),
     ("12. pullout on the bonded perimeter", check_bond_perimeter),

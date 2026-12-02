@@ -47,6 +47,12 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   now says the crack varies and gives the range. On Pockoski and Duncan's soil
   nail wall it varies from 2.49 to 12.85 ft. See
   [GeoStudio files](https://xslope.org/en/latest/usage/geostudio/).
+- GeoStudio (SLOPE/W) import: a pile brings in its shear force, applied along
+  the slip surface where the surface crosses the pile, as SLOPE/W applies it. A
+  pile used to be imported with no force. On SLOPE/W's Yamagami
+  stabilizing-pile example, XSLOPE's factors of safety are within 0.2% of
+  SLOPE/W's (the median over its trial circles), where they were 8.5% low. See
+  [Reinforcement](https://xslope.org/en/latest/usage/geostudio/#reinforcement).
 
 ### Changed
 

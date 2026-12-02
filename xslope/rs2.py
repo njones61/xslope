@@ -44,13 +44,20 @@ a ``global angle`` load aimed a quarter turn, which is also straight down, once 
 file's OWN solved traction deck confirms which way it points (see
 ``_parse_traction_deck``). Loads at any other angle are reported-not-imported.
 
-Reported, not imported: the SSR search settings (xslope's analog is the FEM
-``solve_ssrm`` path), SSR search and exclusion areas, strength models other than
-Mohr-Coulomb (xslope has Hoek-Brown and the power curve, but this import does not
-read their parameters), dilation, the brittle drop in tensile strength,
-finite-element pore-pressure fields and transient seepage, joints (networks and
-joints drawn as boundaries), structural support (liners, geotextiles, bolts),
-staged loads and axisymmetric models.
+Also crossing: the SSR search and exclusion areas as polygon-sheet SSR zones
+(``_ssr_zones_to_overlays``), joint boundaries and joint networks as rows of the
+joints sheet (``_joint_rows``), geotextile liners with their interface joints and,
+approximately, fully bonded bolts as rows of the reinforce sheet
+(``_support_rows``), generalized Hoek-Brown, the power curve and, approximately,
+Drucker-Prager (``_other_strength``), the side restraint as the Side BC, a
+pore-pressure grid as the field RS2 solved from it, and the material colors
+(:func:`rs2_style`).
+
+Reported, not imported: the SRF search settings (RS2's automatic search has no
+XSLOPE cell), dilation, the brittle drop in tensile strength, finite-element and
+transient groundwater, liners other than geotextiles and bolts other than fully
+bonded ones, a discrete-function strength (the file holds no points for it), staged
+loads and axisymmetric models.
 
 Material ELASTIC constants cross too: RS2 states a linear-elastic ``nu``/``E`` pair
 for every material and solves its published SSR with it, so the pair is an input and
@@ -61,11 +68,13 @@ substitution is named in the caveats — never a silent zero, which is a singula
 stiffness matrix waiting for the first FEM run.
 
 Water is chosen PER MATERIAL in RS2 (``iStaticWaterMode`` — see the
-``_WATER_MODE_*`` constants), so one model can mix sources. The two xslope has
-an analog for cross material by material: a piezometric line and an ru
-pore-pressure ratio. The two it does not — a pore-pressure/total-head grid and a
-finite-element/transient groundwater field — import as zero pore pressure and say
-so loudly, because a dropped u drives the factor of safety non-conservatively high.
+``_WATER_MODE_*`` constants), so one model can mix sources. The three xslope has
+an analog for cross material by material: a piezometric line, an ru pore-pressure
+ratio, and a pore-pressure/total-head grid, which crosses as the nodal pore pressure
+RS2 solved from it on its own mesh (u = 'seep'). A finite-element/transient
+groundwater field, which the file does not hold, imports as zero pore pressure and
+says so loudly, because a dropped u drives the factor of safety non-conservatively
+high.
 
 RS2 defines NO limit-equilibrium slip surface (its SSR result is a field), so an
 imported model arrives without a failure surface and must be given circles or a
@@ -103,17 +112,27 @@ _MODEL_NAMES = {
     "GeneralizedHoekBrown": "generalized Hoek-Brown",
     "DruckerPrager": "Drucker-Prager",
     "PowerCurve": "power-curve (nonlinear) strength",
+    "discrete_function": "discrete-function strength",
 }
-# What xslope offers for each model the import does not map, so the caveat says what
-# to do rather than claiming a model xslope has is missing.
+# What xslope offers for a model the import could not convert (see _other_strength,
+# which converts the first three when the file states their parameters), so the caveat
+# says what to do rather than claiming a model xslope has is missing.
 _MODEL_XSLOPE = {
-    "GeneralizedHoekBrown": ("XSLOPE's hb option is the same model, but this import "
-                             "does not read RS2's Hoek-Brown parameters. Enter sigma_ci, "
+    "GeneralizedHoekBrown": ("XSLOPE's hb option is the same model, but the file's "
+                             "Hoek-Brown parameters could not be read. Enter sigma_ci, "
                              "GSI, mi and D on the mat sheet with option hb"),
-    "PowerCurve": ("XSLOPE's pow option is the same curve, but this import does not read "
-                   "RS2's power-curve parameters. Enter them on the mat sheet with option "
-                   "pow"),
-    "DruckerPrager": "XSLOPE has no Drucker-Prager strength",
+    "PowerCurve": ("XSLOPE's pow option is the same curve, but the file's power-curve "
+                   "parameters could not be read. Enter them on the mat sheet with "
+                   "option pow"),
+    "DruckerPrager": ("XSLOPE has no Drucker-Prager strength, and the file's parameters "
+                      "could not be read"),
+    # The one file (Slide2 Tutorial 29's RS2 model) writes no points for the function:
+    # every function array of the material is empty. Its Slide2 twin is an undrained
+    # strength that rises with depth, which the Slide2 import brings in as option cp.
+    "discrete_function": ("The file holds none of the function's points (RS2 writes "
+                          "c = 1 and phi = 1 in their place), so there is nothing for "
+                          "XSLOPE's power curve to be fitted to. Enter the strength on "
+                          "the mat sheet"),
 }
 
 # The SSR (Shear-Strength-Reduction) settings we surface as metadata. RS2 reduces
@@ -269,6 +288,9 @@ def _parse_boundaries(lines):
     'excavation', 'joint' or 'pile_geotextile'. ``closed`` is True when RS2 writes one
     discretized segment per vertex, so the last vertex joins the first (Joint #021's
     42-vertex excavation; every material boundary in the public set is open).
+
+    A joint boundary also carries ``seg_props``, ``{segment number (1-based): joint
+    property index (0-based)}`` from its ``segment joint property`` block.
     """
     s, e = _block(lines, "v6 geometry start:")
     if s < 0:
@@ -278,7 +300,7 @@ def _parse_boundaries(lines):
     while i < e:
         m = re.match(r'\s*type:\s*"([^"]+)"', lines[i])
         if m:
-            cur = {"type": m.group(1), "pts": [], "segments": 0}
+            cur = {"type": m.group(1), "pts": [], "segments": 0, "seg_props": {}}
             boundaries.append(cur)
             i += 1
             continue
@@ -289,10 +311,233 @@ def _parse_boundaries(lines):
             continue
         if boundaries and re.match(r"\s*disc on segment \d+ start:", lines[i]):
             boundaries[-1]["segments"] += 1
+        m = re.match(r"\s*segment (\d+) property:\s*(-?\d+)", lines[i])
+        if boundaries and m:
+            boundaries[-1]["seg_props"][int(m.group(1))] = int(m.group(2))
         i += 1
     for b in boundaries:
         b["closed"] = len(b["pts"]) >= 3 and b.pop("segments") == len(b["pts"])
     return boundaries
+
+
+def _parse_joint_networks(lines):
+    """RS2's joint networks: ``[{'sets': [{...}, ...]}, ...]``, one per network.
+
+    Each set carries its ``model`` (``"parallel deterministic"``, ``"cross jointed"``,
+    ``"voronoi"``...), whether it ``used``, its joint property index ``prop`` and the
+    ``cross_prop`` / ``cross_from`` pair a cross-jointed set gives its second family
+    (segments numbered from ``cross_from`` on take ``cross_prop``), and its
+    ``segments``: ``[(index, [piece, ...]), ...]``, where each piece is the trace RS2
+    clipped to the model, as the points of its ``diz`` array. The raw trace RS2
+    generated (``x1 y1 x2 y2``) runs past the model and is not used.
+    """
+    s, e = _block(lines, "joint networks start:")
+    if s < 0:
+        return []
+    nets, net, jset, seg = [], None, None, None
+    i = s + 1
+    while i < e:
+        ln = lines[i].strip()
+        if re.match(r"joint network \d+ start:", ln):
+            net = {"sets": []}
+            nets.append(net)
+        elif re.match(r"joint set \d+ start:", ln) and net is not None:
+            jset = {"model": "", "used": True, "prop": 0, "cross_prop": None,
+                    "cross_from": None, "segments": []}
+            net["sets"].append(jset)
+        elif jset is not None and re.match(r"joint segment (\d+) start:", ln):
+            seg = (int(re.match(r"joint segment (\d+)", ln).group(1)), [])
+            jset["segments"].append(seg)
+        elif seg is not None and re.match(r"\d+ pts start:", ln):
+            pts, i = _read_dpoint_array(lines, i)
+            seg[1].append(pts)
+            continue
+        elif jset is not None and seg is None:
+            m = re.match(r"([\w .]+?):\s*(.*)$", ln)
+            if m:
+                key, val = m.group(1).strip(), m.group(2).strip().strip('"')
+                if key == "is used":
+                    jset["used"] = val.lower() == "yes"
+                elif key == "joint prop index":
+                    jset["prop"] = int(_fnum(val))
+                elif key == "cross bed joint prop index":
+                    jset["cross_prop"] = int(_fnum(val))
+                elif key == "cross bed joint segment index":
+                    jset["cross_from"] = int(_fnum(val))
+                elif key == "joint model type":
+                    jset["model"] = val.lower()
+        if re.match(r"joint segment \d+ end:", ln):
+            seg = None
+        elif re.match(r"joint set \d+ end:", ln):
+            jset = seg = None
+        i += 1
+    return nets
+
+
+def _parse_joint_properties(lines):
+    """RS2's joint properties, in the order their index counts: a list of
+    ``{'name', 'kn', 'ks', 'c', 'phi', 't', 'c_res', 'phi_res', 't_res', 'dil', 'ssr',
+    'model'}``, or None where the file does not state that property's input deck.
+
+    The names come from the ``joint properties:`` section (``Joint 1``, ``Joint 2``...,
+    a name and a positional row each), and the values from the labelled solver deck in
+    ``material types:``, one ``jointN = formulation: joint Jolinear: m Ks: .. Kn: ..
+    Cjo: c Ajo: phi Tjo: t CResjo: .. AResjo: .. TResjo: .. dilation: ..`` line per
+    property RS2 used, N being the property's 1-based place in that list. ``model`` is
+    RS2's ``Jolinear`` code: 1 is Mohr-Coulomb slip, the only one the joints sheet
+    takes. A deck line named ``elasticSSR_jointN`` is RS2's own elastic copy of the
+    property for its SSR zones and is skipped.
+    """
+    names = []
+    s = _find(lines, "joint properties:")
+    if s >= 0:
+        for k in range(s + 1, len(lines)):
+            row = lines[k].strip()
+            if not row or (lines[k] and not lines[k][0].isspace()
+                           and row.endswith(":")):
+                break
+            if not re.match(r"^-?\d", row):
+                names.append(row)
+    deck = {}
+    m_start = _find(lines, "material types:")
+    for k in range(max(0, m_start), len(lines)):
+        if k > m_start + 1 and lines[k] and not lines[k][0].isspace() \
+                and lines[k].rstrip().endswith(":"):
+            break
+        m = re.match(r"\s*joint(\d+)\s*=\s*formulation:\s*joint\s+(.*)$", lines[k])
+        if not m:
+            continue
+        kv = {a: _fnum(b) for a, b in re.findall(r"(\w+):\s*(-?[\d.eE+-]+)", m.group(2))}
+        deck[int(m.group(1))] = {
+            "kn": kv.get("Kn"), "ks": kv.get("Ks"), "c": kv.get("Cjo", 0.0),
+            "phi": kv.get("Ajo", 0.0), "t": kv.get("Tjo", 0.0),
+            "c_res": kv.get("CResjo"), "phi_res": kv.get("AResjo"),
+            "t_res": kv.get("TResjo"), "dil": kv.get("dilation", 0.0),
+            "ssr": kv.get("ssr"), "model": int(kv.get("Jolinear", 1)),
+            "pwp": kv.get("PWP", 0.0)}
+    n = max([len(names)] + list(deck))
+    out = []
+    for i in range(n):
+        p = deck.get(i + 1)
+        if p is not None:
+            p = dict(p, name=names[i] if i < len(names) else f"Joint {i + 1}")
+        out.append(p)
+    return out
+
+
+def _parse_formulations(lines):
+    """Every labelled solver deck line of the ``material types:`` section that is not
+    a material: ``{name: (kind, {key: value})}``, e.g. ``cbeam1 = formulation:
+    geotextile materialType: 1 EA: 200000 Ft: 200 Ftr: 0`` gives ``{'cbeam1':
+    ('geotextile', {'materialType': 1.0, 'EA': 200000.0, 'Ft': 200.0, 'Ftr': 0.0})}``.
+    A liner's own deck line is ``cbeamN``, its interface joint's ``cjointN``, a bolt's
+    ``boltN``, N being the support property's 1-based number."""
+    out = {}
+    s = _find(lines, "material types:")
+    if s < 0:
+        return out
+    for k in range(s + 1, len(lines)):
+        ln = lines[k]
+        if ln and not ln[0].isspace() and ln.rstrip().endswith(":"):
+            break
+        m = re.match(r"\s*(\w+)\s*=\s*formulation:\s*(\w+)\s*(.*)$", ln)
+        if m:
+            out[m.group(1)] = (m.group(2).lower(), {
+                a: _fnum(b) for a, b in re.findall(r"(\w+):\s*(-?[\d.eE+-]+)", m.group(3))})
+    return out
+
+
+def _parse_beam_materials(lines):
+    """The structural (beam) elements of the solved mesh: ``[((x1, y1), (x2, y2),
+    material), ...]``, each element's end nodes and its deck name (``cbeam1``). They
+    say which liner property each liner boundary carries."""
+    s = _find(lines, "beams:")
+    n_start = next((i for i, ln in enumerate(lines) if ln.startswith("nodes:")), -1)
+    if s < 0 or n_start < 0:
+        return []
+    nodes = _parse_mesh_nodes(lines, n_start)
+    out = []
+    for ln in lines[s + 1:]:
+        m = re.match(r"\s*\d+\s+type:\s*\S+\s+nodes:\s*\[([^\]]*)\].*?material:\s*(\S+)",
+                     ln)
+        if not m:
+            break
+        ids = [int(t) for t in m.group(1).split(",") if t.strip()]
+        if len(ids) >= 2 and ids[0] in nodes and ids[1] in nodes:
+            out.append((nodes[ids[0]], nodes[ids[1]], m.group(2)))
+    return out
+
+
+def _parse_bolts(lines):
+    """RS2's bolts: ``[{'pts': [(x, y), ...], 'prop': index}, ...]`` from the ``bolts
+    start:`` block, and the ``bolt properties:`` positional rows as ``{index: [tokens]}``
+    (0-based, in the order the properties are listed)."""
+    bolts = []
+    s, e = _block(lines, "bolts start:")
+    if s >= 0:
+        i = s
+        while i < e:
+            ln = lines[i].strip()
+            if re.match(r"bolt \d+ start:", ln):
+                bolts.append({"pts": [], "prop": 0})
+            elif ln == "vertices start:" and bolts:
+                bolts[-1]["pts"], i = _read_dpoint_array(lines, i)
+                continue
+            elif ln.startswith("property:") and bolts:
+                bolts[-1]["prop"] = int(_fnum(ln.split(":", 1)[1]))
+            i += 1
+    rows = {}
+    s = _find(lines, "bolt properties:")
+    if s >= 0:
+        k = 0
+        for j in range(s + 1, len(lines)):
+            row = lines[j].strip()
+            if not row or (lines[j] and not lines[j][0].isspace() and row.endswith(":")):
+                break
+            if re.match(r"^-?\d", row):
+                rows[k] = row.split()
+                k += 1
+    return bolts, rows
+
+
+def _parse_colors(lines):
+    """Each material's display color: ``{material number: (r, g, b)}``.
+
+    The ``colors:`` section (materials 1 to 40) and ``more_colors:`` (41 on) list
+    ``materials`` then one ``NN  R G B ...`` row per material. Decoded against Slide2
+    Tutorial 29, whose RS2 model and Slide2 model are the same model: RS2's colors for
+    its three materials are Slide2's, value for value.
+    """
+    out = {}
+    for header in ("colors:", "more_colors:"):
+        s = _find(lines, header)
+        if s < 0:
+            continue
+        for ln in lines[s + 2:]:
+            m = re.match(r"\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)", ln)
+            if not m:
+                break
+            r, g, b = (min(255, int(v)) for v in m.groups()[1:])
+            out[int(m.group(1))] = (r, g, b)
+    return out
+
+
+def rs2_style(d):
+    """The material colors of an RS2 model, as an XSLOPE style sidecar.
+
+    Returns ``{'materials': {'<mat_id>': {'color': '#rrggbb'}}}`` in the order
+    :func:`fez_to_slope_data` numbers the materials, or ``{}`` when the file names no
+    colors. Kept out of ``fez_to_slope_data``, as :func:`xslope.slide2.slide2_style`
+    is: color is presentation, and ``slope_data`` is the model.
+    """
+    rgb = d.get("colors") or {}
+    if not rgb:
+        return {}
+    names = {m["num"]: m["name"] for m in d["materials"]}
+    _, used = _polygonize_zones(d["boundaries"], d["seeds"], [], names)
+    colors = {str(i): {"color": "#%02x%02x%02x" % rgb[num]}
+              for i, num in enumerate(used) if num in rgb}
+    return {"materials": colors} if colors else {}
 
 
 def _parse_material_mesh_seeds(lines):
@@ -406,6 +651,12 @@ def _parse_material_types(lines):
         m = re.match(r"Plasticity Specifications:\s*(\S+)", ln.strip())
         if m:
             cur["model"] = m.group(1)
+            # The line after it holds the model's own parameters, labelled; kept
+            # whole for the models other than Mohr-Coulomb (Hoek-Brown's ucs, mb, s,
+            # a; the power curve's; Drucker-Prager's).
+            nxt = lines[i + 1].strip() if i + 1 < e else ""
+            cur["strength"] = {k: _fnum(v) for k, v in
+                               re.findall(r"(\w+):\s*(-?[\d.eE+-]+)", nxt)}
             continue
         m = re.match(r"Elastic Properties:\s*(\S+)", ln.strip())
         if m:
@@ -538,8 +789,8 @@ def _parse_gwgrid_points(lines):
     """Number of points in RS2's pore-pressure / total-head grid (0 = none).
 
     The ``gwgrids:`` section is: grid count, then the point count, then the grid.
-    xslope has no grid water source, so only the count is read — it is what makes
-    the "imported as zero" caveat fire.
+    Only the count is read: what the import takes is the pore pressure RS2 solved
+    from the grid (:func:`_parse_pore_pressure_field`), which is what RS2 uses.
     """
     s = _find(lines, "gwgrids:")
     if s < 0 or s + 2 >= len(lines):
@@ -548,6 +799,49 @@ def _parse_gwgrid_points(lines):
         return int(_fnum(lines[s + 2].strip(), 0))
     except (ValueError, IndexError):
         return 0
+
+
+def _parse_ssr_zones(lines):
+    """RS2's SSR search and exclusion areas, from the ``SSR_polygonal_zones:`` block.
+
+    The block is a polygon count, then per polygon a header ``N flag kind`` and N
+    ``x y`` vertex rows, the last repeating the first. ``kind`` 0 is an SSR Search
+    Area and 1 an SSR Exclusion Area: the decode of the RS2 verification builder
+    (benchmarks/rocscience/rs2_ssr_zones.py), confirmed by RS2's own figures and, in
+    every one of the 74 files that carry the block, by the solver deck (see
+    :func:`_ssr_zones_to_overlays`). The middle field's meaning is not established;
+    it is kept as ``flag`` and not used. Returns ``[{'verts', 'flag', 'exclusion'}]``,
+    each ring without its closing vertex; ``[]`` when the model has none.
+    """
+    s = _find(lines, "SSR_polygonal_zones:")
+    if s < 0:
+        return []
+    try:
+        n_poly = int(lines[s + 1].strip())
+    except (ValueError, IndexError):
+        return []
+    j = s + 2
+    zones = []
+    for _ in range(n_poly):
+        if j >= len(lines):
+            break
+        head = lines[j].split()
+        try:
+            n = int(head[0])
+        except (ValueError, IndexError):
+            break
+        flag = int(_fnum(head[1])) if len(head) > 1 else 0
+        excl = bool(int(_fnum(head[2]))) if len(head) > 2 else False
+        verts = []
+        for k in range(j + 1, min(j + 1 + n, len(lines))):
+            parts = lines[k].split()
+            if len(parts) >= 2:
+                verts.append((float(parts[0]), float(parts[1])))
+        j += 1 + n
+        if len(verts) >= 2 and verts[0] == verts[-1]:
+            verts = verts[:-1]
+        zones.append({"verts": verts, "flag": flag, "exclusion": excl})
+    return zones
 
 
 def _parse_piezos(lines):
@@ -868,6 +1162,102 @@ def _side_indices(n_nodes, quadratic, side):
     return [(i0 + k) % n_nodes for k in range(step + 1)]
 
 
+def _side_nodes(lines):
+    """RS2's restraint on each mesh node at the model's least or greatest x, above its
+    lowest node: ``[(x, y, tx, ty), ...]``, the restraint words as RS2 writes them.
+
+    The ``restraints:`` section lists each restrained node, ``n: 4 tx: 0 ty: 0``, with
+    ``free`` for a direction left free (joint #016's sides read ``tx: 0 ty: free``,
+    rollers); a node it does not list is free both ways. See :func:`_side_restraint`.
+    """
+    s = _find(lines, "restraints:")
+    n_start = next((i for i, ln in enumerate(lines) if ln.startswith("nodes:")), -1)
+    if s < 0 or n_start < 0:
+        return []
+    res = {}
+    for ln in lines[s + 1:]:
+        m = re.match(r"\s*n:\s*(\d+)\s+tx:\s*(\S+)\s+ty:\s*(\S+)", ln)
+        if not m:
+            break
+        res[int(m.group(1))] = (m.group(2), m.group(3))
+    nodes = _parse_mesh_nodes(lines, n_start)
+    if not nodes:
+        return []
+    xs = [x for x, _ in nodes.values()]
+    ys = [y for _, y in nodes.values()]
+    x0, x1, y0 = min(xs), max(xs), min(ys)
+    tol = 1e-6 * max(1.0, x1 - x0)
+    return [(x, y) + res.get(n, ("free", "free")) for n, (x, y) in nodes.items()
+            if (abs(x - x0) <= tol or abs(x - x1) <= tol) and y > y0 + tol]
+
+
+def _side_restraint(side_nodes, domain_polygon):
+    """How RS2 restrains the model's two sides: ``(kind, n)``, kind ``'fixed'``,
+    ``'rollers'`` or None, over the ``n`` side nodes that lie on the imported model
+    (a node in a region with no material, such as the air beside a column stack, is
+    not part of it).
+
+    Every one of them restrained in both directions is XSLOPE's Side BC ``fixed``;
+    restrained in x only, ``rollers``. Any other pattern (a node left free, a
+    prescribed displacement, a rotated model with no straight side) is None, and the
+    caller says so.
+    """
+    if not side_nodes or domain_polygon is None or domain_polygon.is_empty:
+        return None, 0
+    b = domain_polygon.bounds
+    tol = 1e-6 * max(1.0, b[2] - b[0], b[3] - b[1])
+    kinds = [(tx, ty) for x, y, tx, ty in side_nodes
+             if domain_polygon.distance(Point(x, y)) <= tol]
+    if len(kinds) < 4:
+        return None, 0
+    if set(kinds) == {("0", "0")}:
+        return "fixed", len(kinds)
+    if set(kinds) == {("0", "free")}:
+        return "rollers", len(kinds)
+    return None, len(kinds)
+
+
+def _parse_pore_pressure_field(lines):
+    """RS2's own solved pore pressure on its own mesh: ``(nodes, elements, u)`` or
+    None when the file holds no ``pore pressure:`` block.
+
+    ``nodes`` lists each node's (x, y), ``u`` the pressure at each (``n: 12 u: 34.5``
+    rows, 0 at a node the block does not list), and ``elements`` the mesh's solid
+    elements as node-index lists in XSLOPE's order: corners first, then the midside
+    nodes (RS2 writes a quadratic element corner-first and alternating, ``c1 m1 c2 m2
+    c3 m3``). XSLOPE interpolates within RS2's own three-, four-, six- and eight-node
+    elements, so the field is RS2's at every node and between them.
+    """
+    ps = _find(lines, "pore pressure:")
+    n_start = next((i for i, ln in enumerate(lines) if ln.startswith("nodes:")), -1)
+    e_start = next((i for i, ln in enumerate(lines) if ln.startswith("elements:")), -1)
+    if ps < 0 or n_start < 0 or e_start < 0:
+        return None
+    u = {}
+    for ln in lines[ps + 1:]:
+        m = re.match(r"\s*n:\s*(\d+)\s+u:\s*(-?[\d.eE+-]+)", ln)
+        if not m:
+            break
+        u[int(m.group(1))] = _fnum(m.group(2))
+    nodes = _parse_mesh_nodes(lines, n_start)
+    elems = _parse_mesh_elements(lines, e_start)
+    if not u or not nodes or not elems:
+        return None
+    ids = sorted(nodes)
+    index = {n: k for k, n in enumerate(ids)}
+    out = []
+    for _, nl in elems.values():
+        if len(nl) not in (3, 4, 6, 8) or not all(n in index for n in nl):
+            continue
+        k = [index[n] for n in nl]
+        if len(k) in (6, 8):        # c1 m1 c2 m2 ... -> c1 c2 ... m1 m2 ...
+            k = k[0::2] + k[1::2]
+        out.append(k)
+    if not out:
+        return None
+    return ([nodes[n] for n in ids], out, [u.get(n, 0.0) for n in ids])
+
+
 def _parse_traction_deck(lines):
     """The solved ``tractions:`` deck as a list of loaded element SIDES.
 
@@ -1137,13 +1527,41 @@ def _distributed_loads_to_dloads(loads, piezos, gamma_water, deck=(), stress_sca
                                       "Normal": 0.0})
                 block.append({"X": float(x), "Y": float(y),
                               "Normal": float(gamma_water * max(0.0, head_h - y))})
+        def piezo_head(x):
+            head = _y_on(pl, x)
+            if head is None:                      # x past the piezo's span: clamp to its end
+                head = pts[0][1] if x < pts[0][0] else pts[-1][1]
+            return head
+
         for idx, (x, y) in enumerate(verts if head_h is None else []):
             mag = m1 + (m2 - m1) * (idx / (n - 1) if n > 1 else 0.0)
+            if pl is not None and idx:
+                # Along a segment the water pressure gamma_w (head(x) - y) is linear only
+                # between the places where the segment crosses the line (the pressure
+                # is zero beyond) and where the line itself bends. A vertex at each
+                # keeps the block exact between the load's own vertices.
+                x0, y0 = verts[idx - 1]
+                mag0 = m1 + (m2 - m1) * ((idx - 1) / (n - 1) if n > 1 else 0.0)
+                ts = set()
+                if abs(x - x0) > 1e-12:
+                    for px, _ in pts:
+                        t = (px - x0) / (x - x0)
+                        if 1e-9 < t < 1 - 1e-9:
+                            ts.add(t)
+                cross = LineString([(x0, y0), (x, y)]).intersection(pl)
+                for g in getattr(cross, "geoms", [cross]):
+                    if g.geom_type == "Point":
+                        L2 = (x - x0) ** 2 + (y - y0) ** 2
+                        t = ((g.x - x0) * (x - x0) + (g.y - y0) * (y - y0)) / L2
+                        if 1e-9 < t < 1 - 1e-9:
+                            ts.add(t)
+                for t in sorted(ts):
+                    xt, yt = x0 + t * (x - x0), y0 + t * (y - y0)
+                    mt = mag0 + (mag - mag0) * t
+                    block.append({"X": float(xt), "Y": float(yt), "Normal": float(
+                        mt * gamma_water * max(0.0, piezo_head(xt) - yt))})
             if pl is not None:
-                head = _y_on(pl, x)
-                if head is None:                  # x past the piezo's span: clamp to its end
-                    head = pts[0][1] if x < pts[0][0] else pts[-1][1]
-                normal = mag * gamma_water * max(0.0, head - y)
+                normal = mag * gamma_water * max(0.0, piezo_head(x) - y)
             else:
                 normal = mag * stress_scale
             block.append({"X": float(x), "Y": float(y), "Normal": float(normal)})
@@ -1192,8 +1610,9 @@ def read_fez(path):
     ``static_water``, the piezometric lines, the per-material ru, and the grid point
     count), the distributed and line loads (and the solved force deck that confirms a
     line load's direction), the seismic coefficients, the field stress, the number of
-    stages, and counts of the features that will be reported but not imported (joint
-    networks, bolts).
+    stages, the SSR zones, joints, supports, side restraints and material colors, the
+    solved pore pressure where a grid is a water source, and each block's own count
+    of its joint networks, bolts and loads.
 
     Coordinates are as-authored; no unit conversion is applied here.
 
@@ -1264,6 +1683,8 @@ def read_fez(path):
         return 0
 
     # Pseudo-static seismic, in its own 'seismic:' section: 'kh kv f1 f2 f3'.
+    static_water = _parse_static_water_modes(lines)
+    grid_points = _parse_gwgrid_points(lines)
     seis = _first_row("seismic:")
     # Initial stress, 'field stress:': token 0 is the type (1 = gravity, 0 =
     # constant) and tokens 7 and 8 the horizontal-to-vertical stress ratios (in and
@@ -1291,9 +1712,22 @@ def read_fez(path):
         "force_deck": force_deck,
         "piezos": _parse_piezos(lines),
         "material_piezos": _parse_material_piezos(lines),
-        "static_water": _parse_static_water_modes(lines),   # {num: {mode, piezo}}
+        "static_water": static_water,                       # {num: {mode, piezo}}
         "material_ru": material_ru,                         # {num: ru} (row token 68)
-        "gw_grid_points": _parse_gwgrid_points(lines),
+        "gw_grid_points": grid_points,
+        # RS2's solved nodal pore pressure, read only where a grid is the source.
+        "pore_pressure_field": (_parse_pore_pressure_field(lines)
+                                if grid_points or any(v["mode"] == _WATER_MODE_GRID
+                                                      for v in static_water.values())
+                                else None),
+        "ssr_zones": _parse_ssr_zones(lines),
+        "joint_networks": _parse_joint_networks(lines),
+        "joint_props": _parse_joint_properties(lines),
+        "side_nodes": _side_nodes(lines),       # [(x, y, tx, ty)] at the sides
+        "formulations": _parse_formulations(lines),   # liner, interface and bolt decks
+        "beam_materials": _parse_beam_materials(lines),
+        "bolts": _parse_bolts(lines),           # (bolts, {property: positional row})
+        "colors": _parse_colors(lines),         # {material number: (r, g, b)}
         "gw_type": gw_type,
         "distributed_loads": dist_loads,
         "traction_deck": deck,               # solved edge tractions; [] when unsolved
@@ -1353,28 +1787,48 @@ def _polygonize_zones(boundaries, seeds, caveats, names=None):
     :func:`_parse_material_mesh_seeds`). A face whose seeds are all material 0 — RS2's
     code for no material, an excavated or empty region — is left out, and a face left
     with a hole where such a region was is split into hole-free parts, since an xslope
-    zone has no holes. Joint boundaries are not cut along, so a face can hold seeds of
-    several materials; it takes the first and the caveat says so. ``names`` maps RS2
-    material numbers to names for that caveat. Returns (polygons, used_material_numbers).
+    zone has no holes.
+
+    Joint and support (liner) boundaries divide regions too: a joint model draws its
+    blocks with them, often the air above the blocks is a region of material 0 that
+    only the joints close off, and a geotextile laid between an embankment and its
+    foundation is the only line between the two (RS2 #039). So the faces are cut along
+    those boundaries as well, each is labelled by its seeds, a seed of material 0 is
+    skipped where the face holds seeds of a material, and the faces of one material
+    inside one region the material and excavation boundaries enclose are joined again:
+    a joint or a liner is a line on its own sheet, not a zone boundary. A face that
+    still holds seeds of several materials takes the first and a caveat says so.
+    ``names`` maps RS2 material numbers to names for that caveat. Returns (polygons,
+    used_material_numbers).
     """
     ext = next((b for b in boundaries if b["type"] == "external"), None)
     if ext is None or len(ext["pts"]) < 3:
         raise ValueError("This model has no external boundary to import.")
     cut_bounds = [b for b in boundaries if b["type"] in ("material", "excavation")]
+    joint_bounds = [b for b in boundaries if b["type"] in ("joint", "pile_geotextile")
+                    and len(b["pts"]) >= 2]
 
+    def line_of(b):
+        # An excavation outlines a region, so it is closed even where the file does
+        # not say so.
+        closed = b.get("closed") or (b["type"] == "excavation" and len(b["pts"]) >= 3)
+        return LineString(b["pts"] + ([b["pts"][0]] if closed else []))
+
+    ext_poly = Polygon(ext["pts"]).buffer(0)
     edges = [LineString(ext["pts"] + [ext["pts"][0]])]
-    for b in cut_bounds:
-        if len(b["pts"]) >= 2:
-            # An excavation outlines a region, so it is closed even where the file
-            # does not say so.
-            closed = b.get("closed") or (b["type"] == "excavation" and len(b["pts"]) >= 3)
-            edges.append(LineString(b["pts"] + ([b["pts"][0]] if closed else [])))
-    faces = list(polygonize(unary_union(edges)))
-    if not faces:
+    edges += [line_of(b) for b in cut_bounds if len(b["pts"]) >= 2]
+    regions = list(polygonize(unary_union(edges)))
+    if not regions:
         raise ValueError("This model's boundaries did not enclose any zone.")
+    if joint_bounds:
+        faces = [f for f in polygonize(unary_union(edges + [line_of(b)
+                                                            for b in joint_bounds]))
+                 if ext_poly.contains(f.representative_point())]
+    else:
+        faces = regions
 
     names = names or {}
-    labelled, used = [], []
+    groups, order, used = {}, [], []
     unlabelled = excavated = 0
     for f in faces:
         nums = []
@@ -1385,25 +1839,34 @@ def _polygonize_zones(boundaries, seeds, caveats, names=None):
         if not nums:
             unlabelled += 1
             continue
-        if all(n == 0 for n in nums):
+        solid = [n for n in nums if n != 0]
+        if not solid:
             excavated += 1
             continue
-        mat_num = nums[0]
-        if len(nums) > 1:
-            n_joint = sum(1 for b in boundaries if b["type"] == "joint")
+        mat_num = solid[0]
+        if len(solid) > 1:
             listed = ", ".join(
-                (f"{n} ('{names[n]}')" if n in names else
-                 f"{n} (no material)" if n == 0 else f"{n}") for n in nums)
+                (f"{n} ('{names[n]}')" if n in names else f"{n}") for n in solid)
             caveats.append(
                 f"a zone of area {f.area:.4g} holds RS2 seeds of materials {listed}. "
-                f"RS2 divides that region"
-                + (f" along its {n_joint} joint boundaries, which this import does not "
-                   f"cut along," if n_joint else " along boundaries this import does not "
-                   "cut along,")
-                + f" so it came across as one zone of material {mat_num}"
+                f"RS2 divides that region along boundaries the file does not state, so "
+                f"it came across as one zone of material {mat_num}"
                 + (f" ('{names[mat_num]}')" if mat_num in names else "")
                 + ". Its zoning is not RS2's; redraw the zones before solving")
-        labelled.append((f, mat_num))
+        rp = f.representative_point()
+        region = next((k for k, r in enumerate(regions) if r.contains(rp)), -1)
+        key = (region, mat_num)
+        if key not in groups:
+            groups[key] = []
+            order.append(key)
+        groups[key].append(f)
+    labelled = []
+    for key in order:
+        merged = (groups[key][0] if len(groups[key]) == 1
+                  else unary_union(groups[key]).buffer(0))
+        for g in getattr(merged, "geoms", [merged]):
+            if g.geom_type == "Polygon" and g.area > 0:
+                labelled.append((g, key[1]))
 
     # Split a face around any hole no other zone fills (an excavation), with a
     # vertical cut through each hole, until no part has a hole.
@@ -1447,6 +1910,479 @@ def _polygonize_zones(boundaries, seeds, caveats, names=None):
     for p in polygons:
         p["mat_id"] = remap[p.pop("_mat_num")]
     return polygons, used
+
+
+def _joint_rows(boundaries, networks, props, domain_polygon, scale=1.0):
+    """RS2's joints as rows of the joints sheet: ``(rows, notes)``.
+
+    A joint drawn as a boundary gives one row per straight segment, with the joint
+    property its ``segment joint property`` names; a joint network gives one row per
+    piece of each trace RS2 clipped to the model, with its set's property (a
+    cross-jointed set's second family takes the cross-bed property). A segment is
+    kept only where it has material on both sides: a piece that runs along the
+    model's outline, or through a region with no material (the air above a column
+    stack, an excavation), is dropped, since a joint there separates nothing and the
+    mesh cannot split along it.
+
+    Each row carries RS2's own values from the property's solver deck line: c, phi,
+    the tensile strength as t_cut, normal and shear stiffness, and dilation. A
+    residual equal to the peak is left blank (no drop), as the joints sheet reads it;
+    a lower one is carried. A property RS2 does not reduce in its strength reduction
+    (``ssr: 0``) gets Jred = no. ``scale`` converts a model in MPa (stresses and
+    stiffnesses x 1000).
+    """
+    rows, notes = [], []
+    if domain_polygon is None or domain_polygon.is_empty:
+        return rows, notes
+    edge = domain_polygon.boundary
+    tol = 1e-7 * max(1.0, max(domain_polygon.bounds[2] - domain_polygon.bounds[0],
+                              domain_polygon.bounds[3] - domain_polygon.bounds[1]))
+    near_edge = edge.buffer(tol)
+    missing, other_model, t_drop = set(), {}, {}
+    dropped = 0
+
+    def pieces(p, q):
+        """The parts of segment p-q inside the model and off its outline."""
+        seg = LineString([p, q])
+        if seg.length <= tol:
+            return []
+        inside = seg.intersection(domain_polygon)
+        out = []
+        for g in getattr(inside, "geoms", [inside]):
+            if g.geom_type != "LineString" or g.length <= tol:
+                continue
+            # A piece that lies along the outline has no material on one side.
+            if g.difference(near_edge).length <= 10 * tol:
+                continue
+            out.append(g)
+        return out
+
+    def emit(label, p, q, idx):
+        nonlocal dropped
+        prop = props[idx] if 0 <= idx < len(props) else None
+        if prop is None:
+            missing.add(idx)
+            return
+        parts = pieces(p, q)
+        if not parts:
+            dropped += 1
+            return
+        if prop["model"] != 1:
+            other_model[prop["name"]] = prop["model"]
+        t = prop["t"] or 0.0
+        if prop.get("t_res") is not None and prop["t_res"] < t:
+            t_drop[prop["name"]] = (t * scale, prop["t_res"] * scale)
+        nan = float("nan")
+        c_res = prop.get("c_res")
+        phi_res = prop.get("phi_res")
+        for k, g in enumerate(parts):
+            (x1, y1), (x2, y2) = g.coords[0], g.coords[-1]
+            rows.append({
+                "label": label if len(parts) == 1 else f"{label}{'abcdefgh'[k % 8]}",
+                "x1": float(x1), "y1": float(y1), "x2": float(x2), "y2": float(y2),
+                "c": float(prop["c"]) * scale, "phi": float(prop["phi"]),
+                "c_res": (nan if c_res is None or abs(c_res - prop["c"]) <= 1e-12
+                          else float(c_res) * scale),
+                "phi_res": (nan if phi_res is None or abs(phi_res - prop["phi"]) <= 1e-12
+                            else float(phi_res)),
+                "dil": float(prop["dil"]) if prop.get("dil") else nan,
+                "t_cut": float(t) * scale,
+                "kn": float(prop["kn"]) * scale if prop.get("kn") else nan,
+                "ks": float(prop["ks"]) * scale if prop.get("ks") else nan,
+                "jred": "no" if prop.get("ssr") == 0 else "",
+            })
+
+    nb = 0
+    for b in boundaries:
+        if b["type"] != "joint" or len(b["pts"]) < 2:
+            continue
+        nb += 1
+        pts = list(b["pts"])
+        if b.get("closed") and pts[0] != pts[-1]:
+            pts.append(pts[0])
+        for k, (p, q) in enumerate(zip(pts, pts[1:]), start=1):
+            emit(f"jb{nb}-{k:02d}", p, q, b["seg_props"].get(k, 0))
+    for n, net in enumerate(networks, start=1):
+        sets = [s for s in net["sets"] if s["used"]]
+        for si, s in enumerate(sets, start=1):
+            base = f"net{n}" + (f"s{si}" if len(sets) > 1 else "")
+            for idx, traces in s["segments"]:
+                cross = (s["cross_prop"] is not None and s["cross_from"] is not None
+                         and "cross" in s["model"] and idx >= s["cross_from"])
+                prop = s["cross_prop"] if cross else s["prop"]
+                for tr in traces:
+                    if len(tr) >= 2:
+                        emit(f"{base}{'x' if cross else ''}-{idx + 1:03d}", tr[0], tr[-1],
+                             prop)
+    if dropped:
+        notes.append(f"{dropped} joint segment(s) that run along the model's outline or "
+                     f"through a region with no material were left out: a joint there "
+                     f"has material on one side only")
+    if missing:
+        notes.append(f"joint propert(ies) {', '.join(str(i + 1) for i in sorted(missing))} "
+                     f"have no solver input line in the file, so the joints that use "
+                     f"them were NOT imported. Add them on the joints sheet by hand")
+    if other_model:
+        notes.append(
+            "joint propert(ies) " + ", ".join(f"'{k}' (RS2 joint model {v})"
+                                              for k, v in other_model.items())
+            + " use an RS2 joint model other than Mohr-Coulomb slip. They were imported "
+              "with their peak c and phi, which is NOT the same joint law; check them")
+    if t_drop:
+        notes.append(
+            "joint propert(ies) " + ", ".join(f"'{k}' (T = {a:g}, residual {b:g})"
+                                              for k, (a, b) in t_drop.items())
+            + " drop their tensile strength to a residual once they open in RS2. The "
+              "joints sheet keeps the peak as t_cut throughout, so where a joint opens, "
+              "XSLOPE's factor of safety can be higher than RS2's")
+    return rows, notes
+
+
+#: RS2's bolt type code (token 0 of a ``bolt properties:`` row) for a fully bonded bolt.
+#: The one bolt model in the public files (#060-slope7) has 1, and its solved mesh
+#: holds the bolts as ``bonded_bolt`` elements.
+_BOLT_FULLY_BONDED = 1
+
+
+def _straight_runs(pts, tol):
+    """A polyline's vertices with each run of collinear segments joined: the points
+    where it bends."""
+    out = [pts[0]]
+    for k in range(1, len(pts) - 1):
+        (ax, ay), (bx, by), (cx, cy) = out[-1], pts[k], pts[k + 1]
+        cross = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+        span = ((cx - ax) ** 2 + (cy - ay) ** 2) ** 0.5
+        if abs(cross) > tol * max(span, 1.0):
+            out.append(pts[k])
+    out.append(pts[-1])
+    return out
+
+
+def _support_rows(d, scale=1.0, wet=False):
+    """RS2's geotextile liners and bolts as rows of the reinforce sheet: ``(rows,
+    notes)``.
+
+    **Geotextile liners** (a ``pile_geotextile`` boundary whose beam elements carry a
+    ``geotextile`` deck line, ``cbeamN = formulation: geotextile EA: .. Ft: .. Ftr:
+    ..``) map exactly, one row per straight run of the liner: Type geosynthetic, Tmax
+    = Ft, Tres = Ftr where it is below Ft (blank where it is not, no drop), E = EA
+    with Area = 1 (only the product is the sheet's stiffness), no anchorage at either
+    end, one row per unit width. Its interface joints (``cjointN``, the same N) give
+    Joint = yes with their normal and shear stiffness, and their cohesion and friction
+    angle as Adhesion and Delta, which also give the limit equilibrium its pullout.
+    Dir axial, Appl passive: an RS2 liner carries force along itself and its
+    capacity is not reduced with the soil. Which liner property a boundary carries is
+    read from the solved mesh's beam elements on it, or, in a file never solved, from
+    the boundary's own property index.
+
+    **Bolts** map approximately. The deck line (``boltN = formulation: bolt E: ..
+    sigmay: .. d: ..``) gives E, the bar's area pi d^2 / 4 and its yield force
+    sigmay x area as Tmax; the property's positional row gives the bolt type (token
+    0; 1 is fully bonded), its out-of-plane spacing (token 6) and its residual
+    capacity (token 4), and its own tensile capacity (token 3), which must agree
+    with sigmay x area. A fully bonded bolt cannot pull out, so Lp1 = Lp2 = 0. Other
+    bolt types are not imported.
+    """
+    import math
+    from collections import Counter
+    rows, notes = [], []
+    forms = d.get("formulations") or {}
+    beams = d.get("beam_materials") or []
+    nan = float("nan")
+    n_liner = n_other = 0
+    for b in d.get("boundaries") or []:
+        if b["type"] != "pile_geotextile" or len(b["pts"]) < 2:
+            continue
+        line = LineString(b["pts"])
+        tol = 1e-6 * max(1.0, line.length)
+        on = Counter(mat for p, q, mat in beams
+                     if line.distance(Point(p)) <= tol and line.distance(Point(q)) <= tol)
+        idx = sorted(set(b["seg_props"].values()))
+        name = (on.most_common(1)[0][0] if on else
+                f"cbeam{idx[0] + 1}" if len(idx) == 1 else None)
+        kind, f = forms.get(name, (None, {})) if name else (None, {})
+        if kind != "geotextile":
+            n_other += 1
+            continue
+        n_liner += 1
+        num = re.sub(r"\D", "", name)
+        cj = forms.get(f"cjoint{num}")
+        joint = {}
+        if cj and cj[0] == "joint":
+            p = cj[1]
+            joint = {"joint": "yes", "kn": p.get("Kn", nan) * scale,
+                     "ks": p.get("Ks", nan) * scale,
+                     "adhesion": p.get("Cjo", 0.0) * scale, "delta": p.get("Ajo", 0.0),
+                     "jred": "no" if p.get("ssr") == 0 else ""}
+            if wet and p.get("PWP"):
+                notes.append(f"liner '{name}': RS2 takes its interface's strength on the "
+                             f"effective normal stress (PWP on); XSLOPE's interface uses "
+                             f"the total normal traction, so below the water its strength "
+                             f"is higher than RS2's")
+        ft, ftr, ea = f.get("Ft", nan), f.get("Ftr", nan), f.get("EA", nan)
+        pts = _straight_runs(list(b["pts"]), 1e-9)
+        for k, (p, q) in enumerate(zip(pts, pts[1:]), start=1):
+            rows.append(dict({
+                "x1": float(p[0]), "y1": float(p[1]), "x2": float(q[0]), "y2": float(q[1]),
+                "t_max": ft * scale,
+                "t_res": ftr * scale if ftr == ftr and ftr < ft else nan,
+                "lp1": nan if joint else 0.0, "lp2": nan if joint else 0.0,
+                "E": ea * scale, "area": 1.0,
+                "label": f"liner {n_liner}" + (f"-{k}" if len(pts) > 2 else ""),
+                "type": "geosynthetic", "dir": "axial", "appl": "passive",
+                "tend1": 0.0, "tend2": 0.0, "spacing": 1.0,
+                "joint": "", "kn": nan, "ks": nan, "jred": "",
+                "adhesion": nan, "delta": nan}, **joint))
+    if n_other:
+        notes.append(f"{n_other} RS2 liner(s) that are not geotextiles (beams, cables or "
+                     f"composite liners) were NOT imported; the reinforce sheet carries "
+                     f"tension members only. Without them the factor of safety will be "
+                     f"lower than RS2's")
+
+    bolts, brows = d.get("bolts") or ([], {})
+    n_bolt = skipped = 0
+    for bolt in bolts:
+        if len(bolt["pts"]) < 2:
+            continue
+        row = brows.get(bolt["prop"]) or []
+        kind, f = forms.get(f"bolt{bolt['prop'] + 1}", (None, {}))
+        btype = int(_fnum(row[0], -1)) if row else -1
+        if kind != "bolt" or btype != _BOLT_FULLY_BONDED or len(row) < 7:
+            skipped += 1
+            continue
+        area = math.pi * f.get("d", 0.0) ** 2 / 4.0
+        cap = f.get("sigmay", 0.0) * area
+        stated = _fnum(row[3], cap)
+        if area <= 0 or abs(stated - cap) > 1e-3 * max(abs(cap), 1e-12):
+            skipped += 1
+            continue
+        res = _fnum(row[4], cap)
+        sp = _fnum(row[6], 1.0)
+        sp = sp if sp > 0 else 1.0
+        n_bolt += 1
+        (x1, y1), (x2, y2) = bolt["pts"][0], bolt["pts"][-1]
+        # Capacities and area per unit width, the loader's form (the writer multiplies
+        # them back by the spacing).
+        rows.append({
+            "x1": float(x1), "y1": float(y1), "x2": float(x2), "y2": float(y2),
+            "t_max": cap * scale / sp,
+            "t_res": res * scale / sp if res < cap * (1 - 1e-4) else nan,
+            "lp1": 0.0, "lp2": 0.0, "E": f.get("E", nan) * scale, "area": area / sp,
+            "label": f"bolt {n_bolt}", "type": "nail", "dir": "axial", "appl": "passive",
+            "tend1": 0.0, "tend2": 0.0, "spacing": sp,
+            "joint": "", "kn": nan, "ks": nan, "jred": "", "adhesion": nan,
+            "delta": nan})
+    if n_liner:
+        notes.append(
+            f"{n_liner} RS2 geotextile liner(s) came across on the reinforce sheet as "
+            f"Type geosynthetic, axial and passive: Tmax = RS2's tensile strength Ft, Tres "
+            f"= its residual Ftr where lower, E x Area = its axial stiffness EA, and, "
+            f"where RS2 gives the liner interface joints, Joint = yes with their "
+            f"stiffnesses, and their c and phi as Adhesion and Delta")
+    if n_bolt:
+        notes.append(
+            f"{n_bolt} RS2 fully bonded bolt(s) came across APPROXIMATELY on the reinforce "
+            f"sheet as Type nail, axial and passive: Tmax = the bar's yield force "
+            f"(sigmay x pi d^2/4, which equals the capacity RS2 states), E and Area from "
+            f"the bar, Spacing from RS2's out-of-plane spacing, and Lp1 = Lp2 = 0, since "
+            f"a fully bonded bolt cannot pull out. The spacing and residual are read from "
+            f"RS2's unlabelled property row; check them")
+    if skipped:
+        notes.append(f"{skipped} RS2 bolt(s) of a type other than fully bonded, or whose "
+                     f"stated capacity disagrees with their bar, were NOT imported. "
+                     f"Without them the factor of safety will be lower than RS2's")
+    return rows, notes
+
+
+def _hole_free_parts(geom):
+    """A shapely (Multi)Polygon as hole-free polygons, each hole cut through by a
+    vertical line at its representative point, as :func:`_polygonize_zones` does. An
+    SSR overlay is applied by element centroid, so the parts select exactly the
+    elements the whole region does."""
+    parts = [g for g in getattr(geom, "geoms", [geom]) if g.geom_type == "Polygon"]
+    out = []
+    while parts:
+        p = parts.pop()
+        if p.is_empty or p.area <= 0:
+            continue
+        if not p.interiors:
+            out.append(p)
+            continue
+        xc = Polygon(p.interiors[0]).representative_point().x
+        cut = LineString([(xc, p.bounds[1] - 1.0), (xc, p.bounds[3] + 1.0)])
+        parts.extend(g for g in split(p, cut).geoms if g.geom_type == "Polygon")
+    return out
+
+
+def _ssr_zones_to_overlays(zones, domain_polygon):
+    """RS2's SSR search and exclusion areas as polygon-sheet SSR overlays.
+
+    RS2 states which elements its strength reduction may not touch, and its solver
+    deck shows how it holds them: every element inside an exclusion area, or outside
+    a search area, is given an elastic twin of its material ('Plasticity
+    Specifications: Non' in the ``material types:`` section, on the elements of the
+    ``elements:`` block). Those elements neither weaken nor yield. XSLOPE's 'ssr
+    elastic' overlay is that rule. So an exclusion area imports as an 'ssr elastic'
+    zone of the same ring, and a search area as an 'ssr reduce' zone of its ring
+    plus 'ssr elastic' zones over the rest of the model. The rest is cut into
+    hole-free parts, since a polygon on the sheet has no holes; overlays apply by
+    element centroid, so the parts hold the same elements as the whole.
+
+    Returns ``(overlays, notes, n_search, n_exclusion, n_rest)``: the SSR zone dicts
+    the polygon sheet holds, notes on any ring that is not a polygon, and the counts
+    of search areas, exclusion areas and the parts the rest of the model was cut into.
+    """
+    from .fileio import SSR_ZONE_LABELS
+
+    def zone(kind, verts):
+        return {"kind": kind, "polygon": [(float(x), float(y)) for x, y in verts],
+                "label": SSR_ZONE_LABELS[kind], "size": None}
+
+    overlays, notes, searches = [], [], []
+    n_excl = n_search = 0
+    for z in zones:
+        verts = z["verts"]
+        poly = Polygon(verts) if len(verts) >= 3 else None
+        if poly is None or not poly.is_valid or poly.area <= 0:
+            notes.append(f"an RS2 SSR {'exclusion' if z['exclusion'] else 'search'} "
+                         f"area with {len(verts)} vertices is not a valid polygon and was "
+                         f"NOT imported")
+            continue
+        if z["exclusion"]:
+            overlays.append(zone("hold_elastic", verts))
+            n_excl += 1
+        else:
+            overlays.append(zone("reduce", verts))
+            searches.append(poly)
+            n_search += 1
+    n_rest = 0
+    if searches and domain_polygon is not None and not domain_polygon.is_empty:
+        rest = domain_polygon.difference(unary_union(searches))
+        floor = 1e-6 * domain_polygon.area
+        for part in _hole_free_parts(rest):
+            # A sliver left where a search area's edge runs along the model's own
+            # outline holds no element centroid; it is dropped rather than written.
+            if part.area <= floor or not part.is_valid:
+                continue
+            overlays.append(zone("hold_elastic", list(part.exterior.coords)[:-1]))
+            n_rest += 1
+    return overlays, notes, n_search, n_excl, n_rest
+
+
+def _other_strength(name, model, src, scale, functions):
+    """``(fields, notes)`` for a material whose RS2 strength model is not Mohr-Coulomb,
+    or ``(None, notes)`` where the import leaves it to the caller's generic note.
+
+    * **Generalized Hoek-Brown** (``ucs: .. mb: .. s: .. a: ..`` on the line after
+      ``Plasticity Specifications``) is XSLOPE's ``hb`` option exactly. RS2 states mb,
+      s and a, XSLOPE takes GSI, mi and D, so the constants are inverted
+      (:func:`xslope.slide2._hb_invert`) and checked: the GSI, mi and D imported give
+      RS2's mb, s and a back through :func:`xslope.hoekbrown.hb_constants`.
+    """
+    st = src.get("strength") or {}
+    if model == "GeneralizedHoekBrown":
+        from .hoekbrown import hb_constants
+        from .slide2 import _hb_invert
+        sci = st.get("ucs", 0.0) * scale
+        mb, s, a = st.get("mb"), st.get("s"), st.get("a")
+        inv = (_hb_invert(mb, s, a) if sci > 0 and None not in (mb, s, a) else None)
+        if inv is None and sci > 0 and None not in (mb, s, a) and mb > 0 and 0 < s <= 1:
+            # RS2 writes the constants to six figures, which can put an undisturbed
+            # rock's D a hair below zero (#030-#032: D = -2e-6), outside the range the
+            # inversion accepts. GSI follows from a in closed form; D is clamped to
+            # [0, 1] when it is that close, and the check below measures the result.
+            import math
+            arg = 6.0 * (a - 0.5) + math.exp(-20.0 / 3.0)
+            if arg > 0:
+                gsi = -15.0 * math.log(arg)
+                ln_s = math.log(s)
+                d_raw = (0.0 if abs(ln_s) < 1e-12 else
+                         (9.0 - (gsi - 100.0) / ln_s) / 3.0)
+                if 0.0 <= gsi <= 100.0 and -1e-3 <= d_raw <= 1.0 + 1e-3:
+                    dd = min(1.0, max(0.0, d_raw))
+                    inv = (gsi, mb / math.exp((gsi - 100.0) / (28.0 - 14.0 * dd)), dd)
+        if inv is None:
+            if sci <= 0 or None in (mb, s, a):
+                return None, []          # nothing to convert: the generic note says so
+            return None, [
+                f"material '{name}' uses RS2's generalized Hoek-Brown model with sigma_ci "
+                f"= {sci:g}, mb = {mb:g}, s = {s:g} and a = {a:g}; no GSI, mi and D give "
+                f"those constants, so it was not converted to XSLOPE's hb option"]
+        gsi, mi, dd = inv
+        xm = [float(v) for v in hb_constants(gsi, mi, dd)]
+        worst = max(abs(x - f) / max(abs(f), 1e-12) for x, f in zip(xm, (mb, s, a)))
+        notes = [
+            f"material '{name}' is RS2's generalized Hoek-Brown rock mass (sigma_ci = "
+            f"{sci:g}, mb = {mb:g}, s = {s:g}, a = {a:g}), imported as option hb with "
+            f"the GSI = {gsi:.6g}, mi = {mi:.6g} and D = {dd:.4g} that give those "
+            f"constants"
+            + ("" if worst <= 1e-6 else
+               f"; XSLOPE's constants from them differ from RS2's by up to "
+               f"{100 * worst:.2g}%, so check the material")]
+        res = {k: st.get(k) for k in ("mbr", "sr", "ar")}
+        if all(v is not None for v in res.values()) and any(
+                abs(res[k + "r"] - v) > 1e-9 * max(abs(v), 1.0)
+                for k, v in (("mb", mb), ("s", s), ("a", a))):
+            notes.append(
+                f"material '{name}' has an RS2 residual Hoek-Brown envelope (mb = "
+                f"{res['mbr']:g}, s = {res['sr']:g}, a = {res['ar']:g}) below its peak. "
+                f"XSLOPE keeps the peak, so where the rock yields its finite element "
+                f"factor of safety can be higher than RS2's")
+        return {"option": "hb", "c": 0.0, "phi": 0.0, "hb_sci": sci, "hb_gsi": gsi,
+                "hb_mi": mi, "hb_d": dd}, notes
+    if model == "PowerCurve":
+        # tau = a (sigma_n + d)^b + c, XSLOPE's pow term for term. In MPa the curve is
+        # rescaled to kPa: a x 1000^(1 - b), c and d x 1000.
+        a, b, cc, dd = (st.get(k) for k in ("a", "b", "c", "d"))
+        if a is None or b is None:
+            return None, []
+        cc, dd = cc or 0.0, dd or 0.0
+        fields = {"option": "pow", "c": 0.0, "phi": 0.0,
+                  "pow_a": a * scale ** (1.0 - b), "pow_b": b, "pow_c": cc * scale,
+                  "pow_d": dd * scale}
+        notes = [f"material '{name}' is RS2's power-curve strength, tau = {a:g} (sigma_n "
+                 f"+ {dd:g})^{b:g} + {cc:g}, imported as option pow term for term"
+                 + (" (rescaled from MPa to kPa)" if scale != 1.0 else "")]
+        res = [st.get(k) for k in ("a_r", "b_r", "c_r", "d_r")]
+        if all(v is not None for v in res) and any(
+                abs(r - v) > 1e-9 * max(abs(v), 1.0) for r, v in zip(res, (a, b, cc, dd))):
+            notes.append(f"material '{name}' has an RS2 residual power curve that differs "
+                         f"from its peak; XSLOPE keeps the peak")
+        return fields, notes
+    if model == "DruckerPrager":
+        # RS2 states a Drucker-Prager cone by KC and a slope, which in every public
+        # file are c cos(phi) and sin(phi) of the Mohr-Coulomb twin it ships beside it.
+        # Read as sqrt(J2) = KC + slope x p, that cone in plane strain, once the
+        # material flows at constant volume (RS2's dilation is 0), is exactly
+        # Mohr-Coulomb with phi = asin(slope) and c = KC / cos(phi).
+        kc, q = st.get("KC"), st.get("phi")
+        if kc is None or q is None or not (0.0 <= q < 1.0):
+            return None, []
+        import math
+        phi_mc = math.degrees(math.asin(q))
+        c_mc = kc * scale / math.sqrt(1.0 - q * q)
+        fields = {"option": "mc", "c": c_mc, "phi": phi_mc}
+        t, tr = st.get("T"), st.get("Tr")
+        if t is not None:
+            fields["t_cut"] = t * scale
+        notes = [f"material '{name}' is RS2's Drucker-Prager strength (KC = {kc:g}, slope "
+                 f"{q:g}). XSLOPE has no Drucker-Prager, so it was imported APPROXIMATELY as "
+                 f"the Mohr-Coulomb strength it equals in plane strain at constant volume, "
+                 f"c = KC / cos(phi) = {c_mc:.5g} and phi = asin({q:g}) = {phi_mc:.4g}. "
+                 f"Elsewhere the two differ, so XSLOPE's factor of safety can differ from "
+                 f"RS2's"]
+        if (st.get("dil") or 0.0) > 0.0:
+            notes.append(f"material '{name}' has a Drucker-Prager dilation of "
+                         f"{st['dil']:g}; XSLOPE holds dilation at zero")
+        if t is not None and tr is not None and tr < t:
+            notes.append(
+                f"material '{name}' has an RS2 residual tensile strength Tr = "
+                f"{tr * scale:g} below its peak T = {t * scale:g}: after it cracks in "
+                f"tension, RS2 drops its tensile strength to Tr. XSLOPE keeps the peak "
+                f"(t_cut = {t * scale:g}) throughout, so where tension governs, its finite "
+                f"element factor of safety will be higher than RS2's")
+        return fields, notes
+    return None, []
 
 
 def _datum_cohesion(mat, cd, polygons, mat_id):
@@ -1625,13 +2561,19 @@ def fez_to_slope_data(d):
                 f"cannot cut through it")
             continue
 
+        other = None
         if model and model != _MC_MODEL:
-            label = _MODEL_NAMES.get(model, f"the {model} model")
-            offer = _MODEL_XSLOPE.get(model, "XSLOPE does not read this strength model")
-            caveats.append(
-                f"material '{name}' uses RS2's {label}. {offer}. It was imported as "
-                f"Mohr-Coulomb with c = {c:g}, phi = {phi:g}, which is NOT the same "
-                f"strength; check it before solving")
+            other, s_notes = _other_strength(name, model, src, scale,
+                                             d.get("discrete_functions") or {})
+            caveats.extend(s_notes)
+            if other is None:
+                label = _MODEL_NAMES.get(model, f"the {model} model")
+                offer = _MODEL_XSLOPE.get(model, "XSLOPE does not read this strength "
+                                                 "model")
+                caveats.append(
+                    f"material '{name}' uses RS2's {label}. {offer}. It was imported as "
+                    f"Mohr-Coulomb with c = {c:g}, phi = {phi:g}, which is NOT the same "
+                    f"strength; check it before solving")
         if (src.get("dil") or 0.0) > 0.0:
             caveats.append(
                 f"material '{name}' has a dilation angle of {src['dil']:g} in RS2. XSLOPE's "
@@ -1639,6 +2581,8 @@ def fez_to_slope_data(d):
                 f"change of volume), so it was not imported, and XSLOPE's strength "
                 f"reduction factor can differ from RS2's")
         mat.update(option="mc", gamma=gamma, c=c, phi=phi)
+        if other:
+            mat.update(other)
         cd = src.get("c_datum")
         if model == _MC_MODEL and cd and cd["on"]:
             caveats.extend(_datum_cohesion(mat, cd, polygons, len(materials)))
@@ -1671,8 +2615,8 @@ def fez_to_slope_data(d):
         if not gamma:
             caveats.append(f"material '{name}' has no unit weight in the file — set "
                            f"gamma before solving")
-        if not mat["c"] and not mat["phi"] and not (mat["option"] == "cp"
-                                                    and mat["cp"]):
+        if mat["option"] in ("mc", "cp") and not mat["c"] and not mat["phi"] \
+                and not (mat["option"] == "cp" and mat["cp"]):
             caveats.append(
                 f"material '{name}' came across with NO STRENGTH (c = 0, phi = 0) — set "
                 f"its strength before solving or the factor of safety is meaningless")
@@ -1783,16 +2727,55 @@ def fez_to_slope_data(d):
             + " carry an RS2 ru pore-pressure ratio outside the valid range 0 <= ru < 1 "
               "— NOT imported, pore pressure left at zero. Set the water source before "
               "solving")
-    if grid_names or grid_points > 0:
+    # A pore-pressure / total-head grid: RS2 interpolates it onto its mesh and solves
+    # with the nodal pore pressure it gets, which a solved file holds. That field, on
+    # RS2's own mesh, is what the grid's materials take (u = 'seep').
+    seep_mesh = seep_u = None
+    field = d.get("pore_pressure_field") if grid_names else None
+    if field:
+        import numpy as np
+        from .geostudio import _element_materials
+        from .mesh import ensure_ccw_elements
+        allnodes = np.array(field[0], dtype=float)
+        # RS2's mesh also covers regions with no material (excavated, or air beside a
+        # model); only its elements inside the imported model are kept, and the nodes
+        # they use.
+        keep = [e for e in field[1]
+                if domain_polygon.contains(Point(*allnodes[e[:3 if len(e) in (3, 6)
+                                                            else 4]].mean(axis=0)))]
+        used_nodes = sorted({n for e in keep for n in e})
+        renum = {n: k for k, n in enumerate(used_nodes)}
+        fnodes = allnodes[used_nodes]
+        el = np.array([[renum[n] for n in e] + [0] * (9 - len(e)) for e in keep],
+                      dtype=int)
+        types = np.array([len(e) for e in keep], dtype=int)
+        ensure_ccw_elements(fnodes, el, types)
+        seep_mesh = {"nodes": fnodes, "elements": el, "element_types": types,
+                     "element_materials": _element_materials(fnodes, el, types,
+                                                             polygons)}
+        seep_u = np.array(field[2], dtype=float)[used_nodes] * scale
+        for num, mat in zip(used, materials):
+            if sources[num][0] == _WATER_MODE_GRID:
+                mat["u"] = "seep"
+        caveats.append(
+            f"material(s) {', '.join(repr(n) for n in grid_names)} take pore pressure "
+            f"from an RS2 pore-pressure / total-head grid"
+            + (f" ({grid_points} points)" if grid_points else "")
+            + f". They were imported APPROXIMATELY with u = 'seep', on the pore pressure "
+              f"RS2 itself interpolated from the grid onto its own mesh ({len(fnodes)} "
+              f"nodes, {len(el)} elements), the field RS2 solved with. XSLOPE "
+              f"interpolates within RS2's elements; a finite element run uses that mesh, "
+              f"since the field belongs to it")
+    elif grid_names or grid_points > 0:
         who = ("material(s) " + ", ".join(repr(n) for n in grid_names)
                if grid_names else "the model")
         caveats.append(
             f"THE FACTOR OF SAFETY WILL BE WRONG: {who} take pore pressure from an RS2 "
             f"pore-pressure / total-head GRID"
             + (f" ({grid_points} points)" if grid_points else "")
-            + ", which xslope cannot read from this file — imported as ZERO. Re-solve "
-              "the seepage in xslope (material u = 'seep'), or fit a piezometric line "
-              "to the grid, before solving")
+            + ", and the file holds no pore pressure RS2 solved from it — imported as "
+              "ZERO. Re-solve the seepage in xslope (material u = 'seep'), or fit a "
+              "piezometric line to the grid, before solving")
     if fe_names or (gw_type and gw_type != "Static Analysis"):
         caveats.append(
             f"THE FACTOR OF SAFETY WILL BE WRONG: pore pressure comes from RS2's "
@@ -1844,17 +2827,47 @@ def fez_to_slope_data(d):
 
     # --- SSR settings (metadata, not fabricated) ---------------------------------
     srf = d.get("srf", {})
+    ssrm_f_min = ssrm_f_max = None
     if (srf.get("strength_reduction_analysis") or "").upper() == "ON":
+        # RS2's SRF settings are not XSLOPE's SSRM F min / F max bracket, so they are
+        # listed, not carried. Every public file runs RS2's automatic SRF search
+        # (auto_SRF ON), which starts from initial_SRF as an estimate: three files
+        # start above their final_SRF (3 or 7 against 2), so final_SRF does not bound
+        # the search, and initial_SRF is no lower bound either. XSLOPE's F min must
+        # stand and its F max fail.
         parts = []
-        for k in ("initial_SRF", "final_SRF", "change_in_SRF", "tolerance_SRF"):
+        for k in ("auto_SRF", "initial_SRF", "final_SRF", "change_in_SRF",
+                  "tolerance_SRF"):
             if k in srf:
                 parts.append(f"{k}={srf[k]}")
         caveats.append(
             "this is an RS2 Shear-Strength-Reduction (SSR) finite-element analysis"
             + (" (" + ", ".join(parts) + ")" if parts else "")
-            + ". Its critical SRF is the factor of safety, found by an FE run — not a "
-            "limit-equilibrium search. xslope's analog is the FEM solve_ssrm path; "
-            "these settings are recorded but no LEM search was created from them")
+            + ". Its critical SRF, found by a finite element run, is the factor of "
+              "safety; XSLOPE's analog is its own strength reduction. RS2's automatic "
+              "SRF search starts from its initial estimate and is not bounded by the "
+              "final SRF, so neither is XSLOPE's SSRM F min or F max bracket, and the "
+              "main sheet's bracket cells were left blank. No limit equilibrium search "
+              "was created from these settings")
+    # SSR search and exclusion areas -> polygon-sheet SSR overlays (see
+    # _ssr_zones_to_overlays for why both kinds hold their elements elastic).
+    ssr_overlays, ssr_notes, n_search, n_excl, n_rest = _ssr_zones_to_overlays(
+        d.get("ssr_zones") or [], domain_polygon)
+    caveats.extend(ssr_notes)
+    if n_search or n_excl:
+        what = " and ".join(w for w in (
+            f"{n_search} SSR search area(s)" if n_search else "",
+            f"{n_excl} SSR exclusion area(s)" if n_excl else "") if w)
+        caveats.append(
+            f"RS2's {what} came across as SSR zones on the polygon sheet: "
+            + ("a search area as Type 'ssr reduce'"
+               + (f", with the rest of the model as {n_rest} Type 'ssr elastic' "
+                  f"zone(s)" if n_rest else "") if n_search else "")
+            + ("; " if n_search and n_excl else "")
+            + ("an exclusion area as Type 'ssr elastic'" if n_excl else "")
+            + ". RS2 holds the elements it may not weaken linear elastic, and "
+              "'ssr elastic' does the same. They govern XSLOPE's finite element "
+              "strength reduction only; the limit equilibrium methods ignore them")
     # tensilestrength_SRF is a run option: whether RS2's SSR also reduces the tensile
     # strength by the trial factor. It is xslope's Tension SRF setting, so it is
     # carried whenever the file states it (the engine's default, blank, reduces it).
@@ -1920,9 +2933,11 @@ def fez_to_slope_data(d):
             + (f" — {_notes}" if _notes else "")
             + ". Add them by hand if needed; the factor of safety may differ")
 
-    # --- things reported but not imported ----------------------------------------
+    # --- joints -> the joints sheet ------------------------------------------------
     counts = d.get("counts", {})
     n_joint_bnd = sum(1 for b in d["boundaries"] if b["type"] == "joint")
+    joint_lines, j_notes = _joint_rows(d["boundaries"], d.get("joint_networks") or [],
+                                       d.get("joint_props") or [], domain_polygon, scale)
     if counts.get("joint_networks") or n_joint_bnd:
         what = " and ".join(
             w for w in (
@@ -1931,19 +2946,17 @@ def fez_to_slope_data(d):
                 f"{n_joint_bnd} joint(s) drawn as boundaries" if n_joint_bnd else "")
             if w)
         caveats.append(
-            f"{what} are defined in RS2 but were NOT imported. XSLOPE's joints sheet "
-            f"carries joints (strength, stiffness and the joint generators); enter them "
-            f"there. Without them the joints' slip and block mechanisms are missing, and "
-            f"XSLOPE's factor of safety will usually be higher than RS2's")
-    n_pile = sum(1 for b in d["boundaries"] if b["type"] == "pile_geotextile")
-    if n_pile or counts.get("bolts"):
-        caveats.append(
-            f"{n_pile + counts.get('bolts', 0)} reinforcement element(s) (bolts / "
-            f"piles / geotextiles) are defined in RS2 but were NOT imported. XSLOPE's "
-            f"reinforce sheet can represent RS2's geotextiles and their interface joints "
-            f"(strength, residual strength, axial stiffness, interface stiffness and "
-            f"strength) and bolts; enter them there. Without them the factor of safety "
-            f"will be lower than RS2's")
+            f"RS2's {what} came across as {len(joint_lines)} row(s) of the joints sheet, "
+            f"one per straight joint segment inside the model (a network as the traces "
+            f"RS2 generated and clipped to the model), with each joint property's c, "
+            f"phi, tensile strength, stiffnesses and dilation. XSLOPE's finite element "
+            f"analysis splits the mesh along them; its limit equilibrium methods do not "
+            f"read joints")
+    caveats.extend(j_notes)
+    # --- supports -> the reinforce sheet --------------------------------------------
+    reinforcement_lines, s_notes = _support_rows(
+        d, scale, wet=any(m["u"] != "none" for m in materials))
+    caveats.extend(s_notes)
 
     # Line loads: imported where the solved force deck confirms the direction.
     line_loads, ll_notes = _line_loads_to_lloads(
@@ -2010,6 +3023,19 @@ def fez_to_slope_data(d):
             "have; K0 was left blank, so XSLOPE's finite element analysis starts from "
             "gravity. This matters only for a finite element run")
 
+    # The sides' restraint, from RS2's own restrained nodes: the main sheet's Side BC.
+    side_bc, n_side = _side_restraint(d.get("side_nodes") or [], domain_polygon)
+    if side_bc == "fixed":
+        caveats.append(
+            "RS2 restrains this model's sides in both directions, so the main sheet's "
+            "Side BC was set to fixed (XSLOPE's default is rollers). It matters only "
+            "for a finite element run")
+    elif side_bc is None and n_side:
+        caveats.append(
+            "RS2 restrains this model's sides in a way the main sheet's Side BC cannot "
+            "state (neither every side node fixed nor every one on rollers), so it was "
+            "left at XSLOPE's default, rollers. Check it before a finite element run")
+
     caveats.append(
         "no failure surface was imported — an RS2 slope-stability model defines an SSR "
         "finite-element analysis, which has no xslope slip surface to take. Define "
@@ -2049,8 +3075,12 @@ def fez_to_slope_data(d):
         # The line's Type from the connected materials' token 67 (see the water pass).
         "piezo_phreatic": piezo_phreatic,
         "piezo_phreatic2": False,
+        "ssr_zones": ssr_overlays,
         "k0": k0,
         "tension_srf": tension_srf,
+        "side_bc": side_bc,
+        "ssrm_f_min": ssrm_f_min,
+        "ssrm_f_max": ssrm_f_max,
         "circular": False,
         "circles": [],
         "non_circ": [],
@@ -2059,13 +3089,15 @@ def fez_to_slope_data(d):
         "dloads2": [],
         "dload2_dirs": [],
         "reinforce_lines": [],
-        "reinforcement_lines": [],
+        "reinforcement_lines": reinforcement_lines,
         "pile_lines": [],
+        "joint_lines": joint_lines,
         "line_loads": line_loads,
         "seepage_bc": {"specified_heads": [], "specified_fluxes": [], "exit_face": []},
         "seepage_bc2": {"specified_heads": [], "specified_fluxes": [], "exit_face": []},
         "has_seepage_bc2": False,
-        "mesh": None,
+        "mesh": seep_mesh,
+        "seep_u": seep_u,
         # MANUAL, and deliberately -- see the caveat below. This is the one importer
         # that must not hand its water to the derivation.
         "water_loads": "manual",
@@ -2098,6 +3130,12 @@ def fez_to_slope_data(d):
             + "), and its piezometric surface is a whole-domain surface, so xslope's "
               "automatic ground-against-piezo derivation does not describe an RS2 model")
     # Unit sanity cross-checks as caveats -- warnings, never errors (units plan phase 2).
+    if reinforcement_lines:
+        # The limit equilibrium form of the lines; a liner's pullout (Adhesion and
+        # Delta) reads the geometry, materials and water, all in slope_data by now.
+        from .fileio import attach_reinforce_pullout, build_reinforce_lines
+        slope_data["reinforce_lines"] = build_reinforce_lines(reinforcement_lines)
+        attach_reinforce_pullout(slope_data)
     caveats.extend(units_check(slope_data))
     return slope_data, caveats
 
@@ -2115,10 +3153,29 @@ def import_fez(path, template, out_path):
     Returns the caveat list from :func:`fez_to_slope_data`. Read it — a clean return
     does not mean a complete model: an RS2 import never carries a failure surface,
     because an SSR analysis has none.
+
+    A pore-pressure FIELD (a grid's pore pressure as RS2 solved it on its mesh) does
+    not fit in a spreadsheet, so it is written beside the .xlsx as the two files xslope
+    reads it from, ``<name>_mesh.json`` and ``<name>_seep.csv``, as the GeoStudio import
+    does (:func:`xslope.geostudio.import_gsz`).
     """
     from .fileio import save_slope_data_to_xlsx
+    from .mesh import export_mesh_to_json
+    from .seep import export_seep_u
+    from .units import require_gamma_water
 
     d = read_fez(path)
     slope_data, caveats = fez_to_slope_data(d)
     save_slope_data_to_xlsx(slope_data, out_path, template=template)
+    mesh, u = slope_data.get("mesh"), slope_data.get("seep_u")
+    if mesh is not None and u is not None:
+        base = os.path.splitext(out_path)[0]
+        export_mesh_to_json(mesh, f"{base}_mesh.json")
+        export_seep_u(mesh["nodes"], u, f"{base}_seep.csv",
+                      require_gamma_water(slope_data, "RS2 pore-pressure field export"))
+        caveats.append(
+            f"the pore-pressure field was written beside the input file as "
+            f"{os.path.basename(base)}_mesh.json and {os.path.basename(base)}_seep.csv "
+            f"— xslope reads a seepage solution from those, so keep all three together "
+            f"or the model reverts to dry")
     return caveats

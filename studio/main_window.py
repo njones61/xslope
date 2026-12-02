@@ -1629,9 +1629,10 @@ class MainWindow(QMainWindow):
         A .fez holds exactly one model — RS2 has no notion of bundling several
         scenarios/analyses in one file the way a .gsz or .slmd does — so there is no
         scenario picker: the only prompt is which file to open. Geometry, materials
-        and water conditions import directly; what the import does not bring across
-        (among others the strength-reduction search areas, joints and supports) comes
-        back as caveats and is shown, not dropped quietly. RS2's slope-stability
+        and water conditions import directly, and so do the strength-reduction search
+        areas, joints and supports; what the import does not bring across (a finite
+        element groundwater analysis, for one) comes back as caveats and is shown,
+        not dropped quietly. RS2's slope-stability
         result is a finite-element SSR field, not a limit-equilibrium search, so the
         import NEVER carries a failure surface — the document still opens for
         editing (the caveat says so) and the user defines circles afterward, same as

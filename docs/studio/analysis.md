@@ -939,10 +939,11 @@ model that was never solved leaves the load out rather than guessing. Materials 
 their Young's modulus and Poisson's ratio across as well, for the FEM. Line loads cross
 the same way, where the model's solved nodal forces confirm their direction, and so do
 the seismic coefficients, a gravity field stress (as K0), and whether the strength
-reduction also reduces the tensile strength. Whatever RS2 defines that does not cross
-(among others its strength-reduction search areas, joints, supports, and loads at an
-arbitrary angle or reversed to pull away from the boundary) comes back in the
-post-import notes dialog, named one by one.
+reduction also reduces the tensile strength. Its strength-reduction search and
+exclusion areas, joints, liners, and bolts cross too. Whatever RS2 defines that does not
+cross (among others a finite element groundwater analysis, and loads at an arbitrary
+angle or reversed to pull away from the boundary) comes back in the post-import notes
+dialog, named one by one.
 Each material's pore-pressure source (piezometric line,
 r<sub>u</sub> ratio, pressure grid, or a groundwater analysis) is read per material — see
 [the mat worksheet's pore-pressure options](../usage/input_template.md#worksheet-mat) for exactly what

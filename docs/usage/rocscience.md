@@ -479,6 +479,9 @@ method or with XSLOPE's own
 | Elastic Young's modulus and Poisson's ratio | `E` and `nu` |
 | A material with no failure criterion (left elastic in RS2) | `option='elastic'`: a slip surface cannot pass through it |
 | Mohr-Coulomb cohesion that changes with depth below a datum, on φ = 0 | `option='cp'` with r_elev at the datum |
+| Generalized Hoek-Brown | `option='hb'`, with the GSI, m<sub>i</sub> and D that give RS2's constants |
+| Power curve | `option='pow'`, term for term |
+| Drucker-Prager | `option='mc'`, approximately, as described under Strength below |
 | Unsaturated φ<sup>b</sup>, where RS2's unsaturated option is on | `phi_b`, with `s_cap` left blank |
 | Piezometric line, on the materials that use it | Piezometric line, with `u = piezo` on those materials; Type `piezo` or `phreatic` from RS2's setting |
 | r<sub>u</sub>, per material | `u = ru`, with the same value |
@@ -488,6 +491,10 @@ method or with XSLOPE's own
 | Horizontal and vertical seismic coefficients | k and k<sub>v</sub> |
 | Gravity field stress with a horizontal-to-vertical ratio K | The main sheet's **K0** |
 | Whether the SSR also reduces the tensile strength | The main sheet's **Tension SRF** |
+| SSR search and exclusion areas | SSR zones on the polygon sheet, see [Failure surfaces and SSR settings](#failure-surfaces-and-ssr-settings) |
+| Joint boundaries and joint networks | Rows of the joints sheet, see [Joints](#joints) |
+| Geotextile liners, with their interface joints, and fully bonded bolts | Rows of the reinforce sheet, see [Liners and bolts](#liners-and-bolts) |
+| How RS2 restrains the model's sides | The main sheet's **Side BC**, `fixed` or `rollers` |
 | Units (Metric kPa, Metric MPa, or Imperial psf) and the unit weight of water | The **Units** setting and `gamma_water`, see [Unit systems](#unit-systems) |
 
 The elastic constants are for XSLOPE's finite element analysis; the limit equilibrium
@@ -510,16 +517,27 @@ imports by its own source:
 | Piezometric line | XSLOPE's piezometric line, with `u = piezo` |
 | r<sub>u</sub> | `u = ru`, with RS2's value |
 | None | Dry |
-| Pore pressure or total head grid | Zero pore pressure, with a warning |
+| Pore pressure or total head grid | `u = seep`, on the pore pressure RS2 solved from the grid, see below |
 | Finite element groundwater analysis, steady or transient | Zero pore pressure, with a warning |
 
 XSLOPE carries one piezometric line; when materials use several, the first is imported
 and the notes say so. RS2 can reduce the pressure below the line by cos²θ for each
 material; the line imports as Type `phreatic` when every material on it does, and as
 Type `piezo`, γ<sub>w</sub> times the vertical depth, otherwise, with a note when the
-materials disagree. The warnings begin *THE FACTOR OF SAFETY WILL BE WRONG*, because
-missing pore pressure makes the factor of safety too high: run the seepage in XSLOPE or
-set a piezometric line before solving. The r<sub>u</sub> note asks you to check that
+materials disagree.
+
+**Pore pressure grids.** RS2 interpolates a pore pressure or total head grid onto its
+mesh and solves with the nodal pore pressure it gets, and a solved file holds that
+field. The import takes it on RS2's own mesh, with `u = seep` on the materials that use
+the grid, and XSLOPE interpolates within RS2's elements. In Python, `import_fez` writes
+the field beside the input file as `<name>_mesh.json` and `<name>_seep.csv`, which XSLOPE
+reads it from; keep the three files together. A finite element run uses RS2's mesh, since
+the field belongs to it. A file that holds no solved field imports the grid's materials
+dry, with a warning.
+
+The warnings begin *THE FACTOR OF SAFETY WILL BE WRONG*, because missing pore pressure
+makes the factor of safety too high: run the seepage in XSLOPE or set a piezometric
+line before solving. The r<sub>u</sub> note asks you to check that
 RS2's r<sub>u</sub> means what XSLOPE's does, r<sub>u</sub> times the total vertical
 stress at the slice base.
 
@@ -564,6 +582,12 @@ ratio K, usually 1, which imports as the main sheet's **K0**
 finite element run. A constant field stress has no XSLOPE equivalent: K0 is left blank,
 and a note says so.
 
+RS2 lists each restrained node of its mesh. Where every node on the model's two sides is
+held in both directions, as in most of RS2's slope models, the main sheet's **Side BC**
+is set to `fixed`; where every one is held horizontally only, to `rollers`. Any other
+pattern leaves the cell blank, which is rollers, with a note. This also matters only
+for a finite element run.
+
 ### Strength
 
 **Cohesion that changes with depth.** On a material with φ = 0, RS2's cohesion that
@@ -574,11 +598,25 @@ part of the material lies above the datum. They also report a cohesion cutoff th
 material reaches, which XSLOPE does not have. With φ above zero, or with a datum
 measured radially, the cohesion imports as a constant c, with a note.
 
-**Other strength models.** Generalized Hoek-Brown and the power curve are XSLOPE's
-`hb` and `pow` options, but the import does not read their parameters; Drucker-Prager
-has no XSLOPE equivalent. Each imports as Mohr-Coulomb with the c and φ the file lists,
-zero in Rocscience's verification models, with notes saying it is not the same strength
-and, for Hoek-Brown and the power curve, which option to enter the parameters in.
+**Generalized Hoek-Brown.** RS2 states the rock mass by σ<sub>ci</sub> and the
+constants m<sub>b</sub>, s and a; XSLOPE's `hb` option takes σ<sub>ci</sub>, GSI,
+m<sub>i</sub> and D. The import finds the GSI, m<sub>i</sub> and D that give RS2's
+constants and checks that they give them back. A residual envelope below the peak is
+not carried, with a note.
+
+**Power curve.** RS2's power curve, τ = a(σ<sub>n</sub> + d)<sup>b</sup> + c, is
+XSLOPE's `pow` option term for term.
+
+**Drucker-Prager.** XSLOPE has no Drucker-Prager strength. RS2 states the cone by a
+cohesion term K<sub>c</sub> and a slope; the import takes the Mohr-Coulomb strength the
+cone equals in plane strain when the material flows at constant volume, φ = arcsin of
+the slope and c = K<sub>c</sub> / cos φ, with a note that the two differ elsewhere. On
+Rocscience's Drucker-Prager models this is the Mohr-Coulomb strength of the companion
+model each one ships with.
+
+**A discrete function.** A file that names a discrete-function strength without its
+points imports as Mohr-Coulomb with the placeholder c and φ the file lists, and a note
+asks you to set the strength.
 
 **Tension, dilation and unsaturated strength.** RS2 can drop a material's tensile
 strength to a lower residual value Tr once it cracks. XSLOPE keeps the peak, so where
@@ -595,26 +633,79 @@ equilibrium run ([Generating a starting surface](preflight.md#generating-a-start
 
 Whether RS2's strength reduction also reduces the tensile strength imports as the main
 sheet's **Tension SRF**, and the gravity field stress as **K0**, so XSLOPE's shear
-strength reduction runs with RS2's settings. The SSR range and tolerance (initial and
-final factor, step and tolerance) are listed in a note and are not converted. RS2's SSR
-search and exclusion areas are not imported; draw them as
-[SSR zones](input_template.md#ssr-zones) on the polygon sheet if the analysis needs them.
+strength reduction runs with RS2's settings. RS2's own search settings, its initial and
+final factor, step and tolerance, are listed in a note and are not carried. RS2 finds the
+factor automatically, starting from the initial factor as an estimate and not bounded by
+the final one, so neither is the bracket of the main sheet's **SSRM F min** and
+**SSRM F max**, which are left blank.
+
+**SSR search and exclusion areas.** RS2 can confine its strength reduction to a search
+area, or keep it out of an exclusion area. Either way, RS2 holds the elements it may not
+weaken linear elastic: they neither weaken nor yield. Each area imports as an
+[SSR zone](input_template.md#ssr-zones) on the polygon sheet that does the same. An
+exclusion area becomes an `ssr elastic` zone of the same outline. A search area becomes
+an `ssr reduce` zone of its outline, and the rest of the model becomes `ssr elastic`
+zones, cut into parts without holes where the search area lies inside the model. The
+zones govern XSLOPE's shear strength reduction only; the limit equilibrium methods
+ignore them.
+
+### Joints
+
+RS2 draws a joint either as a boundary or as a joint network, a set of traces it
+generates from a spacing and a dip. Both import on the
+[joints](input_template.md#worksheet-joints) sheet
+([Joints and Interface Elements](../fem/joints.md)), one row per straight segment: each
+segment of a joint boundary, and each network trace as RS2 generated it and clipped it to
+the model. Each row takes its joint property's cohesion, friction angle, tensile strength
+(as t_cut), normal and shear stiffness, and dilation angle. A residual cohesion or
+friction angle below the peak is carried; a residual equal to the peak is left blank,
+which the sheet reads as no drop. A joint RS2 leaves out of its strength reduction gets
+**Jred** = no. In a model in MPa, stresses and stiffnesses are multiplied by 1000.
+
+Joint boundaries also divide the model into zones. A joint model often closes off the
+air above a stack of blocks with its joint boundaries, and RS2 gives that region no
+material. The import cuts the model along joint boundaries too, leaves out regions with
+no material, and joins the blocks of one material back into one zone, since a joint is a
+line on the joints sheet rather than a zone boundary. A joint segment that runs along the
+model's outline, or through a region with no material, has material on one side only and
+is left out, with a note.
+
+Two things do not come across, each with a note: a joint law other than Mohr-Coulomb
+slip, which imports with its peak c and φ, and a drop in a joint's tensile strength
+once it opens, since the sheet keeps the peak. XSLOPE's limit equilibrium methods do
+not read joints; only its finite element analysis does.
+
+### Liners and bolts
+
+A geotextile liner imports on the
+[reinforce sheet](input_template.md#worksheet-reinforce) as Type `geosynthetic`, one
+row for each straight run of the liner:
+
+| RS2 | Reinforce sheet |
+|---|---|
+| Tensile strength | **Tmax** |
+| Residual tensile strength, where lower | **Tres** (blank where it equals the peak: no drop) |
+| Axial stiffness EA | **E** = EA, with **Area** = 1 |
+| Interface joints on the liner | **Joint** = yes, with their normal and shear stiffness as **kn** and **ks** |
+| The interface's cohesion and friction angle | **Adhesion** and **Delta**, which also give the limit equilibrium methods their pullout |
+
+The liner imports with **Dir** axial and **Appl** passive, no anchorage at either end,
+and no spacing: an RS2 liner carries force along itself, per unit width.
+
+A fully bonded bolt imports approximately as Type `nail`, axial and passive. **Tmax**
+is the bar's yield force, its yield stress times its area, which equals the capacity
+RS2 states; **E** and **Area** are the bar's; **Spacing** is RS2's out-of-plane
+spacing; and **Lp1** and **Lp2** are 0, since a fully bonded bolt cannot pull out. The
+spacing is read from a part of the file RS2 does not label, so the note asks you to
+check it.
 
 ### What does not come across
 
-- **Structural support**: liners, geotextiles, piles and bolts. XSLOPE's
-  [reinforce sheet](input_template.md#worksheet-reinforce) can represent RS2's
-  geotextiles, with their interface joints, and bolts; until you enter them there, the
-  factor of safety will be lower than RS2's.
-- **Joints**, both joint networks and joints drawn as boundaries. Add them on the
-  [joints](input_template.md#worksheet-joints) sheet
-  ([Joints and Interface Elements](../fem/joints.md)). Without them XSLOPE's factor of
-  safety will usually be higher than RS2's. A joint model's blocks can also arrive as one
-  zone, because the import does not cut along joint boundaries; a note names the
-  materials such a zone holds, and the zones need redrawing.
-- **SSR search and exclusion areas**, as above.
-- **Pore pressure from a grid or a groundwater analysis**, and the ponded-water loads
-  priced from them, as described above.
+- **Liners other than geotextiles** (beams, cables and composite liners), and bolts
+  other than fully bonded ones. Until you enter them by hand, the factor of safety will
+  be lower than RS2's.
+- **Pore pressure from a finite element groundwater analysis**, and the ponded-water
+  loads priced from it or from a grid, as described above.
 - **Distributed loads with no XSLOPE equivalent**, and line loads whose direction RS2's
   solved forces do not confirm.
 - **Load stages.** A staged load imports with its first magnitude.
@@ -654,7 +745,7 @@ The notes are the record of what the import changed or left out:
 | Begins *THE FACTOR OF SAFETY WILL BE WRONG* or *MAY BE WRONG* | A water source did not cross, and pore pressure was set to zero, or it crossed only as a water table. Check the water before solving |
 | Begins *no failure surface was imported* | Add circles or a non-circular surface before a limit equilibrium run |
 | Says something was *NOT imported* | Supports, loads, joints or analysis settings to add by hand if the analysis needs them; the note says which way the factor of safety moves without them |
-| Says something was imported *APPROXIMATELY* | A Slide2 weak layer, RSPile pile, search window or transient water table that came across in a simpler form; the note says what differs |
+| Says something was imported *APPROXIMATELY* | A Slide2 weak layer, RSPile pile, search window or transient water table, or an RS2 pore pressure grid, Drucker-Prager strength or bolt, that came across in a simpler form; the note says what differs |
 | Says a strength is *NOT the same strength*, or came across with *NO STRENGTH* | Set that material's strength by hand |
 | Names the water-load mode, the analysis methods, the SSR settings, the stages or the unit system | Information about the imported model |
 
@@ -662,6 +753,6 @@ The notes are the record of what the import changed or left out:
   leaves the imported model unsaved, so you can review it and **Save As**.
 - Only one piezometric line is imported from either program, two for a Slide2 rapid
   drawdown.
-- RS2's material colors are not carried.
+- Studio keeps the material colors of both programs.
 - XSLOPE does not export to Slide2 or RS2. The formats it both reads and writes are
   [GeoStudio](geostudio.md) and [DXF](dxf.md).

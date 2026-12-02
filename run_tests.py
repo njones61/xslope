@@ -17755,15 +17755,14 @@ RS2_VENDOR_ZIP = 'RS2_Slope-Stability-Verification-RS2-and-Slide2-Import.zip'
 # verification manual and from RS2's own solved nodal pore-pressure field:
 #   #017_01/02/03 are the controlled triple — the SAME slope authored dry, with
 #   ru = 0.25, and with a piezometric line, differing in nothing else;
-#   #007 takes its pore pressure from a 185-point grid xslope cannot read;
+#   #007 takes its pore pressure from a 185-point grid, imported as the field RS2 solved from it;
 #   #016 is a MIXED model (one dry material + three on the piezo line), which a
 #   chained if/elif reports only half of.
 RS2_WATER_CASES = {
     'slope stability #017_01.fez': {'u': ['none'], 'ru': [0.0], 'piezo_pts': 0},
     'slope stability #017_02.fez': {'u': ['ru'], 'ru': [0.25], 'piezo_pts': 0},
     'slope stability #017_03.fez': {'u': ['piezo'], 'ru': [0.0], 'piezo_pts': 3},
-    'slope stability #007.fez': {'u': ['none'], 'ru': [0.0], 'piezo_pts': 0,
-                                 'caveat': 'grid'},
+    'slope stability #007.fez': {'u': ['seep'], 'ru': [0.0], 'piezo_pts': 0},
     'slope stability #016.fez': {'u': ['none', 'piezo', 'piezo', 'piezo'],
                                  'ru': [0.0, 0.0, 0.0, 0.0], 'piezo_pts': 7},
 }
@@ -17780,8 +17779,7 @@ def run_rs2_water_mode_test(test):
       - mode 2 with ru > 0  -> u = 'ru' carrying the ratio from the material-property
         row (#017_02: ru = 0.25), and mode 2 with ru = 0 stays dry (#017_01);
       - mode 3 -> u = 'piezo' with the referenced line's points (#017_03);
-      - mode 4 -> still dry (xslope has no grid water source) but LOUDLY caveated as a
-        grid, never silent (#007);
+      - mode 4 -> u = 'seep' on the pore pressure RS2 solved from the grid (#007);
       - a MIXED model assigns each material its own source, and the caveats are
         de-chained so every group is reported (#016).
 

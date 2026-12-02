@@ -165,6 +165,16 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   weak layer becomes a thin zone, normal random variables fill the σ columns, and
   Studio keeps Slide2's material colors. See
   [Slide2](https://xslope.org/en/latest/usage/rocscience/#slide2).
+- RS2 import: the strength-reduction search and exclusion areas, joints, liners,
+  bolts, Hoek-Brown and power-curve strengths, and water given as a pore-pressure
+  grid come across. An exclusion area, and the model outside a search area, stay
+  elastic, as RS2's own solver files show it does: on RS2's Talbingo dam model
+  XSLOPE's strength reduction factor is 1.869 against RS2's 1.9 (1.644 without
+  the areas). Joint models come in with RS2's own zones and match our hand-built
+  verification models in geometry, properties and zones, apart from a joint
+  cohesion our verification pages set to zero by ruling. A Drucker-Prager material comes in as its plane-strain
+  Mohr-Coulomb equivalent, with a note. See
+  [RS2](https://xslope.org/en/latest/usage/rocscience/#rs2).
 - Slide2 and RS2 import: more of the model comes across. Slide2 brings its
   material names and number of slices. RS2 brings a gravity field stress as K0
   and whether its strength reduction also reduces the tensile strength (Tension

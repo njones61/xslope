@@ -51,6 +51,23 @@ it, on that file too:
    22. THE NOTES: residual tension only when Tr < T, the zone a joint model collapses to,
        Hoek-Brown and the power curve not called missing, joints and supports said to
        map, dilation, staged loads, axisymmetric models, and no "will not re-load".
+  RS2, batch B (features the file holds that XSLOPE can represent)
+   B13. SSR SEARCH AND EXCLUSION AREAS as SSR zones. RS2 holds the elements it may not
+       weaken elastic; the import holds exactly RS2's own elements (#005, #064_02, joint
+       #017).
+   B14. JOINTS: boundaries and networks onto the joints sheet with their properties, a
+       region of no material inside a closed joint left out, segments on the outline
+       dropped, MPa converted.
+   B15. SUPPORTS: a geotextile liner and its interface joints, a fully bonded bolt
+       (RS2-24's #024_01, #060-slope7), and the Side BC from RS2's restraints.
+   B16. All of it through the .xlsx writer and the loader.
+   B17. STRENGTHS: generalized Hoek-Brown as hb (GSI, mi, D from mb, s, a), the power
+       curve as pow, Drucker-Prager as its plane-strain Mohr-Coulomb (RS2-31's #031,
+       RS2-30's #040, #056's Drucker-Prager case against its Mohr-Coulomb twin).
+   B18. A PORE-PRESSURE GRID as the field RS2 solved from it, on RS2's own mesh, written
+       beside the input file (#009 against the hand-built RS2-9 field).
+   B19. A PONDED LOAD across its piezometric line, RS2'S COLORS (Tutorial 29's equal
+       its Slide2 model's), and RS2's SRF settings left out of the SSRM bracket.
 
 Rocscience's files are their copyrighted material and are not in this repository. The
 checks that read them look for the local copy under ``ROC_DOWNLOADS`` and skip cleanly
@@ -1383,8 +1400,9 @@ def check_rs2_notes():
     path = _joint("joint #016_0deg.fez")
     if path:
         _, (sd, cav) = _fez(path)
-        if not _has(cav, "seeds of materials", "joint boundaries", "not RS2's"):
-            fails.append("joint #016_0deg's one-zone import was not explained")
+        if _has(cav, "seeds of materials") or len(sd["polygons"]) != 2:
+            fails.append(f"joint #016_0deg did not import as RS2's two zones, the blocks "
+                         f"and the plate: {len(sd['polygons'])} zone(s)")
         if not _has(cav, "joints sheet"):
             fails.append("joint #016_0deg: the joints note does not point to the sheet")
     path = _joint("joint #022_work softening.fez")
@@ -1393,6 +1411,670 @@ def check_rs2_notes():
     path = _native("slope stability #024_01.fez")
     if path and not _has(_fez(path)[1][1], "reinforce sheet"):
         fails.append("#024_01: the support note does not point to the reinforce sheet")
+    return fails
+
+
+# --------------------------------------------------------------------------------------
+# RS2, batch B (features the file holds that XSLOPE can represent)
+# --------------------------------------------------------------------------------------
+
+def _write_fez_x(td, stem, extra="", replace=(), **kw):
+    """``_write_fez`` with ``extra`` text appended to the model and each ``(old, new)``
+    in ``replace`` substituted in it."""
+    path = _write_fez(td, stem, **kw)
+    with zipfile.ZipFile(path) as zf:
+        text = zf.read(stem + ".fea").decode("latin-1")
+    for old, new in replace:
+        if old not in text:
+            raise ValueError(f"fixture text {old!r} not found")
+        text = text.replace(old, new)
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr(stem + ".fea", text + extra)
+    return path
+
+
+def _fea_lines(path):
+    with zipfile.ZipFile(path) as zf:
+        fea = next(n for n in zf.namelist() if n.lower().endswith(".fea"))
+        return zf.read(fea).decode("latin-1").splitlines()
+
+
+def _rs2_held_elements(path, zones):
+    """(held by RS2, held by the import) per element of RS2's own mesh: RS2 holds an
+    element by giving it an elastic twin of its material ('Non', used by no seed); the
+    import holds the element whose centroid its SSR overlays put outside the reduced
+    region, by fem's own composition rule."""
+    import numpy as np
+    import xslope.rs2 as r2
+    from xslope.fem import _compose_ssr_zone_masks
+    lines = _fea_lines(path)
+    d = r2.read_fez(path)
+    seeds = {n for _, n in d["seeds"]}
+    by_name = {m["name"]: m for m in d["materials"]}
+    nodes = r2._parse_mesh_nodes(lines, next(i for i, l in enumerate(lines)
+                                             if l.startswith("nodes:")))
+    e = next(i for i, l in enumerate(lines) if l.startswith("elements:"))
+    cen, held = [], []
+    for ln in lines[e + 1:]:
+        m = re.match(r"\s*\d+\s+type:\s*\S+\s+nodes:\s*\[([^\]]*)\]\s+material:\s*(\S+)",
+                     ln)
+        if not m:
+            if ln.strip() and not ln[0].isspace():
+                break
+            continue
+        ids = [int(t) for t in m.group(1).split(",") if t.strip()]
+        corners = ids[0::2] if len(ids) in (6, 8) else ids
+        cen.append(np.mean([nodes[c] for c in corners], axis=0))
+        mat = by_name.get(m.group(2))
+        held.append(mat is not None and mat["num"] not in seeds and mat["model"] == "Non")
+    # Each element as a one-node "element" at its centroid, so fem's own centroid
+    # rule returns RS2's centroids unchanged.
+    cen = np.array(cen)
+    fem_data = {"nodes": cen, "elements": np.arange(len(cen)).reshape(-1, 1),
+                "element_types": np.ones(len(cen), dtype=int)}
+    excl, elastic = _compose_ssr_zone_masks(fem_data, zones)
+    ours = np.zeros(len(cen), bool) if excl is None else excl
+    return np.array(held), ours, elastic
+
+
+_SSR_BLOCK = """
+SSR_polygonal_zones:
+2
+4 0 0
+10 6
+30 6
+30 12
+10 12
+5 0 1
+36 0
+40 0
+40 18
+36 18
+36 0
+"""
+
+
+def check_rs2_ssr_zones():
+    """B13. SSR search and exclusion areas as SSR zones that hold RS2's elements."""
+    from shapely.geometry import Polygon
+    from shapely.ops import unary_union
+    fails = []
+    with tempfile.TemporaryDirectory() as td:
+        _, (sd, cav) = _fez(_write_fez_x(td, "ssr", _SSR_BLOCK))
+    zones = sd.get("ssr_zones") or []
+    red = [z for z in zones if z["kind"] == "reduce"]
+    held = [z for z in zones if z["kind"] == "hold_elastic"]
+    if len(red) != 1 or red[0]["polygon"] != [(10.0, 6.0), (30.0, 6.0), (30.0, 12.0),
+                                              (10.0, 12.0)]:
+        fails.append(f"the search area did not import verbatim as 'ssr reduce': {red}")
+    excl = [z for z in held if z["polygon"] == [(36.0, 0.0), (40.0, 0.0), (40.0, 18.0),
+                                                (36.0, 18.0)]]
+    if len(excl) != 1:
+        fails.append("the exclusion area did not import verbatim as 'ssr elastic'")
+    rest = unary_union([Polygon(z["polygon"]) for z in held if z not in excl])
+    want = sd["domain_polygon"].difference(Polygon(red[0]["polygon"]) if red else
+                                           Polygon())
+    if (abs(rest.area - want.area) > 1e-9 * want.area
+            or rest.symmetric_difference(want).area > 1e-9 * want.area
+            or any(Polygon(z["polygon"]).interiors for z in held)):
+        fails.append("the rest of the model outside the search area is not held "
+                     "elastic in hole-free parts")
+    if not _has(cav, "1 SSR search area", "1 SSR exclusion area", "ssr elastic"):
+        fails.append("the SSR zones were not reported")
+    for path in (_imported("slope stability #005.fez"),
+                 _native("slope stability #064_02.fez"), _joint("joint #017.fez")):
+        if not path:
+            continue
+        _, (sd, _) = _fez(path)
+        rs2, ours, elastic = _rs2_held_elements(path, sd["ssr_zones"])
+        if not (rs2 == ours).all() or elastic is None or not (elastic == ours).all():
+            fails.append(f"{os.path.basename(path)}: the import holds "
+                         f"{int(ours.sum())} of RS2's elements, RS2 holds "
+                         f"{int(rs2.sum())} ({int((rs2 != ours).sum())} differ), or "
+                         f"holds them other than elastic")
+    return fails
+
+
+_JOINT_DECK = """joint1 = formulation: joint Jolinear: 1 Ks: 10000 Kn: 100000 PWP: 0 IJD: 1 slip: 1 ssr: 1 Cjo: 0.1 Ajo: 40 Tjo: 0 CResjo: 0.1 AResjo: 40 TResjo: 0 dilation: 0 directional: 0 sigmN: -1 dinit: 0 dEnd: 0.1
+joint2 = formulation: joint Jolinear: 1 Ks: 500 Kn: 5000 PWP: 0 IJD: 1 slip: 1 ssr: 0 Cjo: 2 Ajo: 30 Tjo: 1 CResjo: 1 AResjo: 25 TResjo: 0 dilation: 5 directional: 0 sigmN: -1 dinit: 0 dEnd: 0.1
+
+joint properties:
+Joint 1
+100000 10000 0.1 1 0 0.1 40 90
+Joint 2
+5000 500 2 0 0 1 30 90
+"""
+
+#: A closed joint boundary around a region of no material (its seed is material 0),
+#: an open one inside soilA, and a network trace, in the fixture's v6 geometry.
+_JOINT_BOUNDARIES = """  boundary 3 start:
+    type: "joint"
+    end condition: 0
+    vertices start:
+      dpoint array start:
+        num points: 5
+        0: 2, 6
+        1: 6, 6
+        2: 6, 8
+        3: 2, 8
+        4: 2, 6
+      dpoint array end:
+    vertices end:
+    segment vertex data start:
+      segment joint property start:
+        segment 1 property: 0
+        segment 2 property: 0
+        segment 3 property: 0
+        segment 4 property: 0
+      segment joint property end:
+    segment vertex data end:
+  boundary 3 end:
+  boundary 4 start:
+    type: "joint"
+    end condition: 0
+    vertices start:
+      dpoint array start:
+        num points: 3
+        0: 8, 5
+        1: 12, 7
+        2: 16, 7
+      dpoint array end:
+    vertices end:
+    segment vertex data start:
+      segment joint property start:
+        segment 1 property: 1
+        segment 2 property: 1
+      segment joint property end:
+    segment vertex data end:
+  boundary 4 end:
+v6 geometry end:
+
+joint networks start:
+  num joint networks: 1
+  joint network 1 start:
+    use multiple sets: 0
+    num joint sets: 1
+    joint set 0 start:
+      is used: yes
+      joint prop index: 0
+      cross bed joint prop index: 1
+      cross bed joint segment index: 1
+      joint model type: "cross jointed"
+      num joint segments: 2
+      joint segment 0 start:
+        x1: 20
+        y1: 0
+        x2: 40
+        y2: 20
+        num diz: 1
+        diz start:
+          0 mesh id: 0
+          0 pts start:
+            dpoint array start:
+              num points: 3
+              0: 25, 5
+              1: 30, 10
+              2: 35, 15
+            dpoint array end:
+          0 pts end:
+        diz end:
+      joint segment 0 end:
+      joint segment 1 start:
+        x1: 22
+        y1: 16
+        x2: 38
+        y2: 6
+        num diz: 1
+        diz start:
+          0 mesh id: 1
+          0 pts start:
+            dpoint array start:
+              num points: 2
+              0: 22, 16
+              1: 38, 6
+            dpoint array end:
+          0 pts end:
+        diz end:
+      joint segment 1 end:
+    joint set 0 end:
+  joint network 1 end:
+joint networks end:
+"""
+
+_VOID_SEED = """  element 2 start:
+    P1: 3, 7
+    P2: 4, 7
+    P3: 3, 7.5
+    materials start:
+      stage 1: 0
+    materials end:
+  element 2 end:
+materials mesh end:"""
+
+
+def _write_joint_fez(td, stem, **kw):
+    return _write_fez_x(td, stem, replace=(
+        ("material properties:\nsoilA", _JOINT_DECK + "\nmaterial properties:\nsoilA"),
+        ("  num boundaries: 2", "  num boundaries: 4"),
+        ("v6 geometry end:\n", _JOINT_BOUNDARIES),
+        ("materials mesh end:", _VOID_SEED)), **kw)
+
+
+def check_rs2_joints():
+    """B14. Joint boundaries and networks onto the joints sheet; the zones they cut."""
+    fails = []
+    nan = float("nan")
+    with tempfile.TemporaryDirectory() as td:
+        d, (sd, cav) = _fez(_write_joint_fez(td, "j"))
+        _, (sdm, _) = _fez(_write_joint_fez(td, "jm", units="Metric MPa",
+                                            rhof="0.00100034", row1=_row(0.019),
+                                            row2=_row(0.02)))
+    rows = {r["label"]: r for r in sd["joint_lines"]}
+
+    def same(a, b):
+        return (a != a and b != b) or _close(a, b, 1e-9)
+
+    want = {
+        "jb2-01": ((8, 5, 12, 7), (2.0, 30.0, 1.0, 25.0, 5.0, 1.0, 5000.0, 500.0, "no")),
+        "jb2-02": ((12, 7, 16, 7), (2.0, 30.0, 1.0, 25.0, 5.0, 1.0, 5000.0, 500.0, "no")),
+        "net1-001": ((25, 5, 35, 15), (0.1, 40.0, nan, nan, nan, 0.0, 1e5, 1e4, "")),
+        "net1x-002": ((22, 16, 38, 6), (2.0, 30.0, 1.0, 25.0, 5.0, 1.0, 5000.0, 500.0,
+                                        "no")),
+    }
+    if sorted(rows) != sorted(want):
+        fails.append(f"joint rows {sorted(rows)}, expected {sorted(want)} (the closed "
+                     f"joint around the empty region lies on the model's outline and "
+                     f"is left out)")
+    keys = ("c", "phi", "c_res", "phi_res", "dil", "t_cut", "kn", "ks")
+    for lab, (xy, vals) in want.items():
+        r = rows.get(lab)
+        if r is None:
+            continue
+        got_xy = (r["x1"], r["y1"], r["x2"], r["y2"])
+        if not all(_close(a, b) for a, b in zip(got_xy, xy)) or \
+                not all(same(r[k], v) for k, v in zip(keys, vals)) or r["jred"] != vals[-1]:
+            fails.append(f"joint {lab}: {got_xy} {[r[k] for k in keys]} {r['jred']!r}")
+    rm = {r["label"]: r for r in sdm["joint_lines"]}.get("jb2-01")
+    if not rm or not (_close(rm["c"], 2000) and _close(rm["kn"], 5e6)
+                      and _close(rm["t_cut"], 1000) and _close(rm["c_res"], 1000)):
+        fails.append(f"a joint in an MPa model was not converted to kPa: {rm}")
+    area = sum(p["polygon"].area for p in sd["polygons"])
+    full = 0.5 * (9 + 18) * 20 + 18 * 20
+    if not _close(area, full - 8.0, 1e-9) or any(p["polygon"].interiors
+                                                 for p in sd["polygons"]):
+        fails.append(f"the region of no material inside the closed joint was not left "
+                     f"out of hole-free zones: {area:g} of {full - 8.0:g}")
+    if not _has(cav, "joints sheet", "4 row(s)") or not _has(cav, "4 joint segment(s)",
+                                                              "outline"):
+        fails.append("the joints and the segments left out were not reported")
+    if not _has(cav, "residual"):
+        fails.append("joint 2's drop in tensile strength was not reported")
+    return fails
+
+
+_SUPPORT_DECK = """cbeam1 = formulation: geotextile materialType: 1 EA: 2000 Ft: 50 Ftr: 10
+cjoint1 = formulation: joint Jolinear: 1 Ks: 1000 Kn: 10000 PWP: 0 IJD: 1 slip: 1 Cjo: 2 Ajo: 25 Tjo: 0 CResjo: 2 AResjo: 25 TResjo: 0 dilation: 0
+bolt1 = formulation: bolt E: 2e+08 sigmay: 400000 d: 0.025
+bolt2 = formulation: bolt E: 2e+08 sigmay: 400000 d: 0.025
+
+bolt properties:
+Bolt 1
+1 0.025 2e+08 196.35 196.35 0 1.5 0 0
+Bolt 2
+0 0.025 2e+08 196.35 196.35 0 1.5 0 0
+"""
+
+_SUPPORT_GEOMETRY = """  boundary 3 start:
+    type: "pile_geotextile"
+    end condition: 0
+    vertices start:
+      dpoint array start:
+        num points: 3
+        0: 0, 7
+        1: 7, 7
+        2: 14, 7
+      dpoint array end:
+    vertices end:
+    segment vertex data start:
+      segment joint property start:
+        segment 1 property: 0
+        segment 2 property: 0
+      segment joint property end:
+    segment vertex data end:
+  boundary 3 end:
+v6 geometry end:
+
+bolts start:
+  num bolts: 2
+  bolt 1 start:
+    vertices start:
+      dpoint array start:
+        num points: 2
+        0: 30, 18
+        1: 24, 12
+      dpoint array end:
+    vertices end:
+    property: 0
+  bolt 1 end:
+  bolt 2 start:
+    vertices start:
+      dpoint array start:
+        num points: 2
+        0: 34, 18
+        1: 28, 12
+      dpoint array end:
+    vertices end:
+    property: 1
+  bolt 2 end:
+bolts end:
+
+nodes:  total: 7
+1 x: 0 y: 0
+2 x: 0 y: 3
+3 x: 0 y: 6
+4 x: 0 y: 9
+5 x: 40 y: 6
+6 x: 40 y: 12
+7 x: 40 y: 18
+
+restraints:
+n: 1 tx: 0 ty: 0
+n: 2 tx: 0 ty: {ty}
+n: 3 tx: 0 ty: {ty}
+n: 4 tx: 0 ty: {ty}
+n: 5 tx: 0 ty: {ty}
+n: 6 tx: 0 ty: {ty}
+n: 7 tx: 0 ty: {ty}
+"""
+
+
+def _write_support_fez(td, stem, ty="0", **kw):
+    return _write_fez_x(td, stem, replace=(
+        ("material properties:\nsoilA", _SUPPORT_DECK + "\nmaterial properties:\nsoilA"),
+        ("  num boundaries: 2", "  num boundaries: 3"),
+        ("v6 geometry end:\n", _SUPPORT_GEOMETRY.format(ty=ty))), **kw)
+
+
+def check_rs2_supports():
+    """B15. A geotextile liner and its interface; a fully bonded bolt; RS2-24's liner."""
+    nan = float("nan")
+    fails = []
+    with tempfile.TemporaryDirectory() as td:
+        _, (sd, cav) = _fez(_write_support_fez(td, "s"))
+    rows = sd["reinforcement_lines"]
+    liner = [r for r in rows if r["type"] == "geosynthetic"]
+    bolts = [r for r in rows if r["type"] == "nail"]
+    want = {"x1": 0.0, "y1": 7.0, "x2": 14.0, "y2": 7.0, "t_max": 50.0, "t_res": 10.0,
+            "E": 2000.0, "area": 1.0, "dir": "axial", "appl": "passive", "joint": "yes",
+            "kn": 10000.0, "ks": 1000.0, "adhesion": 2.0, "delta": 25.0, "tend1": 0.0,
+            "tend2": 0.0, "spacing": 1.0}
+    if len(liner) != 1 or any(
+            (liner[0][k] != v if isinstance(v, str) else not _close(liner[0][k], v))
+            for k, v in want.items()):
+        fails.append(f"the liner (collinear, one row) imported as {liner}")
+    area = math.pi * 0.025 ** 2 / 4
+    if len(bolts) != 1 or not (
+            _close(bolts[0]["t_max"], 400000 * area / 1.5, 1e-9)
+            and _close(bolts[0]["area"], area / 1.5, 1e-9)
+            and _close(bolts[0]["spacing"], 1.5) and bolts[0]["lp1"] == 0.0
+            and bolts[0]["lp2"] == 0.0 and bolts[0]["t_res"] != bolts[0]["t_res"]):
+        fails.append(f"the fully bonded bolt imported as {bolts}")
+    if not _has(cav, "1 RS2 geotextile liner") or not _has(cav, "1 RS2 fully bonded bolt",
+                                                           "APPROXIMATELY"):
+        fails.append("the liner or the bolt was not reported")
+    if not _has(cav, "1 RS2 bolt(s) of a type other than fully bonded", "NOT imported"):
+        fails.append("the end anchored bolt was not reported as left out")
+    if sd["side_bc"] != "fixed":
+        fails.append(f"sides held both ways imported Side BC {sd['side_bc']!r}")
+    with tempfile.TemporaryDirectory() as td:
+        _, (sd2, _) = _fez(_write_support_fez(td, "r", ty="free"))
+    if sd2["side_bc"] != "rollers":
+        fails.append(f"sides held in x only imported Side BC {sd2['side_bc']!r}")
+    path = _native("slope stability #024_01.fez")
+    if path:
+        _, (sd, _) = _fez(path)
+        r = sd["reinforcement_lines"]
+        if len(r) != 1 or not (
+                _close(r[0]["t_max"], 200) and r[0]["t_res"] == 0.0
+                and _close(r[0]["E"] * r[0]["area"], 200000) and r[0]["joint"] == "yes"
+                and _close(r[0]["kn"], 1e5) and _close(r[0]["ks"], 1e4)
+                and _close(r[0]["delta"], 30.96) and r[0]["adhesion"] == 0.0
+                and {r[0]["x1"], r[0]["x2"]} == {-50.0, -1.107}):
+            fails.append(f"#024_01's geotextile (RS2-24) imported as {r}")
+    path = _imported("slope stability #060-slope7.fez")
+    if path:
+        _, (sd, _) = _fez(path)
+        r = sd["reinforcement_lines"]
+        if len(r) != 5 or not all(_close(x["t_max"] * x["spacing"], 25918.1, 1e-5)
+                                  and _close(x["spacing"], 5.0) for x in r):
+            fails.append(f"#060-slope7's five bolts imported as {r}")
+    return fails
+
+
+def check_rs2_round_trip_b():
+    """B16. SSR zones, joints, supports and Side BC survive the writer and the loader."""
+    from xslope.fileio import save_slope_data_to_xlsx, load_slope_data
+    fails = []
+    with tempfile.TemporaryDirectory() as td:
+        _, (a, _) = _fez(_write_fez_x(td, "z", _SSR_BLOCK))
+        _, (b, _) = _fez(_write_joint_fez(td, "j"))
+        _, (c, _) = _fez(_write_support_fez(td, "s"))
+        back = []
+        for k, sd in enumerate((a, b, c)):
+            out = os.path.join(td, f"{k}.xlsx")
+            _quiet(save_slope_data_to_xlsx, sd, out)
+            back.append(_quiet(load_slope_data, out))
+    za = [(z["kind"], len(z["polygon"])) for z in a["ssr_zones"]]
+    zb = [(z["kind"], len(z["polygon"])) for z in back[0].get("ssr_zones") or []]
+    if za != zb:
+        fails.append(f"SSR zones {za} came back {zb}")
+    ja = [(r["label"], round(r["c"], 9), round(r["kn"], 6), r["jred"])
+          for r in b["joint_lines"]]
+    jb = [(r["label"], round(r["c"], 9), round(r["kn"], 6), r["jred"])
+          for r in back[1].get("joint_lines") or []]
+    if ja != jb:
+        fails.append(f"joint rows {ja} came back {jb}")
+    ra = [(r["type"], round(r["t_max"], 6), r["joint"], r["spacing"])
+          for r in c["reinforcement_lines"]]
+    rb = [(r["type"], round(r["t_max"], 6), r["joint"], r["spacing"])
+          for r in back[2].get("reinforcement_lines") or []]
+    if ra != rb or back[2].get("side_bc") != "fixed":
+        fails.append(f"supports {ra} / Side BC fixed came back {rb} / "
+                     f"{back[2].get('side_bc')!r}")
+    return fails
+
+
+_MC_LINE = ("  C: 5 phi: 30 dil: 0 T: 5 Cr: 5 phir: 30 Tr: 5 Apply_SSR: 1 Phi_b: 0 "
+            "Air_Entry: 0 UseUnsaturated: 0")
+
+
+def check_rs2_strengths():
+    """B17. Hoek-Brown as hb, the power curve as pow, Drucker-Prager as its plane-strain
+    Mohr-Coulomb; RS2-31's, RS2-30's and #056's own files."""
+    from xslope.hoekbrown import hb_constants
+    fails = []
+    mb, s, a = hb_constants(40.0, 10.0, 0.3)
+    lines = {
+        "hb": f"  ucs: 5000 mb: {float(mb)!r} s: {float(s)!r} a: {float(a)!r} mbr: {float(mb)!r} "
+              f"sr: {float(s)!r} ar: {float(a)!r} "
+              f"dil: 0 TensileFlag: 1 TensionCutoffOptions: 0 TensionCutoff: 0 Apply_SSR: 1",
+        "pow": "  a: 2 b: 0.7 c: 1 d: 0.5 Waviness: 0 DilationRatio: 0 a_r: 2 b_r: 0.7 "
+               "c_r: 1 d_r: 0.5 Waviness_r: 0 Apply_SSR: 1",
+        "dp": "  KC: 19.696 phi: 0.174 dil: 0 T: 20 KCr: 19.696 phir: 0.174 Tr: 0 "
+              "Apply_SSR: 1"}
+    models = {"hb": "GeneralizedHoekBrown", "pow": "PowerCurve", "dp": "DruckerPrager"}
+    got = {}
+    with tempfile.TemporaryDirectory() as td:
+        for k, ln in lines.items():
+            _, got[k] = _fez(_write_fez_x(td, k, replace=((_MC_LINE, ln),),
+                                          model=models[k]))
+        _, got["pow_mpa"] = _fez(_write_fez_x(td, "pm", replace=((_MC_LINE, lines["pow"]),),
+                                              model="PowerCurve", units="Metric MPa",
+                                              rhof="0.00100034", row1=_row(0.019),
+                                              row2=_row(0.02)))
+    m = got["hb"][0]["materials"][0]
+    if m["option"] != "hb" or not all(_close(m[k], v, 1e-6) for k, v in (
+            ("hb_sci", 5000), ("hb_gsi", 40), ("hb_mi", 10), ("hb_d", 0.3))):
+        fails.append(f"Hoek-Brown from mb, s, a came back {m}")
+    m = got["pow"][0]["materials"][0]
+    if m["option"] != "pow" or (m["pow_a"], m["pow_b"], m["pow_c"], m["pow_d"]) != \
+            (2.0, 0.7, 1.0, 0.5):
+        fails.append(f"the power curve came back {m}")
+    m = got["pow_mpa"][0]["materials"][0]
+    if not (_close(m["pow_a"], 2 * 1000 ** 0.3) and _close(m["pow_c"], 1000)
+            and _close(m["pow_d"], 500)):
+        fails.append(f"a power curve in MPa was not rescaled to kPa: {m}")
+    m, cav = got["dp"][0]["materials"][0], got["dp"][1]
+    if m["option"] != "mc" or not (_close(m["c"], 20, 2e-4) and _close(m["phi"], 10, 3e-3)
+                                   and m["t_cut"] == 20.0):
+        fails.append(f"Drucker-Prager came back {m}")
+    if not _has(cav, "Drucker-Prager", "APPROXIMATELY") or not _has(cav, "Tr = 0"):
+        fails.append("the Drucker-Prager conversion or its tension drop was not reported")
+    for path, want in (
+            (_native("slope stability #031-powecurve.fez"),
+             {"option": "hb", "hb_sci": 113.132, "hb_gsi": 5.0, "hb_mi": 50.0}),
+            (_imported("slope stability #040.fez"),
+             {"option": "pow", "pow_a": 2.0, "pow_b": 0.7, "pow_c": 0.0, "pow_d": 0.0}),
+            (_native("slope stability #056_02 (case1-dp).fez"),
+             {"option": "mc", "c": 20.0, "phi": 10.0})):
+        if not path:
+            continue
+        m = _fez(path)[1][0]["materials"][0]
+        if any((m[k] != v) if isinstance(v, str) else not _close(m[k], v, 3e-3)
+               for k, v in want.items()):
+            fails.append(f"{os.path.basename(path)}: {[(k, m[k]) for k in want]}, "
+                         f"expected {want}")
+    return fails
+
+
+_GRID_WATER = """
+newmaterialsprop 1 start:
+  iStaticWaterMode: 4
+  piezo_to_use: 0
+newmaterialsprop 1 end:
+newmaterialsprop 2 start:
+  iStaticWaterMode: 4
+  piezo_to_use: 0
+newmaterialsprop 2 end:
+
+gwgrids:
+1
+3
+1
+Default Grid
+0 5 2 10
+1 30 2 10
+2 30 10 10
+
+element types:
+cst_element = type: solid order: linear shape: tri
+
+nodes:  total: 5
+1 x: 0 y: 0
+2 x: 40 y: 0
+3 x: 40 y: 18
+4 x: 20 y: 18
+5 x: 0 y: 9
+
+elements:
+1 type: cst_element nodes: [1,2,3] material: soilB
+2 type: cst_element nodes: [1,3,4] material: soilA
+3 type: cst_element nodes: [1,4,5] material: soilA
+
+pore pressure:
+n: 1 u: 98.1
+n: 2 u: 98.1
+n: 3 u: 0
+n: 4 u: 0
+n: 5 u: 9.81
+"""
+
+
+def check_rs2_grid():
+    """B18. A pore-pressure grid as the field RS2 solved from it; RS2-9's own file."""
+    import numpy as np
+    from xslope.mesh import interpolate_at_point
+    from xslope.fileio import load_slope_data
+    from xslope.rs2 import import_fez
+    fails = []
+    with tempfile.TemporaryDirectory() as td:
+        path = _write_fez_x(td, "g", _GRID_WATER,
+                            replace=(("material piezos:\n 1\n 1", "material piezos:\n 0\n 0"),))
+        _, (sd, cav) = _fez(path)
+        out = os.path.join(td, "g.xlsx")
+        _quiet(import_fez, path, None, out)
+        back = _quiet(load_slope_data, out)
+    if [m["u"] for m in sd["materials"]] != ["seep", "seep"] or sd.get("mesh") is None:
+        fails.append(f"the grid's materials took u = {[m['u'] for m in sd['materials']]}")
+    else:
+        mesh, u = sd["mesh"], sd["seep_u"]
+        v = interpolate_at_point(mesh["nodes"], mesh["elements"], mesh["element_types"], u,
+                                 (20.0, 3.0))
+        # (20, 3) lies in element 1 (nodes 1, 2, 3): u = 98.1 (1 - 3 / 18)
+        if len(mesh["nodes"]) != 5 or not _close(v, 98.1 * (1 - 3 / 18), 1e-9):
+            fails.append(f"RS2's field came back {len(mesh['nodes'])} nodes, {v} at (20, 3)")
+    if not _has(cav, "grid", "APPROXIMATELY", "u = 'seep'"):
+        fails.append("the grid's field was not reported")
+    if back.get("seep_u") is None or len(back["seep_u"]) != 5 or \
+            [m["u"] for m in back["materials"]] != ["seep", "seep"]:
+        fails.append("the field did not travel with import_fez's input file")
+    path = _native("slope stability #009.fez")
+    ref = os.path.join(_REPO, "docs", "verification", "files", "rocscience", "rs2_9.xlsx")
+    if path and os.path.isfile(ref):
+        _, (sd, _) = _fez(path)
+        rf = _quiet(load_slope_data, ref)
+        mesh, u = sd["mesh"], sd["seep_u"]
+        diffs = []
+        for (x, y), ur in zip(rf["mesh"]["nodes"], rf["seep_u"]):
+            v, ok = interpolate_at_point(mesh["nodes"], mesh["elements"],
+                                         mesh["element_types"], u, (x, y),
+                                         return_found=True)
+            if ok:
+                diffs.append(abs(v - ur))
+        if len(diffs) < 2000 or np.mean(diffs) > 0.05 or max(diffs) > 3.0:
+            fails.append(f"#009's field against the hand-built RS2-9 field: "
+                         f"{len(diffs)} nodes, mean {np.mean(diffs):.3g}, worst "
+                         f"{max(diffs):.3g}")
+    return fails
+
+
+def check_rs2_water_colors_srf():
+    """B19. A ponded load across its piezometric line; RS2's colors; the SRF note."""
+    import xslope.rs2 as r2
+    from shapely.geometry import LineString
+    fails = []
+    with tempfile.TemporaryDirectory() as td:
+        _, (sd, cav) = _fez(_write_fez_x(td, "p", replace=(
+            ("      usesPiezos: no", "      usesPiezos: yes"),
+            ("      piezoID: 0", "      piezoID: 1"),
+            ("      magnitude1: 0", "      magnitude1: 1"),
+            ("        0: 0, 9\n        1: 0, 4.5", "        0: 10, 5\n        1: 30, 14"))))
+        d, _ = _fez(_write_fez_x(td, "c", "\ncolors:\n  materials\n   01   242 206 000 0 0 "
+                                          "000 000 000\n   02   060 179 113 0 0 000 000 "
+                                          "000\n"))
+    blk = sd["dloads"][0] if sd["dloads"] else []
+    pl = LineString([(0, 9), (20, 9), (40, 15)])
+    worst = 0.0
+    for k in range(101):
+        x, y = 10 + 0.2 * k, 5 + 0.09 * k
+        want = sd["gamma_water"] * max(0.0, r2._y_on(pl, x) - y)
+        got = r2._block_magnitude_at(blk, LineString([(p["X"], p["Y"]) for p in blk])
+                                     .project(LineString([(x, y), (x, y)]).centroid))
+        worst = max(worst, abs(got - want))
+    if not blk or worst > 1e-9:
+        fails.append(f"a ponded load crossing its piezometric line is off by {worst:g}")
+    if r2.rs2_style(d) != {"materials": {"0": {"color": "#f2ce00"},
+                                         "1": {"color": "#3cb371"}}}:
+        fails.append(f"RS2's colors came back {r2.rs2_style(d)}")
+    t29 = _tutorial("Tutorial 29 Tensile Strength.fez")
+    slmd = _tutorial("Tutorial 29 Tensile Strength.slmd")
+    if t29 and slmd:
+        from xslope.slide2 import read_slide2, slide2_style
+        if r2.rs2_style(r2.read_fez(t29)) != slide2_style(read_slide2(slmd), 0):
+            fails.append("Tutorial 29's RS2 colors differ from its Slide2 model's")
+    if sd.get("ssrm_f_min") is not None or not _has(cav, "automatic SRF search",
+                                                    "left blank"):
+        fails.append("RS2's SRF settings were carried as the SSRM bracket")
     return fails
 
 
@@ -1423,6 +2105,13 @@ CHECKS = [
     ("20. RS2 last stage", check_rs2_stage),
     ("21. RS2 counts", check_rs2_counts),
     ("22. RS2 notes", check_rs2_notes),
+    ("B13. RS2 SSR search and exclusion areas", check_rs2_ssr_zones),
+    ("B14. RS2 joints", check_rs2_joints),
+    ("B15. RS2 supports and Side BC", check_rs2_supports),
+    ("B16. RS2 batch B round trip", check_rs2_round_trip_b),
+    ("B17. RS2 Hoek-Brown, power curve, Drucker-Prager", check_rs2_strengths),
+    ("B18. RS2 pore-pressure grid", check_rs2_grid),
+    ("B19. RS2 ponded load, colors, SRF", check_rs2_water_colors_srf),
 ]
 
 

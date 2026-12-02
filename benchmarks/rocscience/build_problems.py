@@ -1679,8 +1679,9 @@ def _vp032_slope_data(case):
     # Vendor .fez (#024_01 / #024_02): the geotextile (cbeam1) runs the full
     # 48.9 m from x=-50 to x=-1.107, EA=200,000 kN/m, Ft=200. (Its residual
     # Ftr=0 -- brittle rupture -- is not carried here: t_res stays unset, i.e.
-    # elastic-perfectly-plastic; xslope's FEM reinforcement has no brittle-drop
-    # path, so this is a documented residual-law difference, not a schema value.)
+    # elastic-perfectly-plastic. XSLOPE's reinforcement does take a residual
+    # (t_res); this row was built and locked without it, a documented
+    # residual-law difference.)
     lines = [{'x1': -50.0, 'y1': 0.9, 'x2': -1.107, 'y2': 0.9,
               't_max': 200.0, 't_res': float('nan'), 'lp1': 1.3, 'lp2': 1.3,
               'E': 2e6, 'area': 0.1, 'label': 'geosynthetic',

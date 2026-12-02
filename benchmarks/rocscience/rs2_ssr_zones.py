@@ -87,8 +87,9 @@ class SSRZoneKindError(ValueError):
 class SSRZone(namedtuple("SSRZone", "verts header_flag is_exclusion")):
     """One ``SSR_polygonal_zones`` ring, with its zone kind decoded.
 
-    ``verts`` is the ring exactly as written in the vendor file (the closing
-    vertex, a repeat of the first, is kept so the polygon is recorded verbatim).
+    ``verts`` is the ring exactly as written in the vendor file: a closing vertex
+    that repeats the first is kept where the file writes one (#005, #038-1 and joint
+    #017 write none), so the polygon is recorded verbatim.
     ``is_exclusion`` selects the mask sense, from the header's third field.
     ``header_flag`` is the header's second field, preserved verbatim because its
     meaning is not established — in particular it does NOT mark an inert or

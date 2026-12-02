@@ -1668,12 +1668,14 @@ class MainWindow(QMainWindow):
 
     def export_gsz_dialog(self):
         """Export the current model to a GeoStudio SLOPE/W project (.gsz) — material
-        zones become regions, materials become Mohr-Coulomb materials, and a piezo
-        line becomes a piezometric surface.
+        zones become regions, materials become SLOPE/W materials, and the water,
+        loads, reinforcement, piles, tension crack and slip surface their SLOPE/W
+        counterparts. The analysis is written with the LEM method and slice count the
+        Run LEM dialog would use on this file.
 
-        A .gsz cannot carry everything xslope models: failure surfaces, reinforcement,
-        piles and loads have no mapping. Those come back as caveats and are shown, so
-        the user knows what to re-create on the GeoStudio side."""
+        A .gsz cannot carry everything xslope models. What does not cross comes back
+        as caveats and is shown, so the user knows what to re-create on the GeoStudio
+        side."""
         from xslope.geostudio import export_gsz
         stem = (os.path.splitext(os.path.basename(self.doc.path))[0]
                 if self.doc.path else "model")
@@ -1685,8 +1687,14 @@ class MainWindow(QMainWindow):
             return
         if not path.lower().endswith(".gsz"):
             path += ".gsz"
+        # The method and slice count a run of this file would use: the last Run LEM
+        # dialog choice on it, else the file's own, else the dialog's own defaults
+        # (Spencer, 40 slices; dialogs.py).
+        lem = self._file_defaults("lem")
         try:
-            caveats = export_gsz(self.doc.slope_data, path, analysis_name=stem)
+            caveats = export_gsz(self.doc.slope_data, path, analysis_name=stem,
+                                 method=lem.get("method") or "spencer",
+                                 num_slices=lem.get("num_slices") or 40)
         except Exception as exc:
             traceback.print_exc()
             QMessageBox.critical(self, "Could not export to GeoStudio", f"{exc}")

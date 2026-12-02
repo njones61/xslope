@@ -984,7 +984,7 @@ gives the SLOPE/W definitions in full.
 no regions to map onto.
 
 In both directions nothing is dropped without notice: whatever does not cross the format
-boundary, such as a strength model XSLOPE does not have, is
+boundary, such as a strength model the other program does not have, is
 listed in a notes dialog and in the Log pane, so you know exactly what to re-create by
 hand.
 

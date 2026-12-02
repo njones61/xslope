@@ -1911,9 +1911,19 @@ def _interface_pullout(product, spacing):
 
 
 _REINF_TYPE_OUT = {x: g for g, (x, _, _) in _REINF_TYPE.items()}   # xslope type -> GeoStudio
+# GeoStudio has no tieback type: SLOPE/W's reinforcement types are the anchor, nail,
+# geosynthetic, pile, user-defined and manufacturer products (Slope Stability Modeling,
+# section 7.2), and no file of its own carries <Type>Tieback. An XSLOPE tieback goes
+# out as GeoStudio's anchor, bonded over its bond length at the buried end.
+_REINF_TYPE_OUT["tieback"] = "Anchor"
+
+# An anchor's bond diameter that makes its bonded perimeter pi x D equal to 2, the
+# factor XSLOPE's interface law carries (r = 2 x (Adhesion + sigma'v tan Delta)): with
+# it SLOPE/W's calculated pullout (Equations 65, 67 and 69) is XSLOPE's law unchanged.
+_ANCHOR_UNIT_DIAMETER = 2.0 / math.pi
 
 
-def _reinforcement_out(r, gamma_water, shear=None):
+def _reinforcement_out(r, gamma_water, shear=None, ground_surface=None):
     """One xslope reinforcement line -> a GeoStudio product, as the inverse of the import.
 
     xslope stores everything PER UNIT WIDTH already, so the product is written with
@@ -1927,10 +1937,21 @@ def _reinforcement_out(r, gamma_water, shear=None):
     Appl = passive is <FofSDependent>true. ``shear`` is the Tmax of the bar's
     '(shear)' companion line (see ``_shear_companions``), written as its <Shear>.
 
+    Every product is written with <ForceDistribution>Concentrated: XSLOPE applies a
+    line's force where the slip surface crosses it, which is SLOPE/W's Concentrated
+    option. A product without the tag is GeoStudio's default, Distributed, which
+    spreads the force over the columns between the bar's end and the crossing (Slope
+    Stability Modeling, section 7.1.3). A geosynthetic that pulls along the failure
+    surface (Dir = tangent) is SLOPE/W's load orientation 1, along the slice base
+    (section 7.2.1). The interface pullout law (Adhesion, Delta) goes out as SLOPE/W's
+    calculated pullout on a geosynthetic (surface area factor 2) or an anchor (bond
+    diameter 2/pi), on which SLOPE/W's law is XSLOPE's.
+
     Returns (product_dict, [caveat, ...]) -- the caveats being everything the GeoStudio
     model cannot hold.
     """
     notes = []
+    label = r.get('label') or ''
     t_max = float(r.get("t_max") or 0.0)
     lp1, lp2 = float(r.get("lp1") or 0.0), float(r.get("lp2") or 0.0)
     tend1, tend2 = float(r.get("tend1") or 0.0), float(r.get("tend2") or 0.0)
@@ -1938,7 +1959,7 @@ def _reinforcement_out(r, gamma_water, shear=None):
     lp = max(lp1, lp2)
     if lp1 > 0 and lp2 > 0 and abs(lp1 - lp2) > 1e-9 * max(lp1, lp2):
         notes.append(
-            f"reinforcement {r.get('label') or ''!r} has a different bond length at each "
+            f"reinforcement {label!r} has a different bond length at each "
             f"end ({lp1:g} and {lp2:g}); GeoStudio has ONE pullout resistance per product, "
             f"so the longer was written — its capacity develops more slowly than xslope's")
     rate = (t_max / lp) if lp > 0 else t_max * 1.0e6      # 0 => never the limit
@@ -1946,77 +1967,175 @@ def _reinforcement_out(r, gamma_water, shear=None):
     plate = max(tend1, tend2)
     if tend1 > 0 and tend2 > 0:
         notes.append(
-            f"reinforcement {r.get('label') or ''!r} has an end capacity at BOTH ends "
+            f"reinforcement {label!r} has an end capacity at BOTH ends "
             f"({tend1:g} and {tend2:g}); GeoStudio has one plate capacity, so the larger "
             f"was written")
+    # An end with no development length holds the whole Tmax at once. At the face (the
+    # end nearer the ground, where the import puts the plate) that is a plate capacity
+    # of Tmax; at the buried end GeoStudio has nothing to hold it with.
+    if t_max > 0 and (lp1 == 0.0) != (lp2 == 0.0):
+        face_is_1 = True
+        if ground_surface is not None and not ground_surface.is_empty:
+            from shapely.geometry import Point
+            face_is_1 = (ground_surface.distance(Point(float(r["x1"]), float(r["y1"])))
+                         <= ground_surface.distance(Point(float(r["x2"]),
+                                                          float(r["y2"]))))
+        if (lp1 == 0.0) == face_is_1:
+            plate = max(plate, t_max)
+        else:
+            notes.append(
+                f"reinforcement {label!r} holds its whole Tmax at its buried end (Lp = "
+                f"0 there). GeoStudio develops a bar's force from its buried end by "
+                f"pullout alone, so it was written developing over Lp = {lp:g} from "
+                f"there, and its capacity near that end is lower than XSLOPE's")
 
     xtype = (r.get("type") or "").lower()
     gtype = _REINF_TYPE_OUT.get(xtype)
     if gtype is None:
         gtype = "Nail"
         notes.append(
-            f"reinforcement {r.get('label') or ''!r} has type {r.get('type')!r}, which "
+            f"reinforcement {label!r} has type {r.get('type')!r}, which "
             f"GeoStudio does not have — written as a Nail, which is axial and unfactored; "
             f"check the force it develops")
+    elif xtype == "tieback":
+        notes.append(("tieback", label, gtype))      # named once, by the caller
 
     # GeoStudio stores the F-of-S dependence (<FofSDependent>true, absent = No), which
-    # is xslope's Appl = passive. It does not store a direction: it implies it from the
-    # type. So a line whose Dir disagrees with the convention for its type cannot be
-    # expressed, and would behave differently in GeoStudio without saying so.
+    # is xslope's Appl = passive. A nail or an anchor acts along the bar; a geosynthetic
+    # acts along the bar or, with a load orientation of 1, along the slice base, which
+    # is xslope's tangent direction.
     want_dir = _REINF_TYPE.get(gtype, (None, "axial", "active"))[1]
     have_dir = (r.get("dir") or want_dir).lower()
     from .fileio import _reinf_word
     fofs = _reinf_word(r.get("appl"), "active") == "passive"
-    if have_dir != want_dir:
-        notes.append(
-            f"reinforcement {r.get('label') or ''!r} is {have_dir} in xslope, but "
-            f"GeoStudio has no field for the direction — it infers {want_dir} from the "
-            f"type '{gtype}'. THE FORCE WILL DIFFER; re-check it in GeoStudio")
+    orientation = None
+    if gtype == "Geosynthetic" and have_dir == "tangent":
+        orientation = 1.0
+    elif have_dir != want_dir:
+        # Named once for all such lines, by the caller (_tangent_note).
+        notes.append(("tangent", label, gtype))
+
+    # The overburden pullout law. GeoStudio states the same law per unit AREA and
+    # multiplies it by a length measure -- SurfaceAreaFactor for a geosynthetic,
+    # pi*BondDiameter for an anchor (Equations 65, 68 and 69); its nail has no
+    # calculated pullout (section 7.2.2). SAF = 2, or a bond diameter of 2/pi, makes
+    # GeoStudio's rate 2*(a + sigma'v*tan delta), which is xslope's, so the pair
+    # transfers unchanged.
+    adhesion, delta = r.get("adhesion"), r.get("delta")
+    has_law = (adhesion is not None and delta is not None
+               and float(adhesion) == float(adhesion) and float(delta) == float(delta))
+    interface = bond_diameter = None
+    if has_law:
+        if gtype in ("Geosynthetic", "Anchor"):
+            interface = (float(adhesion), float(delta))
+        else:
+            notes.append(
+                f"reinforcement {label!r} develops its pullout from the effective "
+                f"overburden (Adhesion/Delta). SLOPE/W calculates the pullout from the "
+                f"interface only for an anchor or a geosynthetic, so this "
+                f"{gtype.lower()} was written with its constant pullout rate, and the "
+                f"developed force will differ")
 
     # An anchor develops its pullout over its bond length at the buried end. The
     # import turns a bond shorter than the bar into Lp, so Lp goes back out as the
     # bond length; an Lp of zero, or one as long as the bar, is a bar bonded
     # throughout. GeoStudio's anchor has no bond along its free length, so near the
     # face its capacity is the plate capacity alone, where xslope's also builds up
-    # from that end over Lp: the same wherever the plate holds the full Tmax.
+    # from that end over Lp: the same wherever the plate holds the full Tmax. An
+    # anchor on the interface law is bonded throughout, as xslope's law is.
     bond = None
     if gtype == "Anchor":
         length = math.hypot(float(r["x2"]) - float(r["x1"]),
                             float(r["y2"]) - float(r["y1"]))
-        bond = lp if 0.0 < lp < length else length
-        if 0.0 < lp < length and plate < t_max:
-            notes.append(
-                f"anchor {r.get('label') or ''!r} was written with a bond length of "
-                f"{lp:g} (its Lp) and a plate capacity of {plate:g}, below its Tmax of "
-                f"{t_max:g}. GeoStudio's anchor has no bond along its free length, so "
-                f"where a slip surface crosses that stretch GeoStudio holds it at the "
-                f"plate capacity, where xslope also counts the bond built up from the "
-                f"face end")
-
-    # The overburden pullout law. GeoStudio states the same law per unit AREA and
-    # multiplies it by a length measure -- SurfaceAreaFactor for a geosynthetic,
-    # pi*BondDiameter for an anchor or nail -- and its manual restricts the
-    # calculated law to anchors and geosynthetics. Writing SAF = 2 makes GeoStudio's
-    # rate 2*(a + sigma'v*tan delta), which is xslope's, so the pair transfers
-    # unchanged. A line on the law whose type is not a geosynthetic keeps its
-    # constant rate and says so.
-    adhesion, delta = r.get("adhesion"), r.get("delta")
-    interface = None
-    if (adhesion is not None and delta is not None
-            and float(adhesion) == float(adhesion) and float(delta) == float(delta)):
-        if gtype == "Geosynthetic":
-            interface = (float(adhesion), float(delta))
+        if interface is not None:
+            bond = length
+            bond_diameter = _ANCHOR_UNIT_DIAMETER
+            # The constant rate is not in force, but it is written so that the bond
+            # length the import derives from it (Lp = Tmax / rate) comes back.
+            rate = rate / (math.pi * bond_diameter)
         else:
-            notes.append(
-                f"reinforcement {r.get('label') or ''!r} develops its pullout from the "
-                f"effective overburden (Adhesion/Delta), which GeoStudio offers for "
-                f"geosynthetics and anchors but not for a '{gtype}'; the constant "
-                f"pullout rate was written instead and the developed force will differ")
+            bond = lp if 0.0 < lp < length else length
+            if 0.0 < lp < length and plate < t_max:
+                notes.append(
+                    f"anchor {label!r} was written with a bond length of "
+                    f"{lp:g} (its Lp) and a plate capacity of {plate:g}, below its Tmax "
+                    f"of {t_max:g}. GeoStudio's anchor has no bond along its free "
+                    f"length, so where a slip surface crosses that stretch GeoStudio "
+                    f"holds it at the plate capacity, where xslope also counts the bond "
+                    f"built up from the face end")
 
     return {"type": gtype, "name": str(r.get("label") or gtype), "spacing": 1.0,
             "tensile": t_max, "plate": plate, "pullout": rate,
             "interface": interface, "fofs": fofs, "bond_length": bond,
+            "bond_diameter": bond_diameter, "orientation": orientation,
             "shear": shear}, notes
+
+
+def _tangent_note(lines):
+    """One caveat for the ``(label, GeoStudio type)`` pairs of the lines that act along
+    the failure surface but were written as a type SLOPE/W applies along the bar."""
+    labels = ", ".join(repr(label) for label, _ in lines)
+    kinds = " or ".join(sorted({g.lower() for _, g in lines}))
+    return (f"reinforcement {labels} {'acts' if len(lines) == 1 else 'act'} along the "
+            f"failure surface (Dir = tangent) in XSLOPE. SLOPE/W applies a {kinds}'s "
+            f"force along the bar; only its geosynthetic can pull along the slice base (a "
+            f"load orientation of 1). {'It was' if len(lines) == 1 else 'They were'} "
+            f"written as {'a ' + kinds if len(lines) == 1 else kinds + 's'}, so GeoStudio "
+            f"applies the force along the bar and the factor of safety will differ")
+
+
+def _pile_out(p, right_facing):
+    """One XSLOPE pile line -> ``(product or None, [caveat, ...])``.
+
+    SLOPE/W's pile carries one force, its shear, applied where the slip surface crosses
+    the pile, perpendicular to the pile when <ShearOption> says so (Slope Stability
+    Modeling, section 7.2.3; its Snailz example's saved column force at the vertical
+    micropile is horizontal). An XSLOPE pile with a stated H applies H, per unit width,
+    at the crossing, perpendicular to the pile: the same force, written with no
+    out-of-plane spacing (SLOPE/W's own piles state none, and then quote the force per
+    unit width). The import reads it back as the same pile."""
+    from .slice import pile_force_angle
+    label = p.get("label") or "pile"
+    H = p.get("H")
+    try:
+        H = None if H is None or float(H) != float(H) else float(H)
+    except (TypeError, ValueError):
+        H = None
+    if H is None:
+        if p.get("D_pile") is not None and p.get("S") is not None:
+            why = ("XSLOPE computes its force by Ito and Matsui from D and S, which "
+                   "SLOPE/W's pile does not")
+        else:
+            why = "it has no force (H is blank)"
+        return None, [f"pile {label!r} was not written: {why}. SLOPE/W's pile takes a "
+                      f"stated shear force; enter it in GeoStudio"]
+    if H <= 0:
+        return None, [f"pile {label!r} was not written: its H is {H:g}, and SLOPE/W's "
+                      f"pile adds no force without a positive shear"]
+    notes = []
+    x1, y1, x2, y2 = (float(p[k]) for k in ("x1", "y1", "x2", "y2"))
+    tp = p.get("theta_p")
+    if tp is not None and tp == tp:
+        perp = pile_force_angle(x1, y1, x2, y2, right_facing)
+        if perp is None or abs(float(tp) - float(perp)) > 1e-6:
+            notes.append(
+                f"pile {label!r} applies its force at a stated angle of {float(tp):g} "
+                f"degrees in XSLOPE. SLOPE/W applies a pile's shear perpendicular to the "
+                f"pile (or along the slip surface), so it was written perpendicular to "
+                f"the pile")
+    if (p.get("V_cap") is not None or p.get("M_cap") is not None) and p.get("S"):
+        notes.append(
+            f"pile {label!r} has a structural capacity (V_cap or M_cap) that XSLOPE caps "
+            f"its force with. SLOPE/W's pile has none, so its shear was written as H = "
+            f"{H:g}, uncapped")
+    from .fileio import _reinf_word
+    if _reinf_word(p.get("appl"), "active") == "passive":
+        notes.append(
+            f"pile {label!r} is passive in XSLOPE (its force is divided by the factor "
+            f"of safety). SLOPE/W's pile has no F of S dependence (Slope Stability "
+            f"Modeling, Table 10), so GeoStudio applies the whole force")
+    return {"type": _PILE_TYPE, "name": str(label), "shear": H,
+            "shear_option": "Perpendicular"}, notes
 
 
 def _shear_companions(lines):
@@ -5039,23 +5158,311 @@ def _xml_escape(text):
             .replace(">", "&gt;").replace('"', "&quot;"))
 
 
+# SLOPE/W's <Method> by XSLOPE's LEM method: the reverse of _LEM_METHOD.
+_SLOPEW_METHOD = {x: g for g, x in _LEM_METHOD.items()}
+# The number of slices XSLOPE uses when the main sheet leaves it blank: the default of
+# generate_slices and of Studio's Run LEM dialog. SLOPE/W's own default is 30, so a
+# blank count is written as this one.
+_XSLOPE_DEFAULT_SLICES = 40
+# The cohesion-function form SLOPE/W's own Spatial Mohr-Coulomb example writes. On
+# that example's two points its saved column strengths are the straight line between
+# them, held at the end values beyond them (see _linear_in_y).
+_COHESION_FN_Y = ("Spline(OutputParam=CohesionPrime,InputParam=Y,Smooth=100,Tension=100,"
+                  "SlopeBefore=0,SlopeAfter=0,LogInput=false,LogOutput=false)")
+
+
+def _export_method(slope_data, method):
+    """``(SLOPE/W method name, notes)`` for the analysis's <Method>.
+
+    ``method`` may be XSLOPE's name (``spencer``) or SLOPE/W's (``Spencer``); None takes
+    the model's own LEM method. A model that names none, or 'all', is written with
+    SLOPE/W's default, Morgenstern-Price, and the note says so."""
+    m = method if method is not None else slope_data.get("lem_method")
+    m = str(m).strip() if m else ""
+    if m in _LEM_METHOD:
+        return m, []
+    if m.lower() in _SLOPEW_METHOD:
+        return _SLOPEW_METHOD[m.lower()], []
+    if m and m.lower() != "all":
+        raise ValueError(
+            f"Unknown LEM method {m!r} for the GeoStudio export. Use one of "
+            f"{', '.join(sorted(_SLOPEW_METHOD))}, or SLOPE/W's own name.")
+    from .fileio import main_sheet_cell
+    cell = main_sheet_cell("lem_method") or "LEM method"
+    why = ("runs every method" if m else "names no LEM method")
+    return "Morgenstern-Price", [
+        f"the model {why} (the main sheet's LEM method, {cell}), and a SLOPE/W "
+        f"analysis solves one, so it was written with SLOPE/W's default, "
+        f"Morgenstern-Price"]
+
+
+def _export_facing(slope_data, ground_surface):
+    """Which way the model's mass slides: True to the right (SLOPE/W's default
+    direction of slip, left to right), False to the left, None when it cannot be told.
+
+    Read off the model's own surface (its first circle, or its non-circular surface):
+    the crossing with the ground that is higher is the crest, as in XSLOPE's slicer.
+    Failing that, the search window (the entry range is over the higher ground), and
+    failing that the ends of the ground surface."""
+    from .slice import generate_failure_surface
+    circular = bool(slope_data.get("circular"))
+    circle = (slope_data.get("circles") or [None])[0] if circular else None
+    non_circ = None if circular else (slope_data.get("non_circ") or None)
+    if circle or non_circ:
+        try:
+            ok, res = generate_failure_surface(ground_surface, circular, circle=circle,
+                                               non_circ=non_circ, tcrack_depth=0)
+        except Exception:
+            ok = False
+        if ok:
+            y_left, y_right = res[2], res[3]
+            if abs(y_left - y_right) > 1e-6 * max(1.0, abs(y_left)):
+                return y_left > y_right
+    w = slope_data.get("search_window") or {}
+    keys = ("entry_x_min", "entry_x_max", "exit_x_min", "exit_x_max")
+    if all(w.get(k) is not None for k in keys):
+        entry = 0.5 * (float(w["entry_x_min"]) + float(w["entry_x_max"]))
+        exit_ = 0.5 * (float(w["exit_x_min"]) + float(w["exit_x_max"]))
+        if entry != exit_:
+            return entry < exit_
+    coords = list(ground_surface.coords)
+    (_, ya), (_, yb) = min(coords), max(coords)
+    if abs(ya - yb) > 1e-9 * max(1.0, abs(ya)):
+        return ya > yb
+    return None
+
+
+def _crack_line_out(ground_surface, depth, right_facing):
+    """The tension crack as SLOPE/W's crack line: ``(points, (x_lo, x_hi))``.
+
+    XSLOPE's crack is a depth below the whole ground surface, and a slip surface ends
+    where it first meets that offset line on its crest side. SLOPE/W's is a line drawn
+    in the soil, and it discards every column above it (Slope Stability Modeling,
+    section 3.10), at the toe as well as the crest. So the line is XSLOPE's offset
+    under the crest only: from the crest-side end of the ground, along the ground
+    lowered by the depth, to where the ground starts down the slope. SLOPE/W's own
+    crack lines run under the crest too (its Rigid Blocks example: 15 below the crest,
+    from the slope face to the far end). With the facing unknown, the whole offset line
+    is written."""
+    pts = list(ground_surface.coords)
+    if right_facing is not None:
+        seq = pts if right_facing else pts[::-1]
+        tol = 1e-9 * max(1.0, max(abs(y) for _, y in pts))
+        run = [seq[0]]
+        for a, b in zip(seq, seq[1:]):
+            if b[1] < a[1] - tol:
+                break
+            run.append(b)
+        if len(run) < 2:
+            run = seq[:2]
+        pts = run if right_facing else run[::-1]
+    line = [(x, y - depth) for x, y in pts]
+    xs = [x for x, _ in line]
+    return line, (min(xs), max(xs))
+
+
+def _surcharges_out(blocks, dirs, ground_surface, gamma_s):
+    """XSLOPE distributed loads as SLOPE/W surcharges: ``[(line points, direction)]``.
+
+    A surcharge is a wedge of fill of unit weight ``gamma_s`` between its line and the
+    ground. A ``normal`` load is <Direction>Normal: SLOPE/W's force on a column is the
+    unit weight x the depth x the length of the column top, normal to it, which is
+    XSLOPE's normal load, so the line sits at y_ground + p / gamma_s. A ``vertical``
+    load is SLOPE/W's default direction, whose force is the unit weight x the depth x
+    the column's WIDTH (Slope Stability Modeling, section 5.2), where XSLOPE's acts
+    over the length of the slice top; so on ground inclined at beta the depth is
+    p / (gamma_s cos beta), and a block is split where the ground bends. The import
+    scales the other way (_per_unit_width)."""
+    out = []
+    for block, d in zip(blocks, dirs):
+        normal = str(d or "normal").strip().lower() != "vertical"
+        if normal:
+            runs = [[(p, 1.0) for p in block]]
+        else:
+            runs, run, prev = [], [], None
+            for p, q in zip(block, block[1:]):
+                length = math.hypot(q["X"] - p["X"], q["Y"] - p["Y"])
+                c = abs(q["X"] - p["X"]) / length if length > 0 else 1.0
+                if prev is None or abs(c - prev) > 1e-12:
+                    if len(run) >= 2:
+                        runs.append(run)
+                    run, prev = [(p, c)], c
+                run.append((q, c))
+            if len(run) >= 2:
+                runs.append(run)
+        for run in runs:
+            line = []
+            for p, c in run:
+                yg = _y_on(ground_surface, p["X"])
+                if yg is None or c <= 0:
+                    continue
+                line.append((p["X"], yg + p["Normal"] / (gamma_s * c)))
+            if len(line) >= 2:
+                out.append((line, "Normal" if normal else None))
+    return out
+
+
+def _slip_surface_out(slope_data, ground_surface, domain_polygon, right_facing,
+                      num_slices, add_point):
+    """The analysis's <SlipSurface>: ``(xml lines, notes)``.
+
+    - A non-circular model goes out as SLOPE/W's fully specified slip surface, its
+      points carried just past the ground at each end (_slip_ends), since SLOPE/W finds
+      where a fully specified surface meets the ground from points outside it (Slope
+      Stability Modeling, section 3.4).
+    - A circular model with a search window goes out as SLOPE/W's search over the same
+      limits: entry and exit ranges as its entry and exit search, or a center box as
+      its grid of centers. A maximum tangent depth is a pair of radius (tangent) lines,
+      the lower at that depth and the upper at the top of the ground, the band XSLOPE's
+      search keeps to.
+    - A circular model without one goes out as its first circle: a grid collapsed to
+      the circle's center and radius lines collapsed to its lowest point, which is how
+      SLOPE/W analyzes one slip surface (section 3.2).
+
+    The slice count, the minimum slip depth and the direction of slip go out in every
+    case."""
+    notes = []
+    window = slope_data.get("search_window") or {}
+    circular = bool(slope_data.get("circular"))
+    circles = slope_data.get("circles") or []
+    non_circ = slope_data.get("non_circ") or []
+    coords = list(ground_surface.coords)
+    gx0, gx1 = min(x for x, _ in coords), max(x for x, _ in coords)
+    y_top = max(y for _, y in coords)
+
+    def have(*keys):
+        return all(window.get(k) is not None for k in keys)
+
+    entry_exit = have("entry_x_min", "entry_x_max", "exit_x_min", "exit_x_max")
+    box = have("center_box_x_min", "center_box_x_max", "center_box_y_min",
+               "center_box_y_max")
+    floor = window.get("max_tangent_depth")
+    option = grid = radius = ee = slip = None
+
+    def gpt(x):
+        return (float(x), _y_on(ground_surface, float(x)))
+
+    if not circular and non_circ:
+        option = "FullySpecified"
+        pts = [(float(p["X"]), float(p["Y"])) for p in non_circ]
+        ext = _slip_ends(pts, ground_surface, domain_polygon) if len(pts) >= 2 else None
+        if ext is None:
+            ext = pts
+            notes.append(
+                "the non-circular surface was written as SLOPE/W's fully specified slip "
+                "surface through its own points; an end could not be carried clear of "
+                "the ground, where SLOPE/W looks for the surface's intersection with it")
+        slip = [add_point(x, y) for x, y in ext]
+        dropped = [k for k in ("entry_x_min", "center_box_x_min", "max_tangent_depth")
+                   if window.get(k) is not None]
+        notes.append(
+            f"the non-circular surface ({len(pts)} points) was written as SLOPE/W's fully "
+            f"specified slip surface, each end carried just past the ground, so GeoStudio "
+            f"solves the same surface"
+            + (". The search window's ranges were not written: a fully specified "
+               "analysis searches nothing" if dropped else ""))
+    elif circular and (entry_exit or box):
+        if entry_exit:
+            ranges = sorted([(float(window["entry_x_min"]), float(window["entry_x_max"])),
+                             (float(window["exit_x_min"]), float(window["exit_x_max"]))])
+            ee = [gpt(ranges[0][0]), gpt(ranges[0][1]), gpt(ranges[1][0]),
+                  gpt(ranges[1][1])]
+            if any(p[1] is None for p in ee):
+                ee = None
+                notes.append("the search window's entry and exit ranges reach past the "
+                             "ground surface, so they were not written")
+            if box:
+                notes.append(
+                    "the search window's center box was not written: SLOPE/W's entry and "
+                    "exit search, which carries the window's entry and exit ranges, has "
+                    "no grid of centers")
+        else:
+            option = "GridAndRadius"
+            x_lo, x_hi = float(window["center_box_x_min"]), float(window["center_box_x_max"])
+            y_lo, y_hi = float(window["center_box_y_min"]), float(window["center_box_y_max"])
+            grid = [add_point(x_lo, y_hi), add_point(x_lo, y_lo), add_point(x_hi, y_lo)]
+        if floor is not None or option == "GridAndRadius":
+            if floor is None:
+                floor = min(p["polygon"].bounds[1] for p in slope_data["polygons"])
+                notes.append(
+                    f"SLOPE/W's grid and radius search needs radius (tangent) lines, and "
+                    f"the search window gives no maximum tangent depth, so they were "
+                    f"written at the bottom of the model (y = {floor:g}) and the top of "
+                    f"the ground (y = {y_top:g})")
+            radius = [add_point(gx0, y_top), add_point(gx1, y_top),
+                      add_point(gx0, float(floor)), add_point(gx1, float(floor))]
+        if circles:
+            notes.append(
+                f"SLOPE/W's search was written from the search window; the "
+                f"{'circle' if len(circles) == 1 else f'{len(circles)} circles'} on the "
+                f"circles sheet, XSLOPE's starting "
+                f"{'circle' if len(circles) == 1 else 'circles'} for a search, "
+                f"{'was' if len(circles) == 1 else 'were'} not written")
+    elif circular and circles:
+        option = "GridAndRadius"
+        c0 = circles[0]
+        xo, yo, r = float(c0["Xo"]), float(c0["Yo"]), float(c0["R"])
+        grid = [add_point(xo, yo) for _ in range(3)]
+        radius = [add_point(xo, yo - r) for _ in range(4)]
+        notes.append(
+            f"the circle centered at ({xo:g}, {yo:g}) with radius {r:g} was written as "
+            f"SLOPE/W's single slip surface: a grid of one center and radius lines "
+            f"collapsed to the circle's lowest point"
+            + (f". The other {len(circles) - 1} circle(s) on the circles sheet were not "
+               f"written: a SLOPE/W analysis holds one search" if len(circles) > 1 else ""))
+
+    body = []
+    if option:
+        body.append(f"<Option>{option}</Option>")
+    body.append(f"<NumberOfSlicesPerSlip>{int(num_slices)}</NumberOfSlicesPerSlip>")
+    if grid:
+        body.append(f'<Grid PointUL="{grid[0]}" PointLL="{grid[1]}" PointLR="{grid[2]}" />')
+    if radius:
+        body.append(f'<Radius PointUL="{radius[0]}" PointUR="{radius[1]}" '
+                    f'PointLL="{radius[2]}" PointLR="{radius[3]}" UsePoints="true" />')
+    if ee:
+        (a, b, c, d) = ee
+        body.append(f'<EntryExit><LeftSideLeftPt X="{a[0]:.10g}" Y="{a[1]:.10g}" />'
+                    f'<LeftSideRightPt X="{b[0]:.10g}" Y="{b[1]:.10g}" />'
+                    f'<RightSideLeftPt X="{c[0]:.10g}" Y="{c[1]:.10g}" />'
+                    f'<RightSideRightPt X="{d[0]:.10g}" Y="{d[1]:.10g}" /></EntryExit>')
+    if right_facing is False:
+        body.append("<DirectionOfSlip>RightToLeft</DirectionOfSlip>")
+    if slip:
+        body.append(f'<FullySpecifiedSlips Len="1"><FullySpecifiedSlip><ID>1</ID>'
+                    f'<DataPoints Len="{len(slip)}">'
+                    + "".join(f"<DataPoint>{i}</DataPoint>" for i in slip)
+                    + "</DataPoints></FullySpecifiedSlip></FullySpecifiedSlips>")
+    min_depth = window.get("min_slip_depth")
+    if min_depth is not None and float(min_depth) > 0:
+        body.append(f"<MinimumDepth>{float(min_depth):.10g}</MinimumDepth>")
+        notes.append(
+            f"the minimum slip depth ({float(min_depth):g}) was written as SLOPE/W's "
+            f"minimum depth. XSLOPE measures it vertically, at the deepest slice, and "
+            f"SLOPE/W's manual does not say how it measures its own")
+    return ["      <SlipSurface>" + "".join(body) + "</SlipSurface>"], notes
+
+
 def _export_strength(m, mat_id, polygons):
-    """``(SlopeModel, [(tag, value), ...], notes)`` for one XSLOPE material.
+    """``(SlopeModel, [(tag, value), ...], notes, cohesion function or None)`` for one
+    XSLOPE material.
 
     The reverse of :func:`_strength`. ``ratio`` is SLOPE/W's SHANSEP with a constant
-    ratio, which has no minimum strength. ``cp`` is S=f(depth), which measures depth
-    from the top of the material's own layer: the same strength when that top is level
-    and at or below r_elev. Otherwise the export writes the strength XSLOPE has at the
-    layer's highest point and the same rate, and says where the two differ.
+    ratio, which has no minimum strength. ``hb`` is SLOPE/W's Hoek-Brown with the same
+    sigma_ci, m_i, GSI and D, from which both programs derive m_b, s and a alike (Slope
+    Stability Modeling, Equations 44 to 46). ``cp`` is Spatial Mohr-Coulomb with a
+    cohesion function of elevation through (r_elev, c) and the bottom of the material:
+    SLOPE/W follows such a two-point function as a straight line and holds its end
+    values beyond it, which is ``cp`` exactly. The power curve has no SLOPE/W model.
     """
     name = m.get("name") or f"material {mat_id + 1}"
     opt = (m.get("option") or "").strip().lower()
     c, phi = float(m.get("c") or 0.0), float(m.get("phi") or 0.0)
     rate, r_elev = float(m.get("cp") or 0.0), float(m.get("r_elev") or 0.0)
     if opt == "elastic":
-        return "Bedrock", [("CohesionPrime", c), ("PhiPrime", phi)], []
+        return "Bedrock", [("CohesionPrime", c), ("PhiPrime", phi)], [], None
     if opt in ("mc", ""):
-        return "MohrCoulomb", [("CohesionPrime", c), ("PhiPrime", phi)], []
+        return "MohrCoulomb", [("CohesionPrime", c), ("PhiPrime", phi)], [], None
     if opt == "ratio":
         notes = []
         if c > 0:
@@ -5065,54 +5472,44 @@ def _export_strength(m, mat_id, polygons):
                 f"SHANSEP has none. Where c/p x sigma'_v is below {c:g}, SLOPE/W's "
                 f"strength is lower than XSLOPE's.")
         return "SHANSEP", [("CohesionPrime", 0.0), ("PhiPrime", 0.0),
-                           ("TauSigmaRatio", rate)], notes
+                           ("TauSigmaRatio", rate)], notes, None
+    if opt == "cp" and not rate:
+        # No rise with depth: an undrained strength c throughout.
+        return "MohrCoulomb", [("CohesionPrime", c), ("PhiPrime", 0.0)], [], None
     if opt == "cp":
-        from .fileio import material_top_range
-        lo, hi = material_top_range(polygons, mat_id)
-        if hi is None:
-            lo = hi = r_elev
-        c_top = c + rate * max(0.0, r_elev - hi)
-        notes = []
-        tol = 1e-6 * max(1.0, abs(hi), abs(r_elev))
-        if rate and hi > r_elev + tol:
-            # XSLOPE holds c above r_elev; S=f(depth) has no constant part. Writing
-            # the strength at r_elev minus the rate over the band keeps the strength
-            # exact below r_elev and lower above it, where it can be.
-            c_top = c - rate * (hi - r_elev)
-            if c_top >= 0 or rate < 0:
-                notes.append(
-                    f"material '{name}' holds c = {c:g} above r_elev = {r_elev:g}, and "
-                    f"its layer reaches y = {hi:g}. SLOPE/W's S=f(depth) has no constant "
-                    f"part, so it was written as {c_top:g} at the top of the layer, "
-                    f"changing {rate:g} per unit depth: the same strength below "
-                    f"y = {r_elev:g}, and {'less' if rate > 0 else 'more'} than "
-                    f"XSLOPE's above it.")
-            else:
-                extra = -c_top
-                c_top = 0.0
-                notes.append(
-                    f"material '{name}' holds c = {c:g} above r_elev = {r_elev:g}, and "
-                    f"its layer reaches y = {hi:g}. SLOPE/W's S=f(depth) has no constant "
-                    f"part, so it was written as 0 at the top of the layer, rising "
-                    f"{rate:g} per unit depth. Below y = {r_elev:g} that is {extra:g} "
-                    f"more than XSLOPE's strength.")
-        if rate and hi - lo > tol:
-            notes.append(
-                f"material '{name}': SLOPE/W's S=f(depth) measures depth from the top "
-                f"of the layer above each slice, and this layer's top is not level "
-                f"(y = {lo:g} to {hi:g}). Where it is lower, SLOPE/W's strength is "
-                f"{'lower' if rate > 0 else 'higher'} than XSLOPE's, by up to "
-                f"{abs(rate) * (hi - lo):g}.")
-        return "SFnDepth", [("CohesionPrime", 0.0), ("PhiPrime", 0.0),
-                            ("CTopOfLayer", c_top), ("CRateOfIncrease", rate)], notes
+        bottoms = [p["polygon"].bounds[1] for p in polygons if p["mat_id"] == mat_id]
+        y_bot = min(bottoms) if bottoms else r_elev
+        span = max(1.0, max((p["polygon"].bounds[3] for p in polygons
+                             if p["mat_id"] == mat_id), default=r_elev) - y_bot)
+        y_low = min(y_bot, r_elev - 0.1 * span)
+        fn = {"name": f"{name} strength",
+              "points": [(y_low, c + rate * (r_elev - y_low)), (r_elev, c)]}
+        return "MohrCoulombSpatial", [("SlopeCohesionModel", "Function"),
+                                      ("CohesionPrime", c), ("PhiPrime", 0.0)], [], fn
     if opt == "hb":
-        why = ("SLOPE/W has a Hoek-Brown model, but the export does not write it yet. "
-               "It")
+        sci, gsi = m.get("hb_sci"), m.get("hb_gsi")
+        mi, d = m.get("hb_mi"), m.get("hb_d")
+        if sci is not None and gsi is not None and mi is not None:
+            # SLOPE/W builds its strength curve from sigma_3 at the tensile strength
+            # up to its maximum confining stress, half of sigma_ci by default (section
+            # 4.10); written as that default.
+            return "HoekBrown", [("UniaxialCompressiveStrength", float(sci)),
+                                 ("IntactRockParam", float(mi)),
+                                 ("GeologicalStrengthIndex", float(gsi)),
+                                 ("DisturbanceFactor", float(d or 0.0)),
+                                 ("MaxConfiningStress", 0.5 * float(sci)),
+                                 ("IsHoekBrownDerivedCalc", "true")], [], None
+        why = ("its sigma_ci, GSI or m_i is blank, so SLOPE/W's Hoek-Brown model could "
+               "not be written. It")
     else:
-        why = f"SLOPE/W has no equivalent of strength option '{opt}'. It"
+        why = (f"SLOPE/W has no power-curve model, and the export does not write the "
+               f"curve as SLOPE/W's shear-normal function (a table of points SLOPE/W "
+               f"fits a spline through, which would only approximate it). It"
+               if opt == "pow" else
+               f"SLOPE/W has no equivalent of strength option '{opt}'. It")
     return "MohrCoulomb", [("CohesionPrime", c), ("PhiPrime", phi)], [
         f"material '{name}': {why} was written as Mohr-Coulomb with c = {c:g} and "
-        f"phi = {phi:g}, which is not the same strength."]
+        f"phi = {phi:g}, which is not the same strength."], None
 
 
 def _has_split(m):
@@ -5124,29 +5521,53 @@ def _has_split(m):
         return False
 
 
-def _unit_weight_out(m, fields):
-    """A material's unit weight and strength fields, as SLOPE/W writes them.
+# A material's <StressStrain> children in the order SLOPE/W's own files write them, and
+# the ones it writes as Missing="true" placeholders on every material.
+_SS_ORDER = ("JointEffectiveCohesion", "UniaxialCompressiveStrength", "IntactRockParam",
+             "GeologicalStrengthIndex", "DisturbanceFactor", "MaxConfiningStress",
+             "IsHoekBrownDerivedCalc", "UseTensileStrength", "SlopeUseUnitWeightAboveWT",
+             "SlopeCohesionModel", "CohesionFnNum", "UnitWeight", "CohesionPrime",
+             "PhiPrime", "DrawdownCohesion", "DrawdownPhi", "DryWeight", "UnsatPhiB",
+             "CTopOfLayer", "CRateOfIncrease", "TauSigmaRatio", "TensileStrength",
+             "OCRatio")
+_SS_PLACEHOLDERS = {"JointEffectiveCohesion", "IntactRockParam", "GeologicalStrengthIndex",
+                    "DisturbanceFactor", "MaxConfiningStress", "TensileStrength",
+                    "OCRatio"}
+
+
+def _stress_strain_out(m, fields):
+    """A material's <StressStrain> children, as SLOPE/W writes them.
 
     Its <UnitWeight> is the saturated weight. A different weight above the water
-    table is <DryWeight>, after the strength fields, and switched on by
-    <SlopeUseUnitWeightAboveWT>ConstantValue ahead of <UnitWeight>, in the order
-    SLOPE/W's own Unit Weight Definition example writes them."""
+    table is <DryWeight>, switched on by <SlopeUseUnitWeightAboveWT>ConstantValue, in
+    the order SLOPE/W's own Unit Weight Definition example writes them. The strength
+    fields fill their own slots; the rest are SLOPE/W's placeholders."""
+    vals = {"UseTensileStrength": "false"}
     gamma = float(m.get("gamma") or 0.0)
-    split = _has_split(m)
-    return ((f'<SlopeUseUnitWeightAboveWT>ConstantValue</SlopeUseUnitWeightAboveWT>'
-             if split else '')
-            + f'<UnitWeight>{(float(m["gamma_sat"]) if split else gamma):.10g}</UnitWeight>'
-            + "".join(f'<{tag}>{val:.10g}</{tag}>' for tag, val in fields)
-            + (f'<DryWeight>{gamma:.10g}</DryWeight>' if split else ''))
+    if _has_split(m):
+        vals.update(SlopeUseUnitWeightAboveWT="ConstantValue",
+                    UnitWeight=float(m["gamma_sat"]), DryWeight=gamma)
+    else:
+        vals["UnitWeight"] = gamma
+    vals.update(fields)
+    out = []
+    for tag in _SS_ORDER:
+        if tag in vals:
+            v = vals[tag]
+            out.append(f"<{tag}>{v if isinstance(v, str) else f'{v:.10g}'}</{tag}>")
+        elif tag in _SS_PLACEHOLDERS:
+            out.append(f'<{tag} Missing="true" />')
+    return "".join(out)
 
 
-def export_gsz(slope_data, gsz_path, analysis_name="xslope", method="Morgenstern-Price"):
+def export_gsz(slope_data, gsz_path, analysis_name="xslope", method=None,
+               num_slices=None):
     """Write a model to a GeoStudio SLOPE/W project (.gsz).
 
     The inverse of :func:`gsz_to_slope_data`, and the counterpart of
     :func:`xslope.cad.export_dxf`: material zones become regions, materials become
-    Mohr-Coulomb materials, and a piezo line becomes a piezometric surface. The
-    result is a single-analysis GeoStudio project.
+    SLOPE/W materials, and a piezo line becomes a piezometric surface. The result is a
+    single-analysis GeoStudio project.
 
     Parameters
     ----------
@@ -5157,8 +5578,12 @@ def export_gsz(slope_data, gsz_path, analysis_name="xslope", method="Morgenstern
         Output .gsz path.
     analysis_name : str
         Name for the single analysis written into the file.
-    method : str
-        SLOPE/W method name recorded on the analysis.
+    method : str, optional
+        The LEM method of the analysis, XSLOPE's name (``"spencer"``) or SLOPE/W's
+        (``"Spencer"``). Default: the model's own (its ``lem_method``); a model that
+        names none is written with SLOPE/W's default, Morgenstern-Price.
+    num_slices : int, optional
+        The number of slices. Default: the model's own, or XSLOPE's default of 40.
 
     Returns
     -------
@@ -5168,14 +5593,14 @@ def export_gsz(slope_data, gsz_path, analysis_name="xslope", method="Morgenstern
 
     Notes
     -----
-    What is NOT written: failure surfaces (SLOPE/W defines a search, not a circle
-    list), piles, and the power-curve and Hoek-Brown strengths. Each is reported rather
-    than dropped in silence. A ``ratio`` material is written as SLOPE/W's SHANSEP and a
-    ``cp`` one as S=f(depth) (see :func:`_export_strength`).
-
-    gamma_sat, where it differs from gamma, is SLOPE/W's <UnitWeight> with gamma as its
-    separate unit weight above the water table (:func:`_unit_weight_out`), and a
-    phreatic piezo line switches on SLOPE/W's <IsPiezPhreatic>.
+    What is written, and what is not, is in the docs page's export section. In
+    short: the strength options (``hb`` as SLOPE/W's Hoek-Brown, ``cp`` as Spatial
+    Mohr-Coulomb, ``ratio`` as SHANSEP; ``pow`` has no SLOPE/W model), phi_b and the
+    suction cap, the water (a piezometric line, ru, or a seepage field as a spatial
+    pore-pressure function), the loads, the reinforcement and piles, the tension crack,
+    the method and slice count, and the surface: a non-circular surface as a fully
+    specified slip surface, a search window as SLOPE/W's search, or the first circle as
+    a single slip surface. Each thing that cannot cross is reported.
 
     A rapid drawdown model -- piezo lines 1 and 2, and d and psi on a Mohr-Coulomb
     material -- is written as SLOPE/W's staged rapid drawdown, the way SLOPE/W's own
@@ -5187,14 +5612,13 @@ def export_gsz(slope_data, gsz_path, analysis_name="xslope", method="Morgenstern
     A finite-element seepage field crosses as DATA, not as a model: its nodal pressures
     are written as SLOPE/W's spatial pore-pressure function (a set of discrete points
     GeoStudio interpolates between), with no SEEP/W analysis and no fabricated solution.
-    The receiving user gets the pressures xslope solved with; re-solving the seepage
-    problem means re-creating it in SEEP/W.
 
-    Checked two ways: the file round-trips through this module's reader, and every
-    tag path it writes is one that GeoStudio's own files use. The round-trip alone
-    proves nothing — a reader and writer sharing the same wrong idea of the schema
-    agree perfectly with each other — so the conformance check is the load-bearing
-    one. GeoStudio remains the only authority on its own format.
+    Checked two ways: every tag path and the values of the tags that name a kind
+    (method, type, option) are ones GeoStudio's own files use, and an exported model
+    re-imported through this module's reader solves to the same factor of safety
+    (test/gsz_roundtrip_check.py). The second goes through XSLOPE's own reader, so it
+    cannot see an error the reader and the writer share. GeoStudio remains the only
+    authority on its own format.
     """
     caveats = []
     polygons = slope_data.get("polygons") or []
@@ -5214,6 +5638,11 @@ def export_gsz(slope_data, gsz_path, analysis_name="xslope", method="Morgenstern
         caveats.append(
             f"the model's unit weight of water ({gamma_water:g}) matches neither "
             f"metric nor imperial — GeoStudio may read the units wrongly")
+
+    method_out, notes = _export_method(slope_data, method)
+    caveats.extend(notes)
+    n_slices = num_slices if num_slices is not None else slope_data.get("num_slices")
+    n_slices = int(n_slices) if n_slices else _XSLOPE_DEFAULT_SLICES
 
     # One shared point table, as GeoStudio expects: zones index into it, and so does
     # the piezometric surface.
@@ -5246,8 +5675,11 @@ def export_gsz(slope_data, gsz_path, analysis_name="xslope", method="Morgenstern
     # Needed to tell ponded water (which the piezo line already carries) from a real
     # surcharge, and to sit a surcharge's fill wedge on top of the ground.
     ground_surface = slope_data.get("ground_surface")
-    if ground_surface is None or getattr(ground_surface, "is_empty", True):
-        ground_surface, _ = build_ground_surface_from_polygons(polygons)
+    domain_polygon = slope_data.get("domain_polygon")
+    if ground_surface is None or getattr(ground_surface, "is_empty", True) \
+            or domain_polygon is None:
+        ground_surface, domain_polygon = build_ground_surface_from_polygons(polygons)
+    right_facing = _export_facing(slope_data, ground_surface)
 
     # A finite-element seepage field. The MODEL behind it (mesh, conductivity functions,
     # boundary conditions) has no place in a SLOPE/W-only .gsz, and fabricating a SEEP/W
@@ -5262,6 +5694,7 @@ def export_gsz(slope_data, gsz_path, analysis_name="xslope", method="Morgenstern
     # beneath it, which is exactly the assumption a seepage run exists to avoid) and is
     # not done.
     seep_pts = []
+    field_ponds = []        # the water SLOPE/W stands on the ground from the field
     other_u = sorted({(m.get("u") or "none") for m in materials} - {"none", "piezo"})
     if "seep" in other_u:
         mesh = slope_data.get("mesh") or {}
@@ -5286,13 +5719,16 @@ def export_gsz(slope_data, gsz_path, analysis_name="xslope", method="Morgenstern
                 f"seepage problem in SEEP/W if you need that. GeoStudio applies a spatial "
                 f"function to every material in the analysis")
             if n_suction:
+                with_phib = [m.get("name") for m in materials
+                             if m.get("phi_b") is not None and (m.get("u") or "") == "seep"]
                 caveats.append(
                     f"{n_suction} of those {len(seep_pts)} points are NEGATIVE (suction "
                     f"above the phreatic surface) and were written as they stand. Neither "
-                    f"program credits them by default — SLOPE/W only through a phi_b, "
-                    f"which is not written, and xslope clamps the effective-normal pore "
-                    f"pressure at zero — so the two agree, but check it if you set phi_b "
-                    f"in GeoStudio")
+                    f"program counts suction in the effective normal stress; both credit "
+                    f"it only through phi_b, "
+                    + (f"which was written for {', '.join(repr(n) for n in with_phib)}"
+                       if with_phib else
+                       "and no material that reads the field has one"))
             if slope_data.get("seep_u2") is not None:
                 caveats.append(
                     "this model carries a SECOND seepage field (rapid drawdown); only the "
@@ -5305,6 +5741,20 @@ def export_gsz(slope_data, gsz_path, analysis_name="xslope", method="Morgenstern
                     "model. GeoStudio picks ONE source per analysis, and the seepage field "
                     "was chosen — the piezometric surface is still written, but it is "
                     "inert unless you switch the analysis over to it")
+            # SLOPE/W stands water on the ground from a spatial function, as it does
+            # from a piezometric surface: on its own Spatial Function example, whose
+            # model has no surcharge, its saved columns at the toe carry a surcharge of
+            # 4.1 kPa where the function's pressure at the ground is 4.1 kPa. So the
+            # reservoir the field implies is what GeoStudio derives, and is not written
+            # again (seep_ponded_dload is the same derivation the import makes).
+            for off in (None, 1e-6):
+                try:
+                    pond = seep_ponded_dload(ground_surface, mesh, u_field, gamma_water,
+                                             offset=off)
+                except Exception:
+                    pond = []
+                if pond:
+                    field_ponds.append(pond)
         else:
             caveats.append(
                 "THE FACTOR OF SAFETY WILL DIFFER: this model's materials take their pore "
@@ -5312,22 +5762,38 @@ def export_gsz(slope_data, gsz_path, analysis_name="xslope", method="Morgenstern
                 "or the nodal pressures are missing), so there was nothing to write — "
                 "GeoStudio will open the model with NO pore pressure. Load the seepage "
                 "solution and export again")
+    # Ru. SLOPE/W's water option is one per analysis; Ru takes it where no material
+    # reads a seepage field or a piezometric line.
+    ru_mats = [k for k, m in enumerate(materials) if (m.get("u") or "") == "ru"]
+    write_ru = bool(ru_mats) and not seep_pts and not uses_piezo
+    if ru_mats and not write_ru:
+        caveats.append(
+            f"the ru of {', '.join(repr(materials[k].get('name')) for k in ru_mats)} was "
+            f"not written: a SLOPE/W analysis takes its pore pressure from one source, and "
+            f"this one takes it from the "
+            f"{'seepage field' if seep_pts else 'piezometric surface'}, so GeoStudio "
+            f"opens {'that material' if len(ru_mats) == 1 else 'those materials'} dry")
+    elif write_ru:
+        caveats.append(
+            f"pore pressure from ru was written as SLOPE/W's Ru, per material: "
+            + ", ".join(f"'{materials[k].get('name')}' {float(materials[k].get('ru') or 0):g}"
+                        for k in ru_mats)
+            + ". Both programs take u = ru times the weight of the soil above the slice "
+              "base")
         if slope_data.get("dloads"):
             caveats.append(
-                "any ponded water in this model IS written, as a surcharge, and must be "
-                "KEPT: a spatial pore-pressure function gives GeoStudio no water surface, "
-                "so unlike the piezometric-surface case it derives no reservoir of its "
-                "own and would otherwise miss the weight of the water entirely")
-    other_u = [u for u in other_u if u != "seep"]
+                "SLOPE/W counts the surcharges and ponded water in the weight that Ru "
+                "multiplies (Slope Stability Modeling, section 6.3); XSLOPE's ru uses the "
+                "soil weight alone, so under the distributed loads SLOPE/W's pore "
+                "pressure is higher than XSLOPE's")
+    other_u = [u for u in other_u if u not in ("seep", "ru")]
     if other_u:
         caveats.append(
             f"pore pressure from {', '.join(repr(u) for u in other_u)} is not written "
             f"— GeoStudio will open the model with no pore pressure from that source")
 
     # 'elastic' HAS a SLOPE/W equivalent — the impenetrable Bedrock model, written below
-    # — so it is not among the models that have no equivalent. ratio and cp have one
-    # too (SHANSEP, S=f(depth)); the power curve and Hoek-Brown are written with their
-    # c/phi and flagged (_export_strength).
+    # — so it is not among the models that have no equivalent.
     elastic_names = [m.get("name") or "?" for m in materials
                      if (m.get("option") or "") == "elastic"]
     if elastic_names:
@@ -5335,13 +5801,70 @@ def export_gsz(slope_data, gsz_path, analysis_name="xslope", method="Morgenstern
             f"elastic material(s) {', '.join(repr(n) for n in elastic_names)} were "
             f"written as GeoStudio's impenetrable Bedrock — a slip surface cannot enter "
             f"them, which is xslope's elastic behavior")
-    # Each material's SLOPE/W model and strength fields: ratio -> SHANSEP, cp ->
-    # S=f(depth) (see _export_strength); written in the <Materials> block below.
-    strength_out = []
+    # Each material's SLOPE/W model and strength fields (see _export_strength); written
+    # in the <Materials> block below. A cp material's cohesion function is numbered here.
+    strength_out, cohesion_fns = [], []
     for k, m in enumerate(materials):
-        model, fields, notes = _export_strength(m, k, polygons)
+        model, fields, notes, fn = _export_strength(m, k, polygons)
+        fields = list(fields)
+        if fn is not None:
+            cohesion_fns.append(fn)
+            fields.append(("CohesionFnNum", float(len(cohesion_fns))))
         strength_out.append((model, fields))
         caveats.extend(notes)
+
+    # Unsaturated strength (Slope Stability Modeling, section 4.16, Equation 55). A
+    # material's phi_b is SLOPE/W's <UnsatPhiB>, which its own files carry on
+    # Mohr-Coulomb materials; the suction cap is a setting of the piezometric surface
+    # (<CapSuction>, <MaxSuction>), so it is one per surface.
+    phib_out, phib_left = [], []
+    for k, m in enumerate(materials):
+        pb = m.get("phi_b")
+        if pb is None or not float(pb) > 0:
+            continue
+        if strength_out[k][0] == "MohrCoulomb":
+            strength_out[k][1].append(("UnsatPhiB", float(pb)))
+            phib_out.append(k)
+        elif (m.get("option") or "").strip().lower() in ("hb", "pow"):
+            phib_left.append(m.get("name"))
+    if phib_left:
+        caveats.append(
+            f"the phi_b of {', '.join(repr(n) for n in phib_left)} was not written: "
+            f"SLOPE/W's own files carry phi_b on Mohr-Coulomb materials only, so "
+            f"GeoStudio credits no suction there")
+    cap_mats = [k for k in phib_out if (materials[k].get("u") or "") == "piezo"]
+    caps = {materials[k].get("s_cap") for k in cap_mats}
+    cap = None
+    if piezo_ids and cap_mats:
+        given = sorted(float(c) for c in caps if c is not None)
+        if given:
+            cap = given[0]
+        if len(caps) > 1:
+            listed = ", ".join(
+                f"'{materials[k].get('name')}' "
+                + ("none" if materials[k].get("s_cap") is None
+                   else f"{float(materials[k].get('s_cap')):g}")
+                for k in cap_mats)
+            caveats.append(
+                f"the materials that read the piezometric line have different suction "
+                f"caps ({listed}). SLOPE/W holds one cap per piezometric surface, so the "
+                f"lowest, {cap:g}, was written; where a material's cap is higher, or it "
+                f"has none, SLOPE/W's strength is lower than XSLOPE's")
+    left_caps = [materials[k].get("name") for k, m in enumerate(materials)
+                 if m.get("s_cap") is not None and k not in cap_mats and k in phib_out]
+    if left_caps:
+        caveats.append(
+            f"the suction cap (s_cap) of {', '.join(repr(n) for n in left_caps)} was not "
+            f"written: SLOPE/W caps suction on a piezometric surface, and "
+            f"{'this material does' if len(left_caps) == 1 else 'these materials do'} "
+            f"not read one, so GeoStudio's suction there is uncapped")
+    if phib_out:
+        caveats.append(
+            f"phi_b was written as SLOPE/W's unsaturated friction angle on "
+            + ", ".join(f"'{materials[k].get('name')}' ({float(materials[k]['phi_b']):g})"
+                        for k in phib_out)
+            + (f", with the piezometric surface's suction cap at {cap:g}"
+               if cap is not None else ""))
 
     # A rapid drawdown. XSLOPE's takes the water before and after drawdown as piezo
     # lines 1 and 2 and a K_c = 1 envelope (d, psi) on each Mohr-Coulomb material that
@@ -5371,8 +5894,7 @@ def export_gsz(slope_data, gsz_path, analysis_name="xslope", method="Morgenstern
                     f"free-draining")
                 continue
             c_r, phi_r = r
-            strength_out[k] = (strength_out[k][0], list(strength_out[k][1])
-                               + [("DrawdownCohesion", c_r), ("DrawdownPhi", phi_r)])
+            strength_out[k][1].extend([("DrawdownCohesion", c_r), ("DrawdownPhi", phi_r)])
             drawdown_out.append(f"'{name}' d = {d:g}, psi = {psi:g} -> c_R = {c_r:.4g}, "
                                 f"phi_R = {phi_r:.3g}")
             # SLOPE/W's own check on an undrained material (Slope Stability Modeling,
@@ -5481,61 +6003,59 @@ def export_gsz(slope_data, gsz_path, analysis_name="xslope", method="Morgenstern
             f"the water table, which SLOPE/W splits where the pore pressure turns "
             f"negative")
 
-    # v16/v17 material features SLOPE/W has no place for. They must NOT corrupt the file
-    # (a .gsz material has no phi_b tag, and its TensileStrength is a LEM tension limit,
-    # not xslope's FEM Rankine cut), so they are dropped from the export and reported.
+    # A material feature SLOPE/W has no place for. It must NOT corrupt the file (a .gsz
+    # material's TensileStrength is a LEM tension limit, not xslope's FEM Rankine cut),
+    # so it is dropped from the export and reported.
     if any(m.get("t_cut") is not None for m in materials):
         caveats.append(
             "a tensile-strength cutoff (t_cut) is set on one or more materials — it was "
             "NOT written: xslope's t_cut is an FEM Rankine cap, which SLOPE/W's LEM has "
             "no equivalent for")
-    if any(m.get("phi_b") is not None or m.get("s_cap") is not None for m in materials):
-        caveats.append(
-            "matric-suction shear strength (phi_b / s_cap) is set on one or more "
-            "materials — it was NOT written: SLOPE/W parameterizes unsaturated strength "
-            "as a suction ceiling on the piezometric surface. It has no per-material phi_b, "
-            "so re-create it in GeoStudio if you need it")
 
-    for key, label in [("circles", "failure circles"), ("non_circ", "non-circular surface"),
-                       ("pile_lines", "piles")]:
-        if slope_data.get(key):
-            caveats.append(f"{label} not written — no .gsz mapping; re-create in GeoStudio")
-
-    # Distributed loads. Two very different cases hide behind one xslope key, and telling
-    # the user to "re-create them in GeoStudio" was wrong for the common one:
+    # Distributed loads. Two very different cases hide behind one xslope key:
     #
     #  * PONDED WATER. GeoStudio has no ponded-water object -- it DERIVES the reservoir,
-    #    and the load it puts on the slope, from the piezometric surface itself. So the
-    #    load is already carried by the piezo line we wrote. Re-creating it by hand would
-    #    DOUBLE-COUNT the water.
-    #  * A REAL SURCHARGE. That we can now write: GeoStudio's <Surcharge> is a wedge of
-    #    fill between a drawn line and the ground, and its <Pressure> is the fill's unit
-    #    weight. Any pressure profile p(x) is therefore exactly a wedge of unit weight
-    #    gamma whose upper line sits at y_ground(x) + p(x)/gamma.
-    ponded = material_above_ground_dload(ground_surface, piezo_line, gamma_water)
-    surcharges = []
-    for block in (slope_data.get("dloads") or []):
-        if all(abs(p["Normal"] - _dload_pressure_at(ponded, p["X"])) <= 1e-6 *
-               max(1.0, abs(p["Normal"])) for p in block):
-            continue                      # the piezo surface already carries this
-        surcharges.append(block)
-    if ponded and len(surcharges) < len(slope_data.get("dloads") or []):
+    #    and the load it puts on the slope, from the piezometric surface or from the
+    #    spatial function's pressure at the ground. So the load is already carried by
+    #    the water we wrote. Re-creating it as a surcharge would DOUBLE-COUNT the water.
+    #  * A REAL SURCHARGE. GeoStudio's <Surcharge> is a wedge of fill between a drawn
+    #    line and the ground, and its <Pressure> is the fill's unit weight
+    #    (_surcharges_out).
+    # A piezometric line's ponding is matched to round-off; one recovered from the
+    # field, to a thousandth of its peak (the field is sampled a little below the
+    # ground, as the import samples it).
+    ponds = [(pond, 1e-6) for pond in
+             ([material_above_ground_dload(ground_surface, piezo_line, gamma_water)]
+              if piezo_ids and not seep_pts else []) if pond]
+    ponds += [(pond, 1e-3) for pond in field_ponds]
+    blocks = list(slope_data.get("dloads") or [])
+    dirs = list(slope_data.get("dload_dirs") or [])
+    dirs += ["normal"] * (len(blocks) - len(dirs))
+
+    def _is_pond(block):
+        for pond, frac in ponds:
+            tol = frac * max(1.0, max(abs(p["Normal"]) for b in pond for p in b))
+            if all(abs(p["Normal"] - _dload_pressure_at(pond, p["X"])) <= tol
+                   for p in block):
+                return True
+        return False
+
+    keep = [(b, d) for b, d in zip(blocks, dirs) if not _is_pond(b)]
+    n_ponds = len(blocks) - len(keep)
+    source = ("the spatial pore-pressure function's pressure at the ground" if seep_pts
+              else "the piezometric surface")
+    if n_ponds:
         caveats.append(
-            "the ponded water was NOT written as a load, and must not be re-created: "
-            "GeoStudio derives the reservoir and its pressure on the slope from the "
-            "piezometric surface, which was written. Adding it by hand would count the "
-            "water twice")
-    elif ponded and str(slope_data.get("water_loads") or "").lower() == "auto":
-        # An automatic-water model has no water block to leave out -- its reservoir is
-        # the piezometric line plus Water loads = auto. The line crosses, and GeoStudio
-        # derives the load from it exactly as xslope's engine does, so nothing is lost;
-        # but a reader who expects to find the load somewhere should be told where it
-        # went.
+            f"the ponded water ({n_ponds} distributed load(s)) was NOT written as a load, "
+            f"and must not be re-created: GeoStudio derives the reservoir and its "
+            f"pressure on the slope from {source}, which was written. Adding it by hand "
+            f"would count the water twice")
+    elif ponds and str(slope_data.get("water_loads") or "").lower() == "auto":
         caveats.append(
-            "this model takes its water loads automatically (Water loads = auto on the "
-            "main sheet), so the reservoir was never a distributed load to write: the "
-            "piezometric surface was written and GeoStudio derives the water's weight "
-            "from it, the same way xslope does. Do not add it as a surcharge")
+            f"this model takes its water loads automatically (Water loads = auto on the "
+            f"main sheet), so the reservoir was never a distributed load to write: "
+            f"GeoStudio derives the water's weight from {source}, the same way xslope "
+            f"does. Do not add it as a surcharge")
 
     # Edges. GeoStudio draws a region from its <Lines>, not from its point list, so a
     # file without them opens with nothing visible. Each region ring contributes its
@@ -5562,33 +6082,27 @@ def export_gsz(slope_data, gsz_path, analysis_name="xslope", method="Morgenstern
     # Pick a round scale that lands the model on a page about 10 inches wide.
     scale = max(1.0, round((x1 - x0) * per_inch / 10.0, -1)) if (x1 - x0) else 200.0
 
-    # The analysis-local point list. The piezometric surface AND the surcharges both index
-    # into it, so it has to be built before either is written. A surcharge is a wedge of
-    # fill of unit weight gamma between its line and the ground, so a pressure profile
-    # p(x) becomes the line y_ground(x) + p(x)/gamma. Any gamma reproduces p exactly; the
-    # unit weight of water is used because it is already in the file and unit-consistent.
+    # The analysis-local point list. The piezometric surfaces, surcharges, reinforcement,
+    # line loads, the tension crack and the slip surface all index into it.
     local_pts = list(piezo_line)                        # numbered 1..n
+
+    def _local(x, y):
+        local_pts.append((float(x), float(y)))
+        return len(local_pts)
     # A rapid drawdown's second surface, the water after drawdown, follows the first.
     piezo2_ids = []
     if rapid:
         local_pts += list(piezo_line2)
         piezo2_ids = list(range(len(piezo_line) + 1, len(local_pts) + 1))
-    sc_ids = []
     gamma_s = gamma_water or 1.0
-    for block in surcharges:
-        ids = []
-        for p in block:
-            yg = _y_on(ground_surface, p["X"])
-            if yg is None:
-                continue
-            local_pts.append((p["X"], yg + p["Normal"] / gamma_s))
-            ids.append(len(local_pts))
-        if len(ids) >= 2:
-            sc_ids.append(ids)
+    sc_out = []
+    for line, direction in _surcharges_out([b for b, _ in keep], [d for _, d in keep],
+                                           ground_surface, gamma_s):
+        sc_out.append(([_local(x, y) for x, y in line], direction))
 
     # Reinforcement. The products live at the top level and are shared; the LINES live on
     # the analysis and index the local point list, like everything else under <Entry>.
-    products, reinf_lines = [], []
+    products, reinf_lines, tangent, tiebacks = [], [], [], []
     all_reinf = list(slope_data.get("reinforcement_lines") or [])
     companions = _shear_companions(all_reinf)          # shear line -> its bar
     shear_of = {bar: float(all_reinf[s].get("t_max") or 0.0)
@@ -5596,25 +6110,53 @@ def export_gsz(slope_data, gsz_path, analysis_name="xslope", method="Morgenstern
     for i, r in enumerate(all_reinf):
         if i in companions:
             continue                     # written as its bar's <Shear>
-        product, notes = _reinforcement_out(r, gamma_water, shear=shear_of.get(i))
-        caveats.extend(notes)
+        product, notes = _reinforcement_out(r, gamma_water, shear=shear_of.get(i),
+                                            ground_surface=ground_surface)
+        caveats.extend(n for n in notes if isinstance(n, str))
+        tangent += [n[1:] for n in notes if not isinstance(n, str) and n[0] == "tangent"]
+        tiebacks += [n[1] for n in notes if not isinstance(n, str) and n[0] == "tieback"]
         products.append(product)
-        local_pts.append((float(r["x1"]), float(r["y1"])))
-        p1 = len(local_pts)
-        local_pts.append((float(r["x2"]), float(r["y2"])))
-        reinf_lines.append((len(products), p1, len(local_pts)))
+        a = _local(r["x1"], r["y1"])
+        reinf_lines.append((len(products), a, _local(r["x2"], r["y2"])))
+    if tiebacks:
+        caveats.append(
+            f"reinforcement {', '.join(repr(t) for t in tiebacks)} "
+            f"{'is a tieback' if len(tiebacks) == 1 else 'are tiebacks'}. GeoStudio has "
+            f"no tieback type, so {'it was' if len(tiebacks) == 1 else 'they were'} "
+            f"written as {'an anchor' if len(tiebacks) == 1 else 'anchors'}, bonded over "
+            f"the bond length at the buried end, and {'it imports' if len(tiebacks) == 1 else 'they import'} "
+            f"back as {'an anchor' if len(tiebacks) == 1 else 'anchors'}")
+    if tangent:
+        caveats.append(_tangent_note(tangent))
     if reinf_lines:
         caveats.append(
-            f"{len(reinf_lines)} reinforcement line(s) written. GeoStudio quotes capacity "
-            f"per element with an out-of-plane spacing; xslope's are already per unit "
-            f"width, so they are written with a spacing of 1")
+            f"{len(reinf_lines)} reinforcement line(s) written, each applying its force "
+            f"where the slip surface crosses it (SLOPE/W's Concentrated force "
+            f"distribution). GeoStudio quotes capacity per element with an out-of-plane "
+            f"spacing; xslope's are already per unit width, so they are written with a "
+            f"spacing of 1")
+    n_piles = 0
+    for p in (slope_data.get("pile_lines") or []):
+        product, notes = _pile_out(p, right_facing)
+        caveats.extend(notes)
+        if product is None:
+            continue
+        products.append(product)
+        a = _local(p["x1"], p["y1"])
+        reinf_lines.append((len(products), a, _local(p["x2"], p["y2"])))
+        n_piles += 1
+    if n_piles:
+        caveats.append(
+            f"{n_piles} pile(s) written as SLOPE/W piles whose shear force, H, acts "
+            f"perpendicular to the pile where the slip surface crosses it, as XSLOPE's "
+            f"does")
 
     # Line loads. The point is a local DataPoint; the direction is a trend/plunge pair.
     load_pts = []
     for ll in (slope_data.get("line_loads") or []):
-        local_pts.append((float(ll["x"]), float(ll["y"])))
         trend, plunge = _line_load_out(ll)
-        load_pts.append((len(local_pts), float(ll.get("P") or 0.0), trend, plunge))
+        load_pts.append((_local(ll["x"], ll["y"]), float(ll.get("P") or 0.0), trend,
+                         plunge))
         if plunge < 0:
             caveats.append(
                 f"line load {ll.get('label') or ''!r} points UPWARD "
@@ -5622,6 +6164,58 @@ def export_gsz(slope_data, gsz_path, analysis_name="xslope", method="Morgenstern
                 f"horizontal, so it was written as {plunge:g} — check it")
     if load_pts:
         caveats.append(f"{len(load_pts)} line load(s) written")
+
+    # The tension crack (Slope Stability Modeling, section 3.10): SLOPE/W's crack line
+    # under the crest, at the crack's depth, with the fraction of it full of water.
+    crack_ids, crack_pct = [], 0.0
+    depth = float(slope_data.get("tcrack_depth") or 0.0)
+    if depth > 0:
+        water = float(slope_data.get("tcrack_water") or 0.0)
+        crack_pct = min(1.0, max(0.0, water / depth))
+        line, (cx0, cx1) = _crack_line_out(ground_surface, depth, right_facing)
+        crack_ids = [_local(x, y) for x, y in line]
+        note = (f"the tension crack ({depth:g} deep"
+                + (f", {water:g} of water" if water > 0 else "")
+                + f") was written as SLOPE/W's tension crack line, {depth:g} below the "
+                  f"ground under the crest (x = {cx0:g} to {cx1:g})"
+                + (f", {100 * crack_pct:g}% full of water" if water > 0 else "")
+                + ". SLOPE/W discards the columns above that line, which ends a slip "
+                  "surface at the crack as XSLOPE does for a surface that enters behind "
+                  "the crest; for one that enters on the slope face below it, SLOPE/W "
+                  "has no crack and XSLOPE's crack still applies")
+        if water > depth:
+            note += (f". The crack's water ({water:g}) is deeper than the crack, so it "
+                     f"was written as full")
+        if right_facing is None:
+            note += (". Which way the slope faces could not be told, so the line runs "
+                     "under the whole ground, and SLOPE/W also discards the columns "
+                     "near the toe that lie above it")
+        caveats.append(note)
+
+    # The slip surface: SLOPE/W's search or surface, the slice count and the direction.
+    slip_lines, notes = _slip_surface_out(slope_data, ground_surface, domain_polygon,
+                                          right_facing, n_slices, _local)
+    caveats.extend(notes)
+    if depth > 0 and (slope_data.get("circular") and slope_data.get("circles")
+                      or not slope_data.get("circular") and slope_data.get("non_circ")):
+        # Where the model's own surface meets XSLOPE's crack and where it leaves the
+        # ground: SLOPE/W's crack line must hold the first and not the second.
+        from .slice import generate_failure_surface
+        circ = slope_data["circles"][0] if slope_data.get("circular") else None
+        try:
+            ok, res = generate_failure_surface(
+                ground_surface, bool(circ), circle=circ,
+                non_circ=None if circ else slope_data["non_circ"], tcrack_depth=depth)
+        except Exception:
+            ok = False
+        if ok and right_facing is not None:
+            cut, far = (res[0], res[1]) if right_facing else (res[1], res[0])
+            tol = 1e-6 * max(1.0, abs(cx1 - cx0))
+            if not (cx0 - tol <= cut <= cx1 + tol) or (cx0 + tol < far < cx1 - tol):
+                caveats.append(
+                    f"on the model's own surface XSLOPE's crack is at x = {cut:g}, which "
+                    f"SLOPE/W's crack line (x = {cx0:g} to {cx1:g}) does not reproduce; "
+                    f"SLOPE/W's answer on it will differ")
 
     # Probabilistic standard deviations, the reverse of the import mapping. SLOPE/W keeps
     # them on the ANALYSIS as modifiers of the DEVIATION from the applied value, so an
@@ -5641,7 +6235,7 @@ def export_gsz(slope_data, gsz_path, analysis_name="xslope", method="Morgenstern
                 prob_dropped.append(f"'{m.get('name')}' {field} (elastic -> Bedrock)")
                 continue
             if undrained and field != "sigma_gamma":
-                # SHANSEP and S=f(depth) have no effective c or phi to vary.
+                # SHANSEP and Spatial Mohr-Coulomb have no effective c or phi to vary.
                 prob_dropped.append(f"'{m.get('name')}' {field} (no SLOPE/W "
                                     f"equivalent for option {m.get('option')})")
                 continue
@@ -5672,6 +6266,11 @@ def export_gsz(slope_data, gsz_path, analysis_name="xslope", method="Morgenstern
         caveats.append(
             f"standard deviation(s) not written: {', '.join(prob_dropped)}")
 
+    if slope_data.get("joint_lines"):
+        caveats.append(
+            "the joints were not written: they belong to XSLOPE's finite element "
+            "analysis, which a SLOPE/W analysis does not run")
+
     now = datetime.datetime.now()
 
     L = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
@@ -5685,7 +6284,7 @@ def export_gsz(slope_data, gsz_path, analysis_name="xslope", method="Morgenstern
          '      <ID>1</ID>',
          f'      <Name>{_xml_escape(analysis_name)}</Name>',
          '      <Kind>SLOPE/W</Kind>',
-         f'      <Method>{_xml_escape(method)}</Method>',
+         f'      <Method>{_xml_escape(method_out)}</Method>',
          '      <GeometryId>1</GeometryId>',
          *sample_lines,
          # GeoStudio writes all three of these on every analysis. They are not decoration:
@@ -5718,13 +6317,16 @@ def export_gsz(slope_data, gsz_path, analysis_name="xslope", method="Morgenstern
          f'    <PageCoords Units="in" PageWidth="{(x1-x0)/scale*per_inch:.6g}" '
          f'PageHeight="{(y1-y0)/scale*per_inch:.6g}" PageXOrg="0" PageYOrg="0" />',
          '  </Coordinates>']
-    # The seepage field, as GeoStudio's spatial function. It lives at the top level
-    # beside the material functions -- not on the analysis -- and the analysis points at
-    # it by GGID from its WaterItem. <Elements>/<Nodes> (a cached triangulation of the
-    # point cloud) are omitted: GeoStudio's own files carry a used 3DFunction with the
-    # points alone, so it builds the interpolant itself.
-    if seep_pts:
+    # The functions: the seepage field, as GeoStudio's spatial function, and each cp
+    # material's cohesion against elevation. They live at the top level beside the
+    # material functions -- not on the analysis -- and the analysis points at the
+    # spatial function by GGID from its WaterItem. A function's <Elements>/<Nodes>, the
+    # mesh SLOPE/W interpolates on, are omitted, as in SLOPE/W's own points-only
+    # functions: SLOPE/W constructs its surface through the points (Slope Stability
+    # Modeling, section 6.5).
+    if seep_pts or cohesion_fns:
         L.append('  <Functions>')
+    if seep_pts:
         L.append('    <Func3Ds Len="1">')
         L.append('      <Fn3D>')
         L.append('        <ID>1</ID>')
@@ -5737,6 +6339,20 @@ def export_gsz(slope_data, gsz_path, analysis_name="xslope", method="Morgenstern
         L.append('        </Points>')
         L.append('      </Fn3D>')
         L.append('    </Func3Ds>')
+    if cohesion_fns:
+        L.append('    <Material><StressStrain>')
+        L.append(f'      <CohesionFns Len="{len(cohesion_fns)}">')
+        for i, fn in enumerate(cohesion_fns, start=1):
+            L.append(f'        <CohesionFn><ID>{i}</ID>'
+                     f'<Name>{_xml_escape(fn["name"])}</Name>'
+                     f'<Function>{_COHESION_FN_Y}</Function>'
+                     f'<Points Len="{len(fn["points"])}">'
+                     + "".join(f'<Point X="{y:.10g}" Y="{c:.10g}" />'
+                               for y, c in fn["points"])
+                     + '</Points></CohesionFn>')
+        L.append('      </CohesionFns>')
+        L.append('    </StressStrain></Material>')
+    if seep_pts or cohesion_fns:
         L.append('  </Functions>')
     L += ['  <Geometries Len="1">',
          '    <Geometry><Name>2D Geometry</Name>',
@@ -5777,57 +6393,54 @@ def export_gsz(slope_data, gsz_path, analysis_name="xslope", method="Morgenstern
         # Shaped exactly like one GeoStudio writes. The Missing="true" placeholders are
         # how it records "this parameter is not set" -- they are part of a well-formed
         # StressStrain block, not noise, and it writes them on every material.
-        # An xslope 'elastic' material is written as GeoStudio's Bedrock (Impenetrable)
-        # model — the exact reverse of the Bedrock -> elastic import mapping. Its unit
-        # weight and (harmless) c/phi ride along in the same StressStrain block, exactly
-        # as a real Bedrock material carries them.
         slope_model, fields = strength_out[i - 1]
         L.append(
             f'    <Material><ID>{i}</ID><Color>RGB=({r8},{g8},{b8})</Color>'
             f'<Name>{_xml_escape(m.get("name") or f"material {i}")}</Name>'
             f'<SlopeModel>{slope_model}</SlopeModel>'
             f'<StressModel>MohrCoulomb</StressModel>'
-            f'<StressStrain>'
-            f'<JointEffectiveCohesion Missing="true" />'
-            f'<IntactRockParam Missing="true" />'
-            f'<GeologicalStrengthIndex Missing="true" />'
-            f'<DisturbanceFactor Missing="true" />'
-            f'<MaxConfiningStress Missing="true" />'
-            f'<UseTensileStrength>false</UseTensileStrength>'
-            + _unit_weight_out(m, fields)
-            + f'<TensileStrength Missing="true" />'
-            f'<OCRatio Missing="true" />'
-            f'</StressStrain></Material>')
+            f'<StressStrain>' + _stress_strain_out(m, fields)
+            + f'</StressStrain></Material>')
     L.append('  </Materials>')
 
     # The reinforcement PRODUCT library, shared across analyses (the lines that use it
-    # live on the StabilityItem). GeoStudio stores no direction here -- it infers it
-    # from <Type> -- but it does store the F-of-S dependence, an anchor's bond length
-    # and an anchor's or nail's shear force, in the order its own files write them.
+    # live on the StabilityItem), in the order SLOPE/W's own files write the fields. An
+    # anchor is GeoStudio's default type, which its files write with no <Type>.
     if products:
         L.append(f'  <Reinforcements Len="{len(products)}">')
         for i, p in enumerate(products, start=1):
-            L.append(f'    <Reinforcement><ID>{i}</ID>'
-                     f'<Name>{_xml_escape(p["name"])}</Name>'
-                     f'<Type>{p["type"]}</Type>'
-                     f'<Color>RGB=(85,0,192)</Color>'
+            if p["type"] == _PILE_TYPE:
+                L.append(f'    <Reinforcement><Name>{_xml_escape(p["name"])}</Name>'
+                         f'<Type>{_PILE_TYPE}</Type><Color>RGB=(85,0,192)</Color>'
+                         f'<ID>{i}</ID><Shear>{p["shear"]:.10g}</Shear>'
+                         f'<ShearOption>{p["shear_option"]}</ShearOption>'
+                         f'</Reinforcement>')
+                continue
+            itf = p.get("interface")
+            L.append(f'    <Reinforcement><Name>{_xml_escape(p["name"])}</Name>'
+                     + (f'<Type>{p["type"]}</Type>' if p["type"] != "Anchor" else '')
+                     + f'<Color>RGB=(85,0,192)</Color><ID>{i}</ID>'
                      + ('<FofSDependent>true</FofSDependent>' if p.get("fofs") else '')
                      + f'<Spacing>{p["spacing"]:.10g}</Spacing>'
                      + (f'<BondLength>{p["bond_length"]:.10g}</BondLength>'
                         if p.get("bond_length") else '')
+                     + ('<CalculatedPulloutResistance>true</CalculatedPulloutResistance>'
+                        if itf else '')
+                     + (f'<BondDiameter>{p["bond_diameter"]:.10g}</BondDiameter>'
+                        if p.get("bond_diameter") else '')
                      + (f'<Shear>{p["shear"]:.10g}</Shear>' if p.get("shear") else '')
+                     + (f'<InterfaceAdhesion>{itf[0]:.10g}</InterfaceAdhesion>'
+                        f'<InterfaceShearAngle>{itf[1]:.10g}</InterfaceShearAngle>'
+                        if itf else '')
+                     + (f'<ForceOrientation>{p["orientation"]:.10g}</ForceOrientation>'
+                        if p.get("orientation") else '')
+                     + ('<SurfaceAreaFactor>2</SurfaceAreaFactor>'
+                        if itf and p["type"] == "Geosynthetic" else '')
                      + f'<Tensile>{p["tensile"]:.10g}</Tensile>'
                      f'<PlateCapacity>{p["plate"]:.10g}</PlateCapacity>'
                      f'<PulloutResistance>{p["pullout"]:.10g}</PulloutResistance>'
-                     + (f'<InterfaceAdhesion>{p["interface"][0]:.10g}'
-                        f'</InterfaceAdhesion>'
-                        f'<InterfaceShearAngle>{p["interface"][1]:.10g}'
-                        f'</InterfaceShearAngle>'
-                        f'<SurfaceAreaFactor>2</SurfaceAreaFactor>'
-                        f'<CalculatedPulloutResistance>true'
-                        f'</CalculatedPulloutResistance>'
-                        if p.get("interface") else '')
-                     + f'</Reinforcement>')
+                     '<ForceDistribution>Concentrated</ForceDistribution>'
+                     '</Reinforcement>')
         L.append('  </Reinforcements>')
 
     # Region -> material, per analysis (GeoStudio keeps it here, not on the region).
@@ -5846,10 +6459,13 @@ def export_gsz(slope_data, gsz_path, analysis_name="xslope", method="Morgenstern
     bulk = 2.08333333e6 if unit_system == "Metric" else 4.351132120308411e7
     # Which source the analysis draws pore pressure FROM. One per analysis: a seepage
     # field written as a spatial function takes precedence over a piezometric surface
-    # (reported above), because it is the more informative of the two.
+    # (reported above), because it is the more informative of the two; Ru is taken
+    # where neither is read.
     if seep_pts:
         water_src = ('<ResultInputInfo><Option>3DFunction</Option>'
                      '<DataGGID>3DFns-1</DataGGID></ResultInputInfo>')
+    elif write_ru:
+        water_src = '<ResultInputInfo><Option>Ru</Option></ResultInputInfo>'
     elif piezo_ids:
         water_src = '<ResultInputInfo><Option>PiezoSurface</Option></ResultInputInfo>'
     else:
@@ -5862,8 +6478,8 @@ def export_gsz(slope_data, gsz_path, analysis_name="xslope", method="Morgenstern
              '</Entry></WaterItem>')
     L.append('  </WaterItems>')
 
-    # The piezometric surface belongs to the StabilityItem, NOT the geometry, and the
-    # materials that draw pore pressure from it are named in <MaterialUsesPiezs>.
+    # The StabilityItem: its local points, then each item in the order SLOPE/W's own
+    # files write them.
     k = float(slope_data.get("k_seismic") or 0.0)
 
     L.append('  <StabilityItems Len="1">')
@@ -5873,33 +6489,40 @@ def export_gsz(slope_data, gsz_path, analysis_name="xslope", method="Morgenstern
         for i, (x, y) in enumerate(local_pts, start=1):
             L.append(f'        <DataPoint Number="{i}" X="{x:.10g}" Y="{y:.10g}" />')
         L.append('      </DataPoints>')
-    # The analysis switches, under one <Control> ahead of the loads and the
-    # piezometric surfaces, as SLOPE/W's own files write them: the phreatic correction
-    # (<IsPiezPhreatic>, as on Greco's weak-layer slope) and the staged rapid drawdown
-    # (<IsRapidDrawdown>, as on its four rapid drawdown examples).
+    L += slip_lines
+    # The analysis switches: the phreatic correction (<IsPiezPhreatic>, as on Greco's
+    # weak-layer slope) and the staged rapid drawdown (<IsRapidDrawdown>, as on its
+    # four rapid drawdown examples).
     if switches:
         L.append('      <Control>')
         for tag in switches:
             L.append(f'        <{tag}>true</{tag}>')
         L.append('      </Control>')
+    if sc_out:
+        L.append(f'      <Surcharges Len="{len(sc_out)}">')
+        for i, (ids, direction) in enumerate(sc_out, start=1):
+            L.append(f'        <Surcharge><ID>{i}</ID>'
+                     f'<DataPoints Len="{len(ids)}">'
+                     + "".join(f'<DataPoint>{j}</DataPoint>' for j in ids)
+                     + f'</DataPoints><Pressure>{gamma_s:.10g}</Pressure>'
+                     + (f'<Direction>{direction}</Direction>' if direction else '')
+                     + '</Surcharge>')
+        L.append('      </Surcharges>')
+        n_vert = sum(1 for _, d in sc_out if not d)
+        caveats.append(
+            f"{len(sc_out)} distributed load(s) written as GeoStudio surcharges — a "
+            f"surcharge there is a wedge of fill, so they appear as fill of unit weight "
+            f"{gamma_s:g} whose depth reproduces the pressure exactly"
+            + ("" if not n_vert else
+               f"; {n_vert} act vertically, which SLOPE/W applies per unit width, so "
+               f"over sloping ground each depth was divided by the cosine of the "
+               f"ground's inclination"))
     # SLOPE/W's vertical coefficient is positive downward, as xslope's is.
     kv = float(slope_data.get("k_vertical") or 0.0)
     L.append(f'      <Seismic Horizontal="{k:.10g}" Vertical="{kv:.10g}" />'
              if kv else
              f'      <Seismic Horizontal="{k:.10g}" Vertical="" />' if k else
              '      <Seismic Horizontal="" Vertical="" />')
-    if sc_ids:
-        L.append(f'      <Surcharges Len="{len(sc_ids)}">')
-        for i, ids in enumerate(sc_ids, start=1):
-            L.append(f'        <Surcharge><ID>{i}</ID>'
-                     f'<DataPoints Len="{len(ids)}">'
-                     + "".join(f'<DataPoint>{j}</DataPoint>' for j in ids)
-                     + f'</DataPoints><Pressure>{gamma_s:.10g}</Pressure></Surcharge>')
-        L.append('      </Surcharges>')
-        caveats.append(
-            f"{len(sc_ids)} distributed load(s) written as GeoStudio surcharges — a "
-            f"surcharge there is a wedge of fill, so they appear as fill of unit weight "
-            f"{gamma_s:g} whose depth reproduces the pressure exactly")
     if reinf_lines:
         L.append(f'      <ReinforcementLines Len="{len(reinf_lines)}">')
         for i, (pid, a, b) in enumerate(reinf_lines, start=1):
@@ -5914,6 +6537,14 @@ def export_gsz(slope_data, gsz_path, analysis_name="xslope", method="Morgenstern
                      f'<Direction Trend="{trend:.10g}" Plunge="{plunge:.10g}" />'
                      f'</LineLoad></LineLoadPoint>')
         L.append('      </LineLoadPoints>')
+    if crack_ids:
+        L.append('      <TensionCrack><TensionOption>Surface</TensionOption>'
+                 + (f'<PctFilledWithWater>{crack_pct:.10g}</PctFilledWithWater>'
+                    if crack_pct > 0 else '')
+                 + f'<UnitWaterWeight>{gamma_water:.10g}</UnitWaterWeight>'
+                 + f'<DataPoints Len="{len(crack_ids)}">'
+                 + "".join(f'<DataPoint>{j}</DataPoint>' for j in crack_ids)
+                 + '</DataPoints></TensionCrack>')
     if piezo_ids:
         # A staged rapid drawdown has two: SLOPE/W reads the higher as the water before
         # drawdown and the lower as the water after it. Each material that takes pore
@@ -5924,8 +6555,11 @@ def export_gsz(slope_data, gsz_path, analysis_name="xslope", method="Morgenstern
             L.append(f'        <PiezometricSurface><ID>{sid}</ID>'
                      f'<DataPoints Len="{len(ids)}">'
                      + "".join(f'<DataPoint>{i}</DataPoint>' for i in ids)
-                     + '</DataPoints><CapSuction>false</CapSuction>'
-                     '<MaxSuction>0</MaxSuction></PiezometricSurface>')
+                     + '</DataPoints>'
+                     + (f'<CapSuction>true</CapSuction><MaxSuction>{cap:.10g}</MaxSuction>'
+                        if cap is not None else
+                        '<CapSuction>false</CapSuction><MaxSuction>0</MaxSuction>')
+                     + '</PiezometricSurface>')
         L.append('      </PiezometricSurfaces>')
         wet = [i for i, m in enumerate(materials, start=1)
                if (m.get("u") or "none") == "piezo"] or list(range(1, len(materials) + 1))
@@ -5933,6 +6567,14 @@ def export_gsz(slope_data, gsz_path, analysis_name="xslope", method="Morgenstern
         for i in wet:
             L.append(f'        <MaterialUsesPiez ID="{i}" UsesID="1" />')
         L.append('      </MaterialUsesPiezs>')
+    if write_ru:
+        L.append(f'      <MaterialUsesRuParams Len="{len(materials)}">')
+        for i, m in enumerate(materials, start=1):
+            v = (f'{float(m.get("ru") or 0.0):.10g}'
+                 if (m.get("u") or "") == "ru" else "")
+            L.append(f'        <MaterialUsesRuParam><ID>{i}</ID>'
+                     f'<Entry Function="{v}" /></MaterialUsesRuParam>')
+        L.append('      </MaterialUsesRuParams>')
     L.append('    </Entry></StabilityItem>')
     L.append('  </StabilityItems>')
     L.append('</GSIData>')

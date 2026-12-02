@@ -12921,6 +12921,10 @@ AUDIT_CHECK_MODULES = {
     # water table, the older tie-back capacity tag, the phreatic switch, partial
     # factors, and what the skill says an import carries.
     'gsz_gaps': ('gsz_gaps_check.py', 'gsz'),
+    # The export round trip: shipped models exported, read back and solved on their
+    # own surface must agree within 0.1%, and the files must use GeoStudio's own tags
+    # and values (batch C of the 2026-12 import audit).
+    'gsz_roundtrip': ('gsz_roundtrip_check.py', 'gsz'),
     # The Slide2 and RS2 import fixes of the 2026-12 import audit (batch A): water
     # line types, misreads, dropped features and the notes. Rides --slide2 and --rs2.
     'rocscience_import': ('rocscience_import_check.py', 'rocscience'),
@@ -14059,6 +14063,83 @@ GSZ_SCHEMA_PATHS = {
     "/GSIData/WaterItems@Len",
     "/GSIData@AppVersion",
     "/GSIData@Version",
+    # The export's tension crack, Ru, Hoek-Brown, phi_b, Spatial Mohr-Coulomb cohesion
+    # function, piles, force distribution and orientation, an anchor's bond diameter,
+    # surcharge direction, and slip surface (the search, the slice count, entry and
+    # exit ranges, grid and radius, fully specified surface, direction of slip and
+    # minimum depth). Each is a path SLOPE/W's own example and verification files
+    # write.
+    "/GSIData/Functions/Material",
+    "/GSIData/Functions/Material/StressStrain",
+    "/GSIData/Functions/Material/StressStrain/CohesionFns",
+    "/GSIData/Functions/Material/StressStrain/CohesionFns/CohesionFn",
+    "/GSIData/Functions/Material/StressStrain/CohesionFns/CohesionFn/Function",
+    "/GSIData/Functions/Material/StressStrain/CohesionFns/CohesionFn/ID",
+    "/GSIData/Functions/Material/StressStrain/CohesionFns/CohesionFn/Name",
+    "/GSIData/Functions/Material/StressStrain/CohesionFns/CohesionFn/Points",
+    "/GSIData/Functions/Material/StressStrain/CohesionFns/CohesionFn/Points/Point",
+    "/GSIData/Functions/Material/StressStrain/CohesionFns/CohesionFn/Points/Point@X",
+    "/GSIData/Functions/Material/StressStrain/CohesionFns/CohesionFn/Points/Point@Y",
+    "/GSIData/Functions/Material/StressStrain/CohesionFns/CohesionFn/Points@Len",
+    "/GSIData/Functions/Material/StressStrain/CohesionFns@Len",
+    "/GSIData/Materials/Material/StressStrain/CohesionFnNum",
+    "/GSIData/Materials/Material/StressStrain/IsHoekBrownDerivedCalc",
+    "/GSIData/Materials/Material/StressStrain/SlopeCohesionModel",
+    "/GSIData/Materials/Material/StressStrain/UniaxialCompressiveStrength",
+    "/GSIData/Materials/Material/StressStrain/UnsatPhiB",
+    "/GSIData/Reinforcements/Reinforcement/BondDiameter",
+    "/GSIData/Reinforcements/Reinforcement/ForceDistribution",
+    "/GSIData/Reinforcements/Reinforcement/ForceOrientation",
+    "/GSIData/Reinforcements/Reinforcement/ShearOption",
+    "/GSIData/StabilityItems/StabilityItem/Entry/MaterialUsesRuParams",
+    "/GSIData/StabilityItems/StabilityItem/Entry/MaterialUsesRuParams/MaterialUsesRuParam",
+    "/GSIData/StabilityItems/StabilityItem/Entry/MaterialUsesRuParams/MaterialUsesRuParam/Entry",
+    "/GSIData/StabilityItems/StabilityItem/Entry/MaterialUsesRuParams/MaterialUsesRuParam/Entry@Function",
+    "/GSIData/StabilityItems/StabilityItem/Entry/MaterialUsesRuParams/MaterialUsesRuParam/ID",
+    "/GSIData/StabilityItems/StabilityItem/Entry/MaterialUsesRuParams@Len",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/DirectionOfSlip",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/EntryExit",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/EntryExit/LeftSideLeftPt",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/EntryExit/LeftSideLeftPt@X",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/EntryExit/LeftSideLeftPt@Y",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/EntryExit/LeftSideRightPt",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/EntryExit/LeftSideRightPt@X",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/EntryExit/LeftSideRightPt@Y",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/EntryExit/RightSideLeftPt",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/EntryExit/RightSideLeftPt@X",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/EntryExit/RightSideLeftPt@Y",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/EntryExit/RightSideRightPt",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/EntryExit/RightSideRightPt@X",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/EntryExit/RightSideRightPt@Y",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/FullySpecifiedSlips",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/FullySpecifiedSlips/FullySpecifiedSlip",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/FullySpecifiedSlips/FullySpecifiedSlip/DataPoints",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/FullySpecifiedSlips/FullySpecifiedSlip/DataPoints/DataPoint",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/FullySpecifiedSlips/FullySpecifiedSlip/DataPoints@Len",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/FullySpecifiedSlips/FullySpecifiedSlip/ID",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/FullySpecifiedSlips@Len",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/Grid",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/Grid@PointLL",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/Grid@PointLR",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/Grid@PointUL",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/MinimumDepth",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/NumberOfSlicesPerSlip",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/Option",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/Radius",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/Radius@PointLL",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/Radius@PointLR",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/Radius@PointUL",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/Radius@PointUR",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/Radius@UsePoints",
+    "/GSIData/StabilityItems/StabilityItem/Entry/Surcharges/Surcharge/Direction",
+    "/GSIData/StabilityItems/StabilityItem/Entry/TensionCrack",
+    "/GSIData/StabilityItems/StabilityItem/Entry/TensionCrack/DataPoints",
+    "/GSIData/StabilityItems/StabilityItem/Entry/TensionCrack/DataPoints/DataPoint",
+    "/GSIData/StabilityItems/StabilityItem/Entry/TensionCrack/DataPoints@Len",
+    "/GSIData/StabilityItems/StabilityItem/Entry/TensionCrack/PctFilledWithWater",
+    "/GSIData/StabilityItems/StabilityItem/Entry/TensionCrack/TensionOption",
+    "/GSIData/StabilityItems/StabilityItem/Entry/TensionCrack/UnitWaterWeight",
 }
 
 
@@ -15168,13 +15249,13 @@ def run_gsz_import_test(test):
         if back['k_seismic'] != sd2['k_seismic']:
             problems.append(f"export round-trip k_seismic {back['k_seismic']}")
 
-        # v16/v17 material features across the export round-trip. The one SLOPE/W can
-        # carry is 'elastic', as its impenetrable Bedrock model: an elastic material must
-        # survive export -> import as elastic. t_cut, phi_b and s_cap have no SLOPE/W
-        # material encoding — they must be REPORTED and dropped, never silently written
-        # (an invented tag would fail the schema conformance check above) and never
-        # corrupt the file. This is the guard the mission asks for: elastic + phi_b
-        # materials survive the trip with the mapped semantics.
+        # v16/v17 material features across the export round-trip. SLOPE/W carries
+        # 'elastic' as its impenetrable Bedrock model, and phi_b as a material's
+        # <UnsatPhiB>: both must survive export -> import. t_cut has no SLOPE/W
+        # material encoding, and s_cap is a setting of the piezometric surface, which
+        # this model has none of: both must be REPORTED and dropped, never silently
+        # written (an invented tag would fail the schema conformance check above) and
+        # never corrupt the file.
         from shapely.geometry import Polygon as _Poly
         from xslope.geostudio import _blank_material as _gm
         from xslope.fileio import build_ground_surface_from_polygons as _bg
@@ -15202,7 +15283,8 @@ def run_gsz_import_test(test):
         models = [e.text for e in froot.findall("./Materials/Material/SlopeModel")]
         if models != ["Bedrock", "MohrCoulomb"]:
             problems.append(f"elastic did not export as Bedrock: SlopeModel={models}")
-        # No invented tags (t_cut/phi_b are dropped, not written).
+        # No invented tags (t_cut and s_cap are dropped, not written; phi_b is
+        # SLOPE/W's own <UnsatPhiB>).
         femit = set()
         def _walk2(e, p=""):
             q = f"{p}/{e.tag}"; femit.add(q)
@@ -15219,8 +15301,12 @@ def run_gsz_import_test(test):
             problems.append("elastic -> Bedrock export was not reported as a caveat")
         if not any("t_cut" in c for c in fcav):
             problems.append("dropped t_cut was not reported on export")
-        if not any("phi_b" in c or "suction" in c.lower() for c in fcav):
-            problems.append("dropped phi_b/s_cap was not reported on export")
+        if [e.text for e in froot.findall("./Materials/Material/StressStrain/UnsatPhiB")] \
+                != ["15"]:
+            problems.append("phi_b was not written as SLOPE/W's <UnsatPhiB>")
+        if not any("s_cap" in c and "not written" in c for c in fcav):
+            problems.append("an s_cap with no piezometric surface to hold it was not "
+                            "reported on export")
         # Re-import: the elastic material comes back elastic (and reported so).
         fback, fbcav = gsz_to_slope_data(read_gsz(feat_out), 1)
         fmats = {m["name"]: m for m in fback["materials"]}
@@ -15230,6 +15316,9 @@ def run_gsz_import_test(test):
             problems.append("the elastic material's unit weight was lost")
         if fmats.get("silt", {}).get("option") != "mc":
             problems.append("the ordinary soil did not survive the feature round-trip")
+        if fmats.get("silt", {}).get("phi_b") != 15.0:
+            problems.append(f"phi_b came back as {fmats.get('silt', {}).get('phi_b')}, "
+                            f"not 15")
         if not any("Bedrock" in c and "elastic" in c for c in fbcav):
             problems.append("Bedrock -> elastic re-import was not reported")
         # Standard deviations cross both ways, as SLOPE/W's own probabilistic modifiers.
@@ -16270,9 +16359,10 @@ def run_gsz_strength_test(test):
             problems.append("a ratio material under B-bar was not told its strength "
                             "is too high")
 
-        # Export: ratio -> SHANSEP, cp -> SFnDepth, conforming tags, identical return.
+        # Export: ratio -> SHANSEP, cp -> Spatial Mohr-Coulomb (a cohesion function of
+        # elevation), conforming tags, identical return.
         for aid, name, model in ((1, "shansep const", "SHANSEP"),
-                                 (4, "su depth", "SFnDepth")):
+                                 (4, "su depth", "MohrCoulombSpatial")):
             sd = got[aid][0]
             out = os.path.join(td, f"rt{aid}.gsz")
             export_gsz(sd, out, analysis_name="rt")
@@ -16305,7 +16395,8 @@ def run_gsz_strength_test(test):
                     problems.append(f"'{name}' {k} did not round-trip: "
                                     f"{mat(sd, name)[k]!r} -> {mat(back, name)[k]!r}")
 
-        # A ratio minimum and a cp held above r_elev are reported, not dropped.
+        # A ratio minimum is reported, not dropped; a cp held above r_elev crosses
+        # exactly, since SLOPE/W holds a cohesion function at its end value above it.
         sd = got[1][0]
         mat(sd, "shansep const")["c"] = 4.0
         cav = export_gsz(sd, os.path.join(td, "min.gsz"), analysis_name="rt")
@@ -16317,11 +16408,11 @@ def run_gsz_strength_test(test):
         out = os.path.join(td, "band.gsz")
         cav = export_gsz(sd, out, analysis_name="rt")
         back, _ = gsz_to_slope_data(read_gsz(out), 1)
-        if not close(mat(back, "su depth")["c"], 12.0 - 2.0 * 4.0) or \
-                not has(cav, "su depth", "above r_elev = 6"):
-            problems.append(f"a cp material held above its r_elev exported with "
-                            f"c_top={mat(back, 'su depth')['c']}, expected 4 (exact "
-                            f"below y = 6), or without a caveat")
+        got_cp = tuple(mat(back, "su depth")[k] for k in ("option", "c", "cp", "r_elev"))
+        if got_cp[0] != "cp" or not all(close(a, b) for a, b in zip(got_cp[1:],
+                                                                      (12.0, 2.0, 6.0))):
+            problems.append(f"a cp material held above its r_elev (c = 12, c/p = 2, "
+                            f"r_elev = 6) came back as {got_cp}")
 
     if problems:
         return None, "GeoStudio strength models: " + "; ".join(problems[:5])

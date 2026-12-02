@@ -736,7 +736,10 @@ omits the attribute, the system is inferred from the unit weight of water: ≈9.
 
 ### In Studio
 
-**File → Export to GeoStudio (SLOPE/W)…** writes the current model to a `.gsz`.
+**File → Export to GeoStudio (SLOPE/W)…** writes the current model to a `.gsz`. The
+analysis is written with the LEM method and number of slices that **Run LEM** would use on
+the model: the last choice made in that dialog, else the main sheet's, else Spencer with
+40 slices.
 
 ### In Python
 
@@ -746,49 +749,143 @@ from xslope.fileio import load_slope_data
 
 slope_data = load_slope_data("my_model.xlsx")
 caveats = export_gsz(slope_data, "my_model.gsz")
+caveats = export_gsz(slope_data, "my_model_bishop.gsz", method="bishop", num_slices=30)
 ```
+
+`method` takes XSLOPE's name for the method (`spencer`, `mprice`, `bishop`, `janbu`,
+`oms`, `corps`, or `lowe`) or SLOPE/W's (`Spencer`, `Morgenstern-Price`, `Bishop`,
+`Janbu`, `Ordinary`, `CorpsOfEng2`, or `Lowe-Karafiath`). Without it, the model's own LEM
+method is written; a model that names none, or `all`, is written with Morgenstern-Price,
+SLOPE/W's default, and the caveats say so. Without `num_slices`, the model's own number of
+slices is written, or 40, XSLOPE's default.
 
 ### What is written
 
-Material zones become regions, materials become SLOPE/W materials (see
-[Strength options on export](#strength-options-on-export)), a piezo line becomes a
-piezometric surface (its points written under the
-owning analysis, the mirror image of how the import reads them; a `phreatic` line
-switches on SLOPE/W's phreatic correction), a material with a γ<sub>sat</sub> different
-from its γ is written with SLOPE/W's unit weight (γ<sub>sat</sub>) and its separate unit
-weight above the water table (γ), a rapid drawdown model
-becomes SLOPE/W's staged rapid drawdown (see
-[Exporting a rapid drawdown](#exporting-a-rapid-drawdown)), and **distributed loads
-become surcharges** — GeoStudio's surcharge is a wedge of fill, so an XSLOPE pressure
-profile is written as fill whose *depth* reproduces the pressure exactly. A **seepage
-field** is written as SLOPE/W's spatial pore-pressure function, described below. Export
-requires a **polygon-based** model: a profile-line model has no regions to map onto, and
-is rejected rather than approximated.
+The result is a SLOPE/W project with one analysis. Export requires a **polygon-based**
+model: a profile-line model has no regions to map onto, and is rejected rather than
+approximated.
 
-**Reinforcement lines** become GeoStudio reinforcement, per unit width (a spacing of 1).
-`appl='passive'` is written as F of S Dependent: Yes. An anchor's development length,
-where it is shorter than the bar, is written as its bond length, which is how the import
-reads it back. A `(shear)` line lying on an anchor or nail, as the import creates, is
-written as that bar's shear force rather than as a reinforcement of its own. The export
-writes no direction, so a line whose `dir` differs from the one GeoStudio applies for
-its type is reported.
+| XSLOPE | SLOPE/W |
+|---|---|
+| Material zones | Regions, with each region's material |
+| Materials | SLOPE/W materials (see [Strength options on export](#strength-options-on-export)) |
+| γ<sub>sat</sub> different from γ | The unit weight (γ<sub>sat</sub>) and the separate unit weight above the water table (γ) |
+| φ<sup>b</sup> | The material's unsaturated friction angle |
+| Piezo line | Piezometric surface; a `phreatic` line switches on SLOPE/W's phreatic correction |
+| `s_cap` | The piezometric surface's maximum suction |
+| `u = ru` | Ru, per material |
+| Seepage field | Spatial pore-pressure function (see [Exporting a seepage field](#exporting-a-seepage-field)) |
+| Rapid drawdown | Staged rapid drawdown (see [Exporting a rapid drawdown](#exporting-a-rapid-drawdown)) |
+| Distributed loads | Surcharges, acting normal to the ground or vertically, as in the model |
+| Line loads | Point loads, with their direction as a trend and plunge |
+| k<sub>h</sub>, k<sub>v</sub> | The seismic coefficients |
+| Tension crack | Tension crack line, with the fraction of it full of water |
+| Reinforcement lines | Reinforcement, with the force applied where the slip surface crosses it |
+| Piles | Piles whose shear force acts perpendicular to the pile |
+| Standard deviations | A probabilistic analysis |
+| LEM method, number of slices | The analysis's method and number of slices |
+| Failure surface or search window | The slip surface or the search (see [The slip surface on export](#the-slip-surface-on-export)) |
+
+What does not cross is reported in the caveats the export returns, and Studio shows them.
+
+**Water.** SLOPE/W reads its pore pressure from one source per analysis. A seepage field
+takes precedence over a piezometric line, and a piezometric line over ru, and the caveats
+say which source was left out. Ru is the same definition in both
+programs, u = ru × the weight of the soil column, except that SLOPE/W includes the weight of
+surcharges and ponded water in that column; where a model with ru also carries distributed
+loads, the caveats say so. φ<sup>b</sup> is written on Mohr-Coulomb materials, the only
+model SLOPE/W's own files carry it on; on a `pow` or `hb` material it is reported. SLOPE/W
+caps the suction on the piezometric surface rather than on each material, so `s_cap` is
+written once for the surface. Where the materials that read the line have different caps,
+the lowest is written and the caveats say so, and an `s_cap` on a material that reads no
+piezometric line is reported.
+
+**Distributed loads.** A GeoStudio surcharge is a wedge of fill between a drawn line and
+the ground, and its pressure is the fill's unit weight, so each XSLOPE pressure profile is
+written as fill whose depth reproduces the pressure exactly. A `normal` load is written
+normal to the ground. A `vertical` load is written in SLOPE/W's default direction, whose
+force on a column is the unit weight × the depth × the column's width, where XSLOPE's acts
+over the length of the slice top; over sloping ground each depth is therefore divided by
+the cosine of the ground's inclination.
 
 !!! warning "Do not re-create the ponded water"
     Ponded water is the one distributed load that is deliberately **not** written, and it
     must not be added by hand. GeoStudio has no ponded-water object: it *derives* the
-    reservoir, and the pressure it puts on the slope, from the **piezometric surface** —
-    which is written. Re-creating it as a surcharge would count the water twice. The export
-    caveats report this when it happens.
+    reservoir, and the pressure it puts on the slope, from the **piezometric surface** or
+    the **spatial function**, whichever the analysis reads, and that is written.
+    Re-creating it as a surcharge would count the water twice. The caveats report this
+    when it happens.
 
     This is the mirror image of the import, and of XSLOPE's own automatic mode. A model
-    with **Water loads** on `auto` has no water block to leave out in the first place:
-    its piezometric line goes across, and GeoStudio derives the reservoir from it just
-    as XSLOPE's engine does. A `manual` model's water block is recognized and skipped.
+    with **Water loads** on `auto` has no water load to leave out in the first place: its
+    piezometric line or seepage field goes across, and GeoStudio derives the reservoir from
+    it just as XSLOPE's engine does. A `manual` model's water load is recognized and
+    skipped.
 
-A `.gsz` written by XSLOPE does not carry everything XSLOPE models. Failure surfaces,
-piles, and the material properties `t_cut`, `phi_b` and `s_cap` are **not written**.
-Each omission is reported as a caveat so you know what to re-create on the GeoStudio
-side.
+**Reinforcement.** Reinforcement lines become GeoStudio reinforcement, per unit width (an
+out-of-plane spacing of 1), each with SLOPE/W's **Concentrated** force distribution:
+XSLOPE applies a line's force where the slip surface crosses it, and GeoStudio's default,
+Distributed, spreads it over the columns between the end of the bar and the crossing.
+`appl = passive` is written as F of S Dependent. An anchor's development length, where it is
+shorter than the bar, is written as its bond length, and an end with no development length
+at the face holds the full T<sub>max</sub> there, which is written as a plate capacity of
+T<sub>max</sub>. A `(shear)` line lying on an anchor or nail, as the import creates, is
+written as that bar's shear force. A geosynthetic with `dir = tangent` is written with
+SLOPE/W's load orientation of 1, which applies its force parallel to the slice base.
+Pullout from the effective overburden (Adhesion and Delta) is written as SLOPE/W's
+calculated pullout on a geosynthetic, with a surface area factor of 2, and on an anchor,
+with a bond diameter of 2/π; on either, SLOPE/W's pullout law is XSLOPE's. GeoStudio has no
+tieback type, so a tieback is written as an anchor. These are reported rather than written
+exactly:
+
+- A nail or an anchor with `dir = tangent`: SLOPE/W applies their force along the bar.
+- A nail with Adhesion and Delta: SLOPE/W calculates pullout from the interface only for an
+  anchor or a geosynthetic, so the constant pullout rate is written.
+- A line with no type: written as a nail.
+- Different development lengths at the two ends, or an end capacity at both: SLOPE/W has one
+  pullout resistance and one plate capacity per product.
+
+**Piles.** A pile with a stated H is written as a SLOPE/W pile whose shear force, H per
+unit width, acts perpendicular to the pile where the slip surface crosses it, which is
+where and how XSLOPE applies it. A pile whose force XSLOPE computes by Ito and Matsui (H
+blank, D and S given) is not written, and neither is a pile with no force. SLOPE/W's pile
+has no structural capacity and no F of S dependence, so a `V_cap` or `M_cap`, or
+`appl = passive`, is reported.
+
+**Tension crack.** XSLOPE's crack is a depth below the ground, and a slip surface ends where
+it first meets the ground lowered by that depth on its crest side. SLOPE/W's crack is a line
+drawn in the soil, and it discards every column above that line, at the toe as well as at
+the crest. So the crack is written as the ground lowered by the crack's depth under the
+crest only, from the crest-side end of the ground to where the ground starts down the slope,
+with the water in the crack as a fraction of the depth and the model's own unit weight of
+water. A slip surface that enters the ground behind the crest meets the crack where XSLOPE's
+does; one that enters on the slope face below the crest has no crack in SLOPE/W. The export
+checks the model's own surface and reports it when SLOPE/W's crack would not reproduce
+XSLOPE's on it.
+
+### The slip surface on export
+
+The analysis's slip surface follows the model's surface family:
+
+- A **non-circular** model is written as SLOPE/W's **fully specified** slip surface through
+  the model's points. SLOPE/W finds where a fully specified surface meets the ground from
+  points outside the soil, so each end is carried a short way past the ground. The points'
+  Movement settings, which steer XSLOPE's non-circular search, are not written.
+- A **circular** model with a **search window** is written as SLOPE/W's search over the same
+  limits. Entry and exit ranges become an entry and exit search. A center box without entry
+  and exit ranges becomes a grid and radius search whose grid is the center box. A maximum
+  tangent depth becomes a pair of radius lines, the lower at that depth and the upper at the
+  top of the ground, which is the band XSLOPE's search keeps to; a grid and radius search
+  with no maximum tangent depth gets its lower line at the bottom of the model. An entry and
+  exit search has no grid, so a center box beside entry and exit ranges is reported.
+- A **circular** model without a search window is written as its first circle, in SLOPE/W's
+  way of analyzing one slip surface: a grid collapsed to the circle's center and radius lines
+  collapsed to the circle's lowest point. Any further circles are reported.
+
+In every case the number of slices and the direction of slip go across, the direction read
+from the model's surface (or the search window, or the ends of the ground). A minimum slip
+depth is written as SLOPE/W's minimum depth, and reported: XSLOPE measures it vertically at
+the deepest slice, and SLOPE/W's manual does not say how it measures its own.
 
 ### Strength options on export
 
@@ -797,23 +894,27 @@ side.
 | `mc` | Mohr-Coulomb, with c′ and φ′ |
 | `elastic` | Bedrock (impenetrable) |
 | `ratio` | SHANSEP with a constant ratio, c/p |
-| `cp` | S=f(depth) |
-| `pow`, `hb` | Mohr-Coulomb, with the material's c and φ, which is not the same strength |
+| `cp` | Spatial Mohr-Coulomb, with the cohesion a function of elevation |
+| `hb` | Hoek-Brown, with σ<sub>ci</sub>, m<sub>i</sub>, GSI, and D |
+| `pow` | Mohr-Coulomb, with the material's c and φ, which is not the same strength |
 
 SHANSEP has no minimum strength, so a `ratio` material's c is not written. Where
 c/p × σ′<sub>v</sub> is below c, SLOPE/W's strength is lower than XSLOPE's, and the
 caveats say so.
 
-S=f(depth) measures depth from the top of the material's own layer. A `cp` material
-whose top is level and at or below r_elev therefore crosses exactly, with the strength
-at that top and the same rate. A `cp` material that reaches above r_elev, where XSLOPE
-holds the strength at c, is written to match XSLOPE below r_elev. Above it, SLOPE/W's
-strength falls below c. A top that is not level is written from its highest point. Each
-case is reported with the size of the difference.
+A `cp` material's cohesion is written as a function of elevation with two points: c at
+r_elev, and c + c/p × (r_elev − y) at the bottom of the material. SLOPE/W follows a
+two-point cohesion function as a straight line between them and holds the end values beyond
+them, so the strength is XSLOPE's throughout the material, including above r_elev, where
+both hold it at c.
 
-GeoStudio has a Hoek-Brown model, but the export does not write it yet. GeoStudio has
-no power-curve model as such. Its Shear-Normal function could hold the curve as a
-table of points, which the export does not write.
+SLOPE/W's Hoek-Brown model derives m<sub>b</sub>, s and a from σ<sub>ci</sub>, m<sub>i</sub>,
+GSI and D by the same equations as XSLOPE's `hb`. SLOPE/W builds its strength curve up to a
+maximum confining stress, which is written as its default, half of σ<sub>ci</sub>.
+
+SLOPE/W has no power-curve model. Its shear-normal function could hold the curve as a table
+of points, between which SLOPE/W fits a spline, which would only approximate it, so the
+export does not write it that way.
 
 ### Exporting a rapid drawdown
 
@@ -842,16 +943,16 @@ SLOPE/W accepts pore pressure as a **spatial function**: a set of discrete point
 carrying a pressure head, which it interpolates between. That is a data input rather than
 a seepage analysis, and it matches what XSLOPE has. So the export writes
 one point per node of XSLOPE's seepage mesh, at full resolution, carrying `u / γ_w`, and
-points the analysis at it — the intent being that a GeoStudio user opening the file
-solves the slope on the same pore pressures XSLOPE solved on. Every tag XSLOPE writes is
+points the analysis at it, so that a GeoStudio user opening the file solves the slope on
+the same pore pressures XSLOPE solved on. Every tag XSLOPE writes is
 taken from GeoStudio's own sample and verification files, including models that carry a
-points-only spatial function, and the export is checked against that schema; it has not
+spatial function, and the export is checked against that schema; it has not
 been tested in a GeoStudio installation, so check an exported coupled model carefully the
 first time it is opened in GeoStudio.
 
 What does **not** cross is the seepage problem: there is no SEEP/W analysis in the file,
 no mesh, no conductivity functions, and no boundary conditions, so the field cannot be
-re-solved or altered on the GeoStudio side — only used. Re-creating the seepage analysis
+re-solved or altered on the GeoStudio side, only used. Re-creating the seepage analysis
 in SEEP/W is the way to get that back. XSLOPE writes no SEEP/W analysis rather than a
 plausible-looking one: an invented mesh with invented properties and a solution it never
 computed would be indistinguishable, in the file, from a real one.
@@ -861,40 +962,48 @@ pressure beneath it, which is the very assumption a seepage analysis is run to a
 XSLOPE does not substitute one for the other. Where a model defines both, the seepage
 field takes precedence and the export reports this.
 
-GeoStudio applies a spatial function to **every
-material in the analysis**, so a model where only some materials
-draw from the seepage field arrives with all of them doing so. And ponded water — written
-as a surcharge here, as everywhere — **must be kept**, which is the opposite of the
-piezometric-surface case above: a spatial function gives GeoStudio no water surface, so it
-derives no reservoir of its own, and deleting the surcharge would lose the weight of the
-water entirely.
+GeoStudio applies a spatial function to **every material in the analysis**, so a model where
+only some materials draw from the seepage field arrives with all of them doing so.
+
+SLOPE/W stands water on the ground from a spatial function, as it does from a piezometric
+surface: on its own Spatial Function example, whose analysis has no surcharge, the surcharge
+its saved results put on each column at the toe is the function's pressure at the ground
+there. So ponded water is **not** written as a surcharge on a model with a seepage field
+either (see the warning above), and adding it by hand would count the water twice.
 
 Suction (negative pore pressure above the phreatic surface) is written as it stands.
-Neither program credits it by default — SLOPE/W only through a φᵇ, which is not written,
-and XSLOPE clamps the effective-normal pore pressure at zero — so the two agree unless you
-set a φᵇ in GeoStudio. The count of negative points is reported.
-
-The export reports all of this: how many points were written, that they are the pressures
-and not the model, the suction count, and the ponded-water rule.
+Neither program counts suction in the effective normal stress; both credit it only through
+φ<sup>b</sup>, which is written. The count of negative points is reported.
 
 ### How export is checked
 
-A round trip through XSLOPE's own reader would not test the export, because the reader and
-writer share the same reading of the schema and would agree with each other even where
-GeoStudio rejects the file. Export is therefore checked against GeoStudio's own documents,
-in both directions:
+Export is checked against GeoStudio's own files, in both directions, and by solving what
+comes back:
 
 - **Every tag XSLOPE writes is one GeoStudio writes.** This catches an invented tag.
-- **Every tag GeoStudio *always* writes, XSLOPE writes too** — unless it is on an explicit
-  list of things XSLOPE deliberately omits, each with a reason. This direction is the more
-  important one: the first check cannot catch an **omission**, and an omission is worse, because the file still opens and still looks
-  right. A file missing its `ComputedPhysics` block, for instance, draws perfectly and
-  names and colors its materials correctly while leaving their strengths unreachable,
+- **Every value XSLOPE writes in a tag that names a kind of thing** (the method, a
+  reinforcement's type and force distribution, a pile's shear option, the water option, the
+  crack option, the slip surface option and direction, and the strength model) **is one
+  GeoStudio's files give that tag.** A wrong value passes both tag checks: a tieback written
+  with a type GeoStudio does not have, or a Bishop model written as Morgenstern-Price.
+- **Every tag GeoStudio *always* writes, XSLOPE writes too**, unless it is on an explicit
+  list of things XSLOPE deliberately omits, each with a reason. The first check cannot
+  catch an **omission**, and an omission is worse, because the file still opens and still
+  looks right. A file missing its `ComputedPhysics` block, for instance, draws perfectly
+  and names and colors its materials correctly while leaving their strengths unreachable,
   with no warning.
+- **An exported model, read back, solves the same.** Shipped models covering every feature
+  above are exported, read back with XSLOPE's own reader, and solved, the model and its
+  copy, on the model's own surface with its own method and number of slices; the factors
+  of safety must agree within 0.1%. What the reader does not read back, such as a fully
+  specified slip surface, is checked in the written file instead.
 
-Both directions are checked in the test suite, so a regression fails locally rather than in
-GeoStudio. `tools/gsz_export_diff.py` regenerates them: it imports a real `.gsz`, exports
-it straight back out, and diffs XSLOPE's XML against the vendor's.
+The last check goes through XSLOPE's own reader, so it cannot see an error that the reader
+and the writer share; the checks against GeoStudio's own files are the ones that can. All
+four run in the test suite, so a regression fails locally rather than in GeoStudio.
+`tools/gsz_export_diff.py` regenerates the first three on a folder of GeoStudio files: it
+imports each `.gsz`, exports it straight back out, and compares XSLOPE's XML with the
+vendor's.
 
 ## Notes and limitations
 

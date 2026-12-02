@@ -1409,6 +1409,17 @@ def _entry(root):
     return root.find("./StabilityItems/StabilityItem/Entry")
 
 
+def _new_slip(root):
+    """An empty <SlipSurface> on the analysis, in place of the one the export wrote.
+    The export writes the model's own surface and slice count there; the checks that
+    build SLOPE/W's search themselves start from an empty one."""
+    entry = _entry(root)
+    old = entry.find("SlipSurface")
+    if old is not None:
+        entry.remove(old)
+    return ET.SubElement(entry, "SlipSurface")
+
+
 def _control(root):
     entry = _entry(root)
     ctl = entry.find("Control")
@@ -1562,9 +1573,7 @@ def check_method_and_slices():
 
         def setup(root, method, slices=None):
             root.find("./Analyses/Analysis/Method").text = method
-            slip = _entry(root).find("SlipSurface")
-            if slip is None:
-                slip = ET.SubElement(_entry(root), "SlipSurface")
+            slip = _new_slip(root)
             if slices:
                 ET.SubElement(slip, "NumberOfSlicesPerSlip").text = str(slices)
         for method, slices, want_m, want_n in (("Bishop", 50, "bishop", 50),
@@ -1983,9 +1992,7 @@ def check_noncircular_surface():
         base, _ = _export(_built_model(), td, "base")
 
         def opt(root):
-            ss = _entry(root).find("SlipSurface")
-            if ss is None:
-                ss = ET.SubElement(_entry(root), "SlipSurface")
+            ss = _new_slip(root)
             ET.SubElement(ss, "Option").text = "Block"
         for label, old in (("new", False), ("old", True)):
             p = _with_results(base, os.path.join(td, f"block_{label}.gsz"), opt,
@@ -2058,9 +2065,7 @@ def check_search_window():
         base, _ = _export(_built_model(), td, "base")
 
         def entry_exit(root, point=False):
-            ss = _entry(root).find("SlipSurface")
-            if ss is None:
-                ss = ET.SubElement(_entry(root), "SlipSurface")
+            ss = _new_slip(root)
             ee = ET.SubElement(ss, "EntryExit")
             ET.SubElement(ee, "LeftSideLeftPt", X="2", Y="8")
             if point:
@@ -2093,9 +2098,7 @@ def check_search_window():
             for d in dps:
                 if d.get("Number") == str(ids[6]):
                     d.set("Number", str(ids[5]))      # 'repeated'; position still ids[6]
-            ss = _entry(root).find("SlipSurface")
-            if ss is None:
-                ss = ET.SubElement(_entry(root), "SlipSurface")
+            ss = _new_slip(root)
             ET.SubElement(ss, "Option").text = "GridAndRadius"
             ET.SubElement(ss, "Grid", PointUL=str(ids[0]), PointLL=str(ids[1]),
                           PointLR=str(ids[2]), NumXInc="4", NumYInc="4")

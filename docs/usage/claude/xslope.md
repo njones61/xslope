@@ -1368,7 +1368,10 @@ for c in caveats:
 - The GeoStudio path also goes outward: `export_gsz(slope_data, "out.gsz")`. It writes `gamma`
   and `gamma_sat` as SLOPE/W's unit weights above and below the water table, a phreatic line as
   SLOPE/W's phreatic switch, and a model with both piezo lines and d and psi as a staged rapid
-  drawdown. Read the returned caveats for what it could not write.
+  drawdown. It also writes the tension crack, reinforcement (with its force concentrated at the
+  crossing, as XSLOPE applies it), piles, ru, Hoek-Brown, phi_b and s_cap, the LEM method and
+  number of slices, the search window, and the model's circle or non-circular surface. Read the
+  returned caveats for what it could not write.
 
 Import, then load, plot, and run the input checks (next section) before analyzing.
 

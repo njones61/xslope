@@ -83,6 +83,21 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
 - A non-circular search stopped with an error when a trial surface gave no slices,
   for example a trial lying along the ground. The trial is now rejected and the
   search carries on.
+- GeoStudio (SLOPE/W) export: several features were left out of the file, or
+  written so that SLOPE/W would solve a different model, mostly with no note. A
+  model exported and read back gave a different factor of safety: a tension crack
+  was dropped (+7.1%), ru was dropped (+81%), piles were dropped (−14%), Hoek-Brown
+  was written as Mohr-Coulomb (−30%), and a normal load on a slope was written as
+  vertical (−39%). Every reinforcement went out without its force distribution,
+  so SLOPE/W would spread the force along the bar instead of applying it at the
+  crossing as XSLOPE does. The method was always written as Morgenstern-Price,
+  and the number of slices, the search window and the failure surface were not
+  written. The export now writes all of these, and φb and the suction cap too. A
+  tieback goes out as an anchor, the type SLOPE/W has. A model whose pore
+  pressure is a seepage field no longer also writes its reservoir as a
+  surcharge, which SLOPE/W would have counted twice. Exported and read back, 37
+  cases from 23 shipped models now give the same factor of safety to within 0.1%.
+  See [Exporting to GeoStudio](https://xslope.org/en/latest/usage/geostudio/#exporting-to-geostudio).
 - Slide2 and RS2 import: every water table and piezometric line came in as Type
   `phreatic`, which lowers the pore pressure by cos² of the line's slope. Neither
   program does that by default: Slide2's Hu = 1 and RS2's plain piezometric line

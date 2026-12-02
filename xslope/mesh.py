@@ -1671,6 +1671,26 @@ def build_mesh_from_polygons(polygons, target_size, element_type='tri6', lines=N
         _bonded_junctions = _insert_bonded_junction_points(
             lines, _joint_opts, polygon_coords, debug=debug)
 
+    # A one-point boundary condition inside a zone (embed_points; see
+    # _place_bc_points) that lies on a constraint line becomes a vertex of that
+    # line rather than a point embedded beside it, so the line and the soil share
+    # its node. Nothing happens on a model without one.
+    _embed_on_lines = set()
+    if lines:
+        _ltol = 1e-6 * max(1.0, target_size)
+        for _p in [tuple(map(float, p)) for poly in polygons if isinstance(poly, dict)
+                   for p in (poly.get("embed_points") or [])]:
+            for _li, _ln in enumerate(lines):
+                _ln = [tuple(map(float, q)) for q in _ln]
+                _k = next((i for i in range(len(_ln) - 1)
+                           if is_point_on_edge(_p, _ln[i], _ln[i + 1], _ltol)), None)
+                if _k is None:
+                    continue
+                if not any(math.hypot(_p[0] - q[0], _p[1] - q[1]) <= _ltol
+                           for q in _ln):
+                    lines[_li] = _ln[:_k + 1] + [_p] + _ln[_k + 1:]
+                _embed_on_lines.add(_p)
+
     # Point constraints (e.g. line-load application points): insert each point as
     # a vertex into every polygon edge that contains it, so gmsh places a node
     # exactly there. Done BEFORE the conforming pass so shared edges stay welded.
@@ -2120,6 +2140,11 @@ def build_mesh_from_polygons(polygons, target_size, element_type='tri6', lines=N
                         if _pi < len(surface_tags_by_polygon) else None)
             if _surface is None:
                 continue
+            # A swept grid cannot take a point embedded inside it (gmsh leaves the
+            # point's node joined to no element), so a zone holding a one-point
+            # boundary condition is free-meshed.
+            if isinstance(polygons[_pi], dict) and polygons[_pi].get("embed_points"):
+                continue
             _tags = [polygon_data[_pi]['pt_tags'][_c] for _c in _corner_idxs]
             try:
                 gmsh.model.geo.mesh.setTransfiniteSurface(_surface, "Left", _tags)
@@ -2135,7 +2160,27 @@ def build_mesh_from_polygons(polygons, target_size, element_type='tri6', lines=N
 
     # Synchronize geometry
     gmsh.model.geo.synchronize()
-    
+
+    # Single points inside a zone, clear of every edge: a boundary condition held at
+    # one point (add_seep_bc_points_to_polygons hands them over as embed_points; see
+    # _place_bc_points). Each is embedded in its zone's surface, so the mesh has a
+    # node exactly there. A zone without one is meshed exactly as before.
+    _embed = []
+    for _pi, _poly in enumerate(polygons):
+        if isinstance(_poly, dict) and _poly.get("embed_points"):
+            _surface = (surface_tags_by_polygon[_pi]
+                        if _pi < len(surface_tags_by_polygon) else None)
+            if _surface is not None:
+                _embed.extend((float(x), float(y), _surface)
+                              for x, y in _poly["embed_points"]
+                              if (float(x), float(y)) not in _embed_on_lines)
+    if _embed:
+        _embed_tags = [(gmsh.model.geo.addPoint(x, y, 0.0, target_size), surf)
+                       for x, y, surf in _embed]
+        gmsh.model.geo.synchronize()
+        for _tag, _surf in _embed_tags:
+            gmsh.model.mesh.embed(0, [_tag], 2, _surf)
+
     # Force mesh edges along reinforcement lines by creating additional geometric constraints
     if lines is not None:
         _zones, _zone_tol = _zone_lookup(polygon_coords, surface_tags_by_polygon)
@@ -5230,15 +5275,83 @@ def add_seep_bc_points_to_polygons(polygons, slope_data):
     Interior vertices are pinned as well as endpoints — a polyline can kink at a point
     that is not a corner of the material polygons, and an edge spanning that kink would
     otherwise cut across it.
+
+    A line that is a single POINT, or whose points all lie within the distance at
+    which the seepage solver binds a node to a line
+    (:func:`xslope.seep.bc_node_tolerance`), is one point: a head held at one node.
+    It gets one node, at its first point, and never two pinned ends a hair apart,
+    which would force a boundary segment that short into the mesh and leave a sliver
+    element there. See :func:`_place_bc_points`. Every other line is pinned exactly
+    as above.
     """
-    pts = []
+    from .seep import BC_NODE_TOL_FRAC
+    rings = [p.get("coords", []) if isinstance(p, dict) else p for p in polygons]
+    xs = [c[0] for ring in rings for c in ring]
+    ys = [c[1] for ring in rings for c in ring]
+    tol = (BC_NODE_TOL_FRAC * max(max(xs) - min(xs), max(ys) - min(ys))
+           if xs else 0.0)
+
+    pts, single = [], []
     for key in ('seepage_bc', 'seepage_bc2'):
         bc = slope_data.get(key) or {}
-        for block in ((bc.get('specified_heads') or [])
-                      + (bc.get('specified_fluxes') or [])):
-            pts.extend(tuple(c) for c in (block.get('coords') or []))
-        pts.extend(tuple(c) for c in (bc.get('exit_face') or []))
-    return _add_points_to_polygons(polygons, pts)
+        lines = [block.get('coords') or []
+                 for block in ((bc.get('specified_heads') or [])
+                               + (bc.get('specified_fluxes') or []))]
+        lines.append(bc.get('exit_face') or [])
+        for coords in lines:
+            coords = [tuple(c) for c in coords]
+            if not coords:
+                continue
+            x0, y0 = coords[0]
+            if all(math.hypot(x - x0, y - y0) <= tol for x, y in coords[1:]):
+                single.append((x0, y0))
+            else:
+                pts.extend(coords)
+    polygons = _add_points_to_polygons(polygons, pts)
+    if single:
+        polygons = _place_bc_points(polygons, single, tol)
+    return polygons
+
+
+def _place_bc_points(polygons, points, tol):
+    """Give each one-point boundary condition one mesh node, and nothing more.
+
+    ``tol`` is the distance at which the seepage solver binds a node to a boundary
+    condition (:func:`xslope.seep.bc_node_tolerance`). For each point:
+
+      - a polygon vertex (or a point already placed) within ``tol``: nothing to do,
+        its node holds the point;
+      - a zone edge within ``tol``: the nearest point of that edge becomes a vertex
+        of every polygon sharing the edge, as a boundary-condition vertex on an edge
+        always does (:func:`_add_points_to_polygons`);
+      - inside a zone, farther than ``tol`` from every edge: the point is handed to
+        :func:`build_mesh_from_polygons` as ``embed_points`` on that zone's polygon,
+        which embeds it in the zone's surface, so the mesh has a node exactly there;
+      - outside every zone: nothing (preflight reports a head there).
+    """
+    from shapely.geometry import LineString, Point, Polygon
+    out = list(polygons)
+    for px, py in points:
+        rings = [p.get("coords", []) if isinstance(p, dict) else p for p in out]
+        placed = [c for p in out if isinstance(p, dict)
+                  for c in (p.get("embed_points") or [])]
+        if any(math.hypot(x - px, y - py) <= tol
+               for x, y in [c for ring in rings for c in ring] + placed):
+            continue
+        pt = Point(px, py)
+        edges = [LineString(list(ring) + [ring[0]]) for ring in rings if len(ring) >= 2]
+        near = min(edges, key=pt.distance, default=None)
+        if near is not None and near.distance(pt) <= tol:
+            q = near.interpolate(near.project(pt))
+            out = _add_points_to_polygons(out, [(q.x, q.y)])
+            continue
+        for k, p in enumerate(out):
+            if (isinstance(p, dict) and len(rings[k]) >= 3
+                    and Polygon(rings[k]).contains(pt)):
+                out[k] = dict(p, embed_points=list(p.get("embed_points") or [])
+                              + [(px, py)])
+                break
+    return out
 
 
 def is_point_on_edge(point, edge_start, edge_end, tol=1e-8):

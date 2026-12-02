@@ -54,10 +54,9 @@ pore-pressure grid as the field RS2 solved from it, and the material colors
 (:func:`rs2_style`).
 
 Reported, not imported: the SRF search settings (RS2's automatic search has no
-XSLOPE cell), dilation, the brittle drop in tensile strength, finite-element and
-transient groundwater, liners other than geotextiles and bolts other than fully
-bonded ones, a discrete-function strength (the file holds no points for it), staged
-loads and axisymmetric models.
+XSLOPE cell), dilation, the brittle drop in tensile strength, liners other than
+geotextiles and bolts other than fully bonded ones, a discrete-function strength (the
+file holds no points for it), staged loads and axisymmetric models.
 
 Material ELASTIC constants cross too: RS2 states a linear-elastic ``nu``/``E`` pair
 for every material and solves its published SSR with it, so the pair is an input and
@@ -71,10 +70,22 @@ Water is chosen PER MATERIAL in RS2 (``iStaticWaterMode`` — see the
 ``_WATER_MODE_*`` constants), so one model can mix sources. The three xslope has
 an analog for cross material by material: a piezometric line, an ru pore-pressure
 ratio, and a pore-pressure/total-head grid, which crosses as the nodal pore pressure
-RS2 solved from it on its own mesh (u = 'seep'). A finite-element/transient
-groundwater field, which the file does not hold, imports as zero pore pressure and
-says so loudly, because a dropped u drives the factor of safety non-conservatively
-high.
+RS2 solved from it on its own mesh (u = 'seep'). RS2's finite element groundwater
+analysis, steady or transient, is the fourth source. The file holds the analysis's
+inputs but not its solved pore pressures, so the import sets up XSLOPE's own seepage
+model from them (``_fe_groundwater``): RS2's nodal total heads and time functions
+become head boundaries and ``tseep`` series (a head on a single node a head at that one
+point, held at one node as RS2 holds it), its seepage-face edges the exit face,
+each material its conductivity, anisotropy, storage and unsaturated curve, and the
+materials take u = 'seep'. The model arrives in the state of a workbook whose seepage
+has not been run: build a mesh, run the seepage, then the stability analysis reads
+the field. Anything that cannot come across as RS2 states it is named loudly, never
+left to read as dry, because a dropped u drives the factor of safety
+non-conservatively high: a boundary condition type with no XSLOPE equivalent, a
+nodal condition a later stage adds or removes, a seepage face in several pieces (the
+lowest is kept) or one whose edges change between stages, a conductivity model or a
+condition setting this does not read, and a condition inside a zone (one on a zone
+edge inside the model, such as a drain's top, comes across along that edge).
 
 RS2 defines NO limit-equilibrium slip surface (its SSR result is a field), so an
 imported model arrives without a failure surface and must be given circles or a
@@ -169,6 +180,59 @@ _WATER_MODE_RU = 2
 _WATER_MODE_PIEZO = 3
 _WATER_MODE_GRID = 4
 
+# The two ``gw_type`` values whose pore pressure comes from RS2's own finite element
+# groundwater analysis: a steady solve, and a transient run that starts from one.
+_GW_FE_STEADY = "Finite Element Analysis"
+_GW_FE_TRANSIENT = "Transient"
+_GW_FE_TYPES = (_GW_FE_STEADY, _GW_FE_TRANSIENT)
+
+# RS2's conductivity model per material, the ``gw_mode`` of its
+# ``groundwater_material_properties:`` row. Decoded on the public verification
+# models by the keys each code writes beside it and the printed manuals: 0 writes the
+# saturated conductivity SK and a soil type (``stype``), RS2's built-in "Simple"
+# model; 2 writes Van_alpha / Van_n / Van_m (groundwater #010, printed as van
+# Genuchten with alpha = 0.64 1/m); 4 writes ``gw_user_index``, a user-defined
+# table; 5 writes Gardner_a / Gardner_n (groundwater #008, #011, printed as
+# Gardner). RS2's other models (Fredlund and Xing, Brooks and Corey, constant) do not
+# occur on a slope model in the public set, so their codes are not read.
+_GW_SIMPLE = 0
+_GW_VG = 2
+_GW_USER = 4
+_GW_GARDNER = 5
+
+# The stand-in for RS2's "Simple" curve, which stores no parameters. Rocscience's help
+# describes its General soil type only as falling "by an order of magnitude within the
+# initial range of matric suction values" and constant beyond, and gives no numbers
+# for any soil type. XSLOPE's linear front with kr0 = 0.1 has that shape; the band it
+# falls over, h0, is not documented anywhere, and this value is a stand-in, named in
+# the import's note. The band is one meter, converted to feet in an Imperial model.
+_SIMPLE_KR0 = 0.1
+_SIMPLE_H0_M = -1.0
+
+# A Gardner curve states conductivity only, and XSLOPE's storage for it drains its
+# specific yield over the band h0 < psi < 0. Where RS2 gives no water-content table to
+# read that band from, it is taken as the suction at which the Gardner curve has
+# fallen to this relative conductivity, two decades down: a stand-in, named.
+_GARDNER_BAND_KR = 0.01
+
+# The settings on RS2's boundary conditions this import does not read, with RS2's
+# defaults (every public file writes these). Any other value is named loudly.
+_NODE_FLAGS = {"seep": "no", "vth": "none", "pressure_min": -1.0, "pressure_max": 0.0,
+               "is_defined_pressure_min": "no"}
+_EDGE_FLAGS = {"seep": "no", "pressure_min": -1.0, "pressure_max": 0.0,
+               "is_defined_pressure_min": "no", "bApplyVacuumPressure": "no",
+               "dVacuumPressure": 0.0}
+# RS2's m_v setting: 3 (the only value in the public files) is the stated m_v, which
+# imports as Ss = gamma_w m_v.
+_USE_MV_STATED = 3
+
+# RS2's stage time units and permeability units, and XSLOPE's time unit words.
+_TIME_SECONDS = {"second": 1.0, "minute": 60.0, "hour": 3600.0, "day": 86400.0,
+                 "year": 365.0 * 86400.0}
+_TIME_WORD = {"second": "sec", "minute": "min", "hour": "hr", "day": "day", "year": "yr"}
+_LENGTH_M = {"meter": 1.0, "metre": 1.0, "centimeter": 0.01, "millimeter": 0.001,
+             "foot": 0.3048, "feet": 0.3048, "inch": 0.0254}
+
 # Token positions in a ``material properties:`` numeric row (0-based). Unit weight
 # is token 1 (verified against known ACADS values: 20, 19.5). ru is token 68 —
 # see the _WATER_MODE_RU note above for how it was verified. All 676 rows across
@@ -188,6 +252,9 @@ _HU_TOKEN = 67
 # 1000 (the convention of the RS2 joint verification builder); lengths are meters
 # either way.
 _MPA_TO_KPA = 1000.0
+
+# An Imperial model's lengths are feet; a metric one's are meters (in MPa models too).
+_FT_M = 0.3048
 
 
 # --------------------------------------------------------------------------------------
@@ -1258,6 +1325,176 @@ def _parse_pore_pressure_field(lines):
     return ([nodes[n] for n in ids], out, [u.get(n, 0.0) for n in ids])
 
 
+def _quoted(v):
+    return (v or "").strip().strip('"')
+
+
+def _parse_groundwater(lines):
+    """The inputs of RS2's own finite element groundwater analysis, as RS2 stores them.
+
+    Returns a dict, or None when the file has no ``groundwater setup:`` section:
+
+    ``setup``            the ``groundwater setup:`` keys (``gw_type``, ``pore_fluid_uw``,
+                         ...), with ``init`` mapping each stage number to its initial
+                         method (``"Finite Element Analysis"`` is a steady solve)
+    ``time_units``       the ``stages and time:`` unit (``"seconds"``, ``"hours"``,...)
+    ``k_metric``, ``k_imperial``  the permeability units (``"meters/second"``, ...)
+    ``stage_times``      each stage's time, stage 1 first
+    ``nodal``, ``edge``  ``{stage: [condition, ...]}``, each stage listing only the
+                         conditions it CHANGES (RS2 carries a condition into every
+                         later stage until one changes it). A nodal condition is
+                         ``{"id", "type", "val", "fn"}``; an edge one
+                         ``{"head", "tail", "type", "val", "fn"}`` by its end nodes
+    ``functions``        ``{id: {"name", "type", "elevcheck", "points"}}``, RS2's
+                         transient functions, ``points`` as (time, value)
+    ``materials``        the ``groundwater_material_properties:`` rows, one per
+                         material slot in material-number order, as ``{key: text}``
+    ``user``             ``{index: {"name", "k", "wc"}}``, RS2's user-defined
+                         conductivity (``k``: suction, conductivity) and water-content
+                         (``wc``: suction, water content) tables
+    ``nodes``            ``{id: (x, y)}``, RS2's mesh nodes, which the conditions name
+    """
+    s = _find(lines, "groundwater setup:")
+    if s < 0:
+        return None
+    setup = {"init": {}}
+    for ln in lines[s + 1:]:
+        if ln and not ln[0].isspace():
+            break
+        st = ln.strip()
+        m = re.match(r'stage (\d+) initial method:\s*"([^"]*)"', st)
+        if m:
+            setup["init"][int(m.group(1))] = m.group(2)
+            continue
+        m = re.match(r"([\w ]+?):\s*(.*)$", st)
+        if m and m.group(1) not in setup:
+            setup[m.group(1)] = _quoted(m.group(2))
+
+    out = {"setup": setup, "time_units": "", "k_metric": "", "k_imperial": "",
+           "stage_times": [], "nodal": {}, "edge": {}, "functions": {},
+           "materials": [], "user": {}, "nodes": {}}
+
+    s = _find(lines, "stages and time:")
+    if s >= 0:
+        in_stage = False
+        for ln in lines[s + 1:]:
+            st = ln.strip()
+            if ln and not ln[0].isspace() and st:
+                break
+            m = re.match(r'(stage time units|metric permeability|imperial permeability):'
+                         r'\s*"([^"]*)"', st)
+            if m:
+                key = {"stage time units": "time_units", "metric permeability": "k_metric",
+                       "imperial permeability": "k_imperial"}[m.group(1)]
+                out[key] = m.group(2)
+            elif re.match(r"stage \d+ start:", st):
+                in_stage = True
+            elif re.match(r"stage \d+ end:", st):
+                in_stage = False
+            elif in_stage and st.startswith("time:"):
+                out["stage_times"].append(_fnum(st.split(":", 1)[1]))
+
+    b0, b1 = _block(lines, "groundwater boundary conditions start:")
+    if b0 >= 0:
+        which, stage, cur = None, None, None
+        for ln in lines[b0 + 1:b1]:
+            st = ln.strip()
+            if st == "nodal GWBCs start:":
+                which = "nodal"
+                continue
+            if st == "edge GWBCs start:":
+                which = "edge"
+                continue
+            m = re.match(r"stage #(\d+) start:", st)
+            if m and which:
+                stage = int(m.group(1))
+                out[which].setdefault(stage, [])
+                continue
+            if re.match(r"(node|edge) \d+ start:", st):
+                cur = {}
+                continue
+            if re.match(r"(node|edge) \d+ end:", st) and cur is not None and which:
+                cond = {"type": _quoted(cur.get("type")).lower(),
+                        "val": _fnum(cur.get("val")),
+                        "fn": int(_fnum(cur.get("time_fn_id"), -1))}
+                # Settings this import does not read, kept where they differ from
+                # RS2's default so the caller can name them.
+                defaults = _NODE_FLAGS if which == "nodal" else _EDGE_FLAGS
+                flags = {}
+                for key, dv in defaults.items():
+                    if key not in cur:
+                        continue
+                    v = _quoted(cur[key])
+                    same = (abs(_fnum(v, dv) - dv) < 1e-12 if isinstance(dv, float)
+                            else v.lower() == dv)
+                    if not same:
+                        flags[key] = v
+                cond["flags"] = flags
+                if which == "nodal":
+                    cond["id"] = int(_fnum(cur.get("id"), -1))
+                else:
+                    cond["head"] = int(_fnum(cur.get("node head"), -1))
+                    cond["tail"] = int(_fnum(cur.get("node tail"), -1))
+                out[which][stage].append(cond)
+                cur = None
+                continue
+            if cur is not None:
+                m = re.match(r"([\w ]+?):\s*(.*)$", st)
+                if m:
+                    cur[m.group(1)] = m.group(2)
+
+    i = 0
+    while i < len(lines):
+        st = lines[i].strip()
+        if st in ("user defined transient function start:",
+                  "user defined groundwater function start:"):
+            end = st.replace("start:", "end:")
+            j = _find(lines, end, i + 1)
+            if j < 0:
+                break
+            kv = {}
+            arrays = {}
+            k = i + 1
+            while k < j:
+                t = lines[k].strip()
+                m = re.match(r"(function_\w*points) start:", t)
+                if m:
+                    pts, k = _read_dpoint_array(lines, k)
+                    arrays[m.group(1)] = pts
+                    continue
+                m = re.match(r"(\w+):\s*(.*)$", t)
+                if m and m.group(1) not in kv:
+                    kv[m.group(1)] = _quoted(m.group(2))
+                k += 1
+            if st.startswith("user defined transient"):
+                out["functions"][int(_fnum(kv.get("function_id"), -1))] = {
+                    "name": kv.get("function_name", ""),
+                    "type": int(_fnum(kv.get("function_type"), -1)),
+                    "elevcheck": kv.get("function_elevcheck", "").lower() == "yes",
+                    "points": arrays.get("function_points", []),
+                }
+            else:
+                out["user"][int(_fnum(kv.get("function_index"), -1))] = {
+                    "name": kv.get("function_name", ""),
+                    "k": arrays.get("function_points", []),
+                    "wc": arrays.get("function_wc_points", []),
+                }
+            i = j
+        i += 1
+
+    s = _find(lines, "groundwater_material_properties:")
+    if s >= 0:
+        for ln in lines[s + 1:]:
+            if not ln.strip():
+                break
+            out["materials"].append(dict(re.findall(r"(\w+):\s*(\S*)", ln)))
+
+    n_start = next((k for k, ln in enumerate(lines) if ln.startswith("nodes:")), -1)
+    if n_start >= 0:
+        out["nodes"] = _parse_mesh_nodes(lines, n_start)
+    return out
+
+
 def _parse_traction_deck(lines):
     """The solved ``tractions:`` deck as a list of loaded element SIDES.
 
@@ -1611,8 +1848,10 @@ def read_fez(path):
     count), the distributed and line loads (and the solved force deck that confirms a
     line load's direction), the seismic coefficients, the field stress, the number of
     stages, the SSR zones, joints, supports, side restraints and material colors, the
-    solved pore pressure where a grid is a water source, and each block's own count
-    of its joint networks, bolts and loads.
+    solved pore pressure where a grid is a water source, the inputs of a finite
+    element groundwater analysis where the model runs one (``groundwater``, see
+    :func:`_parse_groundwater`), and each block's own count of its joint networks,
+    bolts and loads.
 
     Coordinates are as-authored; no unit conversion is applied here.
 
@@ -1729,6 +1968,11 @@ def read_fez(path):
         "bolts": _parse_bolts(lines),           # (bolts, {property: positional row})
         "colors": _parse_colors(lines),         # {material number: (r, g, b)}
         "gw_type": gw_type,
+        # The inputs of RS2's finite element groundwater analysis (boundary
+        # conditions, conductivities, storage, time functions), read only when the
+        # model runs one: from them the import sets up XSLOPE's own seepage model.
+        "groundwater": (_parse_groundwater(lines)
+                        if gw_type in _GW_FE_TYPES else None),
         "distributed_loads": dist_loads,
         "traction_deck": deck,               # solved edge tractions; [] when unsolved
         # Each block states its own count in its header ('num bolts: 5'); counting
@@ -1762,6 +2006,8 @@ def _blank_material(name):
         "sigma_d": 0.0, "sigma_psi": 0.0, "k1": 0.0, "k2": 0.0, "alpha": 0.0,
         "unsat": "lf", "kr0": 0.0, "h0": 0.0, "vg_a": 0.0, "vg_n": 0.0,
         "vg_l": 0.5,
+        # Transient storage (blank unless a groundwater analysis sets it).
+        "Ss": None, "Sy": None,
         "E": 0.0, "nu": 0.0,
     }
 
@@ -2438,6 +2684,755 @@ def _datum_cohesion(mat, cd, polygons, mat_id):
     return notes
 
 
+def _unit_word(text, table):
+    """The key of ``table`` that names the unit in ``text`` ('meters' -> 'meter')."""
+    t = (text or "").strip().lower()
+    for key in table:
+        if t == key or t == key + "s" or (key == "feet" and t == "foot"):
+            return key
+    return None
+
+
+def _perm_factor(perm_text, model_len_m, model_time):
+    """The factor that takes a conductivity in RS2's permeability unit (``"meters/
+    second"``) to the model's own length per the model's time unit, or None when the
+    unit is not one this reads."""
+    parts = (perm_text or "").split("/")
+    if len(parts) != 2:
+        return None
+    ln = _unit_word(parts[0], _LENGTH_M)
+    tm = _unit_word(parts[1], _TIME_SECONDS)
+    if ln is None or tm is None or model_time not in _TIME_SECONDS:
+        return None
+    return (_LENGTH_M[ln] / model_len_m) * (_TIME_SECONDS[model_time] / _TIME_SECONDS[tm])
+
+
+def _fn_value(points, t):
+    """An RS2 transient function at time ``t``: straight between its points, held
+    flat before the first and after the last."""
+    if not points:
+        return None
+    ts = [p[0] for p in points]
+    vs = [p[1] for p in points]
+    if t <= ts[0]:
+        return float(vs[0])
+    if t >= ts[-1]:
+        return float(vs[-1])
+    for (t0, v0), (t1, v1) in zip(points, points[1:]):
+        if t0 <= t <= t1:
+            return float(v0 if t1 == t0 else v0 + (v1 - v0) * (t - t0) / (t1 - t0))
+    return float(vs[-1])
+
+
+def _gardner_band(a, n):
+    """The suction head at which the Gardner curve kr = 1/(1 + a psi^n) has fallen to
+    ``_GARDNER_BAND_KR``, or None when the curve is degenerate."""
+    if not (a and a > 0.0 and n and n > 0.0):
+        return None
+    return ((1.0 / _GARDNER_BAND_KR - 1.0) / a) ** (1.0 / n)
+
+
+def _gw_hydraulics(row, user, uw, k_factor, len_m, psi_max):
+    """One material's seepage properties from its ``groundwater_material_properties``
+    row: ``(fields, how, loud)``.
+
+    ``fields`` are the material keys to set (k1, k2, alpha, the unsaturated law and
+    its parameters, Ss, Sy); ``how`` says in a few words where the unsaturated curve
+    came from; ``loud`` lists what this cannot read (a conductivity model, an m_v
+    setting). ``uw`` is the file's own unit weight of water (in its own stress unit),
+    which turns RS2's suctions and m_v into heads and specific storage; ``k_factor``
+    takes a conductivity into the model's length per time unit (1 when the unit is
+    unread).
+
+    A Gardner curve states conductivity alone, and XSLOPE's storage drains a
+    Gardner material's specific yield over the band h0 < psi < 0, so h0 must be set:
+    from the material's water-content table where it has one (the suction at which
+    the water content stops falling), otherwise the suction at which the curve has
+    fallen to ``_GARDNER_BAND_KR``, a stand-in the note names. A zero h0 would leave
+    the band empty and the material draining as if it held almost no water.
+    """
+    mode = int(_fnum(row.get("gw_mode"), -1))
+    ratio = _fnum(row.get("condy"), 1.0)
+    angle = _fnum(row.get("kangle"), 0.0)
+    mv = _fnum(row.get("mv"), 0.0)
+    wc, res = _fnum(row.get("wc"), 0.0), _fnum(row.get("res_wc"), 0.0)
+    fields = {"alpha": angle, "Ss": (uw * mv if uw and mv > 0 else None),
+              "Sy": (wc - res if wc > res else None)}
+    ks = _fnum(row.get("SK"), 0.0)
+    how, loud = "", []
+    use_mv = row.get("use_mv")
+    if use_mv is not None and int(_fnum(use_mv, -1)) != _USE_MV_STATED:
+        loud.append(f"RS2's m_v setting (use_mv = {use_mv}) is not one this import "
+                    f"reads; Ss was taken as gamma_w x m_v = {fields['Ss']}")
+    wc_band = None
+    if mode == _GW_SIMPLE:
+        fields.update(unsat="lf", kr0=_SIMPLE_KR0, h0=_SIMPLE_H0_M / len_m)
+        how = f"Simple, {row.get('stype') or 'General'}"
+    elif mode == _GW_VG:
+        fields.update(unsat="vg", vg_a=_fnum(row.get("Van_alpha")),
+                      vg_n=_fnum(row.get("Van_n")))
+        how = (f"van Genuchten, a = {fields['vg_a']:g}, n = {fields['vg_n']:g}")
+        n = fields["vg_n"]
+        m_file = _fnum(row.get("Van_m"), None)
+        if m_file is not None and n > 1 and abs(m_file - (1.0 - 1.0 / n)) > 1e-4:
+            how += (f" (RS2's m = {m_file:g} is not 1 - 1/n; XSLOPE's van Genuchten "
+                    f"curve takes m = 1 - 1/n)")
+    elif mode == _GW_GARDNER:
+        fields.update(unsat="gard", vg_a=_fnum(row.get("Gardner_a")),
+                      vg_n=_fnum(row.get("Gardner_n")))
+        how = f"Gardner, a = {fields['vg_a']:g}, n = {fields['vg_n']:g}"
+    elif mode == _GW_USER:
+        fn = user.get(int(_fnum(row.get("gw_user_index"), -1)))
+        pts = sorted((fn or {}).get("k") or [])
+        if not pts or pts[0][1] <= 0:
+            loud.append("its user-defined conductivity function is missing from the "
+                        "file; its unsaturated curve is a stand-in (linear front, kr0 = "
+                        f"{_SIMPLE_KR0:g})")
+            fields.update(unsat="lf", kr0=_SIMPLE_KR0, h0=_SIMPLE_H0_M / len_m)
+        else:
+            from .seep_import import fit_kr_table
+            ks = pts[0][1]
+            psi = [s / uw for s, _k in pts] if uw else [s for s, _k in pts]
+            kr = [k / ks for _s, k in pts]
+            # Fitted over the table's own range, up to the model's height: no
+            # steady field reaches a suction head above the model's vertical extent.
+            top = psi[-1] if psi_max is None else min(psi[-1], psi_max)
+            fit = fit_kr_table(psi, kr, psi_max=top if top > 0 else None)
+            fields.update(unsat=fit["unsat"], vg_a=fit["vg_a"], vg_n=fit["vg_n"],
+                          kr0=fit["kr0"], h0=fit["h0"])
+            law = {"vg": "van Genuchten", "gard": "Gardner", "lf": "linear front"}[
+                fit["unsat"]]
+            params = (f"kr0 = {fit['kr0']:.3g}, h0 = {fit['h0']:.3g}"
+                      if fit["unsat"] == "lf" else
+                      f"a = {fit['vg_a']:.4g}, n = {fit['vg_n']:.4g}")
+            how = (f"RS2 table '{fn.get('name') or 'user defined'}', fitted as {law} "
+                   f"({params}) to {fit['rms']:.2f} decades rms over suctions up to "
+                   f"{fit['psi_max']:.3g}")
+            wcp = sorted(fn.get("wc") or [])
+            wcs = [w for _s, w in wcp]
+            if wcs:
+                fields["Sy"] = (max(wcs) - min(wcs)) if max(wcs) > min(wcs) else None
+                if max(wcs) > min(wcs) and uw:
+                    # The suction at which the table reaches its lowest water content.
+                    wc_band = next(s for s, w in wcp if w == min(wcs)) / uw
+    else:
+        loud.append(f"RS2's conductivity model code {mode} is not one this import "
+                    f"reads (it reads Simple, van Genuchten, Gardner and user-defined "
+                    f"tables); its unsaturated curve is a stand-in (linear front, kr0 = "
+                    f"{_SIMPLE_KR0:g})")
+        fields.update(unsat="lf", kr0=_SIMPLE_KR0, h0=_SIMPLE_H0_M / len_m)
+    if fields.get("unsat") == "gard":
+        if wc_band and wc_band > 0:
+            fields["h0"] = -wc_band
+            how += (f"; its drainage band h0 = {-wc_band:.3g}, where its water-content "
+                    f"table stops falling")
+        else:
+            band = _gardner_band(fields.get("vg_a"), fields.get("vg_n"))
+            if band:
+                fields["h0"] = -band
+                how += (f"; its drainage band h0 = {-band:.3g}, a STAND-IN: the suction "
+                        f"where the curve falls to kr = {_GARDNER_BAND_KR:g}, since "
+                        f"RS2 gives it no water-content curve that falls")
+            else:
+                loud.append("its Gardner curve is degenerate, so no drainage band "
+                            "(h0) could be set for a transient run")
+    k1 = ks * k_factor
+    fields.update(k1=k1, k2=k1 * ratio)
+    return fields, how, loud
+
+
+def _gw_condition(cond):
+    """A nodal condition's state: None (no condition), ``("head", value)``,
+    ``("fn", function id)``, or ``("other", type)`` for a type this does not read."""
+    if cond is None:
+        return None
+    t = cond["type"]
+    if t in ("none", ""):
+        return None
+    if t == "total head":
+        return ("head", float(cond["val"]))
+    if t == "time total head":
+        return ("fn", int(cond["fn"]))
+    return ("other", t)
+
+
+def _internal_lines(polygons, ring, tol):
+    """The zone edges inside the model (a drain's top, a core's faces), as lines with
+    no part on the outer boundary: where RS2 can hold a condition on its interior
+    nodes, and XSLOPE's seep bc lines can bind them."""
+    from shapely.ops import linemerge as _linemerge
+    rings = []
+    for p in polygons or []:
+        poly = p["polygon"]
+        rings.append(LineString(list(poly.exterior.coords)))
+        rings.extend(LineString(list(h.coords)) for h in poly.interiors)
+    if not rings:
+        return []
+    inner = unary_union(rings).difference(ring.buffer(tol))
+    if inner.is_empty:
+        return []
+    parts = [g for g in getattr(inner, "geoms", [inner]) if g.geom_type == "LineString"]
+    if not parts:
+        return []
+    merged = _linemerge(parts) if len(parts) > 1 else parts[0]
+    return [g for g in getattr(merged, "geoms", [merged]) if g.length > 2 * tol]
+
+
+def _fe_groundwater(d, used, materials, polygons, domain_polygon, len_m,
+                    gamma_water_file):
+    """Set up XSLOPE's seepage model from RS2's finite element groundwater analysis.
+
+    Changes ``materials`` in place (each takes its seepage properties; those RS2 gives
+    pore pressure from the analysis take ``u = 'seep'``) and returns a dict:
+    ``seepage_bc``, ``tseep`` (None for a steady analysis), ``time_unit``,
+    ``levels`` (each head boundary's polyline and its level at the stability time,
+    which prices a ponded load RS2 takes from its computed pore pressure),
+    ``notes`` and ``loud`` (things that did not come across, which change the answer).
+
+    RS2 holds its boundary conditions on the nodes and edges of its own mesh, and
+    carries each one into every later stage until a stage changes it. A steady
+    analysis takes the conditions of the last stage, the stage the import takes. A
+    transient one takes each node's condition through every stage: one that keeps a
+    total head imports as that head, and one whose head changes between stages or
+    follows a time function imports as a time series on the ``tseep`` sheet.
+    Neighboring nodes with the same history become one polyline along the model's
+    boundary, or along an internal zone edge such as a drain's top
+    (:func:`xslope.seep_import.point_runs`); a node alone in its run becomes a head at
+    that one point, which XSLOPE's mesh holds at the one node it places there, as RS2
+    holds its node. RS2's seepage-face edges ("unknown seepage") become the exit face. A seepage-face edge whose condition changes between
+    stages keeps its exit face for the whole run, and the notes say what that
+    changes.
+    """
+    import numpy as np
+    from .seep import _eval_series
+    from .seep_import import (boundary_line, boundary_tolerance, edge_runs,
+                              one_exit_face, point_runs, series_table, station)
+    gw = d.get("groundwater") or {}
+    setup = gw.get("setup") or {}
+    transient = d.get("gw_type") == _GW_FE_TRANSIENT
+    notes, loud = [], []
+    uw = _fnum(setup.get("pore_fluid_uw"), 0.0) or gamma_water_file
+
+    # --- time base -------------------------------------------------------------
+    t_key = _unit_word(gw.get("time_units"), _TIME_SECONDS)
+    time_unit = _TIME_WORD.get(t_key)
+    perm = gw.get("k_imperial") if len_m != 1.0 else gw.get("k_metric")
+    k_factor = _perm_factor(perm, len_m, t_key) if t_key else None
+    len_word = "ft" if len_m != 1.0 else "m"
+    if k_factor is None:
+        k_factor = 1.0
+        msg = (f"RS2 states its conductivity in '{perm or 'no unit'}' and its stage "
+               f"times in '{gw.get('time_units') or 'no unit'}', which this import does "
+               f"not read, so the conductivities were imported as written and the Time "
+               f"unit was left blank")
+        if transient:
+            loud.append(msg + ". Set both before running the transient seepage")
+        else:
+            notes.append(msg + "; a steady run's pore pressures do not depend on them")
+        time_unit = None
+
+    # --- materials -------------------------------------------------------------
+    rows = gw.get("materials") or []
+    x0, y0, x1, y1 = domain_polygon.bounds
+    psi_max = (y1 - y0) if y1 > y0 else None
+    curves, stand_in = [], []
+    for num, mat in zip(used, materials):
+        row = rows[num - 1] if 0 < num <= len(rows) else None
+        if row is None:
+            loud.append(f"material '{mat['name']}' has no RS2 groundwater properties in "
+                        f"the file, so it has no conductivity. Set k1 before running "
+                        f"the seepage")
+            continue
+        fields, how, bad = _gw_hydraulics(row, gw.get("user") or {}, uw, k_factor,
+                                          len_m, psi_max)
+        mat.update(fields)
+        for msg in bad:
+            loud.append(f"material '{mat['name']}': {msg}. Check it before running the "
+                        f"seepage")
+        if int(_fnum(row.get("gw_mode"), -1)) == _GW_SIMPLE:
+            stand_in.append(f"'{mat['name']}' ({how})")
+        elif how:
+            curves.append(f"'{mat['name']}' ({how})")
+    if stand_in:
+        notes.append(
+            f"material(s) {', '.join(stand_in)} use RS2's built-in 'Simple' unsaturated "
+            f"curve, which RS2 builds from the soil type and stores no parameters for; "
+            f"Rocscience describes it only as falling about one order of magnitude over "
+            f"the first suctions and constant beyond. A STAND-IN was imported: XSLOPE's "
+            f"linear front, kr0 = {_SIMPLE_KR0:g} at h0 = "
+            f"{_SIMPLE_H0_M / len_m:.3g} {len_word}. It matters where much of the flow "
+            f"passes above the water table, and to how fast a transient model drains; "
+            f"if you know the curve, enter it on the mat sheet")
+    if curves:
+        notes.append(f"unsaturated curves: {'; '.join(curves)}")
+
+    # --- where RS2's nodes sit ---------------------------------------------------
+    nodes = gw.get("nodes") or {}
+    nodal = gw.get("nodal") or {}
+    edge = gw.get("edge") or {}
+    stage_times = list(gw.get("stage_times") or [])
+    n_stages = max([len(stage_times)] + list(nodal) + list(edge) + [1])
+    while len(stage_times) < n_stages:
+        stage_times.append(stage_times[-1] if stage_times else 0.0)
+    ring = boundary_line(domain_polygon)
+    tol = boundary_tolerance(domain_polygon)
+    inner = _internal_lines(polygons, ring, tol)
+    on, line_of = {}, {}
+    for nid, xy in nodes.items():
+        p = Point(*xy)
+        if ring.distance(p) <= tol:
+            on[nid] = xy
+            continue
+        k = next((i for i, ln in enumerate(inner) if ln.distance(p) <= tol), None)
+        if k is not None:
+            line_of[nid] = k
+    if not nodes and (nodal or edge):
+        loud.append("the file holds RS2's boundary conditions but not the mesh nodes "
+                    "they are attached to, so none could be placed")
+
+    def states(table, key_of):
+        """Each key's state at every stage, carried forward from stage to stage."""
+        cur, hist = {}, {}
+        for k in range(1, n_stages + 1):
+            for cond in table.get(k, []):
+                cur[key_of(cond)] = cond
+            for key, cond in cur.items():
+                hist.setdefault(key, [None] * n_stages)[k - 1] = cond
+        return hist
+
+    node_hist = states(nodal, lambda c: c["id"])
+    functions = gw.get("functions") or {}
+    other_types = {}
+    off_boundary = 0
+    flagged = {}
+    timelines = {}
+    for nid, hist in node_hist.items():
+        st = tuple(_gw_condition(c) for c in hist)
+        label = st if transient else (st[-1],)
+        if all(s is None for s in label):
+            continue
+        for c in (hist if transient else hist[-1:]):
+            g = _gw_condition(c)
+            if g is not None and g[0] in ("head", "fn"):
+                for k, v in (c.get("flags") or {}).items():
+                    flagged.setdefault(f"{k} = {v}", set()).add(("node", nid))
+        other = next((s[1] for s in label if s and s[0] == "other"), None)
+        if other is not None:
+            other_types[other] = other_types.get(other, 0) + 1
+            continue
+        if nid not in on and nid not in line_of:
+            off_boundary += 1
+            continue
+        timelines[nid] = label
+
+    def level_series(label):
+        """``(kind, value-or-points)`` for a node history, or ``(None, reason)`` when
+        it cannot be stated as one XSLOPE head boundary."""
+        if any(s is None for s in label):
+            return None, "added or removed in a later stage"
+        fn_ids = {s[1] for s in label if s[0] == "fn"}
+        if any(f not in functions for f in fn_ids):
+            return None, "follows a time function the file does not define"
+        # Any function that checks node elevation makes the boundary a reservoir
+        # (held where submerged), whichever stage uses it, the first included.
+        elev = any(functions[f]["elevcheck"] for f in fn_ids)
+        kind = "reservoir" if elev else "head"
+        if all(s == label[0] for s in label) and label[0][0] == "head":
+            return "head", label[0][1]
+        if not transient:
+            f = functions[label[-1][1]]
+            return kind, _fn_value(f["points"], stage_times[-1])
+
+        def value(s, t):
+            return s[1] if s[0] == "head" else _fn_value(functions[s[1]]["points"], t)
+
+        pts = [(0.0, value(label[0], 0.0))]
+        for k in range(1, n_stages):
+            s, prev = label[k], label[k - 1]
+            t0, t1 = stage_times[k - 1], stage_times[k]
+            vb, va = value(prev, t0), value(s, t0)
+            if abs(va - vb) > 1e-12:
+                pts += [(t0, vb), (t0, va)]
+            if s[0] == "fn":
+                f = functions[s[1]]
+                pts += [(t, v) for t, v in f["points"] if t0 < t < t1]
+                pts.append((t1, _fn_value(f["points"], t1)))
+            else:
+                pts.append((t1, va))
+        # Drop anchors that a straight line through their neighbors already gives.
+        keep = [pts[0]]
+        for i in range(1, len(pts) - 1):
+            (ta, va_), (tb, vb_), (tc, vc) = keep[-1], pts[i], pts[i + 1]
+            if tb in (ta, tc) or tc == ta or abs(
+                    va_ + (vc - va_) * (tb - ta) / (tc - ta) - vb_) > 1e-9:
+                keep.append(pts[i])
+        keep.append(pts[-1])
+        return kind, keep
+
+    # Runs along the outer boundary, and along each internal zone edge.
+    runs = point_runs(ring, [(xy[0], xy[1], timelines.get(nid)) for nid, xy in on.items()])
+    n_inner_held = 0
+    for k, ln in enumerate(inner):
+        pts = [(nodes[nid][0], nodes[nid][1], timelines.get(nid))
+               for nid, i in line_of.items() if i == k]
+        if any(lab is not None for *_xy, lab in pts):
+            inner_runs = point_runs(ln, pts)
+            n_inner_held += sum(r["count"] for r in inner_runs)
+            runs += inner_runs
+    heads, series, unread = [], {}, {}
+    series_names = {}
+    levels = []
+    stab_t = stage_times[-1] if transient else None
+    for run in runs:
+        kind, val = level_series(run["label"])
+        if kind is None:
+            unread[val] = unread.get(val, 0) + run["count"]
+            continue
+        if isinstance(val, list):
+            key = tuple(val)
+            if key not in series_names:
+                fn_ids = sorted({s[1] for s in run["label"] if s and s[0] == "fn"})
+                base = (functions[fn_ids[0]]["name"] if len(fn_ids) == 1
+                        and functions[fn_ids[0]].get("name") else "head")
+                name = base
+                k = 2
+                while name in series:
+                    name = f"{base} {k}"
+                    k += 1
+                series_names[key] = name
+                series[name] = val
+            heads.append({"head": series_names[key], "coords": run["coords"],
+                          "kind": kind})
+            ta = np.array([t for t, _ in val], dtype=float)
+            va = np.array([v for _, v in val], dtype=float)
+            levels.append({"coords": run["coords"],
+                           "level": _eval_series((ta, va), stab_t)})
+        else:
+            heads.append({"head": float(val), "coords": run["coords"], "kind": kind})
+            levels.append({"coords": run["coords"], "level": float(val)})
+
+    held = {nid for nid, lab in timelines.items()
+            if nid in on and level_series(lab)[0] is not None}
+    ring_st = [(station(ring, *xy), nid in held) for nid, xy in on.items()]
+
+    def gap_is_held(s0, s1):
+        """Whether the boundary between two seepage-face pieces has nodes, all held at
+        a head. A gap with no node in it (one unconditioned mesh edge) is no-flow."""
+        length = ring.length
+        span = (s1 - s0) % length
+        if span <= tol:
+            return True
+        inside = [h for s, h in ring_st if tol < (s - s0) % length < span - tol]
+        return bool(inside) and all(inside)
+
+    def node_held(nid, k):
+        c = (node_hist.get(nid) or [None] * n_stages)[k]
+        g = _gw_condition(c)
+        return g is not None and g[0] in ("head", "fn")
+
+    edge_hist = states(edge, lambda c: (c["head"], c["tail"]))
+    exit_edges, edge_other = [], {}
+    removed_held, removed_free, added_later, inner_exit = 0, 0, 0, 0
+    for (h, t), hist in edge_hist.items():
+        kinds = [None if c is None else c["type"] for c in hist]
+        if not transient:
+            kinds = kinds[-1:]
+            hist = hist[-1:]
+        for c in hist:
+            if c is not None and c["type"] == "unknown seepage":
+                for k, v in (c.get("flags") or {}).items():
+                    flagged.setdefault(f"{k} = {v}", set()).add(("edge", (h, t)))
+        for k in set(kinds):
+            if k not in (None, "none", "", "unknown seepage"):
+                edge_other[k] = edge_other.get(k, 0) + 1
+        is_exit = [k == "unknown seepage" for k in kinds]
+        if not any(is_exit):
+            continue
+        if not is_exit[0]:
+            added_later += 1
+        elif not all(is_exit):
+            if all(node_held(h, k) and node_held(t, k)
+                   for k, e in enumerate(is_exit) if not e):
+                removed_held += 1
+            else:
+                removed_free += 1
+        if h in on and t in on:
+            exit_edges.append((on[h], on[t], "exit"))
+        elif h in line_of and t in line_of:
+            inner_exit += 1
+        else:
+            off_boundary += 1
+    exit_runs = edge_runs(ring, exit_edges)
+    exit_coords, left_out = one_exit_face(ring, exit_runs, gap_is_held)
+
+    seepage_bc = {"specified_heads": heads, "specified_fluxes": [],
+                  "exit_face": exit_coords}
+
+    # --- notes ------------------------------------------------------------------
+    n_series = len(series)
+    what = []
+    if heads:
+        what.append(f"{len(heads)} specified-head boundar{'y' if len(heads) == 1 else 'ies'}"
+                    + (f" ({n_series} of them following a time series)" if n_series
+                       else ""))
+    if exit_coords:
+        what.append("an exit face (RS2's seepage face, 'unknown seepage')")
+    notes.append(
+        f"RS2's {'transient' if transient else 'steady'} finite element groundwater "
+        f"analysis came across as an XSLOPE seepage model: "
+        + (" and ".join(what) if what else "no boundary conditions")
+        + ", placed along the model's boundary where RS2 holds them on its own mesh, "
+          "and each material's conductivity and storage. The rest of the boundary is "
+          "no-flow, as in RS2. The file holds RS2's inputs but not its solved pore "
+          "pressures, so the seepage has not been run: build a mesh and run the "
+          "seepage analysis, then the stability analysis reads its pore pressures "
+          "(u = 'seep')")
+    if n_inner_held:
+        notes.append(
+            f"{n_inner_held} of RS2's held nodes lie on zone edges inside the model (a "
+            f"drain's top, for example); their head boundaries were drawn along those "
+            f"edges, which XSLOPE's seepage binds as it does the outer boundary")
+    if any(r["count"] == 1 for r in runs if level_series(r["label"])[0] is not None):
+        notes.append(
+            "a head RS2 holds at a single node came across as a head at that one "
+            "point; the mesh places a node there and the head holds that node alone, "
+            "as RS2 does")
+    if any(h["kind"] == "reservoir" for h in heads):
+        notes.append(
+            "RS2's time function checks node elevation, so a node of that boundary "
+            "above the water level is not held at it. It imported as a reservoir "
+            "boundary: held where submerged, a seepage face once the water has left "
+            "it")
+    if heads and not exit_coords:
+        # XSLOPE solves a boundary set with no exit face as confined flow; RS2 solves
+        # every groundwater analysis saturated-unsaturated. Measured on Ng and Shi's
+        # cut (#038, H = 61 m): the water table under the bench sits 8.7 m lower in
+        # the confined solve, and Bishop on Slide2's circle reads 1.714 against 1.612
+        # with the same model solved unconfined.
+        loud.append(
+            "RS2 defines no seepage face (exit face) in this model, and XSLOPE's seepage "
+            "solver treats a boundary set with none as confined flow: saturated "
+            "conductivity everywhere, with the unsaturated curves unused. RS2 solves "
+            "the same model saturated-unsaturated, so above the water table the two "
+            "fields differ")
+    # A still water table: every head numeric and at one level, and no exit face below
+    # it. These are exactly the boundary sets preflight's seep.no_gradient refuses (its
+    # own test, reproduced: a flux, a series, a transient run, two levels or an exit
+    # face reaching below the head each make it a flow problem). Where a condition
+    # RS2 holds was dropped (an infiltration, say), RS2's analysis is not a still
+    # water table at all, so the note is not given; the loud notes say what is
+    # missing.
+    numeric = [float(h["head"]) for h in heads if not isinstance(h["head"], str)]
+    levels_t0 = {round(v, 9) for v in numeric}
+    dropped = (other_types or edge_other or unread or off_boundary or inner_exit
+               or left_out)
+    if (not transient and heads and not dropped and len(numeric) == len(heads)
+            and len(levels_t0) == 1
+            and not (exit_coords and min(y for _x, y in exit_coords)
+                     < max(numeric) - 1e-9)):
+        lvl = next(iter(levels_t0))
+        notes.append(
+            f"every head boundary RS2 holds is at the same level, {lvl:g}, and no "
+            f"seepage face reaches below it, so its groundwater analysis is a still "
+            f"water table at that level. XSLOPE's seepage checks refuse a boundary set "
+            f"that drives no flow (seep.no_gradient), so the seepage run stops there. A "
+            f"piezometric line at {lvl:g} gives the same pore pressure below it")
+    if not heads and not exit_coords and not loud:
+        loud.append("no boundary condition of RS2's groundwater analysis could be "
+                    "placed on the model's boundary, so the seepage model has none. Add "
+                    "them on the seep bc sheet before running the seepage")
+    if not transient and n_stages > 1:
+        notes.append(f"RS2 solves a steady groundwater analysis at each of its "
+                     f"{n_stages} stages; the import took the boundary conditions of the "
+                     f"last stage, the stage it takes the model from")
+    if transient:
+        init = (setup.get("init") or {}).get(1, "")
+        if init and init != _GW_FE_STEADY:
+            loud.append(
+                f"RS2 starts this transient analysis from '{init}', not from a steady "
+                f"finite element solve. XSLOPE starts a transient run from the steady "
+                f"solve of its boundary conditions at time 0, so the starting pore "
+                f"pressures differ")
+    if other_types or edge_other:
+        listing = ", ".join(f"'{k}' ({v})" for k, v in
+                            sorted({**other_types, **edge_other}.items()))
+        loud.append(
+            f"RS2 boundary condition type(s) {listing} have no XSLOPE equivalent this "
+            f"import writes, and were NOT imported. Those parts of the boundary came "
+            f"across as no-flow; add the conditions on the seep bc sheet before running "
+            f"the seepage")
+    for reason, count in sorted(unread.items()):
+        loud.append(
+            f"{count} RS2 nodal boundary condition(s) {reason}, which one XSLOPE "
+            f"boundary cannot state, and were NOT imported. Add them on the seep bc "
+            f"sheet before running the seepage")
+    if off_boundary:
+        loud.append(
+            f"{off_boundary} RS2 boundary condition(s) sit on mesh nodes or edges that "
+            f"are on neither the imported model's boundary nor a zone edge inside it "
+            f"(inside a zone, or on a region the import leaves out) and were NOT "
+            f"imported")
+    if inner_exit:
+        loud.append(
+            f"{inner_exit} RS2 seepage-face edge(s) lie on a zone edge inside the model. "
+            f"XSLOPE's seep bc sheet holds one exit face, on the boundary, so they were "
+            f"NOT imported and came across as no-flow")
+    if left_out:
+        loud.append(
+            f"RS2 draws its seepage face in {len(left_out) + 1} separate pieces, and "
+            f"XSLOPE's seep bc sheet holds one exit face. The piece that reaches lowest "
+            f"was imported, since water leaves at the bottom of a seepage face; the "
+            f"other(s) were NOT, from "
+            + "; ".join(f"({p['coords'][0][0]:.4g}, {p['coords'][0][1]:.4g}) to "
+                        f"({p['coords'][-1][0]:.4g}, {p['coords'][-1][1]:.4g})"
+                        for p in left_out)
+            + ". Those stretches came across as no-flow")
+    if removed_held:
+        notes.append(
+            f"{removed_held} seepage-face edge(s) are removed in a later RS2 stage, "
+            f"when a head boundary holds their nodes; the exit face is kept for the "
+            f"whole run, and the head takes precedence over it at those nodes")
+    if removed_free:
+        loud.append(
+            f"{removed_free} seepage-face edge(s) are removed in a later RS2 stage "
+            f"(no-flow from then on) with no head holding their nodes. XSLOPE's exit "
+            f"face lasts the whole run, so after that stage it lets water out there "
+            f"wherever the pressure is positive, where RS2 does not")
+    if added_later:
+        loud.append(
+            f"{added_later} edge(s) become a seepage face only in a later RS2 stage. "
+            f"XSLOPE's exit face holds from the start, so the starting steady state "
+            f"lets water out there wherever the pressure is positive, where RS2's does "
+            f"not")
+    if flagged:
+        loud.append(
+            "RS2 boundary condition setting(s) this import does not read differ from "
+            "RS2's defaults: "
+            + "; ".join(f"{k} on {len(v)} condition(s)" for k, v in sorted(flagged.items()))
+            + ". They came across as plain conditions")
+
+    tseep = None
+    if transient:
+        times, cols = series_table(series)
+        last = stage_times[-1]
+        tseep = {"times": times, "series": cols, "duration": last,
+                 "save_interval": None,
+                 "save_times": sorted({float(t) for t in stage_times[1:]
+                                       if 0.0 < t <= last}),
+                 "stage_1": None, "stage_2": None, "stability_time": last}
+        notes.append(
+            f"RS2's stage times ({', '.join(f'{t:g}' for t in stage_times)} "
+            f"{gw.get('time_units') or ''}) came across on the tseep sheet: the run "
+            f"lasts {last:g}, saves a frame at each stage time, and the stability "
+            f"analysis reads the frame at {last:g}, the last stage, the one the import "
+            f"takes")
+    if time_unit and k_factor != 1.0:
+        notes.append(
+            f"conductivities were converted from RS2's {perm} to {len_word}/{time_unit}, "
+            f"the model's Time unit from its stage times")
+    return {"seepage_bc": seepage_bc, "tseep": tseep, "time_unit": time_unit,
+            "levels": levels, "notes": notes, "loud": loud}
+
+
+def _price_from_seepage(loads, levels, domain_polygon, tseep, exit_face=()):
+    """Price RS2's ponded-water loads that take their pressure from its computed pore
+    pressure, now that the seepage model is set up.
+
+    RS2 prices such a load (``use_calculated_pwp``) at the pore pressure its
+    groundwater analysis computes along the loaded boundary. Where that boundary is
+    held at a total head H, the computed pressure there is gamma_w (H - y) below H and
+    none above. So the load is split by the head boundaries it lies on, and each part
+    is priced as a total-head ponded load at the level of the boundary under it, read
+    at the instant the stability analysis reads (the ``tseep`` stability time on a
+    transient model). A part on no head boundary (a seepage face, where the computed
+    pressure is zero, or a no-flow stretch) carries nothing, and the note says so. A
+    load that lies wholly on the seepage face (``exit_face``) carries nothing and is
+    said so plainly; one on neither a head boundary nor the seepage face is named
+    loudly, since a submerged no-flow stretch would carry water in RS2. Returns
+    ``(loads, n_priced, notes, loud)``.
+    """
+    from .seep_import import boundary_tolerance
+    tol = boundary_tolerance(domain_polygon)
+    out, priced, dry, partial, unheld, on_face, notes, loud = ([], [], [], [], [], [],
+                                                               [], [])
+    face = (LineString(list(exit_face)).buffer(tol) if len(exit_face or []) > 1
+            else None)
+    when = (f" at t = {tseep['stability_time']:g}, the instant the stability analysis "
+            f"reads" if tseep else "")
+    for load in loads:
+        verts = load.get("vertices") or []
+        if not (load.get("is_groundwater") and load.get("use_calculated_pwp")) \
+                or len(verts) < 2:
+            out.append(load)
+            continue
+        line = LineString(verts)
+        name = load.get("name") or "unnamed load"
+        pieces = []
+        for lv in levels:
+            if lv["level"] is None:
+                continue
+            c = lv["coords"]
+            run = LineString(c if len(c) > 1 else list(c) * 2)
+            ov = line.intersection(run.buffer(tol))
+            for g in getattr(ov, "geoms", [ov]):
+                if g.geom_type == "LineString" and g.length > 2 * tol:
+                    pieces.append((line.project(Point(g.coords[0])), g, lv["level"]))
+        if not pieces:
+            if face is not None and line.difference(face).length <= 2 * tol:
+                on_face.append(name)
+            else:
+                unheld.append(name)
+            continue
+        covered = sum(g.length for _s, g, _h in pieces)
+        if covered < line.length - 4 * tol * len(pieces):
+            partial.append(name)
+        n_wet = 0
+        for k, (_s, g, h) in enumerate(sorted(pieces, key=lambda t: t[0])):
+            coords = [tuple(c) for c in g.coords]
+            if h <= min(y for _x, y in coords) + tol:
+                continue
+            n_wet += 1
+            out.append(dict(load, vertices=coords, use_calculated_pwp=False,
+                            uses_piezos=False, uses_grids=False, total_head=h,
+                            name=(f"{name} (part {k + 1})" if len(pieces) > 1 else name)))
+            priced.append((name, h))
+        if not n_wet:
+            dry.append((name, max(h for _s, _g, h in pieces)))
+    if priced:
+        names = sorted({n for n, _h in priced})
+        notes.append(
+            f"RS2 prices ponded-water load(s) {', '.join(repr(n) for n in names)} from "
+            f"its computed pore pressure. Along a boundary held at a total head that "
+            f"pressure is gamma_w x (head - y), so each part of a load was priced from "
+            f"the head of the boundary under it{when} "
+            f"({', '.join(sorted({f'{h:g}' for _n, h in priced}))})")
+    if partial:
+        notes.append(
+            f"part of ponded-water load(s) {', '.join(repr(n) for n in partial)} lies on "
+            f"no head boundary (a seepage face or a no-flow stretch) and carries no load "
+            f"there; RS2's computed pressure is zero on a seepage face, and if such a "
+            f"stretch is under water, add its load by hand")
+    if dry:
+        notes.append(
+            f"RS2 prices ponded-water load(s) {', '.join(repr(n) for n, _h in dry)} from "
+            f"its computed pore pressure; the water on their boundary stands at "
+            f"{', '.join(f'{h:g}' for _n, h in dry)}{when}, below the loaded boundary, "
+            f"so they carry no water and none was imported")
+    if on_face:
+        notes.append(
+            f"ponded-water load(s) {', '.join(repr(n) for n in on_face)} lie on the "
+            f"seepage face, where RS2's computed pore pressure is zero, so they carry "
+            f"no load and none was imported")
+    if unheld:
+        loud.append(
+            f"ponded-water load(s) {', '.join(repr(n) for n in unheld)} take their "
+            f"pressure from RS2's computed pore pressure but lie on no imported head "
+            f"boundary, so nothing prices them and they were NOT imported. On a seepage "
+            f"face that pressure is zero; on a boundary under water, add the load by "
+            f"hand")
+    return out, len(priced), notes, loud
+
+
 def fez_to_slope_data(d):
     """Build an xslope ``slope_data`` from a parsed RS2 model.
 
@@ -2776,14 +3771,38 @@ def fez_to_slope_data(d):
             + ", and the file holds no pore pressure RS2 solved from it — imported as "
               "ZERO. Re-solve the seepage in xslope (material u = 'seep'), or fit a "
               "piezometric line to the grid, before solving")
-    if fe_names or (gw_type and gw_type != "Static Analysis"):
-        caveats.append(
-            f"THE FACTOR OF SAFETY WILL BE WRONG: pore pressure comes from RS2's "
-            f"'{gw_type or 'finite-element'}' finite-element groundwater analysis. The "
-            f"file holds RS2's boundary conditions and permeabilities but not its solved "
-            f"pore pressures, and the import does not set up the seepage, so pore "
-            f"pressure was imported as zero. Run the seepage analysis in xslope, or set "
-            f"a piezo line, before solving")
+    # RS2's own finite element groundwater analysis: the file holds its inputs but not
+    # its solved pore pressures, so XSLOPE's seepage model is set up from them and the
+    # materials RS2 gives that pore pressure read XSLOPE's solved field (u = 'seep').
+    fe = None
+    if fe_names and d.get("groundwater") is not None:
+        fe = _fe_groundwater(d, used, materials, polygons, domain_polygon,
+                             _FT_M if unit_system == "imperial" else 1.0,
+                             gw_file or gamma_water)
+        for num, mat in zip(used, materials):
+            if sources[num][0] == _WATER_MODE_FE:
+                mat["u"] = "seep"
+        caveats.extend(fe["notes"])
+        caveats.extend(f"THE FACTOR OF SAFETY MAY BE WRONG: {msg}" for msg in fe["loud"])
+        if grid_names:
+            caveats.append(
+                "THE FACTOR OF SAFETY MAY BE WRONG: this model takes pore pressure both "
+                "from an RS2 pore-pressure grid and from RS2's finite element "
+                "groundwater analysis. XSLOPE carries one seepage field; running the "
+                "seepage replaces the grid's field for every material with u = 'seep'")
+    elif fe_names or gw_type in _GW_FE_TYPES:
+        if fe_names:
+            caveats.append(
+                f"THE FACTOR OF SAFETY WILL BE WRONG: material(s) "
+                f"{', '.join(repr(n) for n in fe_names)} take pore pressure from RS2's "
+                f"finite element groundwater analysis, but the file holds no groundwater "
+                f"settings to set up XSLOPE's seepage model from, so pore pressure was "
+                f"imported as zero. Set up the seepage in XSLOPE, or set a piezo line, "
+                f"before solving")
+        else:
+            caveats.append(
+                f"RS2 runs a '{gw_type}' groundwater analysis in this model, but no "
+                f"material takes its pore pressure from it, so it was not imported")
     if unknown:
         caveats.append(
             "THE FACTOR OF SAFETY WILL BE WRONG: material(s) "
@@ -2887,17 +3906,26 @@ def fez_to_slope_data(d):
     # closes). Convert them — and any plain numeric normal load — to xslope dloads;
     # RS2's own load objects are authoritative (its piezo convention makes the generic
     # ground-vs-piezo synthesis wrong here). See _distributed_loads_to_dloads.
+    loads_in = d.get("distributed_loads", [])
+    n_seep_priced = 0
+    if fe is not None:
+        loads_in, n_seep_priced, seep_notes, seep_loud = _price_from_seepage(
+            loads_in, fe["levels"], domain_polygon, fe["tseep"],
+            fe["seepage_bc"]["exit_face"])
+        caveats.extend(seep_notes)
+        caveats.extend(f"THE FACTOR OF SAFETY MAY BE WRONG: {msg}" for msg in seep_loud)
     dloads, dload_dirs, dl_report = _distributed_loads_to_dloads(
-        d.get("distributed_loads", []), piezos, gamma_water,
+        loads_in, piezos, gamma_water,
         deck=d.get("traction_deck") or [], stress_scale=scale)
     n_water = dl_report["water"] + dl_report["water_head"]
+    n_head = dl_report["water_head"] - n_seep_priced
     if n_water:
         caveats.append(
             f"{n_water} RS2 ponded-water load(s) were imported as distributed loads (the "
             f"water pressure gamma_w*depth on the submerged boundary, up to "
             f"{dl_report['peak']:.1f} at the deepest point"
-            + (f"; {dl_report['water_head']} of them given in RS2 as a total head, "
-               f"priced as gamma_w x (head - y)" if dl_report["water_head"] else "")
+            + (f"; {n_head} of them given in RS2 as a total head, "
+               f"priced as gamma_w x (head - y)" if n_head > 0 else "")
             + ") — RS2 stores these explicitly, so they are carried")
     staged = [ld.get("name") or "unnamed load" for ld in d.get("distributed_loads", [])
               if ld.get("is_staged")]
@@ -3052,12 +4080,11 @@ def fez_to_slope_data(d):
         # Persist RS2's declared unit system. _detect_units returns "metric"/"imperial"/
         # "unknown"; the normalizer folds "metric" -> "si" and "unknown" -> None (an
         # RFCunits string with no tag stays unlabeled, matching the caveat already added
-        # above). time_unit stays None: RS2's TimeUnit governs staging, and its
-        # permeability is pinned separately to m/s or ft/s -- but xslope imports SOLVED
-        # results here, not raw conductivity, so no time-bearing quantity we ingest
-        # carries a declared time base (units plan phase 2, sec 2d).
+        # above). time_unit is set only where the import carries a time-bearing
+        # quantity: the conductivities and stage times of a finite element groundwater
+        # analysis, in RS2's stage time unit (see _fe_groundwater). Otherwise None.
         "unit_system": normalize_unit_system(unit_system),
-        "time_unit": None,
+        "time_unit": fe["time_unit"] if fe is not None else None,
         "gamma_water": gamma_water,
         "tcrack_depth": 0.0,
         "tcrack_water": 0.0,
@@ -3093,7 +4120,8 @@ def fez_to_slope_data(d):
         "pile_lines": [],
         "joint_lines": joint_lines,
         "line_loads": line_loads,
-        "seepage_bc": {"specified_heads": [], "specified_fluxes": [], "exit_face": []},
+        "seepage_bc": (fe["seepage_bc"] if fe is not None else
+                       {"specified_heads": [], "specified_fluxes": [], "exit_face": []}),
         "seepage_bc2": {"specified_heads": [], "specified_fluxes": [], "exit_face": []},
         "has_seepage_bc2": False,
         "mesh": seep_mesh,
@@ -3110,6 +4138,8 @@ def fez_to_slope_data(d):
     # ground against piezo would invent a plateau of water the model never had. Auto
     # mode would therefore be wrong here, not merely redundant: the vendor's own load
     # object is authoritative, and the import keeps it, with Water loads = manual.
+    if fe is not None and fe["tseep"] is not None:
+        slope_data["tseep"] = fe["tseep"]
     cell = main_sheet_cell("water_loads")
     if n_water:
         caveats.append(
@@ -3157,7 +4187,9 @@ def import_fez(path, template, out_path):
     A pore-pressure FIELD (a grid's pore pressure as RS2 solved it on its mesh) does
     not fit in a spreadsheet, so it is written beside the .xlsx as the two files xslope
     reads it from, ``<name>_mesh.json`` and ``<name>_seep.csv``, as the GeoStudio import
-    does (:func:`xslope.geostudio.import_gsz`).
+    does (:func:`xslope.geostudio.import_gsz`). A finite element groundwater analysis
+    writes no field: its seepage model goes on the ``seep bc`` and ``tseep`` sheets and
+    the materials' seepage columns, and the seepage is run from the workbook.
     """
     from .fileio import save_slope_data_to_xlsx
     from .mesh import export_mesh_to_json

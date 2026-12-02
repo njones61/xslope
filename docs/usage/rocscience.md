@@ -485,6 +485,7 @@ method or with XSLOPE's own
 | Unsaturated φ<sup>b</sup>, where RS2's unsaturated option is on | `phi_b`, with `s_cap` left blank |
 | Piezometric line, on the materials that use it | Piezometric line, with `u = piezo` on those materials; Type `piezo` or `phreatic` from RS2's setting |
 | r<sub>u</sub>, per material | `u = ru`, with the same value |
+| A finite element groundwater analysis, steady or transient | XSLOPE's own seepage model, with `u = seep`, see [Water and loads](#water-and-loads) |
 | Ponded-water loads, on a piezometric line or given as a total head | Distributed loads, see [Water and loads](#water-and-loads) |
 | Normal and vertical distributed loads | Distributed loads with the same Direction |
 | Line loads | Line loads (lloads), where RS2's solved forces confirm the direction |
@@ -518,7 +519,7 @@ imports by its own source:
 | r<sub>u</sub> | `u = ru`, with RS2's value |
 | None | Dry |
 | Pore pressure or total head grid | `u = seep`, on the pore pressure RS2 solved from the grid, see below |
-| Finite element groundwater analysis, steady or transient | Zero pore pressure, with a warning |
+| Finite element groundwater analysis, steady or transient | `u = seep`, on XSLOPE's own seepage model set up from RS2's, see below |
 
 XSLOPE carries one piezometric line; when materials use several, the first is imported
 and the notes say so. RS2 can reduce the pressure below the line by cos²θ for each
@@ -535,6 +536,70 @@ reads it from; keep the three files together. A finite element run uses RS2's me
 the field belongs to it. A file that holds no solved field imports the grid's materials
 dry, with a warning.
 
+**Finite element groundwater.** RS2 solves its own groundwater analysis, and its file
+holds the analysis's inputs but not its solved pore pressures. The import sets up
+XSLOPE's seepage model from those inputs, and the materials that take their pore
+pressure from the analysis get `u = seep`:
+
+| RS2 | XSLOPE |
+|---|---|
+| Total head on boundary nodes | A head boundary on the [seep bc](input_template.md#worksheet-seep-bc) sheet, drawn along the model's boundary over the nodes that carry it; a head on a single node is a head at that one point, which the mesh holds at one node, as RS2 does |
+| Total head on nodes of a zone edge inside the model, such as a drain's top | A head boundary drawn along that edge |
+| A total head that changes between stages, or follows a time function, in a transient analysis | A head boundary whose value names a time series on the tseep sheet; a reservoir boundary when the function checks node elevation |
+| Unknown (P = 0 or Q = 0) on boundary edges, RS2's seepage face | The exit face |
+| Saturated conductivity, K2/K1 and K1 angle | k1, k2 and alpha, in the model's length per time unit |
+| Coefficient of volume compressibility m<sub>v</sub> | S<sub>s</sub> = γ<sub>w</sub> m<sub>v</sub> |
+| Saturated water content less the residual | S<sub>y</sub> |
+| van Genuchten or Gardner conductivity | The same law with the same parameters; a Gardner material's drainage band h<sub>0</sub> comes from its water-content table, or is a named stand-in where it has none |
+| A user-defined conductivity table | The XSLOPE law that fits it best, by least squares in log<sub>10</sub> k<sub>r</sub>, over the table up to the model's height |
+| The built-in Simple curve | A stand-in: the linear front with k<sub>r0</sub> = 0.1 at h<sub>0</sub> = −1 m (−3.28 ft) |
+| Stage times | The tseep sheet: the run lasts to the last stage, saves a frame at each stage, and the stability analysis reads the last stage |
+
+The rest of the boundary is no-flow, as it is in RS2. The model's **Time** unit is RS2's
+stage time unit, and the conductivities are converted into it. A steady analysis takes
+the boundary conditions of the last stage, the stage the import takes the model from.
+
+The seepage has not been run when the model arrives. In Studio, build a mesh
+(six-noded triangles, the default) and run the seepage analysis, then run the stability
+analysis; until the seepage has run, the stability run's checks stop it with *takes
+pore pressure from a seepage solution (u = seep), but this model carries no mesh*. In
+Python, mesh the model and call `run_seepage_analysis`, or `run_transient_seepage` for
+a transient model, and stage the field before the stability run.
+
+RS2 builds its Simple unsaturated curve from the soil type and saves no parameters for
+it. Rocscience describes only its General soil type, as falling about one order of
+magnitude over the first suctions and constant beyond, so the curve imports as a
+stand-in, and the note says so. The stand-in matters where much of the flow passes
+above the water table, and to how fast a transient model drains; if you know the curve,
+enter it on the mat sheet.
+
+A note that begins *THE FACTOR OF SAFETY MAY BE WRONG* names each of these:
+
+- a boundary condition type with no XSLOPE equivalent, such as an infiltration, and a
+  nodal condition a later stage adds or removes. That part of the boundary comes
+  across as no-flow;
+- a condition on a node inside a zone, away from every zone edge, which is not
+  imported;
+- a seepage face in more than one piece. The seep bc sheet holds one exit face, so the
+  piece that reaches lowest, where water leaves, is imported, and the others come
+  across as no-flow;
+- a seepage face that a later stage removes while no head holds its nodes, or that
+  appears only in a later stage. The exit face lasts the whole run, so it can let
+  water out where RS2 does not;
+- a conductivity model the import does not read, and an RS2 setting it does not read
+  (a boundary condition's seepage or pressure limits, an m<sub>v</sub> option) that
+  differs from RS2's default;
+- a model with no seepage face at all. XSLOPE's seepage solver treats a boundary set
+  with no exit face as confined flow, with saturated conductivity everywhere, where RS2
+  solves the same model saturated and unsaturated, so the pore pressures above the
+  water table differ.
+
+A seepage face that a later stage removes where a head holds its nodes from then on
+changes nothing, since the head takes precedence there, and a plain note says so. A
+model whose head boundaries all hold one level, with no seepage face below that
+level, is a still water table; XSLOPE's seepage checks refuse a boundary set that
+drives no flow, and a note says so.
+
 The warnings begin *THE FACTOR OF SAFETY WILL BE WRONG*, because missing pore pressure
 makes the factor of safety too high: run the seepage in XSLOPE or set a piezometric
 line before solving. The r<sub>u</sub> note asks you to check that
@@ -549,8 +614,14 @@ set to `manual` ([Standing water in the two programs](#standing-water-in-the-two
 The note reads, for example, *2 RS2 ponded-water load(s) were imported as distributed
 loads (the water pressure gamma_w*depth on the submerged boundary, up to 9.8 at the
 deepest point; 2 of them given in RS2 as a total head, priced as gamma_w x (head - y))*.
-A ponded-water load priced from a grid or from the computed pore pressure is not
-imported, and the note names it.
+A ponded-water load priced from RS2's computed pore pressure is split by the head
+boundaries it lies on, and each part takes the head of the boundary under it, the
+pressure RS2 computes there, read at the stability time in a transient model. A part
+on the seepage face carries nothing, since the computed pressure is zero there, and a
+load the water has drained from by then carries nothing. A part on no head boundary
+and no seepage face is not imported, with a loud note, since RS2 would load it where
+the boundary is under water. A ponded-water load priced from a grid is not imported,
+and the note names it.
 
 **Other distributed loads.** A *normal* load imports with Direction `normal`,
 perpendicular to the boundary, and a *vertical* load with Direction `vertical`. A
@@ -704,8 +775,10 @@ check it.
 - **Liners other than geotextiles** (beams, cables and composite liners), and bolts
   other than fully bonded ones. Until you enter them by hand, the factor of safety will
   be lower than RS2's.
-- **Pore pressure from a finite element groundwater analysis**, and the ponded-water
-  loads priced from it or from a grid, as described above.
+- **RS2's solved groundwater pore pressures**, which the file does not hold. XSLOPE
+  solves its own seepage model instead, as described above. Groundwater boundary
+  conditions with no XSLOPE equivalent, and ponded-water loads priced from a grid, do
+  not come across.
 - **Distributed loads with no XSLOPE equivalent**, and line loads whose direction RS2's
   solved forces do not confirm.
 - **Load stages.** A staged load imports with its first magnitude.
@@ -742,9 +815,10 @@ The notes are the record of what the import changed or left out:
 
 | A note that… | Means |
 |---|---|
-| Begins *THE FACTOR OF SAFETY WILL BE WRONG* or *MAY BE WRONG* | A water source did not cross, and pore pressure was set to zero, or it crossed only as a water table. Check the water before solving |
+| Begins *THE FACTOR OF SAFETY WILL BE WRONG* or *MAY BE WRONG* | A water source did not cross, or crossed only in part: pore pressure was set to zero, it crossed only as a water table, or part of a groundwater boundary came across as no-flow. Check the water before solving |
 | Begins *no failure surface was imported* | Add circles or a non-circular surface before a limit equilibrium run |
 | Says something was *NOT imported* | Supports, loads, joints or analysis settings to add by hand if the analysis needs them; the note says which way the factor of safety moves without them |
+| Says a curve is a *STAND-IN* | RS2's Simple unsaturated curve, which the file holds no parameters for; the note gives the curve used |
 | Says something was imported *APPROXIMATELY* | A Slide2 weak layer, RSPile pile, search window or transient water table, or an RS2 pore pressure grid, Drucker-Prager strength or bolt, that came across in a simpler form; the note says what differs |
 | Says a strength is *NOT the same strength*, or came across with *NO STRENGTH* | Set that material's strength by hand |
 | Names the water-load mode, the analysis methods, the SSR settings, the stages or the unit system | Information about the imported model |

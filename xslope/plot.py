@@ -1974,7 +1974,7 @@ def plot_seepage_bc_lines(ax, slope_data, style=None):
 
         for i, sh in enumerate(specified_heads):
             coords = sh.get("coords") or []
-            if len(coords) < 2:
+            if not coords:
                 continue
 
             xs, ys = zip(*coords)
@@ -1982,9 +1982,12 @@ def plot_seepage_bc_lines(ax, slope_data, style=None):
             line_color = reservoir_color if is_reservoir else head_line_color
             line_label = ("Reservoir Boundary" if is_reservoir
                           else "Specified Head Line") + label_suffix
+            # A head held at a single point has no line to draw: a dot marks it.
             ax.plot(
                 xs, ys,
                 color=line_color, linewidth=head_lw, linestyle=head_ls,
+                marker="o" if len(coords) == 1 else None,
+                markersize=2.5 * head_lw,
                 label=_once(line_label),
             )
 

@@ -41,14 +41,25 @@ def _min_distance_to_polyline(points, polyline):
 
     For each segment of the polyline, projects all points onto the segment
     and computes the clamped distance. Returns the minimum over all segments.
+
+    A polyline of one vertex, or a segment of zero length, is a POINT, and the
+    distance to it is the distance to that point: a boundary condition held at a
+    single point binds the mesh node there (the mesher puts one there, see
+    ``xslope.mesh.add_seep_bc_points_to_polygons``). Skipping it, as this once did,
+    bound nothing and dropped the condition silently.
     """
+    polyline = np.asarray(polyline, dtype=float).reshape(-1, 2)
     dists = np.full(len(points), np.inf)
+    if len(polyline) == 1:
+        return np.linalg.norm(points - polyline[0], axis=1)
     for i in range(len(polyline) - 1):
         a = polyline[i]
         b = polyline[i + 1]
         ab = b - a
         ab_sq = np.dot(ab, ab)
         if ab_sq < 1e-30:
+            d = np.linalg.norm(points - a, axis=1)
+            np.minimum(dists, d, out=dists)
             continue
         # Project each point onto segment ab, clamped to [0, 1]
         ap = points - a
@@ -517,7 +528,8 @@ def build_seep_data(mesh, slope_data, seep_bc=1, check_inputs=True):
         # types bake the same plain Dirichlet.
         kind = str(bc.get("kind", "head")).strip().lower()
 
-        if len(coords) < 2:
+        # A head may be held at a single point: it binds the one mesh node there.
+        if len(coords) < 1:
             continue
 
         # Compute min distance from each node to any segment of the BC line

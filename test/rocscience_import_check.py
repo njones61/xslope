@@ -68,6 +68,29 @@ it, on that file too:
        beside the input file (#009 against the hand-built RS2-9 field).
    B19. A PONDED LOAD across its piezometric line, RS2'S COLORS (Tutorial 29's equal
        its Slide2 model's), and RS2's SRF settings left out of the SSRM bracket.
+  RS2, finite element groundwater (decision 844a: the seepage model is set up, where
+  it once imported as zero pore pressure)
+   B20. A STEADY ANALYSIS: u = 'seep', head boundaries and the exit face along the
+       boundary from RS2's nodes and edges, conductivity, anisotropy, storage, a
+       user-defined table fitted, the Simple curve a named stand-in, the Time unit, and
+       a computed-pore-pressure ponded load priced from its head boundary.
+   B21. A TRANSIENT ANALYSIS: a time function checking node elevation as a reservoir
+       series on the tseep sheet, the run to the last stage and its stability time, and
+       a ponded load read at that instant (none once the water has gone).
+   B22. LOUD NOTES for what cannot cross: an infiltration edge, a condition removed in a
+       later stage, an unread conductivity model, missing conductivities, and a model
+       with no seepage face, which XSLOPE solves confined.
+   B23. All of it through import_fez's .xlsx and the loader, into the state of an
+       unsolved seepage workbook.
+   B24. Rocscience's own #071 (Slide2 import) and #102 at 60 h.
+   B25. The still-water note only where preflight refuses; a HEAD ON ONE NODE as a head
+       at that one point, which preflight takes and the mesh holds at one node, with no
+       sliver; coincident nodes; a log-spaced conductivity table.
+   B26. A seepage face in pieces keeps the lowest; stage changes to its edges.
+   B27. A ponded load across two head boundaries; a head on an internal zone edge.
+   B28. Stage history of elevation-checked functions, unread settings, Gardner h0.
+   B29. Rocscience's own groundwater #004, whose drain toe RS2 holds at one node: one
+       node held at (21.9, 0), no sliver, and preflight takes it.
 
 Rocscience's files are their copyrighted material and are not in this repository. The
 checks that read them look for the local copy under ``ROC_DOWNLOADS`` and skip cleanly
@@ -2078,6 +2101,658 @@ def check_rs2_water_colors_srf():
     return fails
 
 
+# --------------------------------------------------------------------------------------
+# RS2, finite element groundwater (decision 844a): the seepage model is set up
+# --------------------------------------------------------------------------------------
+
+# The fixture's boundary is (0,0)-(40,0)-(40,18)-(20,18)-(0,9), soilA above y = 4.5 and
+# soilB below. These are the mesh nodes RS2 attaches its conditions to: the left side
+# and the base, the right side, the crest and the face.
+_FE_NODES = """
+nodes:  total: 14
+1 x: 0 y: 0
+2 x: 0 y: 3
+3 x: 0 y: 6
+4 x: 0 y: 9
+5 x: 10 y: 13.5
+6 x: 20 y: 18
+7 x: 30 y: 18
+8 x: 40 y: 18
+9 x: 40 y: 12
+10 x: 40 y: 6
+11 x: 40 y: 0
+12 x: 30 y: 0
+13 x: 20 y: 0
+14 x: 10 y: 0
+"""
+
+_FE_MATERIALS = """
+newmaterialsprop 1 start:
+  iStaticWaterMode: 0
+  piezo_to_use: 0
+newmaterialsprop 1 end:
+newmaterialsprop 2 start:
+  iStaticWaterMode: 0
+  piezo_to_use: 0
+newmaterialsprop 2 end:
+
+groundwater_material_properties:
+ gw_mode: 0  condy: 0.5 kangle: 10  SK: 1e-06 stype: General  wc: 0.3 res_wc: 0.05 use_mv: 3 mv: 0.001
+ gw_mode: 4  condy: 1 kangle: 0  gw_user_index: 0  wc: 0.4 res_wc: 0 use_mv: 3 mv: 0.0005
+
+user defined groundwater function start:
+  function_name: "Clay table"
+  function_index: 0
+  function_points start:
+    dpoint array start:
+      num points: 3
+      0: 0, 2e-06
+      1: 9.81, 2e-07
+      2: 98.1, 2e-08
+    dpoint array end:
+  function_points end:
+  function_wc_points start:
+    dpoint array start:
+      num points: 2
+      0: 0, 0.4
+      1: 100, 0.1
+    dpoint array end:
+  function_wc_points end:
+  function_id: 0
+user defined groundwater function end:
+
+stages and time:
+  stage time units: "hours"
+  metric permeability: "meters/second"
+  imperial permeability: "feet/second"
+  num stages: {n_stages}
+{stages}
+"""
+
+
+def _fe_node(i, nid, typ="total head", val=0, fn=-1, seep="no"):
+    return (f"      node {i} start:\n        id: {nid}\n        type: \"{typ}\"\n"
+            f"        val: {val}\n        seep: {seep}\n        time_fn_id: {fn}\n"
+            f"      node {i} end:\n")
+
+
+def _fe_edge(i, a, b, typ="unknown seepage"):
+    return (f"      edge {i} start:\n        node head: {a}\n        node tail: {b}\n"
+            f"        type: \"{typ}\"\n        val: 0\n        time_fn_id: -1\n"
+            f"      edge {i} end:\n")
+
+
+def _fe_bcs(stage_nodes, stage_edges):
+    """A ``groundwater boundary conditions`` block from per-stage lists."""
+    out = ["groundwater boundary conditions start:\n  nodal GWBCs start:\n"]
+    for k, nodes in enumerate(stage_nodes, 1):
+        out.append(f"    stage #{k} start:\n      num nodes changed: {len(nodes)}\n")
+        out += [_fe_node(i, *n) for i, n in enumerate(nodes)]
+        out.append(f"    stage #{k} end:\n")
+    out.append("  nodal GWBCs end:\n  edge GWBCs start:\n")
+    for k, edges in enumerate(stage_edges, 1):
+        out.append(f"    stage #{k} start:\n      num edges changed: {len(edges)}\n")
+        out += [_fe_edge(i, *e) for i, e in enumerate(edges)]
+        out.append(f"    stage #{k} end:\n")
+    out.append("  edge GWBCs end:\ngroundwater boundary conditions end:\n")
+    return "".join(out)
+
+
+# Right side held at 15 (nodes 9-11), left side and its base corner at 6 (1-3), and
+# the face and the left side above the water a seepage face (edges 3-4, 4-5, 5-6).
+_FE_STEADY_NODES = [[(11, "total head", 15), (10, "total head", 15),
+                     (9, "total head", 15), (1, "total head", 6), (2, "total head", 6),
+                     (3, "total head", 6)]]
+_FE_EXIT = [[(3, 4), (4, 5), (5, 6)]]
+
+_FE_DRAWDOWN = """
+user defined transient function start:
+  function_name: "Drawdown"
+  function_type: 2
+  function_id: 1
+  function_index: 0
+  function_elevcheck: yes
+  function_points start:
+    dpoint array start:
+      num points: 2
+      0: 0, 15
+      1: 10, 8
+    dpoint array end:
+  function_points end:
+user defined transient function end:
+"""
+
+
+def _write_fe_fez(td, stem, transient=False, nodes=None, edges=None, extra="",
+                  calc_pwp=True, more_nodes="", more_replace=()):
+    """The synthetic model with an RS2 finite element groundwater analysis: steady, or
+    transient (stage 2 at 50 hours, where the right side follows the Drawdown
+    function). Its left-side ponded load takes its pressure from RS2's computed pore
+    pressure."""
+    if transient:
+        stages = ("  stage 1 start:\n    time: 0\n  stage 1 end:\n"
+                  "  stage 2 start:\n    time: 50\n  stage 2 end:\n")
+        nodes = nodes or _FE_STEADY_NODES + [[(11, "time total head", 15, 1),
+                                              (10, "time total head", 15, 1),
+                                              (9, "time total head", 15, 1)]]
+        edges = edges or _FE_EXIT + [[]]
+        gw = ('  gw_type: "Transient"\n  pore_fluid_uw: 9.81\n'
+              '  transientInitialMethod start:\n'
+              '    stage 1 initial method: "Finite Element Analysis"\n'
+              '    stage 2 initial method: "Transient"\n'
+              '  transientInitialMethod end:')
+    else:
+        stages = "  stage 1 start:\n    time: 0\n  stage 1 end:\n"
+        nodes = nodes or _FE_STEADY_NODES
+        edges = edges or _FE_EXIT
+        gw = '  gw_type: "Finite Element Analysis"\n  pore_fluid_uw: 9.81'
+    text = (_FE_MATERIALS.replace("{n_stages}", str(2 if transient else 1))
+            .replace("{stages}", stages)
+            + _FE_NODES.rstrip("\n") + "\n" + more_nodes + "\n"
+            + (_FE_DRAWDOWN if transient else "") + _fe_bcs(nodes, edges) + extra)
+    replace = [('  gw_type: "Static Analysis"', gw),
+               ("material piezos:\n 1\n 1", "material piezos:\n 0\n 0")]
+    if calc_pwp:
+        replace.append(("      use_calculated_pwp: no", "      use_calculated_pwp: yes"))
+    # A replacement in the groundwater part is made here; the rest go to the base model.
+    for old, new in more_replace:
+        if old in text:
+            text = text.replace(old, new)
+        else:
+            replace.append((old, new))
+    return _write_fez_x(td, stem, text, replace=replace)
+
+
+def _bc_on(coords, *points, tol=1e-6):
+    from shapely.geometry import LineString, Point
+    line = LineString(coords if len(coords) > 1 else list(coords) * 2)
+    return all(line.distance(Point(p)) <= tol for p in points)
+
+
+def check_rs2_fe_steady():
+    """B20. A steady finite element groundwater analysis sets up the seepage model:
+    u = 'seep', each head boundary and the exit face as polylines along the boundary,
+    each material's conductivity, anisotropy, storage and unsaturated curve (a
+    user-defined table fitted, the Simple curve a named stand-in), the time base from
+    the stage times, and the computed-pore-pressure ponded load priced from its head
+    boundary. No loud caveat for anything that came across."""
+    fails = []
+    with tempfile.TemporaryDirectory() as td:
+        _, (sd, cav) = _fez(_write_fe_fez(td, "fe"))
+    if [m["u"] for m in sd["materials"]] != ["seep", "seep"]:
+        fails.append(f"materials took u = {[m['u'] for m in sd['materials']]}, "
+                     f"expected seep")
+    heads = sd["seepage_bc"]["specified_heads"]
+    got = sorted((h["head"], h["kind"]) for h in heads)
+    if got != [(6.0, "head"), (15.0, "head")]:
+        fails.append(f"head boundaries {got}, expected 6 and 15")
+    else:
+        right = next(h for h in heads if h["head"] == 15.0)["coords"]
+        left = next(h for h in heads if h["head"] == 6.0)["coords"]
+        if not _bc_on(right, (40, 0), (40, 6), (40, 12)) or _bc_on(right, (40, 18)):
+            fails.append(f"the 15 boundary runs {right}, expected x = 40 from 0 to 12")
+        if not _bc_on(left, (0, 0), (0, 6)) or _bc_on(left, (0, 9)):
+            fails.append(f"the 6 boundary runs {left}, expected x = 0 from 0 to 6")
+    ef = sd["seepage_bc"]["exit_face"]
+    if not ef or not _bc_on(ef, (0, 6), (0, 9), (10, 13.5), (20, 18)) or \
+            _bc_on(ef, (30, 18)):
+        fails.append(f"the exit face runs {ef}, expected (0, 6) up the face to (20, 18)")
+    a, b = sd["materials"]
+    if sd.get("time_unit") != "hr":
+        fails.append(f"Time unit {sd.get('time_unit')!r}, expected 'hr' from the stage "
+                     f"times")
+    if not (_close(a["k1"], 1e-6 * 3600) and _close(a["k2"], 0.5e-6 * 3600)
+            and a["alpha"] == 10.0):
+        fails.append(f"soilA k1/k2/angle {a['k1']}/{a['k2']}/{a['alpha']}, expected "
+                     f"0.0036 / 0.0018 m/hr at 10 degrees")
+    if not (_close(a["Ss"], 9.81 * 0.001) and _close(a["Sy"], 0.25)):
+        fails.append(f"soilA Ss/Sy {a['Ss']}/{a['Sy']}, expected 9.81 m_v and wc - res")
+    if (a["unsat"], a["kr0"], a["h0"]) != ("lf", 0.1, -1.0) or \
+            not _has(cav, "soilA", "Simple", "STAND-IN"):
+        fails.append(f"soilA's Simple curve came across as {a['unsat']} "
+                     f"{a['kr0']}/{a['h0']} without its stand-in note")
+    # The table falls one decade per metre of suction (9.81 kPa) over 0-10 m.
+    if not _close(b["k1"], 2e-6 * 3600) or b["unsat"] not in ("vg", "gard", "lf") or \
+            not _has(cav, "soilB", "Clay table", "fitted"):
+        fails.append(f"soilB's table came across as k1 {b['k1']}, {b['unsat']}")
+    else:
+        from xslope.seep import kr_relative
+        model = {"lf": 0, "vg": 1, "gard": 2}[b["unsat"]]
+        kr1 = kr_relative(-1.0, b["kr0"], b["h0"], b["vg_a"], b["vg_n"], model=model)
+        if not 0.05 < kr1 < 0.2:
+            fails.append(f"soilB's fitted curve reads kr = {kr1:.3g} at 1 m of suction "
+                         f"against the table's 0.1")
+    if not _close(b["Sy"], 0.3):
+        fails.append(f"soilB Sy {b['Sy']}, expected the table's 0.4 - 0.1")
+    blocks = sd["dloads"]
+    if len(blocks) != 1 or not _close(max(p["Normal"] for p in blocks[0]),
+                                      9.81 * 1.5, 1e-3):
+        fails.append(f"the computed-pore-pressure ponded load was priced {blocks}, "
+                     f"expected gamma_w (6 - y) down to y = 4.5")
+    if any("WRONG" in c for c in cav):
+        fails.append("a loud caveat remained: "
+                     + next(c for c in cav if "WRONG" in c)[:160])
+    if not _has(cav, "steady finite element groundwater", "seepage model", "u = 'seep'"):
+        fails.append("the seepage model was not described in the notes")
+    if sd.get("tseep") is not None:
+        fails.append("a steady analysis carried a tseep sheet")
+    return fails
+
+
+def check_rs2_fe_transient():
+    """B21. A transient analysis: the time function's boundary becomes a reservoir
+    series on the tseep sheet (RS2 checks node elevation), the run lasts to the last
+    stage and the stability analysis reads it; a ponded load priced from the computed
+    pore pressure is read at that instant."""
+    fails = []
+    with tempfile.TemporaryDirectory() as td:
+        _, (sd, cav) = _fez(_write_fe_fez(td, "tr", transient=True))
+    heads = sd["seepage_bc"]["specified_heads"]
+    series = [h for h in heads if isinstance(h["head"], str)]
+    ts = sd.get("tseep") or {}
+    if len(series) != 1 or series[0]["kind"] != "reservoir" or \
+            not _bc_on(series[0]["coords"], (40, 0), (40, 12)):
+        fails.append(f"the drawdown boundary came across as {heads}")
+    else:
+        name = series[0]["head"]
+        col = ts.get("series", {}).get(name)
+        pairs = [(t, v) for t, v in zip(ts.get("times", []), col or []) if v is not None]
+        if pairs[:2] != [(0.0, 15.0), (10.0, 8.0)] or pairs[-1] != (50.0, 8.0):
+            fails.append(f"series {name!r} is {pairs}, expected 15 at 0, 8 from 10 on")
+    if (ts.get("duration"), ts.get("stability_time"), ts.get("save_times")) != \
+            (50.0, 50.0, [50.0]):
+        fails.append(f"tseep controls {ts.get('duration')}/{ts.get('stability_time')}/"
+                     f"{ts.get('save_times')}, expected 50 / 50 / [50]")
+    # The left side stays at 6 throughout, so the ponded load is the same at t = 50.
+    if len(sd["dloads"]) != 1:
+        fails.append(f"the ponded load was priced {sd['dloads']}")
+    if not _has(cav, "reservoir boundary") or not _has(cav, "stage times", "tseep"):
+        fails.append("the reservoir series and the stage times were not described")
+    if any("WRONG" in c for c in cav):
+        fails.append("a loud caveat remained: "
+                     + next(c for c in cav if "WRONG" in c)[:160])
+    # The ponded side drawn down below the loaded boundary (to 3, under its lowest
+    # point at y = 4.5) by the stability time: a load with no water left.
+    empty = _FE_DRAWDOWN.replace('"Drawdown"', '"Empty"').replace(
+        "function_id: 1", "function_id: 2").replace("0: 0, 15", "0: 0, 6").replace(
+        "1: 10, 8", "1: 10, 3")
+    with tempfile.TemporaryDirectory() as td:
+        nodes = _FE_STEADY_NODES + [[(1, "time total head", 6, 2),
+                                     (2, "time total head", 6, 2),
+                                     (3, "time total head", 6, 2)]]
+        _, (sd2, cav2) = _fez(_write_fe_fez(td, "dry", transient=True, nodes=nodes,
+                                            extra=empty))
+    if sd2["dloads"] or not _has(cav2, "carry no water"):
+        fails.append("a computed-pore-pressure load above the water at the stability "
+                     "time was imported, or not described")
+    return fails
+
+
+def check_rs2_fe_loud():
+    """B22. What cannot come across says so loudly, and is never read as dry: a
+    boundary condition type with no XSLOPE equivalent, one removed in a later stage, a
+    conductivity model this does not read, and a model whose seepage settings are
+    absent."""
+    fails = []
+    with tempfile.TemporaryDirectory() as td:
+        edges = [_FE_EXIT[0] + [(7, 8, "norm infilt")]]
+        _, (_, cav) = _fez(_write_fe_fez(td, "infilt", edges=edges))
+        if not _has(cav, "MAY BE WRONG", "'norm infilt'", "NOT imported"):
+            fails.append("an infiltration edge was not reported loudly")
+        _, (_, cav) = _fez(_write_fe_fez(td, "noexit", edges=[[(7, 8, "none")]]))
+        if not _has(cav, "MAY BE WRONG", "no seepage face", "confined"):
+            fails.append("a model with no seepage face was not reported as solved "
+                         "confined")
+        nodes = _FE_STEADY_NODES + [[(1, "none", 0), (2, "none", 0), (3, "none", 0)]]
+        _, (sd, cav) = _fez(_write_fe_fez(td, "removed", transient=True, nodes=nodes))
+        if not _has(cav, "MAY BE WRONG", "removed in a later stage"):
+            fails.append("a condition removed in a later stage was not reported loudly")
+        path = _write_fe_fez(td, "mode9")
+        with zipfile.ZipFile(path) as zf:
+            text = zf.read("mode9.fea").decode("latin-1")
+        with zipfile.ZipFile(path, "w") as zf:
+            zf.writestr("mode9.fea", text.replace(" gw_mode: 0  condy: 0.5",
+                                                  " gw_mode: 9  condy: 0.5"))
+        _, (sd, cav) = _fez(path)
+        if not _has(cav, "MAY BE WRONG", "soilA", "code 9"):
+            fails.append("an unread conductivity model was not reported loudly")
+        if sd["materials"][0]["u"] != "seep":
+            fails.append("a material with an unread conductivity model lost u = 'seep'")
+        # Groundwater settings with no conductivities and no boundary conditions: the
+        # materials still read the seepage (u = 'seep'), and the notes say what is
+        # missing, never a silent dry.
+        _, (sd, cav) = _fez(_write_fez_x(td, "bare", _FE_MATERIALS.split(
+            "groundwater_material_properties")[0], replace=(
+            ('  gw_type: "Static Analysis"', '  gw_type: "Finite Element Analysis"'),
+            ("material piezos:\n 1\n 1", "material piezos:\n 0\n 0"))))
+        if [m["u"] for m in sd["materials"]] != ["seep", "seep"] or \
+                sd["seepage_bc"]["specified_heads"]:
+            fails.append(f"a model with no boundary conditions came across with u = "
+                         f"{[m['u'] for m in sd['materials']]}")
+        if not _has(cav, "no boundary conditions") or \
+                not _has(cav, "MAY BE WRONG", "no RS2 groundwater properties"):
+            fails.append("a seepage model with no boundary conditions and no "
+                         "conductivities was not described loudly")
+    return fails
+
+
+def check_rs2_fe_round_trip():
+    """B23. The seepage model, the tseep sheet and the Time unit survive import_fez's
+    .xlsx and the loader, and the reloaded model is the unsolved seepage model a
+    native workbook would be: preflight asks for a seepage solution before a limit
+    equilibrium run, and finds nothing to refuse in the seepage run itself."""
+    from xslope.fileio import load_slope_data
+    from xslope.rs2 import import_fez
+    from xslope.preflight import preflight
+    fails = []
+    with tempfile.TemporaryDirectory() as td:
+        path = _write_fe_fez(td, "rt", transient=True)
+        out = os.path.join(td, "rt.xlsx")
+        _quiet(import_fez, path, None, out)
+        back = _quiet(load_slope_data, out)
+    heads = back["seepage_bc"]["specified_heads"]
+    if sorted(str(h["head"]) for h in heads) != ["6.0", "Drawdown"] or \
+            next(h for h in heads if h["head"] == "Drawdown")["kind"] != "reservoir":
+        fails.append(f"head boundaries came back {[(h['head'], h['kind']) for h in heads]}")
+    if not back["seepage_bc"]["exit_face"]:
+        fails.append("the exit face did not come back")
+    ts = back.get("tseep") or {}
+    if ts.get("stability_time") != 50.0 or "Drawdown" not in ts.get("series", {}):
+        fails.append(f"the tseep sheet came back {ts}")
+    if back.get("time_unit") != "hr" or [m["u"] for m in back["materials"]] != ["seep"] * 2:
+        fails.append(f"Time unit / u came back {back.get('time_unit')!r} / "
+                     f"{[m['u'] for m in back['materials']]}")
+    rule_ids = [f.rule_id for f in preflight(back, "lem").errors]
+    if "seep_field.missing" not in rule_ids:
+        fails.append(f"preflight did not ask for the seepage solution: {rule_ids}")
+    report = preflight(back, "tseep")
+    bad = [f.rule_id for f in report.errors]
+    if bad:
+        fails.append(f"preflight refuses the imported seepage run: {bad}")
+    # Warnings count too: a Gardner material once arrived with h0 = 0, an empty
+    # drainage band, which preflight only warns about.
+    warned = sorted({f.rule_id for f in report.warnings})
+    if warned:
+        fails.append(f"preflight warns about the imported seepage run: {warned}")
+    return fails
+
+
+def check_rs2_fe_vendor():
+    """B24. Rocscience's own finite element groundwater models: Duncan and Wright's
+    slope (#071, Slide2 import) and the Huang and Jia drawdown (#102 at 60 h)."""
+    fails = []
+    path = _imported("slope stability #071_-_duncan_page100_figure_6-37.fez")
+    if path:
+        _, (sd, cav) = _fez(path)
+        heads = sorted((h["head"], tuple(map(tuple, (h["coords"][0], h["coords"][-1]))))
+                       for h in sd["seepage_bc"]["specified_heads"])
+        want = [(40.0, ((0.0, 40.0), (120.0, 40.0))), (75.0, ((440.0, 75.0), (440.0, 0.0)))]
+        if heads != want:
+            fails.append(f"#071 head boundaries {heads}, expected {want}")
+        ef = sd["seepage_bc"]["exit_face"]
+        if not ef or tuple(ef[0]) != (120.0, 40.0) or tuple(ef[-1]) != (440.0, 75.0):
+            fails.append(f"#071 exit face runs {ef[:1]}..{ef[-1:]}, expected (120, 40) "
+                         f"over the face and crest to (440, 75)")
+        if [m["u"] for m in sd["materials"]] != ["seep"] or any("WRONG" in c for c in cav):
+            fails.append("#071 did not come across as a seepage model without loud notes")
+    path = _imported("slope stability #102_2_60h.fez")
+    if path:
+        _, (sd, cav) = _fez(path)
+        ts = sd.get("tseep") or {}
+        res = [h for h in sd["seepage_bc"]["specified_heads"] if h["kind"] == "reservoir"]
+        m = sd["materials"][0]
+        if len(res) != 1 or ts.get("stability_time") != 60.0 or sd["time_unit"] != "hr":
+            fails.append(f"#102 at 60 h: reservoir {len(res)}, stability time "
+                         f"{ts.get('stability_time')}, Time unit {sd['time_unit']!r}")
+        if not (_close(m["k1"], 0.216) and _close(m["Ss"], 9.81 * 0.002)
+                and _close(m["Sy"], 0.4)):
+            fails.append(f"#102 hydraulics k1 {m['k1']}, Ss {m['Ss']}, Sy {m['Sy']}, "
+                         f"expected 0.216 m/hr, 0.01962, 0.4 (the hand-built VP102's)")
+        if sd["dloads"]:
+            fails.append("#102 at 60 h carries a reservoir load after the drawdown")
+    return fails
+
+
+def check_rs2_fe_heads():
+    """B25. The still-water note only where preflight refuses; a head held at one
+    node comes across as a head at that one point, which the mesh holds at one node
+    with no sliver beside it; coincident boundary nodes with different conditions; a
+    log-spaced conductivity table fitted where its points are."""
+    import numpy as np
+    from xslope.preflight import preflight
+    from xslope.seep_import import fit_kr_table, point_runs
+    from shapely.geometry import LineString
+    fails = []
+    one = [[(11, "total head", 15), (10, "total head", 15), (9, "total head", 15),
+            (1, "total head", 15), (2, "total head", 15), (3, "total head", 15)]]
+    with tempfile.TemporaryDirectory() as td:
+        # One level (15) with the seepage face reaching down to y = 6: a flow problem.
+        _, (sd, cav) = _fez(_write_fe_fez(td, "flow", nodes=one))
+        refused = "seep.no_gradient" in [f.rule_id for f in preflight(sd, "seep").errors]
+        if refused or _has(cav, "still water"):
+            fails.append(f"one head level with an exit face below it: still-water note "
+                         f"{_has(cav, 'still water')}, preflight refusal {refused}")
+        # The same level with the seepage face only above it (the crest): refused.
+        _, (sd, cav) = _fez(_write_fe_fez(td, "still", nodes=one,
+                                          edges=[[(6, 7), (7, 8)]]))
+        refused = "seep.no_gradient" in [f.rule_id for f in preflight(sd, "seep").errors]
+        if not (refused and _has(cav, "still water")):
+            fails.append(f"a still water table: note {_has(cav, 'still water')}, "
+                         f"preflight refusal {refused}")
+        # A head held at one node (2, at (0, 3)) between nodes at y = 0 and y = 6.
+        single = [[(11, "total head", 15), (10, "total head", 15), (9, "total head", 15),
+                   (2, "total head", 6)]]
+        _, (sd, cav) = _fez(_write_fe_fez(td, "single", nodes=single))
+    h6 = [h for h in sd["seepage_bc"]["specified_heads"] if h["head"] == 6.0]
+    if len(h6) != 1 or [tuple(c) for c in h6[0]["coords"]] != [(0.0, 3.0)]:
+        fails.append(f"a head held at one node came across as "
+                     f"{[h['coords'] for h in h6]}, expected the one point (0, 3)")
+    else:
+        from xslope.mesh import get_material_polygons, build_mesh_from_polygons
+        from xslope.seep import build_seep_data
+        mesh = _quiet(build_mesh_from_polygons, get_material_polygons(sd), 2.0, "tri3")
+        nd, el = mesh["nodes"], mesh["elements"][:, :3]
+        e = min(np.linalg.norm(nd[el[:, i]] - nd[el[:, (i + 1) % 3]], axis=1).min()
+                for i in range(3))
+        if e < 0.1:
+            fails.append(f"the mesh around a one-node head has an edge of {e:.2g} m")
+        sd["mesh"] = mesh
+        short = [f.message for f in preflight(sd, "seep", {"mesh": mesh}).findings
+                 if f.rule_id == "seep.bc_polyline_too_short"]
+        if short:
+            fails.append(f"preflight refused the one-point head: {short[0][:120]}")
+        seep = _quiet(build_seep_data, mesh, sd, check_inputs=False)
+        held = np.flatnonzero((seep["bc_type"] == 1)
+                              & (np.abs(seep["bc_values"] - 6.0) < 1e-12))
+        if len(held) != 1 or np.linalg.norm(nd[held[0]] - (0.0, 3.0)) > 1e-9:
+            fails.append(f"a one-point head held {len(held)} nodes, at "
+                         f"{[tuple(nd[i]) for i in held]}; expected the one at (0, 3)")
+    if not _has(cav, "single node", "that one point"):
+        fails.append("a head held at one node was not described")
+    try:
+        ring = LineString([(0, 0), (10, 0), (10, 10), (0, 10), (0, 0)])
+        runs = point_runs(ring, [(10, 5, (("head", 15.0),)), (10, 5, None),
+                                 (10, 2, (("head", 15.0),)), (5, 0, None)])
+        if not runs:
+            fails.append("coincident nodes: the held run was lost")
+    except TypeError as exc:
+        fails.append(f"coincident boundary nodes with different conditions: {exc}")
+    # van Genuchten (a = 0.5 1/m, n = 1.6) to a 1e-6 floor, 25 points 0.01-1e5 m.
+    psi = np.geomspace(0.01, 1e5, 25)
+    n, a = 1.6, 0.5
+    m = 1 - 1 / n
+
+    def vg(p):
+        se = (1 + (a * p) ** n) ** (-m)
+        return np.maximum(np.sqrt(se) * (1 - (1 - se ** (1 / m)) ** m) ** 2, 1e-6)
+    kr = vg(psi)
+    try:
+        fit_kr_table(psi, kr)
+        fails.append("fit_kr_table fitted a table with no suction range given; its "
+                     "default, the table's whole range, fits a 1e5 m table on its tail")
+    except TypeError:
+        pass
+    fit = fit_kr_table(psi, kr, psi_max=20.0)
+    from xslope.seep import kr_relative
+    code = {"lf": 0, "vg": 1, "gard": 2}[fit["unsat"]]
+    worst = max(abs(np.log10(kr_relative(-p, fit["kr0"], fit["h0"], fit["vg_a"],
+                                         fit["vg_n"], model=code))
+                    - np.log10(vg(p))) for p in (1.0, 5.0, 10.0))
+    if worst > 0.1:
+        fails.append(f"a log-spaced table fitted as {fit['unsat']} is off by "
+                     f"{worst:.2f} decades at 1-10 m of suction")
+    return fails
+
+
+def check_rs2_fe_exit_faces():
+    """B26. A seepage face in pieces keeps the lowest, says how many there were and
+    which were left out, and does not join two pieces across an edge with no
+    condition. Seepage-face edges that change between stages are named loudly unless
+    a head holds their nodes when RS2 removes them."""
+    fails = []
+    face = "15 x: 15 y: 15.75"
+    with tempfile.TemporaryDirectory() as td:
+        # The face above the low head (3-4-5) and the crest and right side above the
+        # pool (6-7-8-9), split by an unconditioned face node at (15, 15.75).
+        edges = [[(3, 4), (4, 5), (6, 7), (7, 8), (8, 9)]]
+        _, (sd, cav) = _fez(_write_fe_fez(td, "pieces", edges=edges, more_nodes=face))
+        ef = sd["seepage_bc"]["exit_face"]
+        if not ef or not _bc_on(ef, (0, 6), (0, 9), (10, 13.5)) or _bc_on(ef, (30, 18)):
+            fails.append(f"of two seepage-face pieces the import kept {ef}, expected the "
+                         f"lower one, (0, 6) to (10, 13.5)")
+        if not _has(cav, "MAY BE WRONG", "2 separate pieces", "lowest", "(20, 18)"):
+            fails.append("the dropped piece was not named, or the piece count is wrong")
+        # Two pieces one mesh edge apart (4-5 has no condition and no node inside).
+        _, (sd, cav) = _fez(_write_fe_fez(td, "gap", edges=[[(3, 4), (5, 6)]]))
+        ef = sd["seepage_bc"]["exit_face"]
+        if _bc_on(ef, (5, 11.25)) or not _has(cav, "2 separate pieces"):
+            fails.append(f"two pieces one unconditioned edge apart were joined: {ef}")
+        # Removed in stage 2 with nothing holding the nodes, and added in stage 2.
+        removed = _FE_EXIT + [[(3, 4, "none"), (4, 5, "none"), (5, 6, "none")]]
+        _, (_, cav) = _fez(_write_fe_fez(td, "removed", transient=True, edges=removed))
+        if not _has(cav, "MAY BE WRONG", "removed in a later RS2 stage", "no head"):
+            fails.append("seepage-face edges removed in a later stage, with no head "
+                         "holding their nodes, were not named loudly")
+        _, (_, cav) = _fez(_write_fe_fez(td, "added", transient=True,
+                                         edges=[[]] + _FE_EXIT))
+        if not _has(cav, "MAY BE WRONG", "only in a later RS2 stage"):
+            fails.append("seepage-face edges added in a later stage were not named")
+    return fails
+
+
+def check_rs2_fe_loads_lines():
+    """B27. A computed-pore-pressure ponded load across two head boundaries is priced
+    piece by piece from the boundary under each part; a head held on a zone edge
+    inside the model (a drain's top) comes across along that edge."""
+    fails = []
+    load = ("        num points: 2\n        0: 0, 9\n        1: 0, 4.5",
+            "        num points: 5\n        0: 0, 4.5\n        1: 0, 9\n"
+            "        2: 20, 18\n        3: 40, 18\n        4: 40, 6")
+    with tempfile.TemporaryDirectory() as td:
+        _, (sd, cav) = _fez(_write_fe_fez(td, "load", more_replace=(load,)))
+        pts = [p for b in sd["dloads"] for p in b]
+        at = {(round(p["X"], 6), round(p["Y"], 6)): p["Normal"] for p in pts}
+        left = at.get((0.0, 4.5))
+        right = at.get((40.0, 6.0))
+        if left is None or right is None or not _close(left, 9.81 * 1.5, 1e-3) or \
+                not _close(right, 9.81 * 9.0, 1e-3):
+            fails.append(f"a load over the heads 6 and 15 was priced {at}, expected "
+                         f"gamma_w (6 - y) on the left and gamma_w (15 - y) on the right")
+        if any(abs(p["Y"] - 18.0) < 1e-9 and p["Normal"] > 0 for p in pts):
+            fails.append("the crest, on no head boundary, carried a ponded load")
+        # Head 5 held on three nodes of the material boundary at y = 4.5.
+        inner = "16 x: 10 y: 4.5\n17 x: 20 y: 4.5\n18 x: 30 y: 4.5"
+        nodes = [_FE_STEADY_NODES[0] + [(16, "total head", 5), (17, "total head", 5),
+                                        (18, "total head", 5)]]
+        _, (sd, cav) = _fez(_write_fe_fez(td, "inner", nodes=nodes, more_nodes=inner))
+    h5 = [h for h in sd["seepage_bc"]["specified_heads"] if h["head"] == 5.0]
+    if len(h5) != 1 or not _bc_on(h5[0]["coords"], (10, 4.5), (20, 4.5), (30, 4.5)):
+        fails.append(f"a head on a zone edge inside the model came across as "
+                     f"{[h['coords'] for h in h5]}")
+    if any("NOT imported" in c and "zone" in c for c in cav):
+        fails.append("a head on an internal zone edge was reported as not imported")
+    return fails
+
+
+def check_rs2_fe_one_node_vendor():
+    """B29. Rocscience's groundwater #004 holds its drain toe, (21.9, 0), at head 0 on
+    one node. It comes across as a head at that one point; a six-noded mesh at 0.5 m
+    holds that node alone, with no element edge under 0.1 m (a polyline 2e-7 m long
+    there once left one of 5e-6 m), and the seepage run's preflight takes it."""
+    import numpy as np
+    from xslope.mesh import get_material_polygons, build_mesh_from_polygons
+    from xslope.preflight import preflight
+    from xslope.seep import build_seep_data, bc_node_tolerance
+    fails = []
+    with tempfile.TemporaryDirectory() as td:
+        path = _groundwater(td, "groundwater #004.fez")
+        if not path:
+            return fails
+        _, (sd, cav) = _fez(path)
+    toe = [h for h in sd["seepage_bc"]["specified_heads"] if h["head"] == 0.0]
+    if [[tuple(c) for c in h["coords"]] for h in toe] != [[(21.9, 0.0)]]:
+        return [f"GW #004's drain toe came across as {[h['coords'] for h in toe]}, "
+                f"expected the one point (21.9, 0)"]
+    mesh = _quiet(build_mesh_from_polygons, get_material_polygons(sd), 0.5, "tri6")
+    nd, el = np.asarray(mesh["nodes"]), np.asarray(mesh["elements"])[:, :3]
+    e = min(np.linalg.norm(nd[el[:, i]] - nd[el[:, (i + 1) % 3]], axis=1).min()
+            for i in range(3))
+    if e < 0.1:
+        fails.append(f"GW #004's mesh has an element edge of {e:.2g} m at the drain toe")
+    errors = [f"{f.rule_id}: {f.message[:90]}"
+              for f in preflight(sd, "seep", {"mesh": mesh}).errors]
+    if errors:
+        fails.append(f"GW #004's seepage run is refused: {errors}")
+    seep = _quiet(build_seep_data, mesh, sd, check_inputs=False)
+    tol = bc_node_tolerance(nd)
+    held = np.flatnonzero((seep["bc_type"] == 1) & (seep["bc_values"] == 0.0))
+    if len(held) != 1 or np.hypot(*(nd[held[0]] - (21.9, 0.0))) > tol:
+        fails.append(f"GW #004's drain toe held {len(held)} nodes, at "
+                     f"{[tuple(nd[i]) for i in held]}; expected the one at (21.9, 0)")
+    return fails
+
+
+def check_rs2_fe_history_flags():
+    """B28. A time function that checks node elevation makes a reservoir boundary in
+    whichever stage uses it; a missing function is named for what it is; settings this
+    import does not read (a seepage flag on a head, an m_v option) are named loudly;
+    a Gardner material gets a drainage band."""
+    fails = []
+    hist = [[(11, "time total head", 15, 1), (10, "time total head", 15, 1),
+             (9, "time total head", 15, 1)] + _FE_STEADY_NODES[0][3:],
+            [(11, "total head", 8), (10, "total head", 8), (9, "total head", 8)]]
+    with tempfile.TemporaryDirectory() as td:
+        _, (sd, cav) = _fez(_write_fe_fez(td, "elev", transient=True, nodes=hist))
+        kinds = [h["kind"] for h in sd["seepage_bc"]["specified_heads"]
+                 if isinstance(h["head"], str)]
+        if kinds != ["reservoir"]:
+            fails.append(f"a stage-1 elevation-checked function came across as {kinds}")
+        missing = [[(11, "time total head", 15, 7), (10, "time total head", 15, 7),
+                    (9, "time total head", 15, 7)] + _FE_STEADY_NODES[0][3:]]
+        _, (_, cav) = _fez(_write_fe_fez(td, "nofn", nodes=missing))
+        if not _has(cav, "MAY BE WRONG", "3 RS2 nodal",
+                    "time function the file does not define"):
+            fails.append("a missing time function was not named for what it is")
+        flagged = [[(11, "total head", 15, -1, "yes")] + _FE_STEADY_NODES[0][1:]]
+        _, (_, cav) = _fez(_write_fe_fez(td, "flag", nodes=flagged, more_replace=(
+            ("use_mv: 3 mv: 0.001", "use_mv: 0 mv: 0.001"),)))
+        if not _has(cav, "MAY BE WRONG", "seep = yes"):
+            fails.append("a head with RS2's seepage flag on was not named")
+        if not _has(cav, "MAY BE WRONG", "soilA", "use_mv = 0"):
+            fails.append("an m_v option this import does not read was not named")
+        # gw_mode 5: Gardner a = 0.15, n = 6 falls to kr = 0.01 at (99 / 0.15)^(1/6).
+        _, (sd, cav) = _fez(_write_fe_fez(td, "gard", transient=True, more_replace=(
+            (" gw_mode: 0  condy: 0.5 kangle: 10  SK: 1e-06 stype: General ",
+             " gw_mode: 5  condy: 0.5 kangle: 10  SK: 1e-06 Gardner_a: 0.15 "
+             "Gardner_n: 6 "),)))
+    a = sd["materials"][0]
+    if a["unsat"] != "gard" or not _close(a["h0"], -(99 / 0.15) ** (1 / 6), 1e-6) or \
+            not _has(cav, "soilA", "drainage band", "STAND-IN"):
+        fails.append(f"a Gardner material came across with h0 = {a['h0']}, "
+                     f"{a['unsat']}")
+    return fails
+
+
 CHECKS = [
     ("1. Slide2 water table Type", check_s2_water_type),
     ("2. Slide2 Shear/Normal function", check_s2_shear_normal),
@@ -2112,6 +2787,16 @@ CHECKS = [
     ("B17. RS2 Hoek-Brown, power curve, Drucker-Prager", check_rs2_strengths),
     ("B18. RS2 pore-pressure grid", check_rs2_grid),
     ("B19. RS2 ponded load, colors, SRF", check_rs2_water_colors_srf),
+    ("B20. RS2 steady FE groundwater", check_rs2_fe_steady),
+    ("B21. RS2 transient FE groundwater", check_rs2_fe_transient),
+    ("B22. RS2 FE groundwater, loud notes", check_rs2_fe_loud),
+    ("B23. RS2 FE groundwater round trip", check_rs2_fe_round_trip),
+    ("B24. RS2 FE groundwater, vendor files", check_rs2_fe_vendor),
+    ("B25. RS2 FE heads, one level, one node", check_rs2_fe_heads),
+    ("B26. RS2 FE seepage faces", check_rs2_fe_exit_faces),
+    ("B27. RS2 FE ponded loads, internal edges", check_rs2_fe_loads_lines),
+    ("B28. RS2 FE stage history and settings", check_rs2_fe_history_flags),
+    ("B29. RS2 FE head on one node, groundwater #004", check_rs2_fe_one_node_vendor),
 ]
 
 

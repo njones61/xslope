@@ -2304,7 +2304,7 @@ def _seep_pressure_on_free_surface(ctx):
     allowed = np.zeros(len(nodes), dtype=bool)
     for h in bc.get("specified_heads", []) or []:
         pts = _coords(h.get("coords"))
-        if len(pts) >= 2:
+        if pts:   # one point (a head held at a single node) allows that node
             allowed |= _min_distance_to_polyline(nodes, np.asarray(pts, dtype=float)) <= tol
     floor = 1e-3 * gw * height
     bad = on_ground & ~allowed & (u > floor)
@@ -3831,34 +3831,86 @@ def _seep_no_gradient(ctx):
 
 
 @rule("seep.bc_polyline_too_short", ERROR, ("seep",),
-      "A boundary-condition polyline needs at least two points to bind mesh nodes.")
+      "A flux line or an exit face needs two points; a head given as one point "
+      "needs a node there.")
 def _seep_bc_short(ctx):
-    bc = ctx.seep_bc
+    """A specified HEAD may be a single point: the mesher puts a node there
+    (``mesh.add_seep_bc_points_to_polygons``) and the solver holds that one node.
+    It is refused only where it would hold nothing: outside the model, or, with the
+    mesh this run will use, where that mesh has no node at the point (a mesh built
+    before the point was entered). A FLUX line of one point has no length to carry a
+    flux. An EXIT FACE of one point lets no water out: the solver opens a seepage
+    face edge by edge (``seep._exit_face_topology``), and a lone node is the end of
+    no edge. Points closer together than the distance at which the solver binds a
+    node to a line (:func:`xslope.seep.bc_node_tolerance`) count as one, as the
+    mesher and the solver both read them."""
+    tol = _bc_node_tolerance(ctx)
+
+    def few(coords):
+        """Why ``coords`` makes fewer than two points ("" when it does not)."""
+        pts = _coords(coords)
+        if len(pts) < 2:
+            return "has fewer than two points"
+        x0, y0 = pts[0]
+        if tol is not None and all(math.hypot(x - x0, y - y0) <= tol
+                                   for x, y in pts[1:]):
+            return (f"has fewer than two points once points within {tol:.3g} of "
+                    f"each other count as one")
+        return ""
+
+    def holds_nothing(coords, name, where):
+        """A head given as one point that would hold no node, or None."""
+        pts = _coords(coords)
+        if not pts:
+            return f"{name} has no points, so it holds no node {where}."
+        if few(pts) == "" or tol is None:
+            return None
+        from shapely.geometry import Point
+        x, y = pts[0]
+        at = f"a single point at ({x:.6g}, {y:.6g})"
+        dom = ctx.domain
+        try:
+            outside = dom is not None and dom.distance(Point(x, y)) > tol
+        except Exception:
+            outside = False
+        if outside:
+            return f"{name} is {at}, outside the model, so it holds no node {where}."
+        mesh = ctx.mesh
+        nodes = mesh.get("nodes") if isinstance(mesh, dict) else None
+        if nodes is None:
+            return None
+        import numpy as np
+        try:
+            nodes = np.asarray(nodes, dtype=float)
+            gap = float(np.min(np.hypot(nodes[:, 0] - x, nodes[:, 1] - y)))
+        except (TypeError, ValueError, IndexError):
+            return None
+        if gap <= tol:
+            return None
+        return (f"{name} is {at}, and the mesh has no node there (the nearest is "
+                f"{gap:.3g} away), so it holds nothing. Rebuild the mesh: the mesher "
+                f"puts a node at a head given as one point {where}.")
+
     out = []
-    for n, b in enumerate(bc.get("specified_heads") or []):
-        if len(_coords(b.get("coords"))) < 2:
-            out.append(f"Specified head #{n + 1} has fewer than two points, so "
-                       f"it binds no mesh nodes and is silently skipped "
-                       f"{_AT_SEEPBC}.")
-    for n, b in enumerate(bc.get("specified_fluxes") or []):
-        if len(_coords(b.get("coords"))) < 2:
-            out.append(f"Specified flux #{n + 1} has fewer than two points, so "
-                       f"it binds no mesh nodes {_AT_SEEPBC}.")
-    exit_face = bc.get("exit_face") or []
-    if 0 < len(_coords(exit_face)) < 2:
-        out.append(f"Exit face has fewer than two points, so it binds no mesh "
-                   f"nodes and the model would silently solve as fully confined "
-                   f"{_AT_SEEPBC}.")
-    # Boundary set 2 (the rapid-drawdown drawn-down state) is solved the same way.
-    bc2 = ctx.sd.get("seepage_bc2") or {}
-    for n, b in enumerate(bc2.get("specified_heads") or []):
-        if len(_coords(b.get("coords"))) < 2:
-            out.append(f"Specified head #{n + 1} of boundary set 2 has fewer than "
-                       f"two points, so it binds no mesh nodes {_AT_SEEPBC2}.")
-    for n, b in enumerate(bc2.get("specified_fluxes") or []):
-        if len(_coords(b.get("coords"))) < 2:
-            out.append(f"Specified flux #{n + 1} of boundary set 2 has fewer than "
-                       f"two points, so it binds no mesh nodes {_AT_SEEPBC2}.")
+    for where, bc, set_name in ((_AT_SEEPBC, ctx.seep_bc, ""),
+                                (_AT_SEEPBC2, ctx.sd.get("seepage_bc2") or {},
+                                 " of boundary set 2")):
+        for n, b in enumerate(bc.get("specified_heads") or []):
+            msg = holds_nothing(b.get("coords"), f"Specified head #{n + 1}{set_name}",
+                                where)
+            if msg:
+                out.append(msg)
+        for n, b in enumerate(bc.get("specified_fluxes") or []):
+            why = few(b.get("coords"))
+            if why:
+                out.append(f"Specified flux #{n + 1}{set_name} {why}, so it has no "
+                           f"length to carry a flux {where}.")
+    exit_face = ctx.seep_bc.get("exit_face") or []
+    why = few(exit_face) if _coords(exit_face) else ""
+    if why:
+        out.append(f"Exit face {why}. Water leaves through the edges of a seepage "
+                   f"face, and a single point is the end of none, so this exit face "
+                   f"would let no water out {_AT_SEEPBC}.")
     return out
 
 
@@ -4921,8 +4973,12 @@ def _seep_bc_off_boundary(ctx):
                   for n, b in enumerate(bc.get("specified_fluxes") or [])]
         lines.append(("The exit face", _coords(bc.get("exit_face") or [])))
         for name, c in lines:
-            if len(c) < 2 or not all(math.isfinite(v) for q in c for v in q):
-                continue   # too short or not numbers: other rules report it
+            if not all(math.isfinite(v) for q in c for v in q):
+                continue   # not numbers: other rules report it
+            if all(math.hypot(x - c[0][0], y - c[0][1]) <= tol for x, y in c):
+                # One point, seep.bc_polyline_too_short's: a head given as one point
+                # is held wherever it lies in the model, off the zone edges too.
+                continue
             try:
                 d, p = worst(c)
             except Exception:

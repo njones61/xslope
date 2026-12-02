@@ -228,6 +228,15 @@ the system rather than solved for. Two **types** are available per block:
 | `head` | A plain Dirichlet: every node of the polyline is held at the value at all times. It can hold a negative-pressure (suction) head and never converts to an exit face |
 | `reservoir` | A free-water level: a node is held at the level only while it is submerged (elevation at or below the level). A node the water has covered and then uncovered by falling becomes an **exit face** node, free to seep. A node the water has not reached is no-flow |
 
+A specified head may also be a **single point**: a block with one row of coordinates. The
+mesher puts a node at the point, as a vertex where it lies on a zone edge or as a node embedded
+in the zone where it lies inside one, and the solve holds that node alone. A toe drain, a pipe
+drain, or a well point is entered this way. Points closer together than 1/10,000 of the model's
+width or height, whichever is larger, count as one point, so two rows typed a hair apart are a
+single point too, and the mesh is not forced to carry an edge that short. A flux boundary and
+the exit face need at least two points: a single point has no length to carry a flux, and
+water leaves an exit face through its edges.
+
 For a level at or above the whole polyline the two are identical, which is the usual steady
 case. They differ only where part of the boundary stands above the water. A `head` holds those
 nodes at the level, in suction. A `reservoir` leaves them no-flow until the water reaches them.

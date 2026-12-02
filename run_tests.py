@@ -7075,13 +7075,36 @@ PREFLIGHT_RULE_SPECS = [
              'specified_heads': [dict(b, head=5.0)
                                  for b in sd['seepage_bc']['specified_heads']]}),
          expect='no gradient and no flow'),
+    # An exit face of one point lets no water out; a head may be one point (852a),
+    # refused only where it holds nothing: outside the model, or where the mesh the
+    # run uses has no node at it. The control heads are one point each, at a vertex.
     dict(rule='seep.bc_polyline_too_short', base=PREFLIGHT_BASE_SEEP, mode='dict',
          analysis='seep',
          mutation=lambda sd: _pf_set(sd, seepage_bc=dict(
+             sd['seepage_bc'], exit_face=sd['seepage_bc']['exit_face'][:1])),
+         control=lambda sd: _pf_set(sd, seepage_bc=dict(
              sd['seepage_bc'],
              specified_heads=[dict(b, coords=b['coords'][:1])
                               for b in sd['seepage_bc']['specified_heads']])),
-         expect='fewer than two points'),
+         expect='Exit face has fewer than two points'),
+    dict(rule='seep.bc_polyline_too_short', base=PREFLIGHT_BASE_SEEP, mode='dict',
+         analysis='seep',
+         mutation=lambda sd: _pf_set(sd, seepage_bc=dict(
+             sd['seepage_bc'], specified_heads=sd['seepage_bc']['specified_heads']
+             + [{'head': 5.0, 'coords': [(200.0, 50.0)], 'kind': 'head'}])),
+         expect='outside the model'),
+    # the companion mesh has no node at (80, 5): it was built before the point was
+    # entered. A node at (63, 0), a zone vertex, holds the control's.
+    dict(rule='seep.bc_polyline_too_short',
+         base=_repo('docs/inputs/seep/xslope_earth_dam_bc2.xlsx'), mode='dict',
+         analysis='seep',
+         mutation=lambda sd: _pf_set(sd, seepage_bc=dict(
+             sd['seepage_bc'], specified_heads=sd['seepage_bc']['specified_heads']
+             + [{'head': 5.0, 'coords': [(80.0, 5.0)], 'kind': 'head'}])),
+         control=lambda sd: _pf_set(sd, seepage_bc=dict(
+             sd['seepage_bc'], specified_heads=sd['seepage_bc']['specified_heads']
+             + [{'head': 0.0, 'coords': [(63.0, 0.0)], 'kind': 'head'}])),
+         expect='the mesh has no node there'),
     # the last point of the first head line moved off the zone edges by 1% of the model
     dict(rule='seep.bc_line_off_boundary', base=PREFLIGHT_BASE_SEEP, mode='dict',
          analysis='seep',
@@ -11342,6 +11365,12 @@ MODULE_CHECKS = {
         "no-flow boundary, and span the total flow, so they never cross the base "
         "or a sheet pile, and the water leaving at a dam's toe leaves there. "
         "Water standing level draws no head contours and no flow lines."),
+    'seep_point_head': (
+        'seep_point_head_check.py',
+        "A specified head given as one point on the seep bc sheet holds the one "
+        "mesh node there, on the base or inside a zone, on triangles and "
+        "quadrilaterals, with no sliver element, and gives the field of the same "
+        "model with a vertex at that point held by hand."),
     'pile_symmetry': (
         'pile_symmetry_check.py',
         "A slope and its mirror image must give the same factor of safety. The "
@@ -17760,7 +17789,12 @@ RS2_VENDOR_ZIP = 'RS2_Slope-Stability-Verification-RS2-and-Slide2-Import.zip'
 #   ru = 0.25, and with a piezometric line, differing in nothing else;
 #   #007 takes its pore pressure from a 185-point grid, imported as the field RS2 solved from it;
 #   #016 is a MIXED model (one dry material + three on the piezo line), which a
-#   chained if/elif reports only half of.
+#   chained if/elif reports only half of;
+#   #036_01 and #067_02 take their pore pressure from RS2's own steady finite element
+#   groundwater analysis, which imports as XSLOPE's seepage model (decision 844a): the
+#   materials on u = 'seep', RS2's total heads as head boundaries (40 and 75 on
+#   Duncan and Wright's slope; the 24.4 pool and 7.3 tailwater on the Huang and Jia
+#   dam) and its seepage face as the exit face. They once imported dry.
 RS2_WATER_CASES = {
     'slope stability #017_01.fez': {'u': ['none'], 'ru': [0.0], 'piezo_pts': 0},
     'slope stability #017_02.fez': {'u': ['ru'], 'ru': [0.25], 'piezo_pts': 0},
@@ -17768,6 +17802,10 @@ RS2_WATER_CASES = {
     'slope stability #007.fez': {'u': ['seep'], 'ru': [0.0], 'piezo_pts': 0},
     'slope stability #016.fez': {'u': ['none', 'piezo', 'piezo', 'piezo'],
                                  'ru': [0.0, 0.0, 0.0, 0.0], 'piezo_pts': 7},
+    'slope stability #036_01.fez': {'u': ['seep'], 'ru': [0.0], 'piezo_pts': 0,
+                                    'heads': [40.0, 75.0], 'exit_face': True},
+    'slope stability #067_02 (steady).fez': {'u': ['seep'], 'ru': [0.0], 'piezo_pts': 0,
+                                             'heads': [7.3, 24.4], 'exit_face': True},
 }
 
 
@@ -17783,6 +17821,8 @@ def run_rs2_water_mode_test(test):
         row (#017_02: ru = 0.25), and mode 2 with ru = 0 stays dry (#017_01);
       - mode 3 -> u = 'piezo' with the referenced line's points (#017_03);
       - mode 4 -> u = 'seep' on the pore pressure RS2 solved from the grid (#007);
+      - mode 0 -> u = 'seep' on XSLOPE's own seepage model, set up from RS2's finite
+        element groundwater analysis (#036_01, #067_02);
       - a MIXED model assigns each material its own source, and the caveats are
         de-chained so every group is reported (#016).
 
@@ -17821,6 +17861,16 @@ def run_rs2_water_mode_test(test):
                 if len(sd['piezo_line']) != want['piezo_pts']:
                     problems.append(f"{base}: piezo line has {len(sd['piezo_line'])} "
                                     f"points, expected {want['piezo_pts']}")
+                if 'heads' in want:
+                    got_h = sorted(h['head'] for h in sd['seepage_bc']['specified_heads'])
+                    if got_h != want['heads']:
+                        problems.append(f"{base}: head boundaries {got_h}, expected "
+                                        f"{want['heads']}")
+                    if bool(sd['seepage_bc']['exit_face']) != want['exit_face']:
+                        problems.append(f"{base}: exit face {sd['seepage_bc']['exit_face']!r}")
+                    if any('WRONG' in c for c in caveats):
+                        problems.append(f"{base}: a loud caveat on a seepage model that "
+                                        f"came across whole")
                 key = want.get('caveat')
                 if key and not any(key in c and 'WILL BE WRONG' in c for c in caveats):
                     problems.append(f"{base}: no loud '{key}' caveat — the unimported "
@@ -19837,6 +19887,10 @@ def main():
         tests.append({'type': 'flownet_boundary',
                       'file': 'flow-net boundary values',
                       'method': '-', 'source': 'flownet_boundary'})
+        # A specified head given as one point (852a): one node, no sliver.
+        tests.append({'type': 'seep_point_head',
+                      'file': 'one-point specified head',
+                      'method': '-', 'source': 'seep_point_head'})
 
     if run_tseep:
         # Transient exit-face anti-cycling: the partly-wet resolution of a cycling

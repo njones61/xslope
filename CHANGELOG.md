@@ -217,6 +217,20 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   The slowest jointed verification models take a little under 60% of their
   former time (RJ-3 and RJ-5) and about three-quarters (RJ-20). See
   [Running a Jointed Model](https://xslope.org/en/latest/fem/joints/#running-a-jointed-model).
+- RS2 import: a model whose pore pressure comes from RS2's finite element
+  groundwater analysis, steady or transient, now arrives as XSLOPE's own
+  seepage model: RS2's fixed heads, seepage faces, conductivities, storage,
+  and time functions, with the materials on `u = seep`. It used to import
+  with zero pore pressure and a warning. The file holds no solved pore
+  pressures, so build a mesh and run the seepage before the stability
+  analysis. On RS2's steady verification models with a seepage face, the
+  factor of safety comes within 0.1–1.6% of Slide2's published answers. See
+  [RS2](https://xslope.org/en/latest/usage/rocscience/#water-and-loads).
+- Seepage: a specified head may be a single point, such as a toe drain, a
+  pipe drain, or a well point. The mesher puts a node there and the analysis
+  holds that node alone; the model checks used to refuse a head with fewer
+  than two points. See
+  [Specified head](https://xslope.org/en/latest/seep/overview/#specified-head-dirichlet).
 
 ## 1.1.1 — 2026-11-29
 

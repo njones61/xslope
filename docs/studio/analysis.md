@@ -766,7 +766,7 @@ Results, captured mechanisms and reinforcement/pile profiles are saved beside th
 
 The Results [Display panel](#display-options-per-view) redraws the saved solution without solving again, using the controls below; controls that do not apply to the selected plot are dimmed.
 
-| Control | What it does |
+| Control | Description |
 |---|---|
 | Title | Show or hide the plot title. |
 | Plot type | Choose Deformed mesh, Viscoplastic shear strain, Displacement vectors or Displacement vs F. |
@@ -922,35 +922,40 @@ the mode is `auto`, and the reservoir is derived at solve time.
 ![Slide2 import — choosing a scenario](images/analysis_slide2_import_dialog.png)
 
 **File → Import RS2 (.fez)…** reads a Rocscience RS2 finite-element model. A `.fez` holds
-exactly one model, so the only prompt is the file picker; geometry, materials and water
-conditions import directly — including RS2's distributed and ponded-water loads, which
-are the one vendor water that stays a **load**. RS2 stores ponded water as an explicit
-load object, and its piezometric surface is a whole-domain surface rather than a water
-table drawn on the ground, so measuring ground against piezo would invent a plateau of
-water the model never had. RS2 models therefore import with
-[Water loads](../usage/input_template.md#worksheet-main) on `manual`, carrying RS2's own
-load objects, and the notes give the reason. They arrive as XSLOPE distributed loads with the
-[Direction](../usage/input_template.md#worksheet-dloads) RS2 gave them: a *normal* load
-perpendicular to the loaded surface, a *vertical* one (a dead-weight surcharge) straight
-down. A load RS2 aims straight down by *global angle* is vertical too, and crosses only
-when the model's own solved edge tractions confirm which way it points — RS2 writes that
-same downward load two contradictory ways, so the file's solved tractions decide it, and a
-model that was never solved leaves the load out rather than guessing. Materials bring
-their Young's modulus and Poisson's ratio across as well, for the FEM. Line loads cross
-the same way, where the model's solved nodal forces confirm their direction, and so do
-the seismic coefficients, a gravity field stress (as K0), and whether the strength
-reduction also reduces the tensile strength. Its strength-reduction search and
-exclusion areas, joints, liners, and bolts cross too. Whatever RS2 defines that does not
-cross (among others a finite element groundwater analysis, and loads at an arbitrary
-angle or reversed to pull away from the boundary) comes back in the post-import notes
-dialog, named one by one.
-Each material's pore-pressure source (piezometric line,
-r<sub>u</sub> ratio, pressure grid, or a groundwater analysis) is read per material — see
-[the mat worksheet's pore-pressure options](../usage/input_template.md#worksheet-mat) for exactly what
-each source becomes and which ones import as zero with a warning. RS2's stability
-result is an SSR field rather than a slip surface, so the import never carries a failure
-surface — you define circles afterward. [Rocscience Import](../usage/rocscience.md) lists
-what each Rocscience import brings across and what it leaves out.
+exactly one model, so the only prompt is the file picker. RS2's stability result is a
+strength-reduction field rather than a slip surface, so the import brings no failure
+surface: define circles afterward. What comes across:
+
+- **Geometry and materials,** with each material's Young's modulus and Poisson's ratio
+  for the FEM.
+- **Water, material by material:** a piezometric line, an r<sub>u</sub> ratio, a pressure
+  grid, or RS2's finite element groundwater analysis, steady or transient.
+  [Rocscience Import](../usage/rocscience.md#water-and-loads) says what each
+  becomes.
+- **A groundwater analysis** arrives as XSLOPE's own seepage model: RS2's boundary
+  conditions, conductivities, storage, and time functions, with the materials on
+  `u = seep`. The file holds no solved pore pressures, so build a mesh and run the
+  seepage before the stability analysis; its checks ask for it until then.
+- **Ponded water stays a load.** RS2 stores it as explicit load objects, and its
+  piezometric surface covers the whole domain rather than lying on the ground, so
+  deriving a reservoir from the two would invent water the model never had. RS2 models
+  therefore import with [Water loads](../usage/input_template.md#worksheet-main) on
+  `manual`, carrying RS2's own loads, and the notes say why.
+- **Distributed and line loads,** with the
+  [Direction](../usage/input_template.md#worksheet-dloads) RS2 gave them: a *normal*
+  load perpendicular to the loaded surface, a *vertical* one straight down. RS2 writes a
+  load aimed straight down by *global angle* two contradictory ways, so it crosses only
+  where the model's own solved forces confirm which way it points; a model that was never
+  solved leaves it out rather than guessing. Line loads likewise cross where the solved
+  nodal forces confirm their direction.
+- **The seismic coefficients, a gravity field stress** (as K0), and whether the strength
+  reduction also reduces the tensile strength.
+- **The strength-reduction search and exclusion areas, joints, liners, and bolts.**
+
+Whatever does not cross, among others a groundwater boundary condition with no XSLOPE
+equivalent and a load at an arbitrary angle or pulling away from the boundary, is named
+in the post-import notes dialog. [Rocscience Import](../usage/rocscience.md) lists what
+each Rocscience import brings across and what it leaves out.
 
 **Undrained strengths.** Each importer maps the vendor's undrained strength models onto
 XSLOPE's own where the two give the same strength, and names the rest in the notes:

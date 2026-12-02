@@ -1291,6 +1291,13 @@ fine, including one folded into the ground line as its near-vertical first or la
 (steeper than 1H:20V), and so is a specified-suction boundary that stays entirely above every
 level.
 
+A head may be a single point: give its `coords` one point, such as `[(80, 0)]`. The mesher
+puts a node there, on a zone edge or inside a zone, and the solve holds that node alone. That
+is how a toe drain, a pipe drain, or a well point is posed. Points closer together than 1/10,000
+of the model's width or height, whichever is larger, count as one point. A flux segment and the
+exit face need at least two points. Build the mesh after adding the point: preflight
+(`seep.bc_polyline_too_short`) refuses a one-point head with no mesh node under it.
+
 ```python
 slope_data['seepage_bc'] = {
     'exit_face': [(59, 22), (105, 2)],          # seepage-face polyline (optional)
@@ -1360,6 +1367,20 @@ for c in caveats:
 - `import_slmd(..., scenario=None)` picks the scenario. `import_dxf(..., material_map=...)`
   brings in geometry only — the mat sheet gets layer names as placeholders and you fill in the
   properties.
+- **An RS2 model whose pore pressure comes from RS2's finite element groundwater analysis**
+  (steady or transient) arrives as an XSLOPE seepage model that has not been run: the
+  materials have `u = 'seep'` and their conductivity, anisotropy, storage and unsaturated
+  curve; RS2's total heads and seepage faces are on the seep bc sheet (a head RS2 holds at one
+  node is a one-point head there); a transient model
+  carries its time functions, stage times and `stability_time` on the tseep sheet. The file
+  holds no solved field, so mesh (tri6) and run the seepage before any stability run:
+  `build_seep_data` + `run_seepage_analysis` + `apply_steady_stability_field`, or for a
+  transient model `run_transient_seepage` + `apply_transient_stability_frame` (Transient
+  seepage, below). Until then preflight refuses the stability run with `seep_field.missing`.
+  RS2's built-in "Simple" unsaturated curve stores no parameters, so it arrives as a named
+  stand-in (linear front, kr0 = 0.1 at h0 = −1 m); tell the user, since flow above the water
+  table and a transient drainage rate depend on it. A model with no RS2 seepage face is solved
+  confined by XSLOPE (the caveat says so), where RS2 solves it saturated-unsaturated.
 - **Water-load mode is decided by what the vendor file states**, and the caveats name it: `.gsz`
   with a piezometric surface and Slide2 arrive `auto` (both carry water as a surface); `.gsz` fed
   by a SEEP/W field or a spatial pore-pressure function, and RS2, arrive `manual` (the reservoir is an explicit load object there, or

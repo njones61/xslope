@@ -597,8 +597,9 @@ minus the exclusions, or the whole model minus exclusions when no search area is
 Membership uses each element's centroid; these overlays do not change the mesh.
 A run's `ssr_zone` takes precedence over file zones with a warning.
 The returned factor of safety is conditional on these constraints; run the unconstrained case
-as well. RS2's Apply SSR flag and SSR Search Area do the same; see the
-[RS2 verification page](../verification/rs2.md).
+as well. RS2's SSR Search Area and SSR Exclusion Area constrain the reduction the same way, but RS2
+makes the elements it leaves unreduced elastic, which is `ssr elastic` here rather than `ssr hold`;
+see the [RS2 verification page](../verification/rs2.md).
 
 ## Tensile strength in the SSRM {#tensile-strength-in-ssrm}
 

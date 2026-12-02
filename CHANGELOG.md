@@ -126,6 +126,11 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   initial stress and tensile setting, XSLOPE's strength reduction factor is
   0.954 against RS2's 0.97 (it was 1.349). See
   [RS2](https://xslope.org/en/latest/usage/rocscience/#rs2).
+- The documentation and Studio's SSR exclusions tooltip said that RS2 holds the
+  elements outside its SSR Search Area, or inside an SSR Exclusion Area, at full
+  strength. RS2 makes them elastic, which is XSLOPE's `ssr elastic` zone; an
+  `ssr hold` zone keeps its full strength but can still yield. See
+  [SSR search areas and exclusion zones](https://xslope.org/en/latest/fem/solver/#ssr-exclusion-zones).
 
 ### Changed
 

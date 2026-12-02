@@ -16358,9 +16358,10 @@ def solve_ssrm(fem_data, F_min=1.0, F_max=2.0, tolerance=0.01, debug_level=0, fo
             Default None = every zone reduced (today's behavior, bit-identical).
         ssr_zone (list of (x, y) or None): An "SSR Search Area" polygon — strength
             reduction is applied ONLY to elements whose centroid lies INSIDE this
-            polygon; everything outside keeps full strength (F = 1). This is RS2's
-            SSR-Search-Area constraint, whose native models store it as an exact
-            vertex polygon; it confines the strength-reduction mechanism to a chosen
+            polygon; everything outside keeps full strength (F = 1) and can still
+            yield. It mirrors RS2's SSR Search Area, whose native models store it as an
+            exact vertex polygon, except that RS2 makes the elements outside elastic
+            (a file's 'ssr elastic' zone does that here); it confines the strength-reduction mechanism to a chosen
             region (e.g. a band around a proposed slip surface, or one local-minimum
             face) instead of searching the whole domain. Given as a vertex list
             [(x1, y1), (x2, y2), ...] in the model's coordinate system (a closing

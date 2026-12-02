@@ -487,9 +487,10 @@ class StageTimeFields(QGroupBox):
 
 
 class SsrExcludeDialog(QDialog):
-    """Pick material zones to EXCLUDE from strength reduction (RS2's per-material
-    Apply_SSR flag / "SSR Exclusion Area"). Excluded zones keep their full c and
-    tan(phi) at every trial F, forcing the mechanism up into the reduced zones.
+    """Pick material zones to EXCLUDE from strength reduction. Excluded zones keep
+    their full c and tan(phi) at every trial F (they can still yield), forcing the
+    mechanism up into the reduced zones. RS2's SSR Exclusion Area makes its elements
+    elastic instead, which is the polygon sheet's 'ssr elastic' zone.
 
     One checkbox per zone; CHECKED = included (reduced), the default. Unchecking a
     zone excludes it. Returns the list of excluded names."""
@@ -754,8 +755,8 @@ class RunFemDialog(QDialog):
         # The button opens a checkbox picker; the label summarises the current set.
         self.ssr_exclude_btn = QPushButton("SSR exclusions…")
         self.ssr_exclude_btn.setToolTip(
-            "Hold selected material zones at full strength during the SSRM "
-            "(RS2's SSR Exclusion Area). Default: every zone reduced.")
+            "Hold selected material zones at full strength during the SSRM. "
+            "Default: every zone reduced.")
         self.ssr_exclude_btn.clicked.connect(self._edit_ssr_exclude)
         self.ssr_exclude_label = QLabel()
         _ssr_row = QHBoxLayout()

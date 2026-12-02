@@ -353,8 +353,9 @@ LEM ignores it.
 The reduced region is the `ssr reduce` polygons (or the whole model, if there are none) minus the
 `ssr hold` and `ssr elastic` polygons. SSR zones may overlap each other and cross material
 boundaries. Use them when a competing mechanism would otherwise control, for example to hold a
-stiff foundation at full strength so the failure forms in the fill. They are RS2's SSR Search Area
-and Exclusion Area.
+stiff foundation at full strength so the failure forms in the fill. They correspond to RS2's SSR
+Search Area and Exclusion Area. RS2 makes the elements it leaves unreduced elastic, which is
+`ssr elastic`.
 
 A model whose geometry is on the **profile** sheet can still have SSR zones on the **polygon**
 sheet.

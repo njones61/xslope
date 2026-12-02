@@ -281,9 +281,11 @@ Slide2 counterpart: [VP5](rocscience.md#vp5).
 fail as the surface-parallel slide FS = tan φ / tan β, independent of depth. XSLOPE's
 unconstrained SSRM finds that slide as a thin band along the steepest downstream bench segments
 (30.9° and 30.8°), on the closed form. RS2 reports a crest / inclined-core band instead: Part 4's
-`slope stability #005.fez` holds the whole downstream shell at full strength with an SSR Exclusion
-Area, the constrained row carries that ring verbatim, and it lands on the mechanism the manual's
-Figure 5.3 draws. Part 1's 1.88 comes from the native `#004` model, which carries no constraint,
+`slope stability #005.fez` excludes the whole downstream shell from the reduction with an SSR
+Exclusion Area, which RS2 makes elastic. The constrained row carries that ring verbatim but holds the
+shell at full strength, and it lands on the mechanism the manual's Figure 5.3 draws. That mechanism
+forms at the crest, about 49 m from the shell, so the shell's treatment does not reach it: with the
+shell elastic, the slope fails in the same place. Part 1's 1.88 comes from the native `#004` model, which carries no constraint,
 and is not that comparison's partner. The two vendor numbers landing within 1.1% of each other
 reflect RS2 finding the same band either way, not an inert exclusion area. Slide2's 1.948 and the
 ACADS referee 1.95 are limit-equilibrium answers on the gentler upstream face, and
@@ -301,7 +303,7 @@ Both rows are taken at the 6.5 m tri6 mesh, 3,166 elements against the vendor mo
 
 **Under Part 4's SSR Exclusion Area — the crest / core band (vp005)**
 
-![RS2-4 with the downstream shell held at full strength by Part 4's SSR Exclusion Area, SSRM 1.894 against Part 4's SSR 1.9 — FEM inputs, mesh, max shear strain and displacement vectors at the critical SRF, the mechanism at the top of the inclined clay core, fanning down its upstream flank](images/RS2-4-zone.png)
+![RS2-4 with the downstream shell held at full strength in place of Part 4's SSR Exclusion Area, SSRM 1.894 against Part 4's SSR 1.9 — FEM inputs, mesh, max shear strain and displacement vectors at the critical SRF, the mechanism at the top of the inclined clay core, fanning down its upstream flank](images/RS2-4-zone.png)
 
 ### 🟢 RS2-5: Water table with weak seam {#rs2-5}
 
@@ -1148,8 +1150,9 @@ surface. Problem 39 (VP76, D&W Fig 7.19), the FE-seepage member of the family, i
 
 On VP79 the unconstrained SSRM finds the infinite-slope skin, −0.6% from the Duncan & Wright
 referee and inside the RS2 1.43–1.47 band. VP81's vendor model
-(`slope stability #081_-_duncan_page220_figure_14-7_deep.fez`) holds a small block, 2.7% of the
-domain, at full strength with an SSR Exclusion Area; carried as its complement, the SSRM reads
+(`slope stability #081_-_duncan_page220_figure_14-7_deep.fez`) excludes a small block, 2.7% of the
+domain, from the reduction with an SSR Exclusion Area, which RS2 makes elastic; carried as its
+complement, with the block held at full strength, the SSRM reads
 **1.228**, −0.2% on that model's own published value, Part IV VP81 case 1's SSR 1.23.
 The 1.19 published for this problem is a different model's number, RS2's native shallow case at
 Part II problem 43. Unconstrained, the failure runs through the c = 0 skin on the fine mesh, as on

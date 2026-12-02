@@ -1627,6 +1627,19 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
     # slope this stays None and facing is detected exactly as before.
     facing_override = right_facing if right_facing is not None else slope_data.get('right_facing')
 
+    # A tension crack lowers the uphill end of the surface. The facing belongs to
+    # where the surface meets the GROUND, so it is read there (the same crossings
+    # generate_failure_surface uses to put the crack on the uphill side) and handed
+    # on, not re-derived from the crack-lowered end, which ties with the toe or
+    # drops below it once the crack is as deep as the slope is high (Lanester: a
+    # 4 m crack in a 4 m embankment read the level-surface rule and faced the wrong way).
+    if facing_override is None and tcrack_depth and tcrack_depth > 0:
+        _ok0, _res0 = generate_failure_surface(ground_surface, circular, circle=circle,
+                                               non_circ=non_circ, tcrack_depth=0)
+        if _ok0:
+            _xa, _xb, _ya, _yb, _cs0 = _res0
+            facing_override, _ = _resolve_right_facing(_ya, _yb, list(_cs0.coords), _xa, _xb)
+
     # Generate failure surface
     success, result = generate_failure_surface(ground_surface, circular, circle=circle, non_circ=non_circ,
                                                tcrack_depth=tcrack_depth, right_facing=facing_override)

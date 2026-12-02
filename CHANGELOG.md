@@ -131,6 +131,20 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   strength. RS2 makes them elastic, which is XSLOPE's `ssr elastic` zone; an
   `ssr hold` zone keeps its full strength but can still yield. See
   [SSR search areas and exclusion zones](https://xslope.org/en/latest/fem/solver/#ssr-exclusion-zones).
+- A tension crack as deep as the slope is high could make the slicer face the
+  slope the wrong way. It read the facing from the ends of the surface after the
+  crack had lowered the uphill end to the level of the toe; it now reads it where
+  the surface meets the ground. On SLOPE/W's Lanester Embankment example (a 4 m
+  crack in a 4 m embankment), XSLOPE now matches SLOPE/W on all 42 of its circles
+  (median −0.03%), where 41 of them gave no answer and the 42nd was 149% off. See
+  [tension cracks](https://xslope.org/en/latest/lem/overview/).
+- Morgenstern-Price could fail to find a solution that exists on a non-circular
+  surface. It starts from Bishop's factor of safety, which a non-circular
+  surface does not have; when that first attempt finds no solution it now tries
+  again from Janbu's. On SLOPE/W's ACADS External Load example it gives 0.689
+  against SLOPE/W's 0.689, where it reported no solution. Surfaces that solved
+  before keep their answers. See
+  [Morgenstern–Price](https://xslope.org/en/latest/lem/mprice/).
 
 ### Changed
 

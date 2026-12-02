@@ -528,6 +528,20 @@ def _moment_arms(slice_df, Xo, Yo, alpha, right_facing):
     return xr, a_S, a_N
 
 
+def _slice_right_facing(slice_df):
+    """Whether the slices slide to the right.
+
+    The slicer records the facing it used in ``slice_df.attrs['right_facing']``;
+    that is the answer wherever it is present. Its fallback, the left end higher
+    than the right, is the same rule the slicer applies to a surface without a
+    tension crack, and it is wrong once a crack lowers the uphill end to the toe.
+    """
+    rf = slice_df.attrs.get('right_facing')
+    if rf is None:
+        rf = slice_df['y_lb'].iat[0] > slice_df['y_rb'].iat[-1]
+    return bool(rf)
+
+
 def oms(slice_df, debug=False):
     """
     Computes FS by the Ordinary Method of Slices: equation (8) on
@@ -621,7 +635,7 @@ def oms(slice_df, debug=False):
     # so its vertical component flips sign. Only the vertical-equilibrium copies
     # flip: the horizontal component is consumed as a resisting magnitude, and
     # the moment terms flip their own x-part where used.
-    _rf = slice_df['y_lb'].iat[0] > slice_df['y_rb'].iat[-1]
+    _rf = _slice_right_facing(slice_df)
     pa_cy_v = -pa_cy if _rf else pa_cy
     pp_cy_v = -pp_cy if _rf else pp_cy
 
@@ -846,7 +860,7 @@ def bishop(slice_df, debug=False, tol=1e-6, max_iter=100, fs_seed=None):
     ll_x  = _c12('ll_x'); ll_y = _c12('ll_y')
     # Vertical-equilibrium copies of the axial components: flip on right-facing
     # slopes (see oms(); the moment terms below flip their own x-part instead).
-    _rf = slice_df['y_lb'].iat[0] > slice_df['y_rb'].iat[-1]
+    _rf = _slice_right_facing(slice_df)
     pa_cy_v = -pa_cy if _rf else pa_cy
     pp_cy_v = -pp_cy if _rf else pp_cy
 
@@ -1042,7 +1056,7 @@ def janbu(slice_df, debug=False, tol=1e-6, max_iter=100):
     ll_b  = np.radians(_c12('ll_beta'))
     # Vertical-equilibrium copies of the axial components: flip on right-facing
     # slopes (see oms()).
-    _rf = slice_df['y_lb'].iat[0] > slice_df['y_rb'].iat[-1]
+    _rf = _slice_right_facing(slice_df)
     pa_cy_v = -pa_cy if _rf else pa_cy
     pp_cy_v = -pp_cy if _rf else pp_cy
     H_sin_act = (H_pile - H_pas) * np.sin(theta_p)
@@ -3476,6 +3490,7 @@ def mprice(slice_df, f_type='half_sine', tol=1e-6,
 
     # Seed FS from Bishop where possible (as Spencer does), else the fixed seed.
     seed = 1.5
+    ok_b = False
     try:
         ok_b, res_b = bishop(slice_df)
         if ok_b:
@@ -3590,6 +3605,28 @@ def mprice(slice_df, f_type='half_sine', tol=1e-6,
             lam_star = approach_A()
         else:
             lam_star = None
+    if lam_star is None and not ok_b:
+        # No crossing from the fixed seed 1.5 on a surface Bishop cannot seed (a
+        # non-circular one). Retry once from Janbu's uncorrected factor, the
+        # force-equilibrium FS with no interslice shear, F_f(0). Reached only where
+        # the run would otherwise fail, so every surface that solves from the first
+        # seed keeps its answer (ACADS External Load: no root from 1.5, 0.68901 from
+        # Janbu's seed against SLOPE/W's 0.68915).
+        try:
+            ok_j, res_j = janbu(slice_df.copy())
+        except Exception:
+            ok_j = False
+        if ok_j and np.isfinite(res_j.get('FS_base', np.nan)) and res_j['FS_base'] > 0.05:
+            seed = float(res_j['FS_base'])
+            FS = None
+            if solver == 'A':
+                lam_star = approach_A()
+            else:
+                b = approach_B()
+                if b is not None:
+                    lam_star, FS = b
+                elif solver == 'auto':
+                    lam_star = approach_A()
     if lam_star is None:
         return False, (MPRICE_NO_CROSSING + f"λ ∈ [{lo}, {hi}].")
 

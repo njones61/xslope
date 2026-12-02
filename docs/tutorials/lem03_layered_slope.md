@@ -250,7 +250,7 @@ On this section that is **three circles**, and the summary line under the button
 says so: *"Generated 3 circles: 3 on the left-facing face (toe at x = 0, height
 20)."* Read the **Depth** column, which is the elevation each one reaches:
 
-| # | Depth | What it is |
+| # | Depth | Description |
 | :---: | :---: | --- |
 | 1 | −4.72136 | the toe circle — from this center, the arc through the toe bottoms out 4.7 ft inside the foundation |
 | 2 | −10 | tangent to the rigid rock, the base of the foundation |

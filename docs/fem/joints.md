@@ -417,7 +417,7 @@ ground-rate limit or both slip limits. The table gives each quantity's limit for
 
 These settings change how a jointed trial is iterated, not the rules that decide it:
 
-| Setting | Default | What it does |
+| Setting | Default | Description |
 |---|---|---|
 | `joint_newton` | On | Enables the corrector and hold test on joints; `False` turns the shortcut off. |
 | `fem_solver` | `'auto'` | Ordinary iteration with corrector; `'viscoplastic'` disables it; `'newton'` starts Newton cold, without accumulated slip. |

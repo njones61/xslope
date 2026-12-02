@@ -477,7 +477,7 @@ allowance; movement is measured in [elastic displacements](#2-hybrid-hybrid-defa
 Each block is one fifth of that window. The rate ratio is the geometric mean of each block's
 movement divided by the previous block's.
 
-| Trend | What happens |
+| Trend | Result |
 |---|---|
 | Dying away: every block moves forward, none more than its predecessor, with a rate ratio below 0.9 | The [Newton corrector](#finishing-a-trial-with-the-newton-corrector) is asked to finish the trial; a certified state stands. |
 | Holding steady or growing: at least 0.02 elastic displacements over the window, rate ratio at least 0.9 | Failed unless the corrector certifies standing. |

@@ -18756,10 +18756,9 @@ def _check_piezo_extent(xq, px, py, what, ids=None):
     below a water table over-predicts the factor of safety, so it is raised here
     instead, naming the offending point and the extent it fell out of.
 
-    A line that legitimately stops short of the domain (an upstream pool with no
-    downstream pond) is fine as long as nothing samples it beyond its end. Where a
-    model really is dry past the line, say so explicitly -- carry the line on at an
-    elevation below the mesh -- rather than leaning on a silent default.
+    A line that stops short of the domain is fine as long as nothing samples it
+    beyond its end. A water table does not simply end, so the cure the message
+    points to is a line drawn across the section where the water actually lies.
 
     ``what`` names the sampling layer for the message (e.g. "mesh node").
     ``ids`` are the points' own numbers when ``xq`` is a subset (the nodes of the

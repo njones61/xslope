@@ -217,7 +217,7 @@ surface may run; a blank field is a limit that is not applied, and
 [the template page](../usage/input_template.md#search-window-optional) lists all
 ten. The file sets one:
 
-| Limit | Value | What it does |
+| Limit | Value | Description |
 | --- | :---: | --- |
 | Min slip depth | 8 | The surface must reach at least 8 m below the ground surface |
 

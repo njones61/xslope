@@ -531,7 +531,7 @@ display concern and live with the display options, not the styles.
 Studio reads and writes the same Excel format as the `xslope` library, so files
 round-trip between Studio, scripts, and notebooks.
 
-| Action | What happens |
+| Action | Result |
 | --- | --- |
 | **New** | Creates an empty project — every category present but blank, a blank canvas. Build it up with the editors (start with a material and a profile line) or the [assistant](assistant.md), then Save As. A new project takes its [water loads](../usage/input_template.md#worksheet-main) automatically, like the template it will be saved into: draw the piezometric line or the seepage boundaries and the engine supplies the weight of the standing water itself. |
 | **Open** | Loads an Excel file and renders the Inputs view. Auto-loads any `{stem}_mesh.json`, `{stem}_seep.csv`, FEM, and `{stem}_styles.json` sidecars, restoring saved seep/FEM solutions without re-solving. Open also accepts a `.xslz` [project package](../usage/packaging.md), which is unpacked to loose files first and then opened like any other project. Dropping either kind of file onto the Studio window opens it the same way. |

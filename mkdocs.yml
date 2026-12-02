@@ -31,7 +31,7 @@ theme:
 # Change the ?v= date whenever custom.css changes: browsers keep the stylesheet
 # for 4 hours, and a new query string makes them fetch the new one at once.
 extra_css:
-  - css/custom.css?v=2026-11-22
+  - css/custom.css?v=2026-12-02
 plugins:
   - search
   - redirects:

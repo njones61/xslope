@@ -642,3 +642,15 @@ a.vid-watch, a.vid-watch:visited { background: #e8552d; color: #fff; }
     background: #2980b9; color: #fff; font-size: 0.7em; font-weight: 700;
     letter-spacing: 0.04em; vertical-align: 1px;
 }
+
+/* Input-template cell tables (div.cell-table): the name and units columns never
+   wrap, so a cell name such as "Horizontal seismic coefficient (kh)" or a pair of
+   units stays on one line, and the description column takes the remaining width. */
+/* !important and the extra .rst-content scope are needed to beat the
+   "every table wraps its cells" rule below, which is itself !important. */
+.rst-content .cell-table table td:first-child,
+.rst-content .cell-table table th:first-child,
+.rst-content .cell-table table td:nth-child(2),
+.rst-content .cell-table table th:nth-child(2) {
+  white-space: nowrap !important;
+}

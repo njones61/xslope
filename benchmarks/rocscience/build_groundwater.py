@@ -366,9 +366,10 @@ def gw005():
     out to x=40 — and two internal material boundaries at y=6 and y=4 spanning
     x=0..30, i.e. a 2 m low-k lens through the block.  Saturated conductivities
     are the manual's printed pair (1e-10 m/s host, 1e-13 m/s lens, a 1000x
-    contrast); total head 10 m on the whole left face and 4 m on the x=30 step
-    face (y 2..4) plus the x=40 end (y 0..2); every other edge is no-flow, and
-    the vendor sets no seepage face anywhere.
+    contrast); total head 10 m on the left face up to y = 9.667 (RS2's top node
+    there, at y = 10, carries none) and 4 m on the x=30 step face (y 2..4) and
+    along the shelf top (y = 2, x 30..40); every other edge, the x=40 end
+    included, is no-flow, and the vendor sets no seepage face anywhere.
 
     Both vendor k(psi) functions are two-point CONSTANT curves (kr = 1 at
     psi = -1000 and at +1000), so despite the section title the vendor model is a
@@ -417,9 +418,11 @@ def gw005():
     sd['max_depth'] = None
     sd['seepage_bc'] = {
         'specified_heads': [
-            {'head': 10.0, 'coords': [(0.0, 0.0), (0.0, 10.0)]},
-            {'head': 4.0, 'coords': [(30.0, 4.0), (30.0, 2.0)]},
-            {'head': 4.0, 'coords': [(40.0, 2.0), (40.0, 0.0)]},
+            # As RS2's own nodes hold them (872a): the left face up to y = 29/3,
+            # its top node at (0, 10) carrying no condition, and 4 m on the step
+            # face and along the shelf top; the x = 40 end face is no-flow.
+            {'head': 10.0, 'coords': [(0.0, 0.0), (0.0, 29.0 / 3.0)]},
+            {'head': 4.0, 'coords': [(30.0, 4.0), (30.0, 2.0), (40.0, 2.0)]},
         ],
         'exit_face': [],
     }

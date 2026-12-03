@@ -36,8 +36,8 @@ shared [References](references.md) page.
 <!-- test: file=files/rocscience_gw/gw003.xlsx, type=seep_head, target_size=0.10, points=0:-4:4.47;10:-4:3.40;14:-4:2.44;20:-4:1.05;30:-4:0.19, tolerance=0.05, benchmark=GW3-h -->
 <!-- test: file=files/rocscience_gw/gw004.xlsx, type=seep, target_size=0.06, max_iter=2500, expected_flowrate=5.487e-08, tolerance=0.02, benchmark=GW4-q -->
 <!-- test: file=files/rocscience_gw/gw004.xlsx, type=seep_head, target_size=0.06, max_iter=2500, points=6:1:3.906;12:1:3.183;16:1:2.441;20:0.5:1.354, tolerance=0.01, benchmark=GW4-h -->
-<!-- test: file=files/rocscience_gw/gw005.xlsx, type=seep, target_size=0.5, expected_flowrate=8.165e-11, tolerance=0.05, benchmark=GW5-q -->
-<!-- test: file=files/rocscience_gw/gw005.xlsx, type=seep_head, target_size=0.5, points=5:2:9.043;15:2:7.079;25:2:5.108;15:8:9.856;35:1:4.089, tolerance=0.05, benchmark=GW5-h -->
+<!-- test: file=files/rocscience_gw/gw005.xlsx, type=seep, target_size=0.5, expected_flowrate=8.200e-11, tolerance=0.05, benchmark=GW5-q -->
+<!-- test: file=files/rocscience_gw/gw005.xlsx, type=seep_head, target_size=0.5, points=5:2:9.039;15:2:7.066;25:2:5.086;15:8:9.855;35:1:4.003, tolerance=0.05, benchmark=GW5-h -->
 <!-- test: file=files/rocscience_gw/gw006a.xlsx, type=seep, target_size=1.0, max_iter=2000, expected_flowrate=2.808e-07, tolerance=0.05, benchmark=GW6a-q -->
 <!-- test: file=files/rocscience_gw/gw006a.xlsx, type=seep_head, target_size=1.0, max_iter=2000, points=26:0.05:7.2516;26:2:7.2571;26:4:7.3728;26:6:7.5047, tolerance=0.05, benchmark=GW6a-h -->
 <!-- test: file=files/rocscience_gw/gw006b.xlsx, type=seep, target_size=1.0, max_iter=2000, expected_flowrate=1.692e-06, tolerance=0.05, benchmark=GW6b-q -->
@@ -74,7 +74,7 @@ Match dots and status terms follow the shared [definitions](index.md#status-term
 | [2](#gw2) | 🟢 | Flow around cylinder | Solved heads within 0.0005 m of Slide2 at every printed point · closed form matched within its own idealization error | |
 | [3](#gw3) | 🟢 | Confined flow under dam foundation | Head profiles under and beyond the dam within 0.08 m of the published Rushton & Redshaw / Slide2 chart everywhere | |
 | [4](#gw4) | 🔴 | Steady unconfined flow through earth dam | Phreatic surface within 0.02–0.06 m of the Kozeny basic parabola over the dam body · y₁ above the drain toe 0.401 vs RS2's own solve of this model 0.395 (+1.5%) · drain-face entry offset x₁ 0.272 vs 0.226 (**+20.4%**, and it sets the dot) | RS2's Table 4.1 publishes both quantities and governs; x₁ turns on an unsaturated curve the vendor file does not store |
-| [5](#gw5) | 🟢 | Unsaturated flow behind an embankment | Q = 8.165×10⁻¹¹ vs the one-dimensional closed form *k·b·i* = 8.0×10⁻¹¹ (+2.1%) · solved pressure head inside Fig 5-4's own 1 m color bands at 46 of 49 grid points | chart-keyed target; the pressure-head field is read against Fig 5-4's color bands |
+| [5](#gw5) | 🟢 | Unsaturated flow behind an embankment | Q = 8.200×10⁻¹¹ vs the one-dimensional closed form *k·b·i* = 8.0×10⁻¹¹ (+2.5%) · solved pressure head inside Fig 5-4's own 1 m color bands at all 49 grid points | chart-keyed target; the pressure-head field is read against Fig 5-4's color bands |
 | [6](#gw6) | <span class="nodata">⊘</span> | Steady-state seepage through saturated–unsaturated soils | Pressure head along line 1-1, against Slide2: cases 2 and 5 within 0.10 m, cases 1 and 4 within 0.37 m, case 3 the outlier at 0.98 m near the crest, where Slide2 and Fredlund & Rahardjo (1993) themselves differ by 0.9 m | *unconfirmed* — the targets are charts with no tabulated values, and on case 3 the two published curves themselves differ by 0.9 m; all five cases built on one conductivity curve |
 | [7](#gw7) | 🟢 | Seepage within layered slope | Total head along the manual's own query line within 0.005 m rms of RS2's Fig 22.7 steady markers over 21 stations (≈1% of the profile's head range) · water table at the toe el 0.30 vs the stated Slide2 / Rulon & Freeze 0.3 m · perched zone and slope-face spring reproduced | problem 7's own figures are chart-only, so the numeric target comes from the RS2 manual's Fig 22.7 steady frame |
 | [8](#gw8) | 🟢 | Flow through ditch-drained soils | Flux boundary exact — total inflow = *q*·*L*, the confined response matching the closed form to six figures · water table within 0.004–0.006 m of the Fig 8.3/8.4 line over the whole span · Fig 8.3's labeled pressure-head contours within 0.010 m rms over 14 stations | flux rate and Soil B's Gardner *a* taken from the vendor model where it disagrees with the printed tables |
@@ -260,9 +260,9 @@ and moving that front moves x₁.
 A permeability-contrast problem taken from the FLAC manual (Coetzee et al. 1995) and
 extended by both manuals to two materials: a 30 m × 10 m block with a 2 m downstream shelf
 running out to *x* = 40, crossed by a 2 m band at 4 ≤ *y* ≤ 6 whose saturated conductivity is
-10⁻¹³ m/s against 10⁻¹⁰ m/s in the host. Total head is 10 m on the left face and 4 m on the
-downstream step and end faces, every other edge is impermeable, and the published model
-declares no seepage face. Geometry, conductivities and boundary cards are read from the vendor
+10⁻¹³ m/s against 10⁻¹⁰ m/s in the host. Total head is 10 m on the left face up to
+*y* = 9.67 and 4 m on the downstream step face and along the top of the shelf, every other
+edge is impermeable, and the published model declares no seepage face. Geometry, conductivities and boundary cards are read from the vendor
 RS2 model (`groundwater #005.fez`), so none of this row's inputs are digitized.
 
 Both of the vendor's conductivity functions are two-point **constant** curves, so — despite
@@ -273,14 +273,14 @@ head below falls essentially linearly from 10 to 4 across the 30 m.
 
 **Flowrate, against the one-dimensional closed form.** Almost all the flow passes through
 the 4 m of host below the band, so *k·b·i* = 10⁻¹⁰ × 4 × (6/30) = 8.0×10⁻¹¹ m³/s per m.
-XSLOPE reads 8.165×10⁻¹¹ (+2.1%).
+XSLOPE reads 8.200×10⁻¹¹ (+2.5%).
 
 **Pressure head, against the RS2 manual's Figure 5-4.** Each manual's own comparison is with
 FLAC and is presented as contour plates; the RS2 manual's Fig 5-4 is the plate of the two
 that carries a numeric key, pressure head 0 → 10 m in ten 1 m bands, so it is the one read
 here. Off a 300 dpi render calibrated on the domain outline, XSLOPE's solved pressure head
-falls inside RS2's own band at **46 of 49** grid points across the whole domain, and the
-three exceptions miss a band edge by less than the ±0.5 m the banding itself resolves.
+falls inside RS2's own band at **all 49** points of a grid spaced 3 m across and 2 m up
+(*x* = 3 to 39, *y* = 1 to 9), every one inside the domain and off its boundary.
 
 The published target is a chart, so the regression check holds XSLOPE's own flowrate and total-head field.
 

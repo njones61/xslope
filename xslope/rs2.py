@@ -200,12 +200,27 @@ _GW_VG = 2
 _GW_USER = 4
 _GW_GARDNER = 5
 
-# The stand-in for RS2's "Simple" curve, which stores no parameters. Rocscience's help
-# describes its General soil type only as falling "by an order of magnitude within the
-# initial range of matric suction values" and constant beyond, and gives no numbers
-# for any soil type. XSLOPE's linear front with kr0 = 0.1 has that shape; the band it
-# falls over, h0, is not documented anywhere, and this value is a stand-in, named in
-# the import's note. The band is one meter, converted to feet in an Imperial model.
+# Stand-ins for RS2's "Simple" curve, which stores no parameters; Rocscience publishes
+# none. Its help says only that the General soil type falls "by an order of magnitude
+# within the initial range of matric suction values" and is constant beyond, and that
+# Sand, Silt, Clay and Loam are "average curves ... from typical literature values".
+#
+# Two soil types have a published Rocscience result that turns on the curve, and each
+# takes a van Genuchten curve fitted to Slide2's own seepage output there, alpha in 1/m
+# (Norm 877d, 879a; xslope_private r18_simple_fit):
+#   General - Tutorial 19's water tables through a drawdown (dam Ks 1e-5 m/s);
+#   Silt    - verification #102's phreatic lines at 0, 80, 300 and 1500 h.
+# The factors of safety were not used in either fit, and both then land within about
+# 1% of Slide2 (T19 within 6% in the drawdown, the rest Slide2's stage stepping). The
+# General fit drains as Tutorial 19 does, but its conductivity keeps falling past the
+# help's flat 0.1, and on RS2's groundwater #004 it puts the drain-toe height 13% above
+# RS2's (the linear front below: 10%).
+#
+# Sand, Clay and Loam have no such result and take XSLOPE's linear front with kr0 = 0.1,
+# the shape the help gives for General, over a band h0 of one meter (converted to feet
+# in an Imperial model) that is documented nowhere. Every one of these is named in the
+# import's note.
+_SIMPLE_VG = {"general": (0.07, 1.3), "silt": (1.0, 2.0)}
 _SIMPLE_KR0 = 0.1
 _SIMPLE_H0_M = -1.0
 
@@ -2766,8 +2781,16 @@ def _gw_hydraulics(row, user, uw, k_factor, len_m, psi_max):
                     f"reads; Ss was taken as gamma_w x m_v = {fields['Ss']}")
     wc_band = None
     if mode == _GW_SIMPLE:
-        fields.update(unsat="lf", kr0=_SIMPLE_KR0, h0=_SIMPLE_H0_M / len_m)
-        how = f"Simple, {row.get('stype') or 'General'}"
+        stype = str(row.get("stype") or "General").strip() or "General"
+        fit = _SIMPLE_VG.get(stype.lower())
+        if fit:
+            # alpha is per meter; the model's length unit is len_m meters
+            fields.update(unsat="vg", vg_a=fit[0] * len_m, vg_n=fit[1])
+            how = (f"Simple, {stype}: van Genuchten a = {fit[0] * len_m:.3g} per "
+                   f"{'ft' if len_m != 1.0 else 'm'}, n = {fit[1]:g}")
+        else:
+            fields.update(unsat="lf", kr0=_SIMPLE_KR0, h0=_SIMPLE_H0_M / len_m)
+            how = f"Simple, {stype}"
     elif mode == _GW_VG:
         fields.update(unsat="vg", vg_a=_fnum(row.get("Van_alpha")),
                       vg_n=_fnum(row.get("Van_n")))
@@ -2935,7 +2958,7 @@ def _fe_groundwater(d, used, materials, polygons, domain_polygon, len_m,
     rows = gw.get("materials") or []
     x0, y0, x1, y1 = domain_polygon.bounds
     psi_max = (y1 - y0) if y1 > y0 else None
-    curves, stand_in = [], []
+    curves, stand_in, simple_fit = [], [], []
     for num, mat in zip(used, materials):
         row = rows[num - 1] if 0 < num <= len(rows) else None
         if row is None:
@@ -2950,9 +2973,19 @@ def _fe_groundwater(d, used, materials, polygons, domain_polygon, len_m,
             loud.append(f"material '{mat['name']}': {msg}. Check it before running the "
                         f"seepage")
         if int(_fnum(row.get("gw_mode"), -1)) == _GW_SIMPLE:
-            stand_in.append(f"'{mat['name']}' ({how})")
+            (simple_fit if fields.get("unsat") == "vg" else stand_in).append(
+                f"'{mat['name']}' ({how})")
         elif how:
             curves.append(f"'{mat['name']}' ({how})")
+    tail = ("It matters where much of the flow passes above the water table, and to how "
+            "fast a transient model drains; if you know the curve, enter it on the mat "
+            "sheet")
+    if simple_fit:
+        notes.append(
+            f"material(s) {', '.join(simple_fit)} use RS2's built-in 'Simple' "
+            f"unsaturated curve, which RS2 builds from the soil type and stores no "
+            f"parameters for. A STAND-IN was imported: a van Genuchten curve fitted to "
+            f"Rocscience's own published seepage results for that soil type. {tail}")
     if stand_in:
         notes.append(
             f"material(s) {', '.join(stand_in)} use RS2's built-in 'Simple' unsaturated "
@@ -2960,9 +2993,7 @@ def _fe_groundwater(d, used, materials, polygons, domain_polygon, len_m,
             f"Rocscience describes it only as falling about one order of magnitude over "
             f"the first suctions and constant beyond. A STAND-IN was imported: XSLOPE's "
             f"linear front, kr0 = {_SIMPLE_KR0:g} at h0 = "
-            f"{_SIMPLE_H0_M / len_m:.3g} {len_word}. It matters where much of the flow "
-            f"passes above the water table, and to how fast a transient model drains; "
-            f"if you know the curve, enter it on the mat sheet")
+            f"{_SIMPLE_H0_M / len_m:.3g} {len_word}. {tail}")
     if curves:
         notes.append(f"unsaturated curves: {'; '.join(curves)}")
 

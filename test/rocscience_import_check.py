@@ -2308,10 +2308,23 @@ def check_rs2_fe_steady():
                      f"0.0036 / 0.0018 m/hr at 10 degrees")
     if not (_close(a["Ss"], 9.81 * 0.001) and _close(a["Sy"], 0.25)):
         fails.append(f"soilA Ss/Sy {a['Ss']}/{a['Sy']}, expected 9.81 m_v and wc - res")
-    if (a["unsat"], a["kr0"], a["h0"]) != ("lf", 0.1, -1.0) or \
-            not _has(cav, "soilA", "Simple", "STAND-IN"):
-        fails.append(f"soilA's Simple curve came across as {a['unsat']} "
-                     f"{a['kr0']}/{a['h0']} without its stand-in note")
+    # Simple General and Silt take their fitted van Genuchten stand-ins (alpha per
+    # metre); Sand, Clay and Loam the linear front. Each is named as a stand-in.
+    if (a["unsat"], a["vg_a"], a["vg_n"]) != ("vg", 0.07, 1.3) or \
+            not _has(cav, "soilA", "Simple, General", "van Genuchten", "STAND-IN"):
+        fails.append(f"soilA's Simple General curve came across as {a['unsat']} "
+                     f"{a.get('vg_a')}/{a.get('vg_n')} without its stand-in note")
+    for stype, want in (("Silt", ("vg", 1.0, 2.0)), ("Sand", ("lf", 0.1, -1.0))):
+        with tempfile.TemporaryDirectory() as td:
+            _, (sd2, cav2) = _fez(_write_fe_fez(td, "fe_" + stype, more_replace=(
+                ("stype: General", f"stype: {stype}"),)))
+        m = sd2["materials"][0]
+        got = ((m["unsat"], m["vg_a"], m["vg_n"]) if want[0] == "vg"
+               else (m["unsat"], m["kr0"], m["h0"]))
+        word = "van Genuchten" if want[0] == "vg" else "linear front"
+        if got != want or not _has(cav2, "soilA", f"Simple, {stype}", word, "STAND-IN"):
+            fails.append(f"a Simple {stype} material came across as {got}, expected "
+                         f"{want} with its stand-in note")
     # The table falls one decade per metre of suction (9.81 kPa) over 0-10 m.
     if not _close(b["k1"], 2e-6 * 3600) or b["unsat"] not in ("vg", "gard", "lf") or \
             not _has(cav, "soilB", "Clay table", "fitted"):

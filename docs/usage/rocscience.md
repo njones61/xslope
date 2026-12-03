@@ -552,7 +552,7 @@ pressure from the analysis get `u = seep`:
 | Saturated water content less the residual | S<sub>y</sub> |
 | van Genuchten or Gardner conductivity | The same law with the same parameters; a Gardner material's drainage band h<sub>0</sub> comes from its water-content table, or is a named stand-in where it has none |
 | A user-defined conductivity table | The XSLOPE law that fits it best, by least squares in log<sub>10</sub> k<sub>r</sub>, over the table up to the model's height |
-| The built-in Simple curve | A stand-in: the linear front with k<sub>r0</sub> = 0.1 at h<sub>0</sub> = −1 m (−3.28 ft) |
+| The built-in Simple curve | A stand-in. General: van Genuchten *a* = 0.07 m⁻¹, *n* = 1.3. Silt: van Genuchten *a* = 1 m⁻¹, *n* = 2. Sand, Clay and Loam: the linear front with k<sub>r0</sub> = 0.1 at h<sub>0</sub> = −1 m. *a* and h<sub>0</sub> are converted to feet in an Imperial model |
 | Stage times | The tseep sheet: the run lasts to the last stage, saves a frame at each stage, and the stability analysis reads the last stage |
 
 The rest of the boundary is no-flow, as it is in RS2. The model's **Time** unit is RS2's
@@ -567,11 +567,18 @@ Python, mesh the model and call `run_seepage_analysis`, or `run_transient_seepag
 a transient model, and stage the field before the stability run.
 
 RS2 builds its Simple unsaturated curve from the soil type and saves no parameters for
-it. Rocscience describes only its General soil type, as falling about one order of
-magnitude over the first suctions and constant beyond, so the curve imports as a
-stand-in, and the note says so. The stand-in matters where much of the flow passes
-above the water table, and to how fast a transient model drains; if you know the curve,
-enter it on the mat sheet.
+it, and Rocscience publishes none. For the General and Silt soil types, the import uses
+a van Genuchten curve fitted to Rocscience's own published seepage results: for
+General, Slide2's water tables in a dam drawn down over six days, and for Silt, its
+phreatic lines in a dam draining for 1,500 hours after a drawdown. Sand, Clay and Loam
+have no published result to fit, so they take the linear front, falling one order of
+magnitude over the first meter of suction, the shape Rocscience gives for General.
+Each is a stand-in, and the note says so. The General curve was fitted to how fast the
+water drains. Its conductivity falls more gradually over the first meters of suction
+than Rocscience's description, and keeps falling beyond, so in a steady model where
+much of the flow passes just above the water table, as it does at a toe drain, the free
+surface can sit somewhat higher than RS2's. If you know the curve, enter it on the mat
+sheet.
 
 A note that begins *THE FACTOR OF SAFETY MAY BE WRONG* names each of these:
 

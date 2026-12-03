@@ -592,8 +592,10 @@ A note that begins *THE FACTOR OF SAFETY MAY BE WRONG* names each of these:
 
 A seepage face that a later stage removes where a head holds its nodes from then on
 changes nothing, since the head takes precedence there, and a plain note says so. A
-model whose head boundaries all hold one level, with no seepage face below that
-level, is a still water table; XSLOPE's seepage checks refuse a boundary set that
+model whose head boundaries all hold one level is a still water table. Where a
+seepage face reaches down to that level, as on a slope fully drained to its pool, the
+model imports and the seepage solves to a flat water table at that level. Where no
+seepage face reaches it, XSLOPE's seepage checks refuse the boundary set as one that
 drives no flow, and a note says so.
 
 The warnings begin *THE FACTOR OF SAFETY WILL BE WRONG*, because missing pore pressure

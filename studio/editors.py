@@ -2052,8 +2052,13 @@ def _draw_seep_bc_preview(ax, entries, selected, slope_data, style, set_no=1):
                     marker="o", markersize=5, markerfacecolor=_PREVIEW_EMPH,
                     markeredgecolor="white", zorder=20)
         else:
+            # A head given as one point has no line to draw: a dot marks it, as
+            # plot.py draws it on the canvas (marker 'o', 2.5 x the line width).
+            dot = len(coords) == 1 and kind in ("head", "reservoir")
+            lw = 2.0
             ax.plot(xs, ys, color=colors.get(kind, "darkblue"),
-                    linestyle=styles.get(kind, "--"), linewidth=2.0,
+                    linestyle=styles.get(kind, "--"), linewidth=lw,
+                    marker="o" if dot else None, markersize=2.5 * lw,
                     alpha=_PREVIEW_DIM_ALPHA, zorder=6)
     _finish_preview_axes(ax)
 

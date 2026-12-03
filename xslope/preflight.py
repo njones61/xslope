@@ -3821,8 +3821,12 @@ def _seep_no_gradient(ctx):
     # An exit face IS an outlet where it lies below the water the heads set:
     # there the pressure is zero and the head equals the elevation, which is a
     # gradient (the corpus's dam-with-a-seepage-face cases). An exit face that
-    # sits entirely above every specified head drains nothing and rescues
-    # nothing.
+    # reaches down just to the level of the heads is a still water table (Norm
+    # 869a, 2026-12-02): a slope fully drained to a pool, such as RS2's #067_05
+    # and _06 1500 h after drawdown, where every head and the foot of the seepage
+    # face sit at el 7.3. The answer is that flat water table, and it is a
+    # physical state to analyze. An exit face that sits entirely above every
+    # specified head drains nothing and rescues nothing.
     exit_face = bc.get("exit_face") or []
     finite_heads = [float(b.get("head")) for b in heads if _finite(b.get("head"))]
     if exit_face and finite_heads:
@@ -3830,7 +3834,8 @@ def _seep_no_gradient(ctx):
             lowest_exit = min(float(pt[1]) for pt in exit_face)
         except (TypeError, ValueError, IndexError):
             lowest_exit = None
-        if lowest_exit is not None and lowest_exit < max(finite_heads) - 1e-9:
+        top = max(finite_heads)
+        if lowest_exit is not None and lowest_exit <= top + 1e-9 * max(1.0, abs(top)):
             return None
     if ctx.sd.get("tseep") is not None:
         return None            # a transient run drives the heads from its series
@@ -4507,11 +4512,17 @@ def _tseep_time_unit(ctx):
 
 
 @rule("tseep.storage_nonpositive", ERROR, ("tseep",),
-      "Specific storage Ss (and specific yield Sy on an unconfined model) must "
-      "be greater than zero.")
+      "Specific storage Ss (and specific yield Sy wherever the water table can move "
+      "through the material) must be greater than zero.")
 def _tseep_storage(ctx):
+    # Sy is needed wherever the water table can move through a material: on every
+    # material of a model with an exit face, and, on a model without one, on every
+    # material carrying an unsaturated law, since the saturated-unsaturated solve
+    # drains it too (Norm 873a, 2026-12-02). A blank material there is held
+    # saturated and needs none.
     if ctx.tseep is None:
         return None
+    from .seep import unsat_law_state
     unconfined = ctx.unconfined
     for i, m in ctx.seepage_materials():
         if not _pos(m.get("Ss")):
@@ -4520,13 +4531,21 @@ def _tseep_storage(ctx):
                    f"entire storage term where the material is saturated, and with "
                    f"Sy zero as well the residual storage floor collapses too and "
                    f"the time stepping no longer terminates {_AT_MAT}.")
-        if unconfined and not _pos(m.get("Sy")):
-            yield (f"{ctx.mat_label(i)} has no specific yield: Sy is "
-                   f"{_fmt(m.get('Sy'))}, and this model is unconfined (an exit face "
-                   f"is drawn). With no drainable porosity the water table follows "
-                   f"the boundary INSTANTLY, so a falling pool produces the least "
-                   f"conservative pore pressures the model can return -- silently "
-                   f"{_AT_MAT}.")
+        if _pos(m.get("Sy")):
+            continue
+        if unconfined:
+            why = "this model is unconfined (an exit face is drawn)"
+        elif unsat_law_state(m.get("unsat"), m.get("kr0"), m.get("h0"),
+                             m.get("vg_a"), m.get("vg_n")) == "law":
+            why = ("it carries an unsaturated law, so the water table can move "
+                   "through it")
+        else:
+            continue
+        yield (f"{ctx.mat_label(i)} has no specific yield: Sy is "
+               f"{_fmt(m.get('Sy'))}, and {why}. With no drainable porosity the "
+               f"water table follows the boundary INSTANTLY, so a falling pool "
+               f"produces the least conservative pore pressures the model can "
+               f"return -- silently {_AT_MAT}.")
 
 
 @rule("tseep.retention_band_substituted", WARNING, ("tseep",),

@@ -7085,6 +7085,22 @@ PREFLIGHT_RULE_SPECS = [
              'specified_heads': [dict(b, head=5.0)
                                  for b in sd['seepage_bc']['specified_heads']]}),
          expect='no gradient and no flow'),
+    # A still water table (869a): every head at the level where the exit face ends
+    # passes; the same heads 1 below the exit face's foot drive nothing and are
+    # refused.
+    dict(rule='seep.no_gradient', base=PREFLIGHT_BASE_SEEP, mode='dict',
+         analysis='seep',
+         mutation=lambda sd: _pf_set(sd, seepage_bc=dict(
+             sd['seepage_bc'], specified_fluxes=[],
+             specified_heads=[dict(b, head=min(float(p[1]) for p in
+                                               sd['seepage_bc']['exit_face']) - 1.0)
+                              for b in sd['seepage_bc']['specified_heads']])),
+         control=lambda sd: _pf_set(sd, seepage_bc=dict(
+             sd['seepage_bc'], specified_fluxes=[],
+             specified_heads=[dict(b, head=min(float(p[1]) for p in
+                                               sd['seepage_bc']['exit_face']))
+                              for b in sd['seepage_bc']['specified_heads']])),
+         expect='no gradient and no flow'),
     # An exit face of one point lets no water out; a head may be one point (852a),
     # refused only where it holds nothing: outside the model, or where the mesh the
     # run uses has no node at it. The control heads are one point each, at a vertex.
@@ -7227,6 +7243,17 @@ PREFLIGHT_RULE_SPECS = [
          analysis='tseep',
          mutation=lambda sd: _pf_mats(sd, Ss=0.0),
          expect='specific storage'),
+    # 873a: with no exit face, Sy is still required on a material carrying an
+    # unsaturated law (the saturated-unsaturated solve drains it); a material with
+    # its unsaturated cells blank is held saturated and needs none.
+    dict(rule='tseep.storage_nonpositive', base=PREFLIGHT_BASE_TSEEP, mode='excel',
+         analysis='tseep',
+         mutation=lambda sd: _pf_mats(_pf_set(sd, seepage_bc=dict(
+             sd['seepage_bc'], exit_face=[])), Sy=0.0),
+         control=lambda sd: _pf_mats(_pf_set(sd, seepage_bc=dict(
+             sd['seepage_bc'], exit_face=[])), Sy=0.0, unsat='lf', kr0=None,
+             h0=None, vg_a=None, vg_n=None),
+         expect='carries an unsaturated law'),
     dict(rule='tseep.retention_band_substituted', base=PREFLIGHT_BASE_TSEEP,
          mode='excel', analysis='tseep',
          mutation=lambda sd: _pf_mats(sd, unsat='lf', h0=0.0),

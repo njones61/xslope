@@ -229,7 +229,8 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
 - Seepage: a specified head may be a single point, such as a toe drain, a
   pipe drain, or a well point. The mesher puts a node there and the analysis
   holds that node alone; the model checks used to refuse a head with fewer
-  than two points. See
+  than two points. Studio draws the point as a dot, a double-click on it
+  selects it, and adding one marks the mesh for rebuilding. See
   [Specified head](https://xslope.org/en/latest/seep/overview/#specified-head-dirichlet).
 - Seepage: a model with no exit face is now solved as saturated–unsaturated
   flow, as RS2, Slide2 and SEEP/W solve it. The water table finds its own
@@ -243,6 +244,19 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   0.02 m of SEEP/W's, where they were up to 0.20 m low, and its factor of
   safety before drawdown is 1.669 (it was 1.688; SLOPE/W gives 1.672). See
   [Confined and unconfined problems](https://xslope.org/en/latest/seep/overview/#confined-and-unconfined-problems).
+- Seepage: a transient run now needs specific yield (Sy) on each material
+  with an unsaturated law, as well as on every material of a model with an
+  exit face. The water table can now move through such a material on a model
+  with no exit face too, and a blank Sy would let it drop the instant the pool
+  does, which gives the least safe pore pressures. A material held saturated,
+  with its unsaturated settings blank, may still leave Sy blank. See
+  [Specific yield](https://xslope.org/en/latest/seep/transient/#specific-yield-s_y).
+- Seepage: the model checks no longer refuse heads that all hold one level
+  when an exit face reaches down to that level. That is a still water table,
+  such as a slope fully drained to its pool, and the seepage solves to a flat
+  water table at that level. RS2's two verification models of a slope fully
+  drained after drawdown now import and solve. See
+  [What is checked](https://xslope.org/en/latest/usage/preflight/#what-is-checked).
 
 ## 1.1.1 — 2026-11-29
 

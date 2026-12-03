@@ -754,7 +754,7 @@ Both maxima fall at the **earliest** sampled time, where the isochrone is steepe
 uniform initial condition is hardest to resolve. The check holds the closed-form total head
 $h_\text{ref}+u_0\,(u_e/u_0)$ at three depths and two time factors per case, tolerance 0.6 m.
 
-![gw015: Terzaghi isochrones, analytical vs XSLOPE](images/gw015.png)
+![gw015: Terzaghi isochrones, analytical vs XSLOPE](images/gw015.png){width=800px}
 
 <!-- test: file=files/rocscience_gw/gw015a.xlsx, type=tseep_head, target_size=0.02, time=500, points=0.125:0.25:154.766;0.125:0.5:176.533;0.125:0.75:154.766, tolerance=0.6, precision=tolerance, precision_reason=the tag holds the closed-form value and the solve differs from it by the discretization error the tolerance covers, benchmark=GW15a-t500 -->
 <!-- test: file=files/rocscience_gw/gw015a.xlsx, type=tseep_head, target_size=0.02, time=1000, points=0.125:0.25:132.924;0.125:0.5:146.551;0.125:0.75:132.924, tolerance=0.6, precision=tolerance, precision_reason=the tag holds the closed-form value and the solve differs from it by the discretization error the tolerance covers, benchmark=GW15a-t1000 -->

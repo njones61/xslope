@@ -175,9 +175,10 @@ The finer the soil the more of its pore water is held by capillarity and the low
 note the contrast with $S_s$, which *rises* for softer, finer materials. For van Genuchten
 materials $S_y$ doubles as the drainable water content $\theta_s - \theta_r$, so a
 retention-curve fit is the better source when one exists. $S_y$ enters only through the
-unsaturated model, so it matters wherever the water table moves through a material. A run with an
-exit face requires it, and a transient problem that stays saturated throughout may leave it
-blank.
+unsaturated model, so it matters wherever the water table moves through a material. A transient run
+requires it on every material of a model with an exit face, and otherwise on each material
+with an unsaturated law. A material held saturated, with its unsaturated settings blank, may
+leave it blank.
 
 ### The specific moisture capacity $C(\psi)$
 

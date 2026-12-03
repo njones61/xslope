@@ -36,14 +36,28 @@ What is guarded here:
   G. JOINT LINES — a click on a joint line in FEM mode opens the joints editor on
      its row, inside a zone or not; in LEM and seepage mode, where the Inputs plot
      does not draw joint lines, the same click falls through to the zone.
+  H. A ONE-POINT HEAD — a specified head given as a single point (a toe drain, a
+     well point) is drawn as a dot and has no segment to measure to, so it is
+     picked by its distance to the point at the same tolerance: a click on the dot
+     opens the Seep BC editor on its row, ahead of the zone it sits in, in either
+     boundary set; outside seepage mode, where the plot does not draw it, the click
+     falls through to the zone. On the canvas, a real double-click on the rendered
+     dot opens the editor with that row current (868a).
+  I. ITS PREVIEW DOT — the Seep BC editor's preview draws the point as a dot when
+     another boundary is the selection, as the canvas draws it, and not only when
+     it is the selected row.
 
-Legs A-D and G are file-less and Qt-free; E and F open real Studio widgets
-offscreen and skip cleanly (exit 0) when PySide6 is not installed.
+Legs A-D, G and H's resolver are file-less and Qt-free; E, F, H's double-click and
+I open real Studio widgets offscreen and skip cleanly (exit 0) when PySide6 is not
+installed.
 """
 import contextlib
 import io
 import os
+import shutil
 import sys
+import tempfile
+import time
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _REPO = os.path.dirname(_HERE)
@@ -56,6 +70,10 @@ from tools import studio_settings                      # noqa: E402
 
 #: A polygon-based section (no profile sheet) for the Studio legs.
 POLY_FILE = os.path.join(_REPO, "docs/seep/files/xslope_levee_poly.xlsx")
+#: A drain inside that levee's embankment, about 1.4 m from both its base and its
+#: downstream face (the nearest other boundaries), so a click on its dot is nearer
+#: the dot than anything else on the canvas.
+LEVEE_DRAIN = (33.0, 11.5)
 
 #: The pick tolerance MplCanvas derives from a ~12 px offset, in data units. The
 #: synthetic sections below are ~100 units wide, so 1.0 is a realistic radius.
@@ -353,17 +371,219 @@ def test_row_lands():
     return fails
 
 
+# ------------------------------------------------------- H. a one-point head
+def test_one_point_head():
+    """A head given as one point is picked by its distance to the point, ahead of
+    the zone it sits in, in either boundary set and in seepage mode only."""
+    fails = []
+    from studio.picking import pick_category
+
+    line = {"head": 75.0, "kind": "head", "coords": [(0, 70), (40, 70)]}
+    point = {"head": 60.0, "kind": "head", "coords": [(70, 30)]}
+    empty = {"specified_heads": [], "specified_fluxes": [], "exit_face": []}
+    set1 = _poly_data(seepage_bc={"specified_heads": [line, point],
+                                  "specified_fluxes": [], "exit_face": []})
+    set2 = _poly_data(seepage_bc=dict(empty),
+                      seepage_bc2={"specified_heads": [point],
+                                   "specified_fluxes": [], "exit_face": []})
+    on_dot = (70.3, 30.2)                  # within TOL of the point, inside zone 0
+    cases = [
+        ("a click on the dot", set1, on_dot, "seep", ("seep_bc", (0, 1))),
+        ("a click on set 2's dot", set2, on_dot, "seep", ("seep_bc", (1, 0))),
+        ("the same click outside seepage mode", set1, on_dot, "lem", ("polygons", 0)),
+        ("a click beyond the tolerance", set1, (72.0, 30.0), "seep", ("polygons", 0)),
+        ("a click on the head line", set1, (20.0, 70.4), "seep", ("seep_bc", (0, 0))),
+    ]
+    for what, data, (x, y), mode, want in cases:
+        got = pick_category(data, x, y, TOL, mode=mode)
+        if got != want:
+            fails.append(f"one-point head: {what} at ({x}, {y}) in {mode} mode "
+                         f"resolved to {got!r}, want {want!r}")
+    return fails
+
+
+def _levee_copy(tmp):
+    """POLY_FILE copied into ``tmp``: Studio writes beside the model it opens."""
+    dst = os.path.join(tmp, os.path.basename(POLY_FILE))
+    shutil.copy(POLY_FILE, dst)
+    return dst
+
+
+def _add_drain(sd):
+    """Add LEVEE_DRAIN to set 1 as a one-point head; return its row."""
+    heads = sd["seepage_bc"].setdefault("specified_heads", [])
+    heads.append({"head": 11.0, "kind": "head", "coords": [LEVEE_DRAIN]})
+    return len(heads) - 1
+
+
+def _pump(until, timeout=30.0):
+    """Process Qt events until ``until()`` holds; False on timeout."""
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance()
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < timeout:
+        app.processEvents()
+        if until():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def _dots_at(canvas, pt):
+    """The visible single-point artists the canvas's main axes draws at ``pt``."""
+    ax = canvas._main_axes()
+    return [ln for ln in (ax.lines if ax is not None else [])
+            if ln.get_visible() and len(ln.get_xdata()) == 1
+            and (float(ln.get_xdata()[0]), float(ln.get_ydata()[0])) == tuple(pt)]
+
+
+def _viewport_point(canvas, pt):
+    """Where the data point ``pt`` lands in the canvas viewport, as last rastered."""
+    import numpy as np
+    from PySide6.QtCore import QPointF
+    A, b, _ = canvas.scene_transform()
+    s = np.asarray(pt, dtype=float) @ A.T + b
+    return canvas.view.mapFromScene(QPointF(float(s[0]), float(s[1])))
+
+
+def test_one_point_head_click():
+    """A real double-click on the rendered dot opens the Seep BC editor on its row."""
+    fails = []
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from studio.editors import SeepBcEditor
+    from studio.main_window import MODES, MainWindow
+
+    tmp = tempfile.mkdtemp(prefix="one_point_pick_")
+    mw = MainWindow()
+    try:
+        mw.resize(1600, 1000)
+        mw.show()
+        _quiet(mw.open_path, _levee_copy(tmp))
+        sd = mw.doc.slope_data
+        row = _add_drain(sd)
+        want = ("seep_bc", (0, row))
+        mw.set_mode_index([key for _, key in MODES].index("seep"))
+        mw._render()
+        canvas = mw.canvas
+        if not _pump(lambda: canvas.scene_transform() is not None
+                     and _dots_at(canvas, LEVEE_DRAIN)):
+            return [f"the seepage-mode Inputs canvas never drew the one-point head "
+                    f"at {LEVEE_DRAIN}"]
+        seen = []
+        mw.edit_category = lambda category, select=None: seen.append((category, select))
+        QTest.mouseDClick(canvas.view.viewport(), Qt.LeftButton, Qt.NoModifier,
+                          _viewport_point(canvas, LEVEE_DRAIN))
+        _pump(lambda: bool(seen), timeout=2.0)
+        if seen != [want]:
+            fails.append(f"a double-click on the one-point head's dot at "
+                         f"{LEVEE_DRAIN} opened {seen!r}, want [{want!r}]")
+            return fails
+        dlg = SeepBcEditor().build(sd, mw, select=want[1])
+        try:
+            w = dlg._sets[0]
+            got = w.list.currentRow()
+            heads = w.result()["specified_heads"]
+            coords = heads[got]["coords"] if 0 <= got < len(heads) else None
+            if got != row or coords != [LEVEE_DRAIN]:
+                fails.append(f"the Seep BC editor opened on row {got} ({coords!r}) "
+                             f"for the one-point head at row {row}")
+        finally:
+            dlg.deleteLater()
+    finally:
+        mw.doc._dirty = False
+        mw.close()
+        shutil.rmtree(tmp, ignore_errors=True)
+    return fails
+
+
+# ------------------------------------------------------ I. its preview dot
+def test_one_point_head_preview():
+    """The Seep BC preview draws an unselected one-point head as a dot."""
+    fails = []
+    import studio.editors as ed
+    from xslope.fileio import load_slope_data
+
+    tmp = tempfile.mkdtemp(prefix="one_point_preview_")
+    try:
+        sd = _quiet(load_slope_data, _levee_copy(tmp))
+        row = _add_drain(sd)
+        dlg = ed.SeepBcEditor().build(sd, None, select=(0, 0))
+        try:
+            dlg.resize(1300, 720)
+            dlg.show()
+            w = dlg._sets[0]
+            pane, canvas = w._preview, w._preview.canvas
+            real = ed._draw_seep_bc_preview
+
+            def without_drain(ax, entries, *args, **kwargs):
+                # The same picture with the drain left out: the bare backdrop.
+                return real(ax, [e for e in entries
+                                 if list(e["coords"]) != [LEVEE_DRAIN]],
+                            *args, **kwargs)
+
+            def render(drawer):
+                count = [0]
+
+                def bump():
+                    count[0] += 1
+                canvas.rasterized.connect(bump)
+                ed._draw_seep_bc_preview = drawer
+                try:
+                    pane.refresh_now()
+                    ok = _pump(lambda: count[0] > 0
+                               and canvas.scene_transform() is not None)
+                finally:
+                    ed._draw_seep_bc_preview = real
+                    canvas.rasterized.disconnect(bump)
+                if not ok:
+                    return None, None
+                img = canvas.view.viewport().grab().toImage()
+                c = img.pixelColor(_viewport_point(canvas, LEVEE_DRAIN))
+                return _dots_at(canvas, LEVEE_DRAIN), (c.red(), c.green(), c.blue())
+
+            if w.list.currentRow() != 0:
+                return [f"the Seep BC editor opened on row {w.list.currentRow()}, "
+                        f"not row 0; the unselected leg needs another row selected"]
+            bare_dots, bare = render(without_drain)
+            dots, px = render(real)
+            if bare is None or px is None:
+                return ["the Seep BC preview never rendered"]
+            if not any(ln.get_marker() == "o" for ln in dots):
+                fails.append(f"the preview draws no dot for the unselected one-point "
+                             f"head at {LEVEE_DRAIN} (artists there: "
+                             f"{[ln.get_marker() for ln in dots]})")
+            if bare_dots or px == bare:
+                fails.append(f"the preview's pixel at the unselected one-point head "
+                             f"is the backdrop's {bare}, not a dot")
+            w.list.setCurrentRow(row)
+            dots, _ = render(real)
+            if not any(ln.get_marker() == "o" for ln in dots or []):
+                fails.append("the preview draws no dot for the one-point head when it "
+                             "is the selected row")
+        finally:
+            dlg.close()
+            dlg.deleteLater()
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return fails
+
+
 @studio_settings.isolated
 def run():
     legs = [("interior click -> polygons editor", test_interior),
             ("features win over the interior", test_precedence),
             ("overlapping zones: smallest wins", test_overlap),
             ("profile files and empty space unchanged", test_profile_and_empty),
-            ("joint lines open the joints editor", test_joint_lines)]
+            ("joint lines open the joints editor", test_joint_lines),
+            ("a one-point head is picked at its point", test_one_point_head)]
     try:
         import PySide6                                   # noqa: F401
         legs += [("canvas pick -> edit_category", test_wire),
-                 ("resolved row is the editor row", test_row_lands)]
+                 ("resolved row is the editor row", test_row_lands),
+                 ("double-click on a one-point head's dot", test_one_point_head_click),
+                 ("preview dots an unselected one-point head",
+                  test_one_point_head_preview)]
     except Exception:
         print("  (PySide6 not installed — Studio legs skipped)")
 

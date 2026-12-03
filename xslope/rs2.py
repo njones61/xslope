@@ -3203,10 +3203,10 @@ def _fe_groundwater(d, used, materials, polygons, domain_polygon, len_m,
             "above the water level is not held at it. It imported as a reservoir "
             "boundary: held where submerged, a seepage face once the water has left "
             "it")
-    # A still water table: every head numeric and at one level, and no exit face below
-    # it. These are exactly the boundary sets preflight's seep.no_gradient refuses (its
-    # own test, reproduced: a flux, a series, a transient run, two levels or an exit
-    # face reaching below the head each make it a flow problem). Where a condition
+    # A still water table: every head numeric and at one level, and no exit face reaching
+    # down to it. These are exactly the boundary sets preflight's seep.no_gradient
+    # refuses (its own test, reproduced: a flux, a series, a transient run, two levels or
+    # an exit face reaching down to the head's level each pass it; 869a). Where a condition
     # RS2 holds was dropped (an infiltration, say), RS2's analysis is not a still
     # water table at all, so the note is not given; the loud notes say what is
     # missing.
@@ -3217,11 +3217,11 @@ def _fe_groundwater(d, used, materials, polygons, domain_polygon, len_m,
     if (not transient and heads and not dropped and len(numeric) == len(heads)
             and len(levels_t0) == 1
             and not (exit_coords and min(y for _x, y in exit_coords)
-                     < max(numeric) - 1e-9)):
+                     <= max(numeric) + 1e-9 * max(1.0, abs(max(numeric))))):
         lvl = next(iter(levels_t0))
         notes.append(
             f"every head boundary RS2 holds is at the same level, {lvl:g}, and no "
-            f"seepage face reaches below it, so its groundwater analysis is a still "
+            f"seepage face reaches down to it, so its groundwater analysis is a still "
             f"water table at that level. XSLOPE's seepage checks refuse a boundary set "
             f"that drives no flow (seep.no_gradient), so the seepage run stops there. A "
             f"piezometric line at {lvl:g} gives the same pore pressure below it")

@@ -320,7 +320,7 @@ are their standard deviations.
 | **n** | | Exponent of the van Genuchten or Gardner curve |
 | **l** | | van Genuchten pore-connectivity exponent. Blank is 0.5 |
 | **Ss** | [1/L] | Specific storage (transient only) |
-| **Sy** | | Specific yield (transient; required with an exit face) |
+| **Sy** | | Specific yield (transient; required where the water table can move through the material) |
 
 </div>
 
@@ -332,8 +332,9 @@ complete. See
 [Confined and unconfined problems](../seep/overview.md#confined-and-unconfined-problems).
 
 Leave **Ss** and **Sy** blank for steady-state flow. With a
-[**tseep** sheet](#worksheet-tseep), every material needs **Ss**, and **Sy** is
-needed when the model has an exit face. The
+[**tseep** sheet](#worksheet-tseep), every material needs **Ss**. **Sy** is
+needed on every material when the model has an exit face, and otherwise on each
+material with an unsaturated law, since the water table can move through it. The
 [seepage overview](../seep/overview.md) defines all of these, with typical
 [van Genuchten values](../seep/overview.md#van-genuchten-model) by soil type.
 
@@ -1051,7 +1052,7 @@ drained end state. A run started from Studio can name a different instant for th
 a script that reruns the model read the same frame.
 
 A tseep sheet requires the **Time** unit on the [main](#worksheet-main) sheet to be set, and every
-material to carry a specific storage `Ss` (with `Sy` as well on models with an exit face) — see
+material to carry a specific storage `Ss` (with `Sy` as well wherever the water table can move through the material) — see
 [Worksheet: mat](#worksheet-mat). Any save time, stage time, or series breakpoint that falls beyond
 the run **duration** draws a load-time warning, since it would never be reached — and so does a
 **stability_time** beyond it.

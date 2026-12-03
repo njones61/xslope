@@ -2350,15 +2350,18 @@ class MainWindow(QMainWindow):
             # inserted. That insertion is the ONLY way a load or boundary vertex
             # reaches the mesh: a vertex that falls part way along a zone edge
             # becomes a polygon vertex, so the mesh gets a node there; one that is
-            # already a vertex, or lies on no zone edge, changes nothing. Reading
-            # the result rather than the raw vertex lists keeps the mesh through a
-            # boundary block drawn over existing vertices (SEEP-4's rain blocks on
-            # the dam faces) and drops it for one that pins a new point.
+            # already a vertex, or lies on no zone edge, changes nothing. A head
+            # given as one point inside a zone is handed over as that zone's
+            # embed_points instead (mesh._place_bc_points), so they are read too.
+            # Reading the result rather than the raw vertex lists keeps the mesh
+            # through a boundary block drawn over existing vertices (SEEP-4's rain
+            # blocks on the dam faces) and drops it for one that pins a new point.
             from xslope.mesh import (extract_constraint_line_geometry,
                                      get_material_polygons)
             lines = extract_constraint_line_geometry(sd)[0]
             return [[clean(p.get("coords")), clean(p.get("mat_id")),
-                     clean(p.get("size"))] if isinstance(p, dict) else clean(p)
+                     clean(p.get("size")), clean(p.get("embed_points"))]
+                    if isinstance(p, dict) else clean(p)
                     for p in get_material_polygons(sd, reinf_lines=lines)]
 
         def mesher_view(zones):

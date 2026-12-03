@@ -561,8 +561,9 @@ slope_data['materials'] = [
                                                  #   the 'l' column; 0.5 unless the curve was fitted
         # --- transient-seepage storage (v18): read ONLY for a transient (tseep) run;
         #     leave None for steady-state. Ss = specific storage [1/len], required on
-        #     every material; Sy = specific yield [-], required only on models
-        #     with an exit-face BC. See "Transient seepage" under Seepage Analysis
+        #     every material; Sy = specific yield [-], required on every material
+        #     of a model with an exit-face BC, and on any material with an
+        #     unsaturated law otherwise. See "Transient seepage" under Seepage Analysis
         #     Code for how to build and run one; theory: https://xslope.org/en/latest/seep/transient/.
         'Ss': None, 'Sy': None,
         # --- FEM (also the operative mechanical properties when option='elastic') ---

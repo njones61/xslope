@@ -36,6 +36,19 @@ def _line_dist(pt, points):
         return float("inf")
 
 
+def _head_dist(pt, points):
+    """Distance from `pt` to a specified head: its polyline, or, for a head given
+    as one point (plot.py draws it as a dot), that point."""
+    coords = [_xy(p) for p in points]
+    coords = [c for c in coords if c[0] is not None and c[1] is not None]
+    if len(coords) == 1:
+        try:
+            return pt.distance(Point(coords[0]))
+        except Exception:
+            return float("inf")
+    return _line_dist(pt, coords)
+
+
 def pick_category(slope_data, x, y, tol, mode=None):
     """Return ``(category, index)`` for the input feature nearest to (x, y) within
     `tol` data units, or None. `index` is the feature's position in its list (so
@@ -82,7 +95,7 @@ def pick_category(slope_data, x, y, tol, mode=None):
             heads = bc.get("specified_heads") or []
             fluxes = bc.get("specified_fluxes") or []
             for j, sh in enumerate(heads):
-                cands.append((_line_dist(pt, sh.get("coords") or []), "seep_bc", (s, j)))
+                cands.append((_head_dist(pt, sh.get("coords") or []), "seep_bc", (s, j)))
             for j, sf in enumerate(fluxes):
                 cands.append((_line_dist(pt, sf.get("coords") or []),
                               "seep_bc", (s, len(heads) + j)))

@@ -240,11 +240,18 @@ def gw002():
     """GW#2: confined potential flow around a cylinder (Streeter analytical;
     Desai & Kundu FE). Half-domain 8 x 4 m with a 24-segment semicircular
     notch (r=1 at (4,0)); heads 1.0 / 0.0 on the left/right edges (Fig 2.2,
-    all dimensions printed); fully saturated -> confined solve. Targets:
+    all dimensions printed); fully saturated. Targets:
     heads at the 5 printed points - xslope matches Slide within 0.0013 m
     everywhere and the closed form within its own idealization error.
-    Homogeneous confined flow: the head field is k-independent."""
+    Homogeneous saturated flow: the head field is k-independent.
+
+    The vendor's soil is its user function "Fully Saturated": k = 1e-5 m/s at
+    0 and at 100 of suction, a constant curve. Its exact equivalent is a soil
+    whose unsaturated cells (unsat, kr0, h0, a, n) are all blank, which XSLOPE
+    holds saturated (owner decision 860a); with no exit face and no unsaturated
+    law anywhere, the model takes the direct saturated solve."""
     sd = _base_sd(time_unit='sec')
+    sd['materials'][0].update(unsat=None, kr0=None, h0=None, vg_a=None, vg_n=None)
     from shapely.geometry import Polygon
     arc = [(4.0 - math.cos(t), math.sin(t))
            for t in [math.pi * i / 24 for i in range(25)]]

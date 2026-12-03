@@ -3203,18 +3203,6 @@ def _fe_groundwater(d, used, materials, polygons, domain_polygon, len_m,
             "above the water level is not held at it. It imported as a reservoir "
             "boundary: held where submerged, a seepage face once the water has left "
             "it")
-    if heads and not exit_coords:
-        # XSLOPE solves a boundary set with no exit face as confined flow; RS2 solves
-        # every groundwater analysis saturated-unsaturated. Measured on Ng and Shi's
-        # cut (#038, H = 61 m): the water table under the bench sits 8.7 m lower in
-        # the confined solve, and Bishop on Slide2's circle reads 1.714 against 1.612
-        # with the same model solved unconfined.
-        loud.append(
-            "RS2 defines no seepage face (exit face) in this model, and XSLOPE's seepage "
-            "solver treats a boundary set with none as confined flow: saturated "
-            "conductivity everywhere, with the unsaturated curves unused. RS2 solves "
-            "the same model saturated-unsaturated, so above the water table the two "
-            "fields differ")
     # A still water table: every head numeric and at one level, and no exit face below
     # it. These are exactly the boundary sets preflight's seep.no_gradient refuses (its
     # own test, reproduced: a flux, a series, a transient run, two levels or an exit

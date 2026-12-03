@@ -83,11 +83,11 @@ Full bibliographic details for the author-year citations on this page are on the
 | [2.47](#gs-2-47) | <span class="nodata">⊘</span> | Compound Strength vs Anisotropic Function | | *blocked* — needs a dip-relative strength model |
 | [T01](#seepw-t01) | 🟢 | SEEP/W – Simulating consolidation | Center excess pore pressure within 0.02 kPa of the Terzaghi closed form at 25 / 50 / 75% consolidation (t = 150 / 604 / 1460 s; 9.96 / 7.78 / 3.95 kPa) — 0.2% of the 10 kPa initial excess | saturated storage S<sub>s</sub>, where SEEP/W's ten exponential time steps lag the closed form at late time |
 | [T02](#seepw-t02) | 🟢 | SEEP/W – Infiltration into dry soil | Wetted zone behind the front within 0.02 m of SEEP/W head at t = 46,800 s (0.3% of the 8 m suction step) | unsaturated storage C(ψ) and van Genuchten–Mualem k<sub>r</sub>(ψ) — the mid-front crossing sits 0.01 m deeper than SEEP/W's (lumped- versus consistent-mass front diffusion) |
-| [T03](#seepw-t03) | 🟢 | SEEP/W – Rapid drawdown | Interior total head tracks SEEP/W within 0.09–0.20 m through the 30-day drawdown (1.1–2.5% of the 8 m drawdown); the published factor-of-safety-vs-time curve is reproduced at every saved step of both drawdown rates | both drawdown rates; the reference columns are the vendor's own solved `node.csv` field, sampled with the same probe used on XSLOPE's, and its solved minimum factor of safety per step |
+| [T03](#seepw-t03) | 🟢 | SEEP/W – Rapid drawdown | Interior total head tracks SEEP/W within 0.005–0.081 m through the 30-day drawdown (0.06–1.0% of the 8 m drawdown); the published factor-of-safety-vs-time curve is reproduced at every saved step of both drawdown rates | both drawdown rates; the reference columns are the vendor's own solved `node.csv` field, sampled with the same probe used on XSLOPE's, and its solved minimum factor of safety per step |
 | [T04](#seepw-t04) | 🟢 | SEEP/W – Leakage from pond with clay liner | Interior head within ±0.02 m of SEEP/W at the near-steady leaking state (0.3% of the 6.5 m pond head) · 0.08–0.14 m low mid-fill (2.1% at worst) | the residual is in the filling *rate*, on a problem whose timing the saturated-only storage convention governs outright |
 | [T05](#seepw-t05) | 🟢 | SEEP/W – Mineral heap leaching | Head within 0.003 m of SEEP/W at the initial frame and 0.07 m at the high-rate near-steady, over the checked stations | specified-flux (Neumann) top boundary on a gravity-drained unsaturated column, the van Genuchten pair fitted to the vendor's conductivity table over the suctions the column reaches |
 | [T06](#seepw-t06) | <span class="nodata">⊘</span> | SEEP/W – Infiltration into multi-layered system | The 14-layer infiltration leg needs a measured, non-steady per-layer initial condition no steady solve returns, and a unit-gradient (free-drainage) base boundary that is not in the solver's boundary-condition set. The drainage leg is hysteretic, and XSLOPE carries one retention curve per material. | *blocked* |
-| [T07](#seepw-t07) | 🟢 | SEEP/W – GeoStudio-PEST Multistep Outflow | Column total head within 0.0003 m of SEEP/W's `node.csv` at every station and every reported stage — 0.3% of the 0.102 m the base suction is stepped through | stepped base suction through a time-varying head (plain-Dirichlet) series, carrying the vendor's own van Genuchten α, n and Mualem l read back out of its two tabulated curves |
+| [T07](#seepw-t07) | 🟢 | SEEP/W – GeoStudio-PEST Multistep Outflow | Column total head within 0.0004 m of SEEP/W's `node.csv` at every station and every reported stage — 0.4% of the 0.102 m the base suction is stepped through | stepped base suction through a time-varying head (plain-Dirichlet) series, carrying the vendor's own van Genuchten α, n and Mualem l read back out of its two tabulated curves |
 | [SRS](#sigmaw-wall) | 🔴 | SIGMA/W – Slope stabilization with a sheet pile wall | No wall: SSRM 1.048 vs SIGMA/W SRS 1.025 (+2.2%) — with the same project's FE stability 1.035 (+1.3%) and Morgenstern-Price 1.033 (+1.5%) · with the wall: SSRM 1.691 vs SIGMA/W SRS 1.4 (+20.8%) | the like-for-like case without the wall agrees. Both published factors are readings of a stepped SRS run rather than solver outputs, and the wall case is read off a curve still rising where it is read. The wall's moment and shear reproduce the published shape and turning point at about four-fifths of the published peaks |
 
 </div>
@@ -999,14 +999,14 @@ returns the dry column directly.
 The comparison is against SEEP/W's own `node.csv` pressure field at the final time; the
 published external reference is the [Warrick, Lomen & Yates (1985)](https://doi.org/10.2136/sssaj1985.03615995004900010006x)
 semi-analytical profile. XSLOPE reproduces the **wetted zone** behind the front to within
-0.020 m of head:
+0.021 m of head:
 
 | y (m) | XSLOPE ψ | SEEP/W ψ (Δ = XSLOPE − SEEP/W) |
 |:---:|:---:|:---:|
-| 0.6 | −0.186 m | −0.166 m (−0.020 m) |
-| 0.7 | −0.072 m | −0.064 m (−0.008 m) |
-| 0.8 | −0.021 m | −0.020 m (−0.001 m) |
-| 0.9 | −0.002 m | −0.003 m (+0.001 m) |
+| 0.6 | −0.1865 m | −0.166 m (−0.0205 m) |
+| 0.7 | −0.0716 m | −0.064 m (−0.0076 m) |
+| 0.8 | −0.0211 m | −0.020 m (−0.0011 m) |
+| 0.9 | −0.0023 m | −0.003 m (+0.0007 m) |
 
 Below the front the two agree to 0.002 m. At the front itself the mid-front (ψ = −4 m)
 crossing lands at y = 0.393 in XSLOPE against y = 0.380 in SEEP/W, the expected
@@ -1017,7 +1017,7 @@ four wetted-zone points are checked at a 0.08 m tolerance, wide enough to carry 
 **Sources:** GeoStudio SEEP/W example "Verification – Infiltration into Dry Soil";
 Warrick, Lomen & Yates (1985), *Soil Sci. Soc. Am. J.* 49.
 
-<!-- test: file=files/geostudio/gs2_infil.xlsx, type=tseep_head, target_size=0.01, time=46800, max_head_change_frac=0.01, points=0.025:0.6:0.4136;0.025:0.7:0.6285;0.025:0.8:0.7789;0.025:0.9:0.8977, tolerance=0.08, benchmark=SEEPW-INF -->
+<!-- test: file=files/geostudio/gs2_infil.xlsx, type=tseep_head, target_size=0.01, time=46800, max_head_change_frac=0.01, points=0.025:0.6:0.4135;0.025:0.7:0.6284;0.025:0.8:0.7789;0.025:0.9:0.8977, tolerance=0.08, benchmark=SEEPW-INF -->
 
 ### 🟢 SEEPW-T03 — Rapid drawdown {#seepw-t03}
 
@@ -1041,19 +1041,20 @@ vendor's own solved `node.csv` field, read with the same probe as XSLOPE's:
 
 | station (x, y) | state | XSLOPE h | SEEP/W h (Δ head) |
 |---|---|:---:|:---:|
-| (20, 5) | IC (full reservoir) | 7.147 m | 7.280 m (−0.13 m) |
-| (25, 5) | IC (full reservoir) | 6.056 m | 6.258 m (−0.20 m) |
-| (30, 3) | IC (full reservoir) | 4.826 m | 5.008 m (−0.18 m) |
-| (20, 5) | slow, t = 1.2 d | 6.403 m | 6.509 m (−0.11 m) |
-| (30, 3) | slow, t = 1.2 d | 4.760 m | 4.914 m (−0.15 m) |
-| (20, 5) | instantaneous, t = 30 d | 3.679 m | 3.808 m (−0.13 m) |
-| (35, 2) | instantaneous, t = 30 d | 2.244 m | 2.331 m (−0.09 m) |
+| (20, 5) | IC (full reservoir) | 7.285 m | 7.280 m (+0.005 m) |
+| (25, 5) | IC (full reservoir) | 6.266 m | 6.258 m (+0.008 m) |
+| (30, 3) | IC (full reservoir) | 4.987 m | 5.008 m (−0.021 m) |
+| (20, 5) | slow, t = 1.2 d | 6.503 m | 6.509 m (−0.006 m) |
+| (30, 3) | slow, t = 1.2 d | 4.903 m | 4.914 m (−0.011 m) |
+| (20, 5) | instantaneous, t = 30 d | 3.727 m | 3.808 m (−0.081 m) |
+| (35, 2) | instantaneous, t = 30 d | 2.285 m | 2.331 m (−0.046 m) |
 
-The interior field tracks SEEP/W to within 0.09–0.20 m of head, 1.1–2.5% of the 8 m
-drawdown, the largest at the t = 0 steady initial condition. XSLOPE runs a little below
-SEEP/W at every station and both rates, so the offset is in the steady field the transient
-starts from; two setup differences remain untranscribed, the vendor's finer quad-dominant core
-mesh and its saturated-only toe drain.
+The interior field tracks SEEP/W to within 0.005–0.081 m of head, 0.06–1.0% of the 8 m
+drawdown. The steady initial condition and the slow drawdown agree to 0.021 m or better at every
+station. The largest gap is the drained state at the end of the instantaneous run, where XSLOPE
+sits 0.05–0.08 m below SEEP/W. Two setup differences remain untranscribed, the vendor's finer
+quad-dominant core mesh and its saturated-only toe drain, and neither has been tested as the
+cause of that gap.
 
 **Factor of safety versus time.** The published answer is a curve: a stability analysis reads
 the pore pressures of every saved step. Both programs run **Spencer** with entry along the crest
@@ -1068,49 +1069,50 @@ Each SLOPE/W value below is the vendor's own solved minimum at that step.
 
 | step | t (days) | XSLOPE FS | SLOPE/W FS (Δ) |
 |:---:|:---:|:---:|:---:|
-| 0 | 0 | 1.688 | 1.672 (+0.016) |
-| 1 | 0.25 | 0.941 | 0.829 (+0.112) |
-| 2 | 0.63 | 0.999 | 0.965 (+0.034) |
-| 3 | 1.20 | 1.029 | 1.009 (+0.020) |
-| 4 | 2.06 | 1.055 | 1.039 (+0.016) |
-| 5 | 3.37 | 1.081 | 1.065 (+0.016) |
-| 6 | 5.35 | 1.108 | 1.094 (+0.014) |
-| 7 | 8.33 | 1.137 | 1.124 (+0.013) |
-| 8 | 12.85 | 1.169 | 1.157 (+0.012) |
-| 9 | 19.68 | 1.204 | 1.194 (+0.010) |
-| 10 | 30.00 | 1.241 | 1.234 (+0.007) |
+| 0 | 0 | 1.669 | 1.672 (−0.003) |
+| 1 | 0.25 | 0.933 | 0.829 (+0.104) |
+| 2 | 0.63 | 0.991 | 0.965 (+0.026) |
+| 3 | 1.20 | 1.021 | 1.009 (+0.012) |
+| 4 | 2.06 | 1.047 | 1.039 (+0.008) |
+| 5 | 3.37 | 1.073 | 1.065 (+0.008) |
+| 6 | 5.35 | 1.100 | 1.094 (+0.006) |
+| 7 | 8.33 | 1.130 | 1.124 (+0.006) |
+| 8 | 12.85 | 1.163 | 1.157 (+0.006) |
+| 9 | 19.68 | 1.198 | 1.194 (+0.004) |
+| 10 | 30.00 | 1.237 | 1.234 (+0.003) |
 
 **Slow drawdown** (reservoir falls 8 → 0 m over 5 days):
 
 | step | t (days) | XSLOPE FS | SLOPE/W FS (Δ) |
 |:---:|:---:|:---:|:---:|
-| 0 | 0 | 1.688 | 1.672 (+0.016) |
-| 1 | 0.25 | 1.586 | 1.579 (+0.007) |
-| 2 | 0.63 | 1.489 | 1.480 (+0.009) |
-| 3 | 1.20 | 1.375 | 1.366 (+0.009) |
-| 4 | 2.06 | 1.244 | 1.236 (+0.008) |
-| 5 | 3.37 | 1.122 | 1.107 (+0.015) |
-| 6 | 5.35 | 1.091 | 1.078 (+0.013) |
-| 7 | 8.33 | 1.126 | 1.114 (+0.012) |
-| 8 | 12.85 | 1.162 | 1.151 (+0.011) |
-| 9 | 19.68 | 1.199 | 1.190 (+0.009) |
-| 10 | 30.00 | 1.238 | 1.231 (+0.007) |
+| 0 | 0 | 1.669 | 1.672 (−0.003) |
+| 1 | 0.25 | 1.570 | 1.579 (−0.009) |
+| 2 | 0.63 | 1.476 | 1.480 (−0.004) |
+| 3 | 1.20 | 1.364 | 1.366 (−0.002) |
+| 4 | 2.06 | 1.236 | 1.236 (0.000) |
+| 5 | 3.37 | 1.116 | 1.107 (+0.009) |
+| 6 | 5.35 | 1.085 | 1.078 (+0.007) |
+| 7 | 8.33 | 1.120 | 1.114 (+0.006) |
+| 8 | 12.85 | 1.156 | 1.151 (+0.005) |
+| 9 | 19.68 | 1.194 | 1.190 (+0.004) |
+| 10 | 30.00 | 1.233 | 1.231 (+0.002) |
 
 Both curves match in shape: the instantaneous case drops below 1 immediately and climbs
 back as the trapped pore pressures dissipate, the slow case never reaches 1, and both end at
-the same drained state. Nineteen of the twenty-two steps agree to 0.016 or better, all above
-SLOPE/W, the sign XSLOPE's lower interior heads predict. The exception is the instantaneous
-case's minimum six hours after drawdown, 0.941 against 0.829, where the slope is held up almost
-entirely by undissipated pore pressure and the head offset weighs most.
+the same drained state. Twenty of the twenty-two steps agree to 0.012 or better. The
+exceptions are the instantaneous case's first two steps after drawdown, its minimum six hours in,
+0.933 against 0.829, and 0.991 against 0.965 at 0.63 days, where the slope is held up almost
+entirely by undissipated pore pressure. There the gap to SLOPE/W is 0.104 and 0.026, and it is
+not traced.
 
 **Sources:** GeoStudio SEEP/W example "Rapid Drawdown" (Seequent).
 
-<!-- test: file=files/geostudio/gs2_rdd_inst.xlsx, type=tseep_head, target_size=0.7, time=0, max_head_change_frac=0.05, points=20:5:7.147;25:5:6.056;30:3:4.826;35:2:3.264, tolerance=0.03, benchmark=SEEPW-RDD-inst-ic -->
-<!-- test: file=files/geostudio/gs2_rdd_inst.xlsx, type=tseep_head, target_size=0.7, time=2592000, max_head_change_frac=0.05, points=20:5:3.679;25:5:3.721;30:3:3.143;35:2:2.244, tolerance=0.03, benchmark=SEEPW-RDD-inst-end -->
-<!-- test: file=files/geostudio/gs2_rdd_slow.xlsx, type=tseep_head, target_size=0.7, time=103638, max_head_change_frac=0.05, points=20:5:6.403;25:5:5.871;30:3:4.760;35:2:3.273, tolerance=0.03, benchmark=SEEPW-RDD-slow-mid -->
-<!-- test: file=files/geostudio/gs2_rdd_slow.xlsx, type=tseep_head, target_size=0.7, time=2592000, max_head_change_frac=0.05, points=20:5:3.715;25:5:3.757;30:3:3.176;35:2:2.269, tolerance=0.03, benchmark=SEEPW-RDD-slow-end -->
-<!-- test: file=files/geostudio/gs2_rdd_inst.xlsx, type=fs_vs_time, method=spencer, target_size=0.7, max_head_change_frac=0.05, num_slices=40, times=0;21600;54259;103638;178298;291181;461858;719916;1110093;1700031;2592000, expected=1.688;0.941;0.999;1.029;1.055;1.081;1.108;1.137;1.169;1.204;1.241, critical_time=21600, min_fs=0.941, tolerance=0.005, benchmark=SEEPW-RDD-inst-fs -->
-<!-- test: file=files/geostudio/gs2_rdd_slow.xlsx, type=fs_vs_time, method=spencer, target_size=0.7, max_head_change_frac=0.05, num_slices=40, times=0;21600;54259;103638;178298;291181;461858;719916;1110093;1700031;2592000, expected=1.688;1.586;1.489;1.375;1.244;1.122;1.091;1.126;1.162;1.199;1.238, critical_time=461858, min_fs=1.091, tolerance=0.005, benchmark=SEEPW-RDD-slow-fs -->
+<!-- test: file=files/geostudio/gs2_rdd_inst.xlsx, type=tseep_head, target_size=0.7, time=0, max_head_change_frac=0.05, points=20:5:7.285;25:5:6.266;30:3:4.987;35:2:3.415, tolerance=0.03, benchmark=SEEPW-RDD-inst-ic -->
+<!-- test: file=files/geostudio/gs2_rdd_inst.xlsx, type=tseep_head, target_size=0.7, time=2592000, max_head_change_frac=0.05, points=20:5:3.727;25:5:3.777;30:3:3.197;35:2:2.285, tolerance=0.03, benchmark=SEEPW-RDD-inst-end -->
+<!-- test: file=files/geostudio/gs2_rdd_slow.xlsx, type=tseep_head, target_size=0.7, time=103638, max_head_change_frac=0.05, points=20:5:6.503;25:5:6.033;30:3:4.903;35:2:3.393, tolerance=0.03, benchmark=SEEPW-RDD-slow-mid -->
+<!-- test: file=files/geostudio/gs2_rdd_slow.xlsx, type=tseep_head, target_size=0.7, time=2592000, max_head_change_frac=0.05, points=20:5:3.760;25:5:3.810;30:3:3.229;35:2:2.308, tolerance=0.03, benchmark=SEEPW-RDD-slow-end -->
+<!-- test: file=files/geostudio/gs2_rdd_inst.xlsx, type=fs_vs_time, method=spencer, target_size=0.7, max_head_change_frac=0.05, num_slices=40, times=0;21600;54259;103638;178298;291181;461858;719916;1110093;1700031;2592000, expected=1.669;0.933;0.991;1.021;1.047;1.073;1.100;1.130;1.163;1.198;1.237, critical_time=21600, min_fs=0.933, tolerance=0.005, benchmark=SEEPW-RDD-inst-fs -->
+<!-- test: file=files/geostudio/gs2_rdd_slow.xlsx, type=fs_vs_time, method=spencer, target_size=0.7, max_head_change_frac=0.05, num_slices=40, times=0;21600;54259;103638;178298;291181;461858;719916;1110093;1700031;2592000, expected=1.669;1.570;1.476;1.364;1.236;1.116;1.085;1.120;1.156;1.194;1.233, critical_time=461858, min_fs=1.085, tolerance=0.005, benchmark=SEEPW-RDD-slow-fs -->
 
 ### 🟢 SEEPW-T04 — Leakage from pond with clay liner {#seepw-t04}
 
@@ -1252,19 +1254,19 @@ XSLOPE's own solved head field with SEEP/W's `node.csv` as the comparison.
 | t (s) | Stage base suction (m) | XSLOPE total head at y = 0.02 / 0.06 / 0.10 m | Nearest SEEP/W `node.csv` frame |
 |---|---|---|---|
 | 46,000 | −0.093 | −0.0932 / −0.0932 / −0.0930 | 46,650 s: −0.0932 / −0.0932 / −0.0931 |
-| 132,000 | −0.134 | −0.1341 / −0.1332 / −0.1187 | 133,130 s: −0.1386 / −0.1333 / −0.1190 |
-| 219,600 | −0.175 | −0.1740 / −0.1561 / −0.1292 | 219,600 s: −0.1740 / −0.1560 / −0.1294 |
+| 132,000 | −0.134 | −0.1341 / −0.1332 / −0.1186 | 133,130 s: −0.1386 / −0.1333 / −0.1190 |
+| 219,600 | −0.175 | −0.1740 / −0.1560 / −0.1291 | 219,600 s: −0.1740 / −0.1560 / −0.1294 |
 
 Both columns carry the same gradient through the sample at every reporting time: 0.0001 m
-apart at the first stage and 0.0002 m at the last, against the 0.102 m the base suction is
+apart at the first stage and 0.0003 m at the last, against the 0.102 m the base suction is
 stepped through over the test. At the middle row the nearest SEEP/W frame, 133,130 s, is 130 s
 past the fourth step, so its base station has begun to follow the new stage while XSLOPE's has
 not; that accounts for all of the 0.0045 m in that row's first column, and the vendor's last
 pre-step frame reads −0.1341 m there, XSLOPE's value to four decimals.
 
 <!-- test: file=files/geostudio/gs2_mso.xlsx, type=tseep_head, target_size=0.004, time=46000, points=0.003:0.02:-0.0932;0.003:0.06:-0.0932;0.003:0.1:-0.0930, tolerance=0.01, benchmark=SEEPW-T07-t46000 -->
-<!-- test: file=files/geostudio/gs2_mso.xlsx, type=tseep_head, target_size=0.004, time=132000, points=0.003:0.02:-0.1341;0.003:0.06:-0.1332;0.003:0.1:-0.1187, tolerance=0.01, benchmark=SEEPW-T07-t132000 -->
-<!-- test: file=files/geostudio/gs2_mso.xlsx, type=tseep_head, target_size=0.004, time=219600, points=0.003:0.02:-0.1740;0.003:0.06:-0.1561;0.003:0.1:-0.1292, tolerance=0.01, benchmark=SEEPW-T07-t219600 -->
+<!-- test: file=files/geostudio/gs2_mso.xlsx, type=tseep_head, target_size=0.004, time=132000, points=0.003:0.02:-0.1341;0.003:0.06:-0.1332;0.003:0.1:-0.1186, tolerance=0.01, benchmark=SEEPW-T07-t132000 -->
+<!-- test: file=files/geostudio/gs2_mso.xlsx, type=tseep_head, target_size=0.004, time=219600, points=0.003:0.02:-0.1740;0.003:0.06:-0.1560;0.003:0.1:-0.1291, tolerance=0.01, benchmark=SEEPW-T07-t219600 -->
 
 **Sources:** GeoStudio SEEP/W example "GeoStudio-PEST – Multistep Outflow" (Seequent).
 

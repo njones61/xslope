@@ -124,9 +124,9 @@ Flow between two long parallel rivers 10 m apart (Haar 1990; the Dupuit–Forchh
 problem), the manual's first specified-flux case. A 10 × 5 m block with river heads
 h₁ = 3.75 m and h₂ = 3.0 m on its vertical edges, a uniform rainfall P = 2.5×10⁻⁶ m/s
 infiltrating the top, and k = 1×10⁻⁵ m/s. The recharge builds an **internal** free surface
-that mounds above both river levels with no daylighting seepage face, so the top edge is
-declared both the flux boundary and an inactive exit face, which puts the solver on the
-unsaturated free-surface path the internal mound needs.
+that mounds above both river levels with no daylighting seepage face. The top edge carries
+the flux boundary and an exit face, which stays inactive because the mound never reaches the
+top.
 
 The comparison is with **Slide2's Table 1.1**. RS2's manual publishes its own solve of the
 same problem in its Table 1.2, and the two programs do not agree on it, so both are shown.
@@ -153,7 +153,10 @@ check at three interior stations guards the mound shape.
 Confined potential flow past a cylinder (Streeter's closed form; Desai & Kundu's finite
 elements): a half-domain 8 × 4 m with a semicircular notch of radius 1 m at the bottom
 center and fixed heads of 1.0 and 0.0 on the vertical edges. The domain is fully
-saturated, so the head field is determined by geometry and boundary heads alone.
+saturated, so the head field is determined by geometry and boundary heads alone. The vendor's
+soil carries a constant conductivity curve (its "Fully Saturated" function, the same
+conductivity at 0 and at 100 of suction). The XSLOPE file reproduces it by leaving the soil's
+unsaturated settings blank, which XSLOPE holds saturated.
 
 The comparison is with **Slide2's Table 2.1**; RS2's Table 2.2 prints the same heads at the
 same points to the decimals both tables carry, so the two programs agree here.
@@ -394,8 +397,8 @@ and its fourteen traction cards node for node moves the crest line by at most 0.
 Infiltration lifts line 1-1 by 0.65 m at the base, widening to 1.33 m at the crest as the
 unsaturated zone takes the rain, and pushes the phreatic surface downstream — the effect the
 case is posed to show. The drain is XSLOPE's exit face here, as on cases 1–3, rather than the
-specified head of 0 the vendor writes: without an exit face the model has no free surface to
-track and would solve confined, dropping the unsaturated law this problem is about.
+specified head of 0 the vendor writes, so the drain takes water only where the soil against it
+is saturated.
 
 Flowrate 4.737×10⁻⁷ m³/s per m (checked with the total-head field), of which the rain accounts
 for 2.800×10⁻⁷.
@@ -969,8 +972,8 @@ lead is what remains once both curves are the vendor's own.
 <!-- test: file=files/rocscience_gw/gw019.xlsx, type=tseep_head, target_size=0.8, time=73, max_head_change_frac=0.25, points=1:8:6.174;3:8:5.349;1:5:5.019, tolerance=0.15, benchmark=GW19-t73 -->
 <!-- test: file=files/rocscience_gw/gw019.xlsx, type=tseep_head, target_size=0.8, time=416, max_head_change_frac=0.25, points=1:8:7.759;3:8:6.871;1:5:5.903, tolerance=0.15, benchmark=GW19-t416 -->
 <!-- test: file=files/rocscience_gw/gw019.xlsx, type=tseep_head, target_size=0.8, time=792, max_head_change_frac=0.25, points=1:8:8.153;3:8:7.330;1:5:6.437, tolerance=0.15, benchmark=GW19-t792 -->
-<!-- test: file=files/rocscience_gw/gw019.xlsx, type=tseep_head, target_size=0.8, time=11340, max_head_change_frac=0.25, points=1:8:9.487;3:8:8.981;1:5:8.604, tolerance=0.15, benchmark=GW19-t11340 -->
-<!-- test: file=files/rocscience_gw/gw019.xlsx, type=tseep_head, target_size=0.8, time=11340, max_head_change_frac=0.25, points=3:10:9.559;6:10:8.222;10:10:7.268;14:10:6.443;19:10:5.854, tolerance=0.15, benchmark=GW19-top-t11340 -->
+<!-- test: file=files/rocscience_gw/gw019.xlsx, type=tseep_head, target_size=0.8, time=11340, max_head_change_frac=0.25, points=1:8:9.487;3:8:8.980;1:5:8.603, tolerance=0.15, benchmark=GW19-t11340 -->
+<!-- test: file=files/rocscience_gw/gw019.xlsx, type=tseep_head, target_size=0.8, time=11340, max_head_change_frac=0.25, points=3:10:9.558;6:10:8.221;10:10:7.268;14:10:6.443;19:10:5.854, tolerance=0.15, benchmark=GW19-top-t11340 -->
 
 ### 🟢 GW20: Transient seepage in a layered slope {#gw20}
 

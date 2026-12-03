@@ -77,10 +77,13 @@ is the standard case: the water table inside the dam is part of the answer, not
 part of the input, so the solver has to find it. That makes the problem
 nonlinear, and it has to be iterated.
 
-XSLOPE decides which of the two it is solving from the boundary conditions
-themselves rather than from a setting: a model with any exit-face nodes is
-unconfined and is iterated, and a model without them is confined and is solved
-directly. This tutorial's problem is confined. A confined solution draws no
+XSLOPE decides which of the two it is solving from the model itself rather than
+from a setting. Whenever a soil carries an unsaturated law, or the model has an
+exit face, it solves saturated–unsaturated flow: the water table finds its own
+level, and the solve is iterated. A soil whose unsaturated settings are left
+blank stays saturated at any pressure, so a model with no exit face whose soils
+are all blank is confined and is solved directly. This tutorial's soil leaves
+them blank, so its problem is confined. A confined solution draws no
 phreatic surface at all, and a negative pore pressure in one — which happens
 wherever a point stands higher than the head driving it — is ordinary suction in a
 saturated potential field rather than a water table.
@@ -262,9 +265,9 @@ correction is undoable.
   over x = 20 to 30, say: *"The clay blanket is impervious — remove that material
   and model it by leaving the ground surface from x = 20 to x = 30 with no
   boundary condition."*
-- **Two specified-head boundaries and no exit face.** The problem is confined; an
-  exit face would make the solver iterate for a phreatic surface that does not
-  exist here.
+- **Two specified-head boundaries and no exit face.** With the soil's
+  unsaturated settings blank, the problem is confined; an exit face would make
+  the solver iterate for a phreatic surface that does not exist here.
 - **The upstream head is 13, not 3.** A head is a total head, measured from the
   same datum as the geometry, so 3 m of water on ground at elevation 10 is a head
   of 13.
@@ -367,7 +370,8 @@ problem uses two of the head blocks and no exit face.
 
 ![The finished seep bc worksheet](images/seep01_sheet_seep_bc.png)
 
-Leave the **Exit Face** columns empty. With no exit face the problem is confined;
+Leave the **Exit Face** columns empty. With no exit face, and the soil's
+unsaturated columns blank, the problem is confined;
 an exit face here would send the solver looking for a phreatic surface in a domain
 that is saturated throughout.
 
@@ -473,8 +477,8 @@ Press **Add head**, and fill the upstream boundary:
 Press **Add head** again for the downstream boundary — **Type:** `head`,
 **Head value (m):** `10`, points `30.1, 10` and `50, 10`.
 
-Leave the **Exit face** entry in the list with no points. With no exit face the
-problem is confined.
+Leave the **Exit face** entry in the list with no points. With no exit face, and
+the soil's unsaturated settings blank, the problem is confined.
 
 Leave the ground between x = 20 and x = 29.9 out of both blocks. The no-flow
 default on that stretch models the clay blanket.
@@ -583,8 +587,8 @@ Number of fixed-head nodes: 82
 Number of exit face nodes: 0
 ```
 
-With zero exit-face nodes the problem is confined, so a single direct solve
-finishes it.
+With zero exit-face nodes and no unsaturated law on the soil, the problem is
+confined, so a single direct solve finishes it.
 
 The solution view arrives with a **Display** panel in the left dock, holding the
 plot options of whichever result view is showing
@@ -996,8 +1000,8 @@ This tutorial covered:
 - A confined model built from three inputs — one soil, a profile line whose
   slot is the sheetpile, and two specified-head boundaries — with every other
   edge no-flow by default.
-- The solver reading confined off the boundary conditions: no exit-face nodes,
-  so one direct solve and no phreatic surface.
+- The solver reading confined off the model: no exit-face nodes and no
+  unsaturated law on the soil, so one direct solve and no phreatic surface.
 - A discharge reported per meter of wall — the convention every quantity a
   two-dimensional analysis carries.
 - Setting the flow net up to be read — ten contour levels making the channel

@@ -7041,12 +7041,22 @@ PREFLIGHT_RULE_SPECS = [
          control=lambda sd: _pf_mats(sd, unsat='vg', vg_a=1.0, vg_n=2.0,
                                      vg_l=0.295138),
          expect='outside the -2 to 3'),
-    dict(rule='seep.confined_unsat_unused', base=PREFLIGHT_BASE_SEEP, mode='dict',
+    # With no exit face, a law begun but left incomplete is still refused.
+    dict(rule='seep.unsat_params_missing', base=PREFLIGHT_BASE_SEEP, mode='dict',
          analysis='seep',
          mutation=lambda sd: _pf_mats(
              _pf_set(sd, seepage_bc=dict(sd['seepage_bc'], exit_face=[])),
-             unsat='vg', vg_a=1.0, vg_n=2.0),
-         expect='No exit face is defined'),
+             unsat='lf', kr0=0.01, h0=0.0, vg_a=0.0, vg_n=0.0),
+         control=lambda sd: _pf_mats(
+             _pf_set(sd, seepage_bc=dict(sd['seepage_bc'], exit_face=[])),
+             unsat='lf', kr0=0.0, h0=0.0, vg_a=0.0, vg_n=0.0),
+         expect='leave them all blank to hold the material saturated'),
+    dict(rule='seep.unsat_blank_held_saturated', base=PREFLIGHT_BASE_SEEP, mode='dict',
+         analysis='seep',
+         mutation=lambda sd: _pf_mat(
+             _pf_set(sd, seepage_bc=dict(sd['seepage_bc'], exit_face=[])),
+             1, unsat='lf', kr0=0.0, h0=0.0, vg_a=0.0, vg_n=0.0),
+         expect='has no unsaturated law'),
 
     # --- steady seepage: boundary conditions -------------------------------
     dict(rule='seep.no_boundary_conditions', base=PREFLIGHT_BASE_SEEP, mode='dict',
@@ -19037,6 +19047,110 @@ def run_tseep_exit_cycle_test(test):
     return 0.0, None
 
 
+def run_seep_no_exit_satunsat_test(test):
+    """A model with NO exit face is solved saturated-unsaturated: its water table
+    finds its own level, as RS2, Slide2 and SEEP/W find it (decision 849a).
+
+    A 20 x 10 rectangle of one soil (linear front, kr0 = 0.001 at h0 = -1), held at
+    head 8 on the left side below y = 8 and at head 2 on the right side below y = 2,
+    with the top and every other side no-flow. The water table falls from left to
+    right inside the domain, and the soil above it is in suction.
+
+    The independent answer is the SAME model with an exit face along its top edge.
+    The water table never reaches the top, so every exit node stays inactive and
+    the two pose the same problem; the second goes through the exit-face path that
+    has always been saturated-unsaturated. The model without the exit face must
+    reproduce it. The old solver read a model with no exit face as confined
+    (saturated, kr = 1, everywhere) and gave a third more flow: 2.170 against
+    1.626, with heads up to 0.85 higher.
+
+    The same rectangle with the soil's unsaturated cells all blank has nothing to
+    desaturate: it must solve fully saturated, exactly the confined answer, and say
+    so (``unconfined`` False). Returns (0.0, None) on success, else (None,
+    message)."""
+    import io
+    import contextlib
+    import numpy as np
+    from xslope.mesh import build_mesh_from_polygons
+    from xslope.seep import run_seepage_analysis, solve_confined
+
+    L, H, h1, h2 = 20.0, 10.0, 8.0, 2.0
+    poly = [(0.0, 0.0), (L, 0.0), (L, H), (0.0, H)]
+    with contextlib.redirect_stdout(io.StringIO()):
+        mesh = build_mesh_from_polygons([{'coords': poly, 'mat_id': 0}], 0.5, 'tri6')
+    nodes = np.asarray(mesh['nodes'], dtype=float)
+    x, y = nodes[:, 0], nodes[:, 1]
+    eps = 1e-6
+
+    def seep_data(exit_top, kr0, h0):
+        bc_type = np.zeros(len(nodes), dtype=int)
+        bc_values = np.zeros(len(nodes))
+        left = (np.abs(x) <= eps) & (y <= h1 + eps)
+        right = (np.abs(x - L) <= eps) & (y <= h2 + eps)
+        bc_type[left], bc_values[left] = 1, h1
+        bc_type[right], bc_values[right] = 1, h2
+        if exit_top:
+            top = (np.abs(y - H) <= eps) & (bc_type == 0)
+            bc_type[top], bc_values[top] = 2, y[top]
+        return {"nodes": nodes, "elements": mesh['elements'],
+                "element_types": mesh['element_types'],
+                "element_materials": np.ones(len(mesh['elements']), dtype=int),
+                "bc_type": bc_type, "bc_values": bc_values,
+                "k1_by_mat": np.array([1.0]), "k2_by_mat": np.array([1.0]),
+                "angle_by_mat": np.array([0.0]), "kr0_by_mat": np.array([kr0]),
+                "h0_by_mat": np.array([h0]), "unsat_by_mat": np.array([0]),
+                "vg_a_by_mat": np.array([0.0]), "vg_n_by_mat": np.array([0.0]),
+                "vg_l_by_mat": np.array([0.5]), "unit_weight": 9.81}
+
+    def solve(sd):
+        with contextlib.redirect_stdout(io.StringIO()):
+            return run_seepage_analysis(sd, tol=1e-6)
+
+    problems = []
+    sd_none = seep_data(False, 0.001, -1.0)
+    sd_exit = seep_data(True, 0.001, -1.0)
+    a, b = solve(sd_none), solve(sd_exit)
+    with contextlib.redirect_stdout(io.StringIO()):
+        bcs = [(i, v) for i, (t, v) in enumerate(zip(sd_none["bc_type"],
+                                                    sd_none["bc_values"])) if t == 1]
+        h_sat, _A, _q, q_sat = solve_confined(
+            nodes, mesh['elements'], sd_none["bc_type"], bcs, np.ones(len(mesh['elements'])),
+            np.ones(len(mesh['elements'])), np.zeros(len(mesh['elements'])),
+            mesh['element_types'])
+    if not (a.get("converged") and b.get("converged")):
+        problems.append(f"did not converge (no exit face {a.get('converged')}, "
+                        f"exit face {b.get('converged')})")
+    if not a.get("unconfined"):
+        problems.append("the model with no exit face was solved confined")
+    top = sd_exit["bc_type"] == 2
+    if np.any(np.asarray(b["head"])[top] >= y[top]):
+        problems.append("the reference's exit face became active, so the two models "
+                        "no longer pose the same problem")
+    dq = abs(a["flowrate"] - b["flowrate"]) / abs(b["flowrate"])
+    dh = float(np.max(np.abs(np.asarray(a["head"]) - np.asarray(b["head"]))))
+    if dq > 1e-6 or dh > 1e-4:
+        problems.append(f"no exit face: Q = {a['flowrate']:.6g}, head off by {dh:.3g}; "
+                        f"with an inactive exit face: Q = {b['flowrate']:.6g} "
+                        f"({100 * dq:.4f}% apart)")
+    if abs(q_sat - b["flowrate"]) < 0.1 * abs(b["flowrate"]):
+        problems.append(f"the saturated (confined) flow {q_sat:.6g} is within 10% of "
+                        f"the saturated-unsaturated {b['flowrate']:.6g}, so this "
+                        f"model does not tell the two apart")
+
+    # Blank unsaturated cells: held saturated, which is the confined answer.
+    c = solve(seep_data(False, 0.0, 0.0))
+    if c.get("unconfined"):
+        problems.append("a model whose material carries no unsaturated law was "
+                        "solved unconfined")
+    if (abs(c["flowrate"] - q_sat) > 1e-9 * abs(q_sat)
+            or float(np.max(np.abs(np.asarray(c["head"]) - h_sat))) > 1e-9):
+        problems.append(f"blank unsaturated cells: Q = {c['flowrate']:.9g}, "
+                        f"the saturated solve gives {q_sat:.9g}")
+    if problems:
+        return None, "; ".join(problems)
+    return 0.0, None
+
+
 def run_seep_exit_collapse_test(test):
     """Guard the tri6 exit-face active-set logic on a thin flat domain — the
     geometry class that exposed two coupled seepage defects (found during the
@@ -19169,6 +19283,8 @@ def _dispatch_test(test):
     test_type = test.get('type', '')
     if test_type == 'seep_exit_collapse':
         return run_seep_exit_collapse_test(test)
+    if test_type == 'seep_no_exit_satunsat':
+        return run_seep_no_exit_satunsat_test(test)
     if test_type == 'seep_cycle':
         return run_seep_cycle_test(test)
     if test_type == 'tseep_exit_cycle':
@@ -19539,6 +19655,7 @@ def _expected_and_tol(test, default_tolerance):
                        'assistant_suite',
                        'fs_vs_time',
                        'seep_elements', 'seep_exit_collapse', 'seep_cycle',
+                       'seep_no_exit_satunsat',
                        'tseep_exit_cycle',
                        'fem_elements',
                        'mp_spencer', 'axial_mirror', 'drawdown_tauff', 'drawdown_guard',
@@ -19876,6 +19993,11 @@ def main():
         tests.append({'type': 'seep_exit_collapse',
                       'file': 'tri6 thin-domain exit face (#51 #53)',
                       'method': '-', 'source': 'seep_exit_collapse'})
+        # A model with no exit face is solved saturated-unsaturated (849a), and one
+        # whose materials carry no unsaturated law is solved fully saturated.
+        tests.append({'type': 'seep_no_exit_satunsat',
+                      'file': 'no exit face, water table inside (sat-unsat)',
+                      'method': '-', 'source': 'seep_no_exit_satunsat'})
         # The two limit-cycle escapes in the unconfined solver: the four corpus
         # models that used to run to their ceiling converge, and every model that
         # converged without them is unchanged sweep for sweep. It re-solves twelve

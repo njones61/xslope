@@ -3670,35 +3670,40 @@ def _seep_alpha(ctx):
 
 
 @rule("seep.unsat_params_missing", ERROR, ("seep",),
-      "An unconfined model needs the unsaturated parameters its unsat model uses.",
+      "A material's unsaturated law must be complete: every material needs one "
+      "where an exit face is drawn, and elsewhere a law begun must be finished.",
       fields=("kr0", "h0"))
 def _seep_unsat_params(ctx):
+    """Every seepage model is solved saturated-unsaturated. Where an exit face is
+    drawn, every material needs a complete unsaturated law. Where none is, a
+    material whose unsaturated cells are all blank is held saturated (kr = 1 at any
+    pressure), and only a law begun but left incomplete is refused: a blank cell
+    beside an entered one is a missing value, not a choice."""
+    from .seep import unsat_law_state
     _, _, n_exit = ctx.bc_counts(1)
     _, _, n_exit2 = ctx.bc_counts(2)
-    if not (n_exit or n_exit2):
-        return None                # confined: the kr branch is never evaluated
+    has_exit = bool(n_exit or n_exit2)
     out = []
     for i, m in ctx.seepage_materials():
+        state = unsat_law_state(m.get("unsat"), m.get("kr0"), m.get("h0"),
+                                m.get("vg_a"), m.get("vg_n"))
+        if state == "law" or (state == "blank" and not has_exit):
+            continue
         model = str(m.get("unsat") or "lf").strip().lower()
+        where = ("on a model with an exit face" if has_exit else
+                 "and its unsaturated cells are not all blank (leave them all "
+                 "blank to hold the material saturated)")
         if model == "lf":
-            kr0, h0 = _num(m.get("kr0")), _num(m.get("h0"))
-            if kr0 is None or kr0 <= 0 or h0 is None or h0 >= 0:
-                out.append(
-                    f"{ctx.mat_label(i)} uses unsat = lf on an unconfined model (an "
-                    f"exit face is defined), so it needs kr0 > 0 and h0 < 0; it "
-                    f"carries kr0 = {_fmt(m.get('kr0'))}, "
-                    f"h0 = {_fmt(m.get('h0'))} {_AT_MAT}.")
+            out.append(
+                f"{ctx.mat_label(i)} uses unsat = lf {where}, so it needs kr0 > 0 "
+                f"and h0 < 0; it carries kr0 = {_fmt(m.get('kr0'))}, "
+                f"h0 = {_fmt(m.get('h0'))} {_AT_MAT}.")
         elif model in ("vg", "gard"):
-            a, n = _num(m.get("vg_a")), _num(m.get("vg_n"))
             need = "n > 1" if model == "vg" else "n > 0"
-            bad = (a is None or a <= 0 or n is None
-                   or (n <= 1 if model == "vg" else n <= 0))
-            if bad:
-                out.append(
-                    f"{ctx.mat_label(i)} uses unsat = {model} on an unconfined "
-                    f"model, so it needs a > 0 and {need}; it carries "
-                    f"a = {_fmt(m.get('vg_a'))}, n = {_fmt(m.get('vg_n'))} "
-                    f"{_AT_MAT}.")
+            out.append(
+                f"{ctx.mat_label(i)} uses unsat = {model} {where}, so it needs "
+                f"a > 0 and {need}; it carries a = {_fmt(m.get('vg_a'))}, "
+                f"n = {_fmt(m.get('vg_n'))} {_AT_MAT}.")
     return out
 
 
@@ -3732,20 +3737,31 @@ def _seep_vg_l(ctx):
     return out
 
 
-@rule("seep.confined_unsat_unused", INFO, ("seep",),
-      "With no exit face the solve is confined and the unsaturated inputs are inert.")
-def _seep_confined_unsat(ctx):
+@rule("seep.unsat_blank_held_saturated", INFO, ("seep",),
+      "With no exit face, a material with no unsaturated law is held saturated.")
+def _seep_unsat_blank_held(ctx):
+    """On a model with no exit face, a material whose unsaturated cells are all
+    blank keeps its saturated conductivity at any pressure. Said only where the
+    model gives an unsaturated law to another material, because there the blank
+    one reads as an oversight rather than a choice; a model with no law anywhere is
+    solved fully saturated, which is what its inputs say."""
+    from .seep import unsat_law_state
     _, _, n_exit = ctx.bc_counts(1)
     _, _, n_exit2 = ctx.bc_counts(2)
     if n_exit or n_exit2:
         return None
-    named = [ctx.mat_label(i) for i, m in ctx.seepage_materials()
-             if str(m.get("unsat") or "lf").strip().lower() != "lf"]
-    if not named:
+    states = [(i, unsat_law_state(m.get("unsat"), m.get("kr0"), m.get("h0"),
+                                  m.get("vg_a"), m.get("vg_n")))
+              for i, m in ctx.seepage_materials()]
+    if not any(s == "law" for _, s in states):
         return None
-    return (f"No exit face is defined, so this solve is confined and the "
-            f"unsaturated inputs (unsat, kr0, h0, a, n, l) are not used -- including on "
-            f"{named[0]} (Seep BC, seep bc sheet; Materials table, mat sheet).")
+    blank = [ctx.mat_label(i) for i, s in states if s == "blank"]
+    if not blank:
+        return None
+    return (f"{blank[0]} has no unsaturated law (unsat, kr0, h0, a and n all blank) "
+            f"while another material has one, so the seepage solve holds it "
+            f"saturated: it keeps its saturated conductivity wherever the water "
+            f"table leaves it in suction {_AT_MAT}.")
 
 
 # ---------------------------------------------------------------------------
@@ -5010,10 +5026,10 @@ def _head_line_above_water(ctx):
     and dry at some time (a point above the lowest level); "level" is the constant,
     or the series over the whole run. A line entirely above every level (a
     specified-suction boundary), a line entirely under water at every level (a
-    reservoir floor), and a confined set (a steady set with no exit face and no
-    reservoir boundary, so the solve is saturated throughout and y need not be
-    elevation) are not reported. Differences within 1e-3 of the model height are
-    coordinate round-off -- the fence the water-load derivation applies to pool
+    reservoir floor), and a set solved fully saturated (a steady set with no exit
+    face, no reservoir boundary and no material carrying an unsaturated law, so
+    nothing desaturates and y need not be elevation) are not reported. Differences
+    within 1e-3 of the model height are coordinate round-off -- the fence the water-load derivation applies to pool
     depths (``water.POOL_MIN_DEPTH_FRAC``) -- and are ignored."""
     from .water import POOL_MIN_DEPTH_FRAC
     ground = _coords(ctx.sd.get("ground_surface"))
@@ -5084,15 +5100,22 @@ def _head_line_above_water(ctx):
             run = []
         return kept
 
+    from .seep import unsat_law_state
+    has_law = any(unsat_law_state(m.get("unsat"), m.get("kr0"), m.get("h0"),
+                                  m.get("vg_a"), m.get("vg_n")) == "law"
+                  for _i, m in ctx.seepage_materials())
     for which, at in ((1, _AT_SEEPBC), (2, _AT_SEEPBC2)):
         bc = ctx.sd.get("seepage_bc" if which == 1 else "seepage_bc2") or {}
         heads = bc.get("specified_heads") or []
-        # A steady solve is saturated throughout unless the set carries an exit
-        # face (or a reservoir, whose face can become one); a transient march
-        # (set 1 of a model with a tseep sheet) is variably saturated always.
+        # A steady solve is saturated throughout only where nothing in it can
+        # desaturate: no exit face, no reservoir (whose face can become one), and
+        # no material carrying an unsaturated law (see seep_flow_regime). A
+        # transient march (set 1 of a model with a tseep sheet) is variably
+        # saturated always.
         unconfined = (len(bc.get("exit_face") or []) >= 2
                       or any(str(h.get("kind") or "").strip().lower() == "reservoir"
                              for h in heads)
+                      or has_law
                       or (which == 1 and ctx.tseep is not None))
         if not unconfined:
             continue

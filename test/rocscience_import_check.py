@@ -78,8 +78,9 @@ it, on that file too:
        series on the tseep sheet, the run to the last stage and its stability time, and
        a ponded load read at that instant (none once the water has gone).
    B22. LOUD NOTES for what cannot cross: an infiltration edge, a condition removed in a
-       later stage, an unread conductivity model, missing conductivities, and a model
-       with no seepage face, which XSLOPE solves confined.
+       later stage, an unread conductivity model, and missing conductivities. A model
+       with no seepage face is solved saturated-unsaturated like RS2's, so it gets no
+       such note.
    B23. All of it through import_fez's .xlsx and the loader, into the state of an
        unsolved seepage workbook.
    B24. Rocscience's own #071 (Slide2 import) and #102 at 60 h.
@@ -2400,9 +2401,9 @@ def check_rs2_fe_loud():
         if not _has(cav, "MAY BE WRONG", "'norm infilt'", "NOT imported"):
             fails.append("an infiltration edge was not reported loudly")
         _, (_, cav) = _fez(_write_fe_fez(td, "noexit", edges=[[(7, 8, "none")]]))
-        if not _has(cav, "MAY BE WRONG", "no seepage face", "confined"):
-            fails.append("a model with no seepage face was not reported as solved "
-                         "confined")
+        if any("confined" in c for c in cav):
+            fails.append("a model with no seepage face is still reported as solved "
+                         "confined, which the solver no longer does")
         nodes = _FE_STEADY_NODES + [[(1, "none", 0), (2, "none", 0), (3, "none", 0)]]
         _, (sd, cav) = _fez(_write_fe_fez(td, "removed", transient=True, nodes=nodes))
         if not _has(cav, "MAY BE WRONG", "removed in a later stage"):

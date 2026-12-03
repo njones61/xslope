@@ -231,6 +231,18 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   holds that node alone; the model checks used to refuse a head with fewer
   than two points. See
   [Specified head](https://xslope.org/en/latest/seep/overview/#specified-head-dirichlet).
+- Seepage: a model with no exit face is now solved as saturated–unsaturated
+  flow, as RS2, Slide2 and SEEP/W solve it. The water table finds its own
+  level, and above it each material's conductivity falls off by its
+  unsaturated law. Such a model used to be solved as confined flow, saturated
+  everywhere. A material whose unsaturated settings are left blank is held
+  saturated, so a model whose materials are all blank, such as a sheet pile in
+  saturated ground, solves as before. RS2's verification models with no
+  seepage face, imported as they stand, now come within 1.2% and 3.8% of
+  RS2's flows. SEEP/W's rapid drawdown example now starts from heads within
+  0.02 m of SEEP/W's, where they were up to 0.20 m low, and its factor of
+  safety before drawdown is 1.669 (it was 1.688; SLOPE/W gives 1.672). See
+  [Confined and unconfined problems](https://xslope.org/en/latest/seep/overview/#confined-and-unconfined-problems).
 
 ## 1.1.1 — 2026-11-29
 

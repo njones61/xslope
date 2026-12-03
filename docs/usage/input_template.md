@@ -320,9 +320,16 @@ are their standard deviations.
 | **n** | | Exponent of the van Genuchten or Gardner curve |
 | **l** | | van Genuchten pore-connectivity exponent. Blank is 0.5 |
 | **Ss** | [1/L] | Specific storage (transient only) |
-| **Sy** | | Specific yield (transient, unconfined only) |
+| **Sy** | | Specific yield (transient; required with an exit face) |
 
 </div>
+
+Every seepage model is solved as saturated–unsaturated flow, so the water table finds its own
+level whether or not the model has an exit face. A model with an exit face needs a complete
+unsaturated law on every material. On a model without one, leave **unsat**, **kr0**, **h0**,
+**a** and **n** all blank to hold a material saturated at any pressure; a law begun must be
+complete. See
+[Confined and unconfined problems](../seep/overview.md#confined-and-unconfined-problems).
 
 Leave **Ss** and **Sy** blank for steady-state flow. With a
 [**tseep** sheet](#worksheet-tseep), every material needs **Ss**, and **Sy** is
@@ -870,8 +877,8 @@ Boundary conditions
 specify where water enters or exits the domain and the magnitude of hydraulic head on the boundary. There are three 
 types of boundary conditions: specified head, specified flux, and exit face. **Specified head** boundaries correspond to free water on 
 the face of the slope and the magnitude of the head is the height of water above the datum defined for the problem. 
-**Exit face** boundaries conditions are used for unconfined problems are applied to the "downstream" side of the slope 
-where water exits the slope. In the unconfined seepage solution, the phreatic surface intersects the exit face at 
+**Exit face** boundaries are applied to the "downstream" side of the slope 
+where water exits the slope. In the seepage solution, the phreatic surface intersects the exit face at 
 some point (exit point) that is determined as part of an iterative solution process. For points on the exit face below 
 the exit point, a head = elevation (zero pressure) condition is applied. For points on the exit face above the exit 
 point, the head is determined by the pore pressure equation. 
@@ -958,9 +965,9 @@ See [head types](../seep/transient.md#head-types-head-and-reservoir). Ground und
 line does not cover has no boundary condition and is no-flow, and the model checks warn when the
 level rises above the top of the line onto such ground.
 
-For a typical unconfined problem, there is one upstream specified head boundary condition and a single downstream 
-exit face. For confined problems, there is typically one upstream and one downstream specified head boundary 
-condition. Additional boundary conditions can be defined to represent the water level in an 
+For a typical dam or levee, there is one upstream specified head boundary condition and a single downstream 
+exit face. For flow beneath a sheet pile or a concrete dam, there is typically one upstream and one downstream
+specified head boundary condition. Additional boundary conditions can be defined to represent the water level in an 
 excavation, infiltration on the ground surface, etc. The sheet is formatted for one exit face and up to 5 head or flux boundaries. Additional 
 boundary 
 conditions can be added by copying and pasting more tables to the right. Each table is formatted for up to 20 rows, 
@@ -1044,7 +1051,7 @@ drained end state. A run started from Studio can name a different instant for th
 a script that reruns the model read the same frame.
 
 A tseep sheet requires the **Time** unit on the [main](#worksheet-main) sheet to be set, and every
-material to carry a specific storage `Ss` (with `Sy` as well on unconfined models) — see
+material to carry a specific storage `Ss` (with `Sy` as well on models with an exit face) — see
 [Worksheet: mat](#worksheet-mat). Any save time, stage time, or series breakpoint that falls beyond
 the run **duration** draws a load-time warning, since it would never be reached — and so does a
 **stability_time** beyond it.

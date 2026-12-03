@@ -175,8 +175,9 @@ The finer the soil the more of its pore water is held by capillarity and the low
 note the contrast with $S_s$, which *rises* for softer, finer materials. For van Genuchten
 materials $S_y$ doubles as the drainable water content $\theta_s - \theta_r$, so a
 retention-curve fit is the better source when one exists. $S_y$ enters only through the
-unsaturated model, so it is needed only on unconfined (exit-face) problems; an always-saturated
-confined transient problem may leave it blank.
+unsaturated model, so it matters wherever the water table moves through a material. A run with an
+exit face requires it, and a transient problem that stays saturated throughout may leave it
+blank.
 
 ### The specific moisture capacity $C(\psi)$
 
@@ -444,11 +445,13 @@ rule, and a step that converges the ordinary way never reaches this path.
 
 Marching in time needs a head field at $t = 0$. By default XSLOPE computes it as a **steady
 solve at the $t = 0$ boundary configuration**: the series are evaluated at $t = 0$ and the
-ordinary steady solver is run — one linear solve for a confined problem, the steady unconfined
-iteration for an unconfined one. The transient run therefore begins from a genuine steady state
-rather than a guess. An explicit initial head field may be supplied instead when one is known.
+ordinary steady solver is run. That is the steady saturated–unsaturated iteration whenever an
+exit face can form or a material carries an unsaturated law, and one linear solve only on a model
+with nothing that can desaturate (see
+[Confined and unconfined problems](overview.md#confined-and-unconfined-problems)). The transient
+run therefore begins from a genuine steady state rather than a guess. An explicit initial head field may be supplied instead when one is known.
 
-The unconfined branch is an iteration and carries an iteration limit, `max_iter`, which defaults to
+The iteration carries an iteration limit, `max_iter`, which defaults to
 2000 — the one convergence parameter of the initial condition a caller sets, and the same key the
 steady runners take for the same solve. It is spent once, before the transient run starts, and has nothing to do
 with the time steps. Raising it is the remedy for a model whose steady state is slow to reach; a

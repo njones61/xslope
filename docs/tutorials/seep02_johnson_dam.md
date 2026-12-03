@@ -107,9 +107,12 @@ first and what is left is a thinner, more tortuous path. XSLOPE carries that as 
 That factor depends on the head, and the head is what is being solved for, so an
 unconfined problem is nonlinear and has to be iterated.
 
-XSLOPE reads which of the two it is solving off the boundary conditions rather
-than off a setting: a model with any exit-face nodes is unconfined and is
-iterated, and a model without them is confined and is solved directly.
+XSLOPE reads which of the two it is solving off the model rather than off a
+setting. Whenever a soil carries an unsaturated law, or the model has an exit
+face, it solves saturated–unsaturated flow and iterates, so the water table finds
+its own level. A soil whose unsaturated settings are left blank stays saturated
+at any pressure, so a model with no exit face whose soils are all blank is
+confined and is solved directly.
 
 ---
 

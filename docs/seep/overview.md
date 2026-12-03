@@ -257,8 +257,9 @@ warning reads only the part of a line that lies along the ground surface, and le
 near-vertical segments (steeper than 1H:20V) at the two ends of the ground line, which are model
 sides. A model side held at a uniform head down through the soil is therefore not reported, and
 neither is a line that stays entirely above every level (a specified-suction boundary), a line
-that stays entirely under water, or a confined steady model with no exit face and no reservoir
-boundary. A near-vertical face inside the ground line is an exposed face and is read.
+that stays entirely under water, or a steady model that nothing can desaturate: one with no exit
+face, no reservoir boundary, and no material carrying an unsaturated law. A near-vertical face
+inside the ground line is an exposed face and is read.
 
 ### Exit face (seepage face)
 
@@ -386,13 +387,30 @@ joint as if it were not there, and both faces of the joint carry the same head a
 
 ### Confined and unconfined problems
 
-`run_seepage_analysis` picks the solution path from the boundary conditions: a problem with
-any exit-face nodes is **unconfined** and is solved iteratively; one without them is
-**confined** and is solved directly.
+XSLOPE solves every seepage model as saturated–unsaturated flow, the way RS2, Slide2 and
+SEEP/W do. The water table is part of the answer, and above it each material's conductivity
+falls off by its [unsaturated law](#unsaturated-flow-formulation), whether or not the model has an exit
+face. `run_seepage_analysis` reaches that answer by one of two paths:
+
+- **Unconfined**, the iteration described below, whenever the model has an exit face or any
+  material in the mesh carries an unsaturated law.
+- **Confined**, a single direct solve, when the model has no exit face and none of its
+  materials carries an unsaturated law.
+
+A material carries an unsaturated law when its `unsat` model has a complete set of parameters
+(see [Material properties](#material-properties)). On a model with no exit face, a material
+whose unsaturated cells (`unsat`, `kr0`, `h0`, `a` and `n`) are all blank is **held
+saturated**: it keeps its saturated conductivity at any pressure. A material with a law begun
+but left incomplete stops the run. On a model with an exit face, every material needs a
+complete law.
 
 **Confined** — a single linear solve of $[K]\{h\} = \{Q\}$ by sparse factorization, with no
-iteration and no relative conductivity. The domain is saturated by construction, so negative
-pore pressures in a confined solution are not a water table and no phreatic surface is drawn.
+iteration and no relative conductivity. Nothing in such a model can lose conductivity, so the
+fully saturated field is its saturated–unsaturated answer. Negative pore pressures in a
+confined solution are not a water table, and no phreatic surface is drawn. A model whose $y$
+coordinate is not elevation, such as a plan view of flow to a well, is posed this way: leave
+every unsaturated cell blank. With a law, the solve reads $y$ as elevation and desaturates
+wherever the head falls below it.
 
 **Unconfined** — the conductivity depends on the head through $k_r$, so the solve is an
 iteration. An ordinary iteration recomputes the pressure head, averages $k_r$ over the area
@@ -545,8 +563,11 @@ properties used for stability:
 | `l` | van Genuchten only: the Mualem pore-connectivity exponent. Blank is Mualem's 0.5 |
 | `Ss`, `Sy` | Specific storage and specific yield, used only by a [transient](transient.md#storage) run |
 
-An unconfined problem needs valid unsaturated parameters for the selected model on every
-material; the run reports which materials are missing them rather than solving with defaults.
+A model with an exit face needs valid unsaturated parameters for the selected model on every
+material. On a model without one, a material may leave every unsaturated cell blank to be held
+saturated (see [Confined and unconfined problems](#confined-and-unconfined-problems)), but a law
+begun must be complete. The run reports which materials fall short rather than solving with
+defaults.
 
 ### Boundary conditions
 

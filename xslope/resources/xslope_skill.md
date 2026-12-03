@@ -561,8 +561,8 @@ slope_data['materials'] = [
                                                  #   the 'l' column; 0.5 unless the curve was fitted
         # --- transient-seepage storage (v18): read ONLY for a transient (tseep) run;
         #     leave None for steady-state. Ss = specific storage [1/len], required on
-        #     every material; Sy = specific yield [-], required only on UNCONFINED models
-        #     (an exit-face BC exists). See "Transient seepage" under Seepage Analysis
+        #     every material; Sy = specific yield [-], required only on models
+        #     with an exit-face BC. See "Transient seepage" under Seepage Analysis
         #     Code for how to build and run one; theory: https://xslope.org/en/latest/seep/transient/.
         'Ss': None, 'Sy': None,
         # --- FEM (also the operative mechanical properties when option='elastic') ---
@@ -1993,8 +1993,8 @@ if slope_data.get("has_seepage_bc2"):
 **A filled-in tseep sheet is what makes a seepage run transient** — with the sheet empty,
 seepage is steady-state and unchanged. To build one: add the `tseep` sheet (duration,
 save_interval / save_times, up to 5 named time series), reference a series NAME from a seep bc
-value cell to make that boundary time-varying, set `Ss` on every material (`Sy` too on an
-unconfined model), and declare the **time unit** on main (required).
+value cell to make that boundary time-varying, set `Ss` on every material (`Sy` too on a
+model with an exit face), and declare the **time unit** on main (required).
 
 ```python
 from xslope.seep import (build_seep_data, build_tseep_data, run_transient_seepage,
@@ -2401,7 +2401,7 @@ print(nm["D"], {s: d["D"] for s, d in nm["directions"].items()})
 
 10. **Always validate** by plotting inputs before running analysis. If geometry looks wrong, fix the template first.
 
-11. **Seepage material properties**: For confined problems with no exit-face boundaries, the unsaturated parameters are ignored and can be left blank; no placeholder values are required. For unconfined problems with exit-face boundaries, set the `unsat` model per material and supply valid parameters: `unsat="lf"` (linear front — the default and recommended model) requires kr0 > 0 and h0 < 0, with typical kr0=0.001 to 0.01 and h0=-1; `unsat="vg"` (van Genuchten) requires vg_a > 0 (α, 1/length) and vg_n > 1, with optional vg_l (the Mualem pore-connectivity exponent of kr = Se^l·[1 − (1 − Se^(1/m))^m]², 0.5 unless the conductivity curve was fitted); or `unsat="gard"` (Gardner power form, kr = 1/(1 + a·ψⁿ)) requiring vg_a > 0 and vg_n > 0. Use "vg" or "gard" only when those properties are specifically wanted.
+11. **Seepage material properties**: XSLOPE solves every seepage model as saturated-unsaturated flow, so the water table finds its own level whether or not there is an exit face. On a model with no exit face, a material whose unsaturated cells (`unsat`, kr0, h0, vg_a, vg_n) are all blank is held saturated (kr = 1 at any pressure), and a model whose materials are all blank is solved fully saturated in one direct solve. That is the right input for confined flow (beneath a sheet pile or a concrete dam, or a plan view, whose y is not elevation), and it needs no placeholder values. Give a no-exit-face model an unsaturated law wherever a water table can form inside it, and never fill in only part of a law, which stops the run. A model with exit-face boundaries needs a complete law on every material: set the `unsat` model per material and supply valid parameters: `unsat="lf"` (linear front — the default and recommended model) requires kr0 > 0 and h0 < 0, with typical kr0=0.001 to 0.01 and h0=-1; `unsat="vg"` (van Genuchten) requires vg_a > 0 (α, 1/length) and vg_n > 1, with optional vg_l (the Mualem pore-connectivity exponent of kr = Se^l·[1 − (1 − Se^(1/m))^m]², 0.5 unless the conductivity curve was fitted); or `unsat="gard"` (Gardner power form, kr = 1/(1 + a·ψⁿ)) requiring vg_a > 0 and vg_n > 0. Use "vg" or "gard" only when those properties are specifically wanted.
 
 12. **Internal no-flow barriers (sheetpiles, cutoff walls)** have no dedicated input. Model a thin wall as a narrow notch in the profile line (or polygon boundary) that follows the wall: down one face, across the tip, back up the other face, with a small gap (~0.1-0.5 length units) between the two faces so the mesh has a physical crack — both crack faces become natural no-flow boundaries. End any specified-head BC at the wall (never span across it).
 

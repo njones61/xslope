@@ -184,12 +184,10 @@ A drain is a place where water leaves the soil at atmospheric pressure, and the
 source problem states it as a boundary held at total head 0 over its whole length.
 An exit face says the same thing with one difference that matters here: it holds a
 node at atmospheric pressure only while water is actually leaving through it, and
-releases any node where the soil has gone unsaturated. That release lets the
-solution find a free surface. Written instead as a specified head of 0, this
-model would have no exit face anywhere, and XSLOPE would solve it as a confined
-problem: saturated everywhere, with no phreatic surface in either run and none of
-the unsaturated behavior this dam is posed to show. With an exit face, the length of
-drain that runs becomes an output rather than an input;
+releases any node where the soil has gone unsaturated. Written instead as a
+specified head of 0, the drain would hold every node at atmospheric pressure over
+its whole length, even under soil that has gone unsaturated. With an exit face, the
+length of drain that runs becomes an output rather than an input;
 [the first run](#the-dry-weather-solution) reports it.
 
 Everything not named in the list is **no-flow**: the rock under the dam at

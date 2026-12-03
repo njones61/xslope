@@ -588,11 +588,7 @@ A note that begins *THE FACTOR OF SAFETY MAY BE WRONG* names each of these:
   water out where RS2 does not;
 - a conductivity model the import does not read, and an RS2 setting it does not read
   (a boundary condition's seepage or pressure limits, an m<sub>v</sub> option) that
-  differs from RS2's default;
-- a model with no seepage face at all. XSLOPE's seepage solver treats a boundary set
-  with no exit face as confined flow, with saturated conductivity everywhere, where RS2
-  solves the same model saturated and unsaturated, so the pore pressures above the
-  water table differ.
+  differs from RS2's default.
 
 A seepage face that a later stage removes where a head holds its nodes from then on
 changes nothing, since the head takes precedence there, and a plain note says so. A

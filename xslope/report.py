@@ -7671,8 +7671,8 @@ def _seep_unconfined(seep_data, solution):
     branch it took and :func:`~xslope.seep.export_seep_solution` writes it into the
     solution file, so a solve that says what it was is taken at its word. A file
     written before that footer existed says nothing, and the boundary array is read
-    instead: an exit face is what makes a problem unconfined, because it is the face
-    the phreatic surface is located against. A solution with neither — a pore
+    instead: the solver of that time made a problem unconfined by its exit face
+    alone, the face the phreatic surface is located against. A solution with neither — a pore
     pressure field imported from another program, which arrives without the boundary
     conditions that produced it — is unknown, and unknown is not confined.
     """
@@ -7721,8 +7721,15 @@ def _seep_bc_stale(seep_data, solution):
     disagree the counts are presented as what the model carries NOW and the
     disagreement is stated, rather than the two halves being read as one story.
 
-    An exit face is what makes a problem unconfined, so it is the exit count the
-    record is held against. A solve that records nothing cannot disagree with
+    An exit face always makes the solve unconfined, so a record of a confined solve
+    is contradicted by an exit face on the mesh. A record of an unconfined solve is
+    contradicted only by a model that has nothing left to desaturate -- no exit face
+    and no material carrying an unsaturated law (see
+    :func:`~xslope.seep.seep_flow_regime`): a model with no exit face is solved
+    unconfined whenever one of its materials carries a law. A confined record over
+    such a model is not a contradiction of its boundaries either; it is a solve of
+    the same boundaries made before every model was solved saturated-unsaturated.
+    A solve that records nothing cannot disagree with
     anything — the counts are then the only answer there is — and neither can a mesh
     that carries no boundary at all.
     """
@@ -7732,7 +7739,14 @@ def _seep_bc_stale(seep_data, solution):
     n_head, n_exit = _bc_counts(seep_data)
     if not (n_head or n_exit):
         return False
-    return bool(flag) != bool(n_exit)
+    if not flag:
+        return bool(n_exit)
+    from .seep import seep_flow_regime
+    try:
+        unconfined_now, _held = seep_flow_regime(seep_data)
+    except (KeyError, TypeError, ValueError, IndexError):
+        return False
+    return not unconfined_now
 
 
 def _seep_bc_phrase(n_head, n_exit):

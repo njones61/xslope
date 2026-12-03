@@ -2984,14 +2984,16 @@ def _fe_groundwater(d, used, materials, polygons, domain_polygon, len_m,
         notes.append(
             f"material(s) {', '.join(simple_fit)} use RS2's built-in 'Simple' "
             f"unsaturated curve, which RS2 builds from the soil type and stores no "
-            f"parameters for. A STAND-IN was imported: a van Genuchten curve fitted to "
+            f"parameters for, so XSLOPE cannot reproduce it. A STAND-IN that approximates "
+            f"it was imported: a van Genuchten curve fitted to "
             f"Rocscience's own published seepage results for that soil type. {tail}")
     if stand_in:
         notes.append(
             f"material(s) {', '.join(stand_in)} use RS2's built-in 'Simple' unsaturated "
             f"curve, which RS2 builds from the soil type and stores no parameters for; "
             f"Rocscience describes it only as falling about one order of magnitude over "
-            f"the first suctions and constant beyond. A STAND-IN was imported: XSLOPE's "
+            f"the first suctions and constant beyond. XSLOPE cannot reproduce it; a "
+            f"STAND-IN that approximates it was imported: XSLOPE's "
             f"linear front, kr0 = {_SIMPLE_KR0:g} at h0 = "
             f"{_SIMPLE_H0_M / len_m:.3g} {len_word}. {tail}")
     if curves:

@@ -1593,11 +1593,11 @@ def check_tension_cutoff(fem_data):
 
 
 # Matric suction (SPIKE.md, "MATRIC SUCTION"). The model is RS2 Part 4 VP102 at
-# t = 60 s — docs/verification/rs2.md, benchmark RS2-P4-VP102-t-60-c3: its own
+# t = 60 h — docs/verification/rs2.md, benchmark RS2-P4-VP102-t-60-c3: its own
 # transient seepage field on its own stored mesh (1,118 tri6 elements), an
 # unsaturated friction angle of 37 deg supplied by the TEST TAG rather than the
 # file, k0 = 1, tension_srf on, an SSR search zone, and a locked FS of
-# 1.779 +/- 0.02. The tag's settings are written out rather than read through
+# 1.801 +/- 0.02. The tag's settings are written out rather than read through
 # run_tests, so the assertion holds the mapping instead of following it.
 SUC_MODEL = (Path(__file__).resolve().parents[1] / 'docs' / 'verification' / 'files'
              / 'rocscience' / 'vp102t_60.xlsx')
@@ -1605,14 +1605,14 @@ SUC_PHI_B = {'Material 1': 37.0}
 SUC_K0 = 1.0
 SUC_MAX_ITER = 16000
 # One trial either side of the two drivers' measured answers on this model
-# (viscoplastic 1.7707, Newton 1.7926). The LOWER one is the load-bearing choice:
-# the same model with the credit off is locked at 1.713 (its own c2 row), so a
-# driver that loses the suction fails a trial it has to carry, and the leg cannot
-# pass by accident.
-SUC_F_STANDS, SUC_F_FAILS = 1.74, 1.82
-# The cap legs. The suction reaches 91.4 stress units on this model and is
-# positive at 474 Gauss points, so a cap of 5 binds at 421 of them — most of the
-# credit — and a cap of 20 binds at 294 and still leaves enough to carry the
+# (viscoplastic 1.800-1.803, Newton 1.819-1.822). The LOWER one is the load-bearing
+# choice: the same model with the credit off is locked at 1.746 (its own c2 row) and
+# measures 1.744-1.747 viscoplastic, 1.753-1.756 Newton, so a driver that loses the
+# suction fails a trial it has to carry, and the leg cannot pass by accident.
+SUC_F_STANDS, SUC_F_FAILS = 1.78, 1.85
+# The cap legs. The suction reaches 77.8 stress units on this model and is
+# positive at 518 Gauss points, so a cap of 5 binds at 464 of them — most of the
+# credit — and a cap of 20 binds at 268 and still leaves enough to carry the
 # trial. Both are asserted: a cap that changes every answer is as uninformative
 # as one that changes none.
 SUC_CAP_BINDS, SUC_CAP_LOOSE = 5.0, 20.0
@@ -1686,11 +1686,11 @@ def check_matric_suction():
         at full strength must NOT scale, and both facts are asserted.
       * **``s_cap`` bounds the credit.** At F = 1 a cap of 5 must hold the largest
         credit to ``5 tan(phi_b)``, where the uncapped field on the same model
-        reaches eighteen times that.
+        reaches more than fifteen times that.
       * **the answer.** One trial either side of the measured limit, on BOTH
-        drivers: F = 1.74 stands, F = 1.82 fails.
+        drivers: F = 1.78 stands, F = 1.85 fails.
       * **the credit is load-bearing, and the cap moves it.** With the credit off,
-        F = 1.74 must FAIL on both drivers — otherwise the trial above proves
+        F = 1.78 must FAIL on both drivers — otherwise the trial above proves
         nothing about suction. With the binding cap it must fail too, and with the
         loose cap it must stand again, so what moved the answer is the cap's VALUE
         and not the presence of a cap keyword.
@@ -1782,13 +1782,13 @@ def check_matric_suction():
         if not _verdict(SUC_F_STANDS, solver=solver):
             fails.append(
                 f"{solver}: F = {SUC_F_STANDS} came back FAILED on "
-                f"{SUC_MODEL.name}, where both drivers put the limit near 1.78 "
-                f"with the suction credit and the vendor lock is 1.779")
+                f"{SUC_MODEL.name}, where both drivers put the limit at 1.80-1.82 "
+                f"with the suction credit and the vendor lock is 1.801")
         if _verdict(SUC_F_FAILS, solver=solver):
             fails.append(
                 f"{solver}: F = {SUC_F_FAILS} came back CONVERGED, above the "
                 f"limit both drivers measure on this model and above the vendor's "
-                f"own 1.779")
+                f"own 1.801")
         # The credit off: the same trial must fail, or the pair above is not a
         # measurement of suction.
         if _verdict(SUC_F_STANDS, phi_b={}, solver=solver):
@@ -1796,12 +1796,12 @@ def check_matric_suction():
                 f"{solver}: F = {SUC_F_STANDS} stands with the suction credit "
                 f"switched OFF, so the trial above is not evidence that the "
                 f"credit is carried — this model without suction is locked at "
-                f"1.713")
+                f"1.746")
         # The cap's VALUE, not its presence, is what moves the answer.
         if _verdict(SUC_F_STANDS, cap=SUC_CAP_BINDS, solver=solver):
             fails.append(
                 f"{solver}: F = {SUC_F_STANDS} stands under a suction cap of "
-                f"{SUC_CAP_BINDS:g}, which bounds the credit at 421 of the 474 "
+                f"{SUC_CAP_BINDS:g}, which bounds the credit at 464 of the 518 "
                 f"Gauss points that carry it — the cap is being ignored in the "
                 f"solve even where the field says it is applied")
         if not _verdict(SUC_F_STANDS, cap=SUC_CAP_LOOSE, solver=solver):

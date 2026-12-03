@@ -552,7 +552,7 @@ pressure from the analysis get `u = seep`:
 | Saturated water content less the residual | S<sub>y</sub> |
 | van Genuchten or Gardner conductivity | The same law with the same parameters; a Gardner material's drainage band h<sub>0</sub> comes from its water-content table, or is a named stand-in where it has none |
 | A user-defined conductivity table | The XSLOPE law that fits it best, by least squares in log<sub>10</sub> k<sub>r</sub>, over the table up to the model's height |
-| The built-in Simple curve | A stand-in. General: van Genuchten *a* = 0.07 m⁻¹, *n* = 1.3. Silt: van Genuchten *a* = 1 m⁻¹, *n* = 2. Sand, Clay and Loam: the linear front with k<sub>r0</sub> = 0.1 at h<sub>0</sub> = −1 m. *a* and h<sub>0</sub> are converted to feet in an Imperial model |
+| The built-in Simple curve | An approximation, since the file holds no parameters for RS2's curve. General: van Genuchten *a* = 0.07 m⁻¹, *n* = 1.3. Silt: van Genuchten *a* = 1 m⁻¹, *n* = 2. Sand, Clay and Loam: the linear front with k<sub>r0</sub> = 0.1 at h<sub>0</sub> = −1 m. *a* and h<sub>0</sub> are converted to feet in an Imperial model |
 | Stage times | The tseep sheet: the run lasts to the last stage, saves a frame at each stage, and the stability analysis reads the last stage |
 
 The rest of the boundary is no-flow, as it is in RS2. The model's **Time** unit is RS2's
@@ -567,13 +567,14 @@ Python, mesh the model and call `run_seepage_analysis`, or `run_transient_seepag
 a transient model, and stage the field before the stability run.
 
 RS2 builds its Simple unsaturated curve from the soil type and saves no parameters for
-it, and Rocscience publishes none. For the General and Silt soil types, the import uses
-a van Genuchten curve fitted to Rocscience's own published seepage results: for
+it, and Rocscience publishes none, so XSLOPE cannot reproduce it and the import
+approximates it. For the General and Silt soil types, the import uses a van Genuchten
+curve fitted to Rocscience's own published seepage results: for
 General, Slide2's water tables in a dam drawn down over six days, and for Silt, its
 phreatic lines in a dam draining for 1,500 hours after a drawdown. Sand, Clay and Loam
 have no published result to fit, so they take the linear front, falling one order of
 magnitude over the first meter of suction, the shape Rocscience gives for General.
-Each is a stand-in, and the note says so. The General curve was fitted to how fast the
+Each approximates RS2's curve and is not the curve itself; the note says so. The General curve was fitted to how fast the
 water drains. Its conductivity falls more gradually over the first meters of suction
 than Rocscience's description, and keeps falling beyond, so in a steady model where
 much of the flow passes just above the water table, as it does at a toe drain, the free
@@ -823,7 +824,7 @@ The notes are the record of what the import changed or left out:
 | Begins *THE FACTOR OF SAFETY WILL BE WRONG* or *MAY BE WRONG* | A water source did not cross, or crossed only in part: pore pressure was set to zero, it crossed only as a water table, or part of a groundwater boundary came across as no-flow. Check the water before solving |
 | Begins *no failure surface was imported* | Add circles or a non-circular surface before a limit equilibrium run |
 | Says something was *NOT imported* | Supports, loads, joints or analysis settings to add by hand if the analysis needs them; the note says which way the factor of safety moves without them |
-| Says a curve is a *STAND-IN* | RS2's Simple unsaturated curve, which the file holds no parameters for; the note gives the curve used |
+| Says a curve is a *STAND-IN* | RS2's Simple unsaturated curve, which the file holds no parameters for; the note gives the curve that approximates it |
 | Says something was imported *APPROXIMATELY* | A Slide2 weak layer, RSPile pile, search window or transient water table, or an RS2 pore pressure grid, Drucker-Prager strength or bolt, that came across in a simpler form; the note says what differs |
 | Says a strength is *NOT the same strength*, or came across with *NO STRENGTH* | Set that material's strength by hand |
 | Names the water-load mode, the analysis methods, the SSR settings, the stages or the unit system | Information about the imported model |

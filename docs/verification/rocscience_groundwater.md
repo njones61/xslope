@@ -248,8 +248,8 @@ both quantities, so the worse of them governs. Both are read where the free surf
 nearly vertical into the drain, so both need a fine mesh — the tags run at `target_size` 0.06.
 x₁ also depends on the one input this model does not carry: the vendor material is
 `gw_mode 0 / stype General`, RS2's built-in Simple curve, whose parameters the file does not
-store, so XSLOPE stands a linear front (k<sub>r</sub> = 10⁻³ at 0.25 m of suction) in for it,
-and moving that front moves x₁.
+store, so XSLOPE approximates it with a linear front (k<sub>r</sub> = 10⁻³ at 0.25 m of
+suction), and moving that front moves x₁.
 
 ![gw004: mesh and solved heads](images/gw004.png)
 

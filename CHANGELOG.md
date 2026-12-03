@@ -226,11 +226,14 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   analysis. On RS2's steady verification models with a seepage face, the
   factor of safety comes within 0.1–1.6% of Slide2's published answers.
   RS2's built-in Simple unsaturated curve, which the file stores no
-  parameters for, comes in as a stand-in: for the General and Silt soil
-  types, a van Genuchten curve fitted to Rocscience's own published seepage
+  parameters for, is approximated: for the General and Silt soil types, by
+  a van Genuchten curve fitted to Rocscience's own published seepage
   results. On Rocscience's dam drained after a drawdown (#102), the factor
   of safety stays within 1.2% of Slide2's through 1,500 hours, with and
-  without suction strength. See
+  without suction strength. The verification pages' own model of that dam,
+  [VP102](https://xslope.org/en/latest/verification/rocscience/#vp102), now
+  uses the same curve, and its drawdown series is within 1.1% of Slide2's,
+  where it was up to 2.7% low. See
   [RS2](https://xslope.org/en/latest/usage/rocscience/#water-and-loads).
 - Seepage: a specified head may be a single point, such as a toe drain, a
   pipe drain, or a well point. The mesher puts a node there and the analysis

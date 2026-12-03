@@ -1378,12 +1378,13 @@ for c in caveats:
   `build_seep_data` + `run_seepage_analysis` + `apply_steady_stability_field`, or for a
   transient model `run_transient_seepage` + `apply_transient_stability_frame` (Transient
   seepage, below). Until then preflight refuses the stability run with `seep_field.missing`.
-  RS2's built-in "Simple" unsaturated curve stores no parameters, so it arrives as a named
-  stand-in: General and Silt as van Genuchten curves fitted to Rocscience's published seepage
-  results (General a = 0.07 /m, n = 1.3; Silt a = 1 /m, n = 2), Sand, Clay and Loam as the
-  linear front (kr0 = 0.1 at h0 = −1 m); tell the user, since flow above the water table and a
-  transient drainage rate depend on it. A model with no RS2 seepage face is solved
-  confined by XSLOPE (the caveat says so), where RS2 solves it saturated-unsaturated.
+  RS2's built-in "Simple" unsaturated curve stores no parameters, so XSLOPE cannot reproduce
+  it and it arrives as a named stand-in that approximates it: General and Silt as van
+  Genuchten curves fitted to Rocscience's published seepage results (General a = 0.07 /m, n =
+  1.3; Silt a = 1 /m, n = 2), Sand, Clay and Loam as the linear front (kr0 = 0.1 at h0 = −1
+  m); tell the user, since flow above the water table and a transient drainage rate depend on
+  it. A model with no RS2 seepage face is solved confined by XSLOPE (the caveat says so),
+  where RS2 solves it saturated-unsaturated.
 - **Water-load mode is decided by what the vendor file states**, and the caveats name it: `.gsz`
   with a piezometric surface and Slide2 arrive `auto` (both carry water as a surface); `.gsz` fed
   by a SEEP/W field or a spatial pore-pressure function, and RS2, arrive `manual` (the reservoir is an explicit load object there, or

@@ -212,7 +212,7 @@ tension crack.
 | [81](#rs2-39) | 🟢 | Earth embankment, infinite-slope failure (D&W Fig 14.7) | SSRM 1.228 vs RS2 SSRM 1.23 (−0.2%) | Same build as [RS2-43](#rs2-39), under the vendor model's own SSR Exclusion Area. Part IV case 2 publishes 1.15; ref 1.21 / 1.15. |
 | [82](#rs2-44) | 🟢 | Earth embankment, water table (D&W Fig 14.20-a) | SSRM 1.490 vs RS2 SSRM 1.51 (−1.3%) | Same build as [RS2-44](#rs2-44). Part IV publishes RS2 SSRM 1.50; Spencer 1.54. |
 | [83](#rs2-45) | 🟢 | Embankment wall (D&W Fig 14.20-b) | vp083a: SSRM 1.314 vs RS2 SSRM 1.32 (−0.5%) · vp083b: SSRM 1.330 vs RS2 SSRM 1.32 (+0.8%) | Same build as [RS2-45](#rs2-45). Part IV publishes RS2 SSRM 1.29 / 1.30; Spencer 1.28 / 1.33. |
-| [102](#p4-vp102) | 🟢 | Homogeneous earth dam, rapid drawdown (Huang & Jia) | Dry: SSRM 2.470 vs Huang & Jia FEM 2.50 (−1.2%) | (dry case scored) RS2's SSR 2.43 and the paper's Bishop 2.43 beside. The drawdown frames (60, 300 and 1500 h at φ<sup>b</sup> = 0° and 37°) are carried beside RS2's SSR with no dot, *no reference value*: the paper states none of its seepage inputs, and RS2's frames are its own runs on hydraulics it chose. RS2's 1500 h value with suction credited is reproduced when the suction counted toward strength is limited to about 32 kPa. Slide2 Spencer 2.455. |
+| [102](#p4-vp102) | 🟢 | Homogeneous earth dam, rapid drawdown (Huang & Jia) | Dry: SSRM 2.470 vs Huang & Jia FEM 2.50 (−1.2%) | (dry case scored) RS2's SSR 2.43 and the paper's Bishop 2.43 beside. The drawdown frames (60, 300 and 1500 h at φ<sup>b</sup> = 0° and 37°) are carried beside RS2's SSR with no dot, *no reference value*: the paper states none of its seepage inputs, and RS2's frames are its own runs on hydraulics it chose. XSLOPE's frames, on a van Genuchten curve that approximates RS2's built-in silt curve, fitted to Slide2's water levels for this dam, sit within 1.4% of RS2's. Slide2 Spencer 2.455. |
 
 </div>
 
@@ -2688,12 +2688,12 @@ The paper states every input the dry strength reduction needs, so its own finite
 Bishop value.
 
 <!-- test: file=files/rocscience/vp102a.xlsx, type=fem_ssrm, expected_fs=2.470, element_type=tri6, target_size=2.5, tolerance=0.02, f_min=1.9, f_max=2.8, max_iter=16000, tension_srf=true, k0=1, benchmark=RS2-P4-VP102, f_stand=2.4625, f_fail=2.4765625, check=edges, expected_elements=1118, expected_nodes=2403 -->
-<!-- test: file=files/rocscience/vp102t_60.xlsx, type=fem_ssrm, expected_fs=1.713, element_type=tri6, target_size=2.5, tolerance=0.02, f_min=1.5, f_max=2.9, max_iter=16000, tension_srf=true, k0=1, benchmark=RS2-P4-VP102-t-60-c2, f_stand=1.7078125, f_fail=1.71875, check=edges, expected_elements=1118, expected_nodes=2403 -->
-<!-- test: file=files/rocscience/vp102t_300.xlsx, type=fem_ssrm, expected_fs=1.987, element_type=tri6, target_size=2.5, tolerance=0.02, f_min=1.5, f_max=2.9, max_iter=16000, tension_srf=true, k0=1, benchmark=RS2-P4-VP102-t-300-c2, f_stand=1.98125, f_fail=1.9921875, check=edges, expected_elements=1118, expected_nodes=2403 -->
-<!-- test: file=files/rocscience/vp102t_1500.xlsx, type=fem_ssrm, expected_fs=2.304, element_type=tri6, target_size=2.5, tolerance=0.02, f_min=1.5, f_max=2.9, max_iter=16000, tension_srf=true, k0=1, benchmark=RS2-P4-VP102-t-1500-c2, f_stand=2.2984375, f_fail=2.309375, check=edges, expected_elements=1118, expected_nodes=2403 -->
-<!-- test: file=files/rocscience/vp102t_60.xlsx, type=fem_ssrm, expected_fs=1.779, element_type=tri6, target_size=2.5, tolerance=0.02, f_min=1.5, f_max=2.9, max_iter=16000, suction_phi_b=Material 1:37, tension_srf=true, k0=1, benchmark=RS2-P4-VP102-t-60-c3, f_stand=1.7734375, f_fail=1.784375, check=edges, expected_elements=1118, expected_nodes=2403 -->
-<!-- test: file=files/rocscience/vp102t_300.xlsx, type=fem_ssrm, expected_fs=2.173, element_type=tri6, target_size=2.5, tolerance=0.02, f_min=1.5, f_max=2.9, max_iter=16000, suction_phi_b=Material 1:37, tension_srf=true, k0=1, benchmark=RS2-P4-VP102-t-300-c3, f_stand=2.1671875, f_fail=2.178125, check=edges, expected_elements=1118, expected_nodes=2403 -->
-<!-- test: file=files/rocscience/vp102t_1500.xlsx, type=fem_ssrm, expected_fs=2.687, element_type=tri6, target_size=2.5, tolerance=0.02, f_min=1.5, f_max=2.9, max_iter=16000, suction_phi_b=Material 1:37, tension_srf=true, k0=1, benchmark=RS2-P4-VP102-t-1500-c3, f_stand=2.68125, f_fail=2.6921875, check=edges, expected_elements=1118, expected_nodes=2403 -->
+<!-- test: file=files/rocscience/vp102t_60.xlsx, type=fem_ssrm, expected_fs=1.746, element_type=tri6, target_size=2.5, tolerance=0.02, f_min=1.5, f_max=2.9, max_iter=16000, tension_srf=true, k0=1, benchmark=RS2-P4-VP102-t-60-c2, expected_elements=1118, expected_nodes=2403, f_stand=1.740625, f_fail=1.7515625, check=edges -->
+<!-- test: file=files/rocscience/vp102t_300.xlsx, type=fem_ssrm, expected_fs=2.041, element_type=tri6, target_size=2.5, tolerance=0.02, f_min=1.5, f_max=2.9, max_iter=16000, tension_srf=true, k0=1, benchmark=RS2-P4-VP102-t-300-c2, expected_elements=1118, expected_nodes=2403, f_stand=2.0359375, f_fail=2.046875, check=edges -->
+<!-- test: file=files/rocscience/vp102t_1500.xlsx, type=fem_ssrm, expected_fs=2.293, element_type=tri6, target_size=2.5, tolerance=0.02, f_min=1.5, f_max=2.9, max_iter=16000, tension_srf=true, k0=1, benchmark=RS2-P4-VP102-t-1500-c2, expected_elements=1118, expected_nodes=2403, f_stand=2.2875, f_fail=2.2984375, check=edges -->
+<!-- test: file=files/rocscience/vp102t_60.xlsx, type=fem_ssrm, expected_fs=1.801, element_type=tri6, target_size=2.5, tolerance=0.02, f_min=1.5, f_max=2.9, max_iter=16000, suction_phi_b=Material 1:37, tension_srf=true, k0=1, benchmark=RS2-P4-VP102-t-60-c3, expected_elements=1118, expected_nodes=2403, f_stand=1.7953125, f_fail=1.80625, check=edges -->
+<!-- test: file=files/rocscience/vp102t_300.xlsx, type=fem_ssrm, expected_fs=2.162, element_type=tri6, target_size=2.5, tolerance=0.02, f_min=1.5, f_max=2.9, max_iter=16000, suction_phi_b=Material 1:37, tension_srf=true, k0=1, benchmark=RS2-P4-VP102-t-300-c3, expected_elements=1118, expected_nodes=2403, f_stand=2.15625, f_fail=2.1671875, check=edges -->
+<!-- test: file=files/rocscience/vp102t_1500.xlsx, type=fem_ssrm, expected_fs=2.512, element_type=tri6, target_size=2.5, tolerance=0.02, f_min=1.5, f_max=2.9, max_iter=16000, suction_phi_b=Material 1:37, tension_srf=true, k0=1, benchmark=RS2-P4-VP102-t-1500-c3, expected_elements=1118, expected_nodes=2403, f_stand=2.50625, f_fail=2.5171875, check=edges -->
 
 ![RS2 Part IV VP102: dry homogeneous earth dam (Huang & Jia 2008), SSRM 2.470 vs Huang & Jia FEM 2.50 — FEM inputs, mesh, max shear strain and displacement vectors at the critical SRF](images/RS2-P4-VP102.png)
 
@@ -2704,24 +2704,25 @@ s·tan φ<sup>b</sup>.
 
 | Stage | Case 2 XSLOPE (φ<sup>b</sup> = 0°) | Case 2 RS2 SSR | Case 3 XSLOPE (φ<sup>b</sup> = 37°) | Case 3 RS2 SSR |
 |---|---|---|---|---|
-| 60 h | 1.713 | 1.77 | 1.779 | 1.82 |
-| 300 h | 1.987 | 2.06 | 2.173 | 2.14 |
-| 1500 h | 2.304 | 2.29 | 2.687 | 2.48 |
+| 60 h | 1.746 | 1.77 | 1.801 | 1.82 |
+| 300 h | 2.041 | 2.06 | 2.162 | 2.14 |
+| 1500 h | 2.293 | 2.29 | 2.512 | 2.48 |
 
 These frames carry no dot: they have *no reference value*. The paper gives no permeability,
 retention curve, permeability function, storage or time step, so no program can reproduce its
 drawdown times, and RS2's frames are its own runs on hydraulics it chose. XSLOPE's seepage takes
-RS2's permeability and storage with a Gardner retention curve in place of RS2's built-in "Silt"
-functions, so its frames sit beside RS2's as context. With suction credited, XSLOPE counts all of
-it, up to 204 kPa at 1500 h; RS2's 1500 h value of 2.48 is reproduced when the suction counted
-toward strength is limited to about 32 kPa.
+RS2's permeability and storage. RS2's built-in "Silt" functions store no parameters, so XSLOPE
+approximates them with the curve its [RS2 import](../usage/rocscience.md#water-and-loads) uses for
+a Simple silt, a van Genuchten curve (*a* = 1 m⁻¹, *n* = 2) fitted to Slide2's published phreatic
+lines for this dam. Its frames sit beside RS2's as context, within 1.4% of each. With suction
+credited, XSLOPE counts all of it, up to about 82 kPa at 1500 h.
 
 One frame of each case is drawn; the mechanism is the same downstream-face wedge at every frame.
 
 **Case 2 — 300 h after drawdown, φ<sup>b</sup> = 0° (vp102t_300)**
 
-![RS2 Part IV VP102 Case 2 at 300 h, the φ<sup>b</sup> = 0° baseline, SSRM 1.987 beside RS2 SSR 2.06 — FEM inputs, mesh, max shear strain and displacement vectors at the critical SRF, the downstream-face wedge on the draining transient field](images/RS2-P4-VP102-t-300-c2.png)
+![RS2 Part IV VP102 Case 2 at 300 h, the φ<sup>b</sup> = 0° baseline, SSRM 2.041 beside RS2 SSR 2.06 — FEM inputs, mesh, max shear strain and displacement vectors at the critical SRF, the downstream-face wedge on the draining transient field](images/RS2-P4-VP102-t-300-c2.png)
 
 **Case 3 — 1500 h after drawdown, φ<sup>b</sup> = 37° (vp102t_1500)**
 
-![RS2 Part IV VP102 Case 3 at 1500 h, with the φ<sup>b</sup> = 37° suction credit, SSRM 2.687 beside RS2 SSR 2.48 — FEM inputs, mesh, max shear strain and displacement vectors at the critical SRF, the frame with the most suction to credit](images/RS2-P4-VP102-t-1500-c3.png)
+![RS2 Part IV VP102 Case 3 at 1500 h, with the φ<sup>b</sup> = 37° suction credit, SSRM 2.512 beside RS2 SSR 2.48 — FEM inputs, mesh, max shear strain and displacement vectors at the critical SRF, the frame with the most suction to credit](images/RS2-P4-VP102-t-1500-c3.png)

@@ -985,21 +985,22 @@ def rs2_67f(target_size=3.0):
 # is NOT m/hr, which would drain nothing in 1500 h), mv = 0.002 -> Ss = gamma_w*mv =
 # 0.0196 /m; saturated water content 0.4, residual 0 -> Sy = 0.4.
 #
-# SWCC — AN OPEN RESIDUAL, NOT A TRANSCRIPTION. The vendor material selects RS2's built-in
-# "Simple" conductivity and water-content functions with soil type "Silt". XSLOPE has no
-# "Simple" curve, so the unsaturated pair here is a SUBSTITUTION: the Gardner power model
-# kr = 1/(1 + a*psi^n) with a = 0.1, n = 3. Those two numbers are RS2's DIALOG DEFAULTS for
-# an unused model — the .fea stores them beside equally unused van Genuchten (14.5 / 2.68),
-# Fredlund (10/8/4) and Brooks-Corey (1/2) defaults — NOT the vendor material's own curve,
-# and the builder should not be read as claiming otherwise. The Gardner curve falls to
-# kr = 0.01 by 10 m of suction and floors at kr0 = 1e-3, appreciably drier-behaving than
-# the roughly one-order-then-flat "Simple" curve Rocscience documents, so our dam drains
-# somewhat SLOWER than the vendor's. That is the direction of the residual measured after
-# the geometry was corrected: at the same instant XSLOPE holds slightly more water than
-# Slide2, worth at most ~0.09 FS (~0.7 m of phreatic elevation) at the 300 h mid-frame and
-# vanishing at both ends of the series. The substitution stays until that residual is
-# priced on a "Simple"-like flat-kr curve; the locks are xslope's OWN regression values
-# (corpus convention), documented against the published columns with the offset called out.
+# SWCC — A FITTED STAND-IN, NOT A TRANSCRIPTION. The vendor material selects RS2's built-in
+# "Simple" conductivity and water-content functions with soil type "Silt", which RS2 builds
+# internally and stores no parameters for; Rocscience publishes none. The curve here is the
+# RS2 importer's stand-in for Simple Silt (xslope.rs2._SIMPLE_VG): van Genuchten a = 1 /m,
+# n = 2 (Mualem kr), fitted (Norm 877d, r18) to Slide2's own phreatic lines for THIS model,
+# digitized from the #102 manual's figures at 0, 80, 300 and 1500 h (RMS 0.16 m). The
+# seepage agreement is therefore partly by construction. The factors of safety were not
+# part of the fit, and the RS2 SSR columns come from a second program.
+#
+# Before 881a the curve was the Gardner pair a = 0.1, n = 3 — RS2's DIALOG DEFAULTS for an
+# unused model, stored in the .fea beside equally unused van Genuchten, Fredlund and
+# Brooks-Corey defaults. It drained the dam too slowly: the Spencer series ran up to 2.7%
+# under Slide2 at 100 h, and at 1500 h the dam held up to 204 kPa of suction, so the
+# phi_b = 37 frame ran 8.3% over RS2. On the fitted curve the dam holds about 82 kPa at
+# 1500 h and every LEM and SSR station is within 1.4% of its published column.
+# The locks are xslope's OWN regression values (corpus convention).
 #
 # The transient flow runs on a tri6 mesh so each snapshot's u='seep' sidecar mesh is the
 # quadratic mesh the SSRM consumes directly (the u='seep' SSRM runs on the SIDECAR mesh; a
@@ -1020,14 +1021,14 @@ def _vp102_transient_solve(target_size=2.5):
     Geometry, water levels and the reservoir/tailwater/exit faces all come from the
     authoritative VP102 builder (build_problems._vp102_slope_data and the module
     constants beside it), extended here with the vendor GW hydraulics, storage, the
-    substituted Gardner SWCC and the tseep drawdown series."""
+    fitted Simple-Silt stand-in SWCC and the tseep drawdown series."""
     from build_problems import (_vp102_slope_data, _VP102_RES_FACE, _VP102_TAIL_FACE,
                                 _VP102_EXIT_FACE, _VP102_RES_LEVEL, _VP102_TAIL_LEVEL)
     from xslope.mesh import get_material_polygons, build_mesh_from_polygons
     from xslope.seep import build_seep_data, build_tseep_data, run_transient_seepage
     sd = _vp102_slope_data()
     m = sd['materials'][0]
-    # k, storage and the substituted Gardner curve come from the shared builder
+    # k, storage and the fitted Silt curve come from the shared builder
     # (build_problems._VP102_HYDRAULICS), so this march and the vp102b / vp102t_*
     # files it writes run the same flow model the files themselves record.
     m.update(u='seep')

@@ -4847,15 +4847,16 @@ _VP102_EXIT_FACE = [(107.05, 28.6), (157.9, 7.3)]
 # live HERE, on the shared builder, so every member of the family -- the dry case,
 # the initial steady state and each drawdown snapshot -- describes the same soil and
 # the same flow model, and each u='seep' file reproduces its own committed field.
-# Splitting them (a linear-front kr on the steady file, the Gardner curve on the
-# transient) moves the t=0 factor of safety by 0.7% and puts a step in the FS-vs-time
+# Splitting them (one unsaturated curve on the steady file, another on the
+# transient) moves the t=0 factor of safety and puts a step in the FS-vs-time
 # curve at its own start point. k is carried in m/hr because the vendor schedule is
 # in hours (6e-5 m/s * 3600); mv = 0.002 -> Ss = gamma_w*mv; saturated water content
-# 0.4 over residual 0 -> Sy = 0.4. The Gardner a/n are a SUBSTITUTION for RS2's
-# built-in "Simple"/"Silt" curves, which XSLOPE does not implement -- see the SWCC
-# note in build_rs2's VP102 section.
+# 0.4 over residual 0 -> Sy = 0.4. The van Genuchten a = 1 /m, n = 2 is the RS2
+# importer's stand-in for RS2's built-in "Simple" curve with soil type "Silt"
+# (xslope.rs2._SIMPLE_VG), which stores no parameters -- see the SWCC note in
+# build_rs2's VP102 section.
 _VP102_HYDRAULICS = dict(k1=6e-5 * 3600.0, k2=6e-5 * 3600.0, alpha=0.0,
-                         unsat='gard', vg_a=0.1, vg_n=3.0, kr0=1e-3, h0=-1.0,
+                         unsat='vg', vg_a=1.0, vg_n=2.0,
                          Ss=9.81 * 0.002, Sy=0.4)
 
 

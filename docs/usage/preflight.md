@@ -434,7 +434,10 @@ shoreline where the ground rises out of it, or at the boundary's end, at full de
 where the ground beyond is still lower. The inputs say nothing about water past a
 boundary's end. Where water does stand there, as it does over the impervious clay
 blanket in [SEEP-1](../tutorials/seep01_sheetpile.md), whose boundary stops at the
-blanket's edge, `water.pool_cut_short` says so.
+blanket's edge, `water.pool_cut_short` says so. Where one boundary starts at the
+point where another ends, such as a river drawn as one boundary along the floodplain
+and another up the slope, the water runs on from one to the other, and two at the
+same level form one pool.
 
 The load itself is the weight of the water between that surface and the ground,
 tapering to zero where the two meet, which is the same operation the vendor
@@ -517,9 +520,11 @@ and the mode it arrives in is decided by what the vendor's file actually states:
 | Import | Mode | Why |
 |--------|------|-----|
 | [GeoStudio `.gsz`](geostudio.md) with a **piezometric surface** | `auto` | SLOPE/W has no ponded-water object; it carries the reservoir from the surface, and so does XSLOPE |
-| GeoStudio `.gsz` fed by a **SEEP/W field** | `manual` | The file states no water surface anywhere. The reservoir is recovered from the head field and written as a load, because nothing downstream can re-derive one from an imported field |
+| GeoStudio `.gsz` fed by a **SEEP/W analysis**, solved or not, or a SEEP/W analysis itself | `auto` | The import sets up SEEP/W's seepage model, and its head boundaries are the water definition, as for Slide2 and RS2 below |
+| GeoStudio `.gsz` fed by a **SEEP/W field** with no head boundary that comes along | `manual` | The file states no water surface anywhere. The reservoir is recovered from the head field and written as a load, because nothing downstream can re-derive one from an imported field |
 | **Slide2** (`.sli` / `.slim` / `.slmd`) | `auto` | Same implicit model as SLOPE/W: the water table is the water definition |
-| **RS2** (`.fez`) | `manual` | The opposite case. RS2 stores ponded water as an explicit load object, and its piezometric surface is a whole-domain surface — measuring ground against it would invent a plateau of water the model never had |
+| **Slide2** or **RS2** with a finite element groundwater analysis | `auto` | The import sets up the seepage model, and its head boundaries are the water definition: the reservoir over a head boundary drawn along the ground surface is derived from its head, or from its time series at the stability time |
+| **RS2** (`.fez`), any other water | `manual` | The opposite case. RS2 stores ponded water as an explicit load object, and its piezometric surface is a whole-domain surface — measuring ground against it would invent a plateau of water the model never had |
 | **DXF** (Studio's wizard) | per drawing | A load block tracing the pool represents water that was drawn in, so the model is `manual`; a piezo line and nothing else is `auto` |
 
 An imported model's caveat list names the mode and the reason in every case. Nothing

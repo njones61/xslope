@@ -31,13 +31,15 @@ The pieces here are the ones every importer needs, whatever the file format:
     share a condition, and :func:`edge_runs` does the same for conditions on mesh
     edges. XSLOPE's ``seep bc`` sheet states a boundary condition as a polyline
     with one value, and its lines bind mesh nodes on internal zone edges too.
-  - :func:`one_exit_face` joins the seepage-face runs into the one exit-face
-    polyline the sheet holds, where that can be done without changing a
-    condition, keeps the lowest piece otherwise, and returns the rest.
+  - :func:`exit_face_pieces_from_runs` joins the seepage-face runs into as few
+    exit-face pieces as can be drawn without changing a condition; the sheet
+    holds them all, one blank row between two pieces.
   - :func:`fit_kr_table` fits one of XSLOPE's unsaturated laws to a tabulated
     conductivity function, by least squares in log10 kr over a suction range.
   - :func:`series_table` lays several time series onto the shared time axis of
     the ``tseep`` sheet.
+  - :func:`derived_water_notes` says what water load the engine will derive from
+    the imported head boundaries (:data:`FE_WATER_LOADS`), at the stability time.
 
 Nothing here writes a file, reads a vendor format, or solves anything. A boundary
 condition whose value changes along its length (a pressure head held on a sloping
@@ -55,6 +57,25 @@ from shapely.ops import linemerge, substring
 #: model's larger dimension. It is the fraction XSLOPE's seepage solver binds a mesh
 #: node to a boundary polyline with (``xslope.seep.BC_NODE_TOL_FRAC``).
 ON_BOUNDARY_FRAC = 1e-4
+
+#: The stand-in for Rocscience's built-in "Simple" unsaturated conductivity curve,
+#: which RS2 and Slide2 build from a soil type and store no parameters for.
+#: Rocscience's help describes its General soil type only as falling "by an order of
+#: magnitude within the initial range of matric suction values" and constant beyond,
+#: and gives no numbers for any soil type. XSLOPE's linear front with kr0 = 0.1 has
+#: that shape; the band it falls over, h0, is not documented anywhere, and this value
+#: is a stand-in, named in each import's note. The band is one meter, converted to
+#: feet in an Imperial model.
+SIMPLE_KR0 = 0.1
+SIMPLE_H0_M = -1.0
+
+#: The main sheet's Water loads mode an import writes when it sets up a seepage model
+#: with head boundaries: the engine derives the ponded water from those boundaries
+#: and their time series, at the instant the stability analysis reads, so the water
+#: on the slope follows the stability time the way the pore pressure inside it does.
+#: The program's own ponded-water loads on those boundaries are not carried, since a
+#: carried load stands where it was when the file was saved.
+FE_WATER_LOADS = "auto"
 
 
 def boundary_line(domain_polygon):
@@ -196,9 +217,8 @@ def edge_runs(ring, edges):
     return out
 
 
-def one_exit_face(ring, exit_runs, gap_is_held):
-    """Join seepage-face runs into the ONE exit-face polyline XSLOPE's ``seep bc``
-    sheet holds.
+def exit_face_pieces_from_runs(ring, exit_runs, gap_is_held):
+    """Join seepage-face runs into the pieces of XSLOPE's exit face.
 
     Two runs are joined along the boundary between them only where
     ``gap_is_held(s0, s1)`` says the stretch between them has nodes and every one
@@ -206,22 +226,17 @@ def one_exit_face(ring, exit_runs, gap_is_held):
     over the exit face at a shared node, so drawing the exit face through those
     nodes changes nothing. A stretch with no condition (no flow), even a single
     mesh edge with no node inside it, is not crossed: that would make it a seepage
-    face.
+    face. Runs that still do not join are separate pieces, which the ``seep bc``
+    sheet holds in one table with a blank row between two of them.
 
-    Where the runs still form more than one piece, the piece that reaches LOWEST is
-    kept, and the others are returned. Water leaves a slope at the bottom of its
-    seepage faces, so the lowest piece is the one most likely to carry the outflow;
-    the pieces above it (the face over a pool, a crest) are where an exit face is
-    least often active. Ties go to the longer piece.
-
-    Returns ``(coords, left_out)``: the polyline (empty when there are no runs) and
-    the pieces that could not be joined to it, each as ``{"coords", "runs"}``.
+    Returns the pieces' coordinates in order around the boundary (empty when there
+    are no runs).
     """
     if not exit_runs:
-        return [], []
+        return []
     runs = sorted(exit_runs, key=lambda r: r["s0"])
     if len(runs) == 1:
-        return list(runs[0]["coords"]), []
+        return [list(runs[0]["coords"])]
     n = len(runs)
     joinable = [gap_is_held(runs[i]["s1"], runs[(i + 1) % n]["s0"]) for i in range(n)]
     if all(joinable):
@@ -240,16 +255,8 @@ def one_exit_face(ring, exit_runs, gap_is_held):
                 chains.append(cur)
                 cur = [i]
         chains.append(cur)
-
-    pieces = []
-    for ch in chains:
-        coords = _along(ring, runs[ch[0]]["s0"], runs[ch[-1]]["s1"])
-        pieces.append({"coords": coords, "runs": [runs[i] for i in ch],
-                       "low": min(y for _x, y in coords),
-                       "length": LineString(coords).length})
-    best = min(pieces, key=lambda p: (round(p["low"], 9), -p["length"]))
-    left = [{"coords": p["coords"], "runs": p["runs"]} for p in pieces if p is not best]
-    return best["coords"], left
+    chains.sort(key=lambda ch: runs[ch[0]]["s0"])
+    return [_along(ring, runs[ch[0]]["s0"], runs[ch[-1]]["s1"]) for ch in chains]
 
 
 # --------------------------------------------------------------------------------------
@@ -419,3 +426,41 @@ def series_table(series):
             used[t] = k + 1
         out[name] = col
     return times, out
+
+
+def derived_water_notes(slope_data, prog):
+    """The notes an import gives about the ponded water the engine derives from the
+    imported head boundaries (Water loads = auto), read at the instant the stability
+    analysis reads: the ``tseep`` stability time of a transient run, t = 0 otherwise.
+    Asking the derivation itself, rather than describing it, is what makes the note
+    and the solve the same calculation. ``prog`` names the program."""
+    from .fileio import main_sheet_cell
+    from .water import derive_water_loads
+    sd = slope_data or {}
+    ts = sd.get("tseep") or {}
+    t = ts.get("stability_time") if ts else None
+    t = 0.0 if t is None else float(t)
+    cell = main_sheet_cell("water_loads")
+    when = f"at t = {t:g}, the instant the stability analysis reads" if ts else ""
+    derived = derive_water_loads(sd, stage=1, time=t)
+    gw = sd.get("gamma_water") or 1.0
+    head = (f"the main sheet's Water loads cell ({cell}) is set to auto: the engine "
+            f"derives the ponded water from the seepage head boundaries at solve time"
+            + (f" ({when})" if when else "") + ". ")
+    notes = []
+    if derived["blocks"]:
+        notes.append(
+            head + f"That comes to {len(derived['blocks'])} load(s) up to "
+            f"{derived['peak'] / gw:.2f} deep ({derived['peak']:.1f} pressure at the "
+            f"deepest point). No water load was written to the dloads sheet for it, "
+            f"and none should be added there by hand")
+    else:
+        notes.append(
+            head + "Here the head boundaries put no water above the ground surface"
+            + (f" {when.split(',')[0]}" if when else "") + ", so none is derived")
+    for note in derived["cut"]:
+        notes.append(
+            f"the derived water load stops where a boundary ends: {note}. Check it "
+            f"against the {prog} model, and if the water goes on past that point, "
+            f"add a head boundary along it")
+    return notes

@@ -153,6 +153,14 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   1,294 ground surfaces built from the GeoStudio, Slide2 and RS2 example files
   and XSLOPE's own workbooks, only the 8 RS2 models of Ng and Shi's cut slope
   change. See [the polygon sheet](https://xslope.org/en/latest/usage/input_template/#worksheet-polygon).
+- GeoStudio (SLOPE/W) import: a stability analysis fed by a solved SEEP/W analysis
+  takes the water standing on the slope from SEEP/W's head boundaries, which now come
+  across with its seepage model, on Water loads = auto. The water used to be read from
+  SEEP/W's pore pressures a short way below the ground and written as loads, which
+  took the pressure under a seepage face or in a ditch for water standing there. On
+  SLOPE/W's levee example that made the factor of safety 5.9% high; it is now within
+  0.11% of SLOPE/W. See
+  [Pore pressure from a SEEP/W analysis](https://xslope.org/en/latest/usage/geostudio/#pore-pressure-from-a-seepw-analysis).
 
 ### Changed
 
@@ -231,6 +239,13 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   holds that node alone; the model checks used to refuse a head with fewer
   than two points. See
   [Specified head](https://xslope.org/en/latest/seep/overview/#specified-head-dirichlet).
+- Seepage: a boundary table on the seep bc sheet can hold several pieces, one
+  blank row between two of them; two blank rows end the table. The exit face can
+  run down the downstream slope and also sit at a drain's outlet, in one table.
+  A piece of the exit face may be a single point, such as a lysimeter's outlet,
+  held at zero pressure while water flows out there. The exit face used to be one
+  line. See
+  [Worksheet: seep bc](https://xslope.org/en/latest/usage/input_template/#worksheet-seep-bc).
 - Seepage: a model with no exit face is now solved as saturated–unsaturated
   flow, as RS2, Slide2 and SEEP/W solve it. The water table finds its own
   level, and above it each material's conductivity falls off by its

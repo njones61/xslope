@@ -306,12 +306,13 @@ the canvas re-renders automatically.
 - seepage_bc / seepage_bc2: the boundary conditions for a seepage run, one dict each:
   {'specified_heads': [{'head': <value>, 'coords': [(x,y),...], 'kind': 'head'|'reservoir'}],
    'specified_fluxes': [{'flux': <value>, 'coords': [(x,y),...]}],
-   'exit_face': [(x,y),...]}.
+   'exit_face': [(x,y),...]} -- or, for an exit face in several pieces,
+   'exit_face': [[(x,y),...], [(x,y)], ...]; a piece may be a single point.
   kind 'head' holds every node of the polyline at that head at all times; 'reservoir'
   holds a node only while it is under the level, makes it a seepage-exit face once the
   level falls back below it, and leaves it no-flow until the water first reaches it, so
   draw a reservoir line over all the ground the pool can reach. 'exit_face' is the
-  polyline where water may leave at atmospheric pressure. seepage_bc is set 1 (`run_seep(bc=1)`, the field lands on
+  polyline (or pieces) where water may leave at atmospheric pressure. seepage_bc is set 1 (`run_seep(bc=1)`, the field lands on
   slope_data['seep_u']); seepage_bc2 is set 2 (`run_seep(bc=2)` -> ['seep_u2']), the
   CONSTANT-STEADY second solve of a rapid drawdown — has_seepage_bc2 (bool) says whether
   it carries anything. A 'head'/'flux' value may also be a STRING naming a tseep series,
@@ -1158,8 +1159,9 @@ def _water_line(sd):
             bits.append(f"{len(blocks)} {label}" + ("s" if len(blocks) > 1 else ""))
     for key, label in (("seepage_bc", "seepage BC"), ("seepage_bc2", "seepage BC 2")):
         bc = sd.get(key) or {}
-        n = sum(len(bc.get(k) or []) for k in
-                ("specified_heads", "specified_fluxes", "exit_face"))
+        from xslope.seep import exit_face_pieces
+        n = (sum(len(bc.get(k) or []) for k in ("specified_heads", "specified_fluxes"))
+             + len(exit_face_pieces(bc)))
         if n:
             bits.append(f"{label} ({n} entries)")
     if sd.get("seep_u") is not None:

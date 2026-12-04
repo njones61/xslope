@@ -57,6 +57,7 @@ import refuses it and says so.
 | GeoStudio | XSLOPE |
 |---|---|
 | Regions | Material zones (`polygons`) |
+| Floating regions: a lens, or a circular opening | Cut out of the zone they lie in, each a zone of its own material; one the analysis leaves empty is an opening in the model |
 | Region→material assignment (per analysis) | `mat_id` |
 | Mohr-Coulomb materials (c′, φ′) | `option='mc'` with c′, φ′ |
 | **Undrained materials** (φ = 0, strength entered as cohesion) | `option='mc'` with c = Su, φ = 0 |
@@ -73,6 +74,7 @@ import refuses it and says so.
 | **Ru**, per material | `u = ru`, with the same value |
 | **Water above the ground surface** | **A distributed load** — see below |
 | **A parent SEEP/W analysis's pore-pressure field** | The `seep` option, on SEEP/W's own mesh — see below |
+| **The SEEP/W analysis itself**: its boundary conditions, conductivity and storage, and a transient analysis's times and functions | XSLOPE's seepage model, on the seep bc, mat and tseep sheets, ready to solve again — see below |
 | **A spatial pore-pressure function** (pressure heads at points) | The `seep` option, on SLOPE/W's own interpolation mesh through the points — see below |
 | **A staged rapid drawdown**: two piezometric surfaces and the drawdown strengths | XSLOPE's rapid drawdown: piezometric lines 1 and 2, and d and ψ — see below |
 | **Surcharges** (a wedge of fill above the ground — the surcharge pressure is its *unit weight*), vertical or normal to the ground | `dloads`, varying with the depth of fill, with the same direction — see below |
@@ -318,14 +320,12 @@ the waterline. Only the source of the load differs. The import caveats state thi
 loads derive automatically from the imported water definition*. Do not add the reservoir
 to the dloads sheet as well; that is the double count preflight warns about.
 
-Where the water comes from a **SEEP/W field**, there is no water surface to carry —
-**the file does not state where the water is** — and SLOPE/W still loads the submerged
-face. That reservoir has to be recovered from the head field itself, which the import
-does (described next), and because nothing downstream can re-derive a load from an
-imported field, those models import with **Water loads = `manual`** and the recovered
-load written on the dloads sheet. The caveat names the cell. It is the one GeoStudio
-import that carries a water load explicitly, because its water surface exists only as a
-computed result.
+Where the water comes from a **SEEP/W field**, there is no water surface to carry,
+and SLOPE/W still loads the submerged face. The import brings SEEP/W's seepage model
+along, and the reservoir derives from its head boundaries, also on `auto` (described
+next). Only where no such boundary comes along is the reservoir recovered from the head
+field itself and written as a load, with **Water loads = `manual`**. The caveat names
+the cell.
 
 ### Pore pressure from a SEEP/W analysis
 
@@ -338,14 +338,23 @@ XSLOPE imports that field. A solved `.gsz` carries the transferred pore pressure
 stability analysis's **own** result folder, on the mesh SEEP/W solved on, so nothing has
 to be re-solved: the mesh becomes XSLOPE's mesh and the nodal pressures become its
 `seep_u`, with every material set to the `seep` option. The same holds where the parent
-is a SIGMA/W analysis that computes pore pressure. The file must have been saved
-**solved** — an unsolved one holds no field, and XSLOPE cannot run SEEP/W's analysis for
-it. The import reports this.
+is a SIGMA/W analysis that computes pore pressure. A file saved **unsolved** holds no
+field; the import then brings the SEEP/W analysis across as XSLOPE's seepage model, to
+solve in XSLOPE before the stability analysis
+([SEEP/W's seepage model](#seepw-model), below). A solved file brings the model too, so
+the seepage can be solved again or changed.
 
 Such an analysis records **no water surface anywhere**, and yet SLOPE/W still puts the
-weight of the reservoir on the submerged face. It derives that reservoir from the head
-field itself, and so does XSLOPE: at any point on the ground surface, water stands to
-elevation `y + u/γ_w`.
+weight of the reservoir on the submerged face. Where SEEP/W's seepage model comes along
+with its head boundaries, the import sets **Water loads** to `auto`, and the engine
+derives the reservoir from those boundaries, at the instant the stability analysis reads.
+The load then follows the model when the seepage is changed and solved again. On
+SLOPE/W's levee example the factors of safety on SLOPE/W's own circles are within 0.11% of
+SLOPE/W's.
+
+Where no head boundary comes along (SEEP/W's analysis is drawn on another geometry, or
+holds no head boundary), the reservoir is recovered from the head field itself: at any
+point on the ground surface, water stands to elevation `y + u/γ_w`.
 
 That single rule reproduces both cases exactly. Under a reservoir the ground is a
 specified-head boundary, so `u = γ_w (H − y)` and the implied level comes out at the
@@ -357,11 +366,14 @@ own per-slice surcharge forces do. In that example the load matters more than th
 pressures: of the 13% of factor of safety lost without this treatment, most comes from
 the missing reservoir rather than the missing pore pressures.
 
-This import, and that of a spatial function (below), write a water load, and set
-**Water loads** to `manual` so the engine does not derive a second one. XSLOPE's
-automatic mode reads a piezometric line or seepage head boundaries; an imported head
-field is neither, so a model left on `auto` here would simply have no reservoir. Keep the mode on `manual`
-unless you replace the field with a water definition the engine can read.
+A reservoir recovered this way, and that of a spatial function (below), is written as a
+water load, with **Water loads** set to `manual` so the engine does not derive a second
+one. XSLOPE's automatic mode reads a piezometric line or seepage head boundaries; an
+imported head field is neither, so such a model left on `auto` would simply have no
+reservoir. Keep the mode on `manual` unless you replace the field with a water
+definition the engine can read. A file saved unsolved, and a SEEP/W analysis imported
+directly, import with **Water loads** set to `auto` as well, with the reservoir derived
+from the imported head boundaries.
 
 !!! warning "Importing a transient analysis"
     A SEEP/W run that marches in time saves a result set per time step, and SLOPE/W
@@ -373,6 +385,146 @@ unless you replace the field with a water definition the engine can read.
     lowest. The choice, the
     full list of steps and their factors of safety are all reported, and `step='NNN'`
     takes any other.
+
+### SEEP/W's seepage model {#seepw-model}
+
+Choose a SEEP/W analysis in the import, or a SLOPE/W analysis whose pore pressure comes
+from one, and the import also brings SEEP/W's seepage problem across as XSLOPE's own
+seepage model, so it can be solved in XSLOPE, or changed and solved again. The
+boundary conditions go on the [seep bc](input_template.md#worksheet-seep-bc) sheet,
+each material's conductivity and storage on the mat sheet, and a transient analysis's
+times and functions on the [tseep](input_template.md#worksheet-tseep) sheet. Every
+material takes `u = seep`.
+
+| SEEP/W | XSLOPE |
+|---|---|
+| Total head, constant or a function of time | A head boundary; a function of time becomes a time series on the tseep sheet |
+| Total head with the nodes above the water reviewed as a potential seepage face | A `reservoir` head boundary: held where the water stands above it, a seepage face once the water has left it |
+| Pressure head at a point, or along a level line | A head boundary at the elevation plus the pressure head |
+| Potential seepage face (a total flux of zero, reviewed) | The exit face, every piece of it, a seepage face at a single point (a lysimeter's outlet) included |
+| Unit flux, constant or a function of time | A flux boundary; an infiltration line SEEP/W reviews is also the exit face, so water that cannot soak in runs off |
+| Saturated conductivity, the K<sub>y</sub>′/K<sub>x</sub>′ ratio and its direction | k1, k2 and alpha |
+| A saturated-unsaturated conductivity function | The XSLOPE law that fits it best, by least squares in log<sub>10</sub> k<sub>r</sub> up to the model's height, with the function read between its points in log suction and log k, as GeoStudio draws it |
+| A saturated-only material | k1 at every suction |
+| m<sub>v</sub>, the slope of the water-content function | S<sub>s</sub> = γ<sub>w</sub> m<sub>v</sub> |
+| Saturated less residual water content | S<sub>y</sub>. The rest of the water-content function's shape does not come across: above the water table XSLOPE's storage follows the curve fitted to the conductivity function, and the notes give the suction head at which each gives up half of S<sub>y</sub> |
+| The duration and the saved time steps | The tseep sheet: the run lasts SEEP/W's duration and saves a frame at each of SEEP/W's saved times. Where SEEP/W runs an analysis on from another, it counts time from the start of the first; XSLOPE counts from the start of the analysis imported, and its functions of time are cut there |
+| A step function of time | A step on the tseep sheet (the time repeated); a spline function runs straight between its points |
+| A transient analysis started from its steady-state parent | The parent's boundary values held until time 0, so XSLOPE's steady solve at time 0, which starts every transient run, is the parent's answer. A head the parent does not have, such as a pond filled at time 0 above a level water table, is held as a reservoir standing below its line until then |
+| A transient analysis started from a level water table, at the head its head boundaries hold | Each flux held at zero until time 0, so the steady solve at time 0 is that water table |
+
+The rest of the boundary is no-flow, as it is in SEEP/W. GeoStudio stores
+conductivity in length per second, so the model's **Time** unit is `sec`.
+
+**Which pore pressure the stability analysis reads.** Where the file was saved
+**solved**, SEEP/W's own pore pressures come across as before, on SEEP/W's mesh, and the
+stability analysis reads them; the seepage model comes along to solve again or change,
+and running the seepage analysis replaces SEEP/W's field with XSLOPE's. Where the file
+was saved **unsolved**, the seepage model is what makes it runnable: build a mesh, run
+the seepage analysis (transient, for a transient one), then the stability analysis. A
+transient analysis's stability time on the tseep sheet is the step the SLOPE/W analysis
+reads. Importing a SEEP/W analysis itself brings no failure surface, since it has none,
+and its materials no strength or unit weight, which SEEP/W does not use; set them before
+a stability analysis.
+
+**How close XSLOPE's solve comes to SEEP/W's.** Solved again on SEEP/W's own mesh, the
+steady analyses of SEEP/W's examples land on SEEP/W's total heads to within 0.7% of the
+head drop across the model at every node, wherever everything in the analysis comes
+across:
+
+| Example | Largest difference in total head, % of the head drop |
+|---|---|
+| Seepage through an earth dam, four analyses | 0.34 to 0.65 |
+| Rapid drawdown, the steady state before drawdown | 0.40 |
+| Exit gradients | 0.45 |
+| Foundation with anisotropy, four analyses | 0.00 |
+| Anisotropy in embankments, isotropic and anisotropic | 0.09, 0.06 |
+| Leakage from a pond with a clay liner | 0.45, 0.18 |
+| Modeling drains, no drain, the drain as a boundary, and the drain opening | 0.41, 0.44, 0.46 |
+| Lysimeter, four pans | 0.07 to 0.23 |
+| Cutoff under a dam, a null interface and an impervious barrier, on SEEP/W's mesh | 0.00 |
+| SEEP/W tutorial, two analyses | 0.32, 0.49 |
+| Verification: lab sandbox | 0.10 |
+| SLOPE/W's rainfall example, steady cases 5 and 6 | 0.45, 0.10 |
+| SLOPE/W's levee, pseudostatic, earth dam, unit weight, spatial-function, and finite element pore-pressure examples | 0.15 to 0.66 |
+
+Where something does not come across, the difference is what that something does there:
+
+| Example | Largest difference, % of the head drop | Description |
+|---|---|---|
+| Transpiration, the starting condition | 7.5 | Zero pressure on a sloping line. Held at each node on the line, the difference is 0.00% |
+| Anisotropy in embankments, with layers | 16, 11 | The layers are interface materials. Without them, the same embankment lands within 0.09% of SEEP/W's |
+
+Three examples differ by more than this with nothing left out: SEEP/W's drainage-basin
+example by 15 to 19% at four surface nodes at breaks in the slope, in dry ground (0.8%
+root mean square over the model); the perched water table by 8.7%, where the perched water
+reaches the slope face; and SLOPE/W's levee by 2.7% at the corners of its landside ditch,
+in dry ground.
+
+The fit of a conductivity function matters where water flows above the water table. On
+the preferential-flow example, a coarse sand's conductivity function fitted to 0.33
+decades leaves 2.9 to 4.2%; with the function itself it is 0.6%. Each note gives the
+fit's error in decades of conductivity; where it is large, check the fitted curve
+against the soil's.
+
+A transient analysis follows SEEP/W's over time. On the rapid drawdown example, XSLOPE's
+run lands within 2.1% of the head drop of SEEP/W's at every saved step from the third on.
+Six hours after the instantaneous drawdown, at the first saved step, it is 10% away:
+SEEP/W reaches that step in one six-hour increment, XSLOPE in many shorter ones, and the
+pore pressure just after an abrupt change depends on the step. Shorter steps drain the
+slope faster there, so six hours after the drawdown XSLOPE's factor of safety on
+SLOPE/W's slip surface is 13% higher than SLOPE/W's, and 7% higher in SEEP/W's
+increments. The pond-leakage example starts where SEEP/W's does and lands within 2.3% of
+the head drop by the end of its 240 days.
+
+Where water is soaking into dry ground, how fast it wets depends on how much water the
+soil takes up as its suction falls, and that is where XSLOPE's run can differ most.
+XSLOPE's storage above the water table follows the curve fitted to the conductivity
+function and takes only the specific yield from SEEP/W's water-content function; the
+notes give, for each material, the suction at which each curve has given up half its
+specific yield. On SLOPE/W's levee example the clay's fitted curve gives up half of it
+by 71 m (233 ft) of suction and SEEP/W's water-content function by 2.7 m (8.9 ft), so in
+XSLOPE the clay takes up far less water to wet: two weeks into a flood, the row of nodes
+0.34 m (1.1 ft) under the riverside slope stands close to the river's level in XSLOPE
+and close to the levee's inside in SEEP/W, 60% of the head drop apart. With the clay's
+storage following SEEP/W's water-content function instead, the largest difference is
+23%. On SLOPE/W's rainfall example, where the two curves are the same, XSLOPE still
+wets the surface faster: started from SEEP/W's own starting pore pressures, the slope's
+surface is saturated two hours into the rain in XSLOPE and still at 51 kPa of suction in
+SEEP/W, and the two come within
+4.5% of the head drop by the end of the first day (by the fourth under heavier rain on
+a more permeable slope).
+
+**Factors of safety.** On SLOPE/W's own slip surfaces, by SLOPE/W's method, SEEP/W's
+pore pressures give SLOPE/W's factor of safety within 0.3% on the examples whose strength
+and water loads come across. XSLOPE's solve of the imported model gives the same within
+about 1% where the boundaries and the starting pore pressures come across. Where they do not,
+it can be far off, and on the unsafe side: on SLOPE/W's rainfall example, whose starting
+suction is capped, the factor of safety with suction strength while the rain soaks in
+comes out 35 to 41% higher than SLOPE/W's. Read the notes before relying on a factor of
+safety from a re-solved model.
+
+**What does not come across.** Each of these is named in the notes; on an unsolved file
+the note begins *THE FACTOR OF SAFETY MAY BE WRONG*, since XSLOPE's solve is then the
+pore pressure the stability analysis reads.
+
+- A **pressure head held along a line that is not level**. Its total head changes with
+  elevation along the line, and one XSLOPE head boundary holds one total head, so it is
+  not imported and the line is no-flow.
+- **Impervious barriers and interface materials** along lines inside the model. Where
+  SEEP/W's own mesh comes across with its field, the notes say whether it is cut along
+  them; a seepage run on that mesh keeps the cut, and a mesh XSLOPE builds does not.
+- A **unit-gradient**, **head-versus-volume**, or **land-climate** boundary, and a total
+  flux other than zero. XSLOPE has none of these.
+- **Starting pore pressures** that are not a steady state. XSLOPE starts a transient run
+  from the steady solve of its boundary conditions at time 0, so a cap on the suction
+  above a starting water table, a water table that is not level or that the head
+  boundaries do not hold, a pore pressure set on a material, and the end of a transient
+  parent's run do not come across. A
+  suction cap leaves XSLOPE's slope drier above the cap's height than SEEP/W's at the
+  start, and slower to wet.
+- **Coupled heat, air, or solute transfer**. XSLOPE's seepage is water flow alone. A
+  one-dimensional, plan-view, axisymmetric, or three-dimensional analysis is refused.
 
 ### Pore pressure from a spatial function
 
@@ -710,10 +862,9 @@ without telling you. Read the caveats it returns.
 - **B-bar.** XSLOPE has no B-bar, so where SLOPE/W adds B-bar's excess pore pressure to
   a piezometric line, the line imports and the excess pressure does not. The caveats
   report it.
-- **The SEEP/W analysis itself** — its mesh is imported, but its conductivity functions
-  and boundary conditions are not, so XSLOPE cannot *re-solve* the seepage problem, only
-  read the answer SEEP/W already computed. An **unsolved** SEEP/W-fed file therefore
-  arrives with no pore pressure at all, and is flagged.
+- **Parts of the SEEP/W analysis.** Its boundary conditions, conductivity, storage and
+  time functions come across as XSLOPE's seepage model, but not every SEEP/W boundary
+  has an XSLOPE equivalent; see [SEEP/W's seepage model](#seepw-model).
 - **Anything XSLOPE does not recognize.** Unrecognized GeoStudio elements are reported
   by name rather than ignored, so a feature added in a later GeoStudio version cannot
   change a factor of safety without notice.
@@ -1007,10 +1158,10 @@ vendor's.
 
 ## Notes and limitations
 
-- **Stability analyses only.** A `.gsz` can hold SEEP/W, SIGMA/W and other GeoStudio
-  analyses. XSLOPE imports the SLOPE/W ones, and reads a SEEP/W analysis's **solved
-  pore-pressure field** where a stability analysis depends on it — but it does not import
-  a seepage *problem* to re-solve, and writes no analysis but SLOPE/W.
+- **Stability and seepage analyses.** A `.gsz` can hold SEEP/W, SIGMA/W and other
+  GeoStudio analyses. XSLOPE imports the SLOPE/W and two-dimensional SEEP/W ones: a
+  SEEP/W analysis comes across as XSLOPE's seepage model, with its solved pore-pressure
+  field where the file holds one. Export writes no analysis but SLOPE/W.
 - Only one piezometric surface is imported, except from a staged rapid drawdown, which
   takes two; any other analysis that defines several uses the first, for every material
   that uses one. SLOPE/W can assign a different surface to each material, and the notes

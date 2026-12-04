@@ -939,10 +939,18 @@ coordinates. The head is then held at that one point: the mesher puts a node the
 edge or inside a zone, and the seepage analysis holds that node alone. This is how a toe drain,
 a pipe drain, or a well point is entered. Points closer together than 1/10,000 of the model's
 width or height, whichever is larger, count as one point, so two rows typed a hair apart are
-also a single point rather than a very short line. A flux block and the exit face need at least
-two points: a single point has no length to carry a flux, and water leaves an exit face through
-its edges. If the point is added after the mesh was built, rebuild the mesh. The
-[model checks](preflight.md) refuse a single point that has no node under it.
+also a single point rather than a very short line. A flux block needs at least two points: a
+single point has no length to carry a flux. If the point is added after the mesh was built,
+rebuild the mesh. The [model checks](preflight.md) refuse a single point that has no node under
+it.
+
+**Several pieces in one table.** A table can hold more than one line. Leave one blank row
+between two pieces; two blank rows in a row end the table. Each piece of a head or flux table is
+a boundary of its own, with the table's type and value. The exit face can be in pieces the same
+way, such as the seepage face on the downstream slope and the outlet of a drain. A piece of the
+exit face may be a single point, such as the outlet of a lysimeter pan. The seepage analysis
+holds that node at zero pressure while water flows out through it, and leaves it no-flow
+otherwise.
 
 **Time-varying boundaries (transient).** A head or flux **value** cell may hold the *name* of a
 time series defined on the [**tseep** sheet](#worksheet-tseep) instead of a number. The boundary

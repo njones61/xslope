@@ -223,6 +223,34 @@ def bc_node_tolerance(nodes):
     return BC_NODE_TOL_FRAC * max(x_range, y_range)
 
 
+def exit_face_pieces(bc_or_face):
+    """The exit face as a list of pieces, each a list of ``(x, y)`` points.
+
+    A boundary set's ``exit_face`` is one list of points when the face is one
+    piece, as it always was, and a list of pieces when the seep bc sheet's table
+    splits it with blank rows (one blank row between two pieces). A piece may be a
+    single point: a seepage face one node long. Takes the boundary-set dict or the
+    ``exit_face`` value itself, and always returns pieces."""
+    face = (bc_or_face.get("exit_face") if isinstance(bc_or_face, dict)
+            else bc_or_face) or []
+    face = list(face)
+    if not face:
+        return []
+    if np.ndim(face[0]) == 1:                  # one piece: a list of points
+        return [[tuple(p) for p in face]]
+    return [[tuple(p) for p in piece] for piece in face if len(piece)]
+
+
+def exit_face_value(pieces):
+    """The ``exit_face`` value for a list of pieces: empty for none, the piece's
+    own list of points for one (the form every one-piece file has always had), and
+    the list of pieces for several. The inverse of :func:`exit_face_pieces`."""
+    pieces = [[tuple(p) for p in piece] for piece in (pieces or []) if len(piece)]
+    if not pieces:
+        return []
+    return pieces[0] if len(pieces) == 1 else pieces
+
+
 # =============================================================================
 # Joints
 #
@@ -564,9 +592,9 @@ def build_seep_data(mesh, slope_data, seep_bc=1, check_inputs=True):
     # the exit face is allowed to claim that corner, the active-set logic can
     # deactivate it and the fixed tailwater head floats free, raising the whole
     # downstream field and depressing the through-flow.
-    exit_face_coords = seepage_bc.get("exit_face", [])
-    if len(exit_face_coords) >= 2:
-        seg_coords = np.array(exit_face_coords)
+    # Each piece binds the nodes along it; a one-point piece binds the node there.
+    for piece in exit_face_pieces(seepage_bc):
+        seg_coords = np.array(piece, dtype=float)
         dists = _min_distance_to_polyline(nodes, seg_coords)
         mask = (dists <= tolerance) & (bc_type != 1)
         bc_type[mask] = 2
@@ -4834,9 +4862,11 @@ def _exit_face_topology(elements, element_types, bc_type):
 
     Returns ``(is_corner, linear_corners, quadratic_edges)``:
 
-    * ``is_corner``       boolean mask of exit-face CORNER nodes;
+    * ``is_corner``       boolean mask of exit-face CORNER nodes, and of lone
+                          exit nodes on no exit edge (a one-point seepage face);
     * ``linear_corners``  boolean mask of corners on linear (tri3/quad4) exit
-                          edges — these use the per-corner SEEP2D h/q test;
+                          edges, and of lone exit nodes — these use the
+                          per-corner SEEP2D h/q test;
     * ``quadratic_edges`` list of ``(corner1, midside, corner2)`` triplets for
                           quadratic (tri6/quad8/quad9) exit edges, tracked
                           all-or-nothing so a seepage-face transition lands on a
@@ -4917,6 +4947,16 @@ def _exit_face_topology(elements, element_types, bc_type):
                     for c in (c1, c2):
                         if bc_type[c] == 2:
                             linear_corners[c] = True
+    # A lone exit node, on no exit edge: a seepage face one node long (an exit-face
+    # piece given as a single point). It takes the per-node SEEP2D h/q test linear
+    # corners use; with no edge it would otherwise carry no state, go dry on the
+    # first update and never come back.
+    on_edge = is_corner.copy()
+    for _c1, mid, _c2 in quadratic_edges:
+        on_edge[mid] = True
+    lone = (np.asarray(bc_type) == 2) & ~on_edge
+    is_corner |= lone
+    linear_corners |= lone
     return is_corner, linear_corners, quadratic_edges
 
 

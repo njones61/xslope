@@ -36,6 +36,8 @@ from xslope.fileio import (POLYGON_TYPE_WORDS, REINFORCE_TYPE_PRESETS,
 # groups by the library's own rule, so it can never disagree with sets_in or with
 # the network dialog's refusal of a name already in use.
 from xslope.joints import set_name
+# The exit face as pieces, and back: the seep bc editor lists one row per piece.
+from xslope.seep import exit_face_pieces, exit_face_value
 
 # Header colors: which analysis reads a column, in the input template's own colors,
 # so a column is the same color on the sheet and in the editor. Black (no tag) is
@@ -2054,6 +2056,7 @@ def _draw_seep_bc_preview(ax, entries, selected, slope_data, style, set_no=1):
         else:
             ax.plot(xs, ys, color=colors.get(kind, "darkblue"),
                     linestyle=styles.get(kind, "--"), linewidth=2.0,
+                    marker="o" if len(coords) == 1 else None,
                     alpha=_PREVIEW_DIM_ALPHA, zorder=6)
     _finish_preview_axes(ax)
 
@@ -6626,7 +6629,9 @@ class _SeepBcSetWidget(QWidget):
         self._fluxes = [{"flux": f.get("flux", 0.0),
                          "coords": [tuple(c) for c in f.get("coords", [])]}
                         for f in (bc.get("specified_fluxes") or [])]
-        self._exit = [tuple(c) for c in (bc.get("exit_face") or [])]
+        # The exit face's pieces (the seep bc sheet splits its table with blank
+        # rows); always at least one row, empty when the set has no exit face.
+        self._exits = exit_face_pieces(bc) or [[]]
         self._cur = -1
         self.table = None
         # Context-sensitive help: set by the owning dialog AFTER construction (it
@@ -6658,6 +6663,17 @@ class _SeepBcSetWidget(QWidget):
         lb2.addWidget(b_addf)
         lb2.addWidget(b_remf)
         left.addLayout(lb2)
+        lb3 = QHBoxLayout()
+        b_adde = QPushButton("Add exit piece")
+        b_adde.setToolTip("Another piece of the exit face, such as a drain's outlet "
+                          "or a seepage face on the far slope. A piece may be a "
+                          "single point.")
+        b_adde.clicked.connect(self._add_exit)
+        b_reme = QPushButton("Remove exit piece")
+        b_reme.clicked.connect(self._remove_exit)
+        lb3.addWidget(b_adde)
+        lb3.addWidget(b_reme)
+        left.addLayout(lb3)
 
         # Head is a length; specified flux is a Darcy velocity (length/time), i.e. the
         # same dimension as k. Append the declared unit to each value label; undeclared
@@ -6758,7 +6774,7 @@ class _SeepBcSetWidget(QWidget):
             self._preview.refresh_now()
 
     # Index scheme: heads occupy [0, n_heads); fluxes [n_heads, n_heads+n_flux);
-    # the exit face is the single trailing row.
+    # the exit face's pieces are the trailing rows, one per piece.
     def _is_head(self, idx):
         return 0 <= idx < len(self._heads)
 
@@ -6768,8 +6784,14 @@ class _SeepBcSetWidget(QWidget):
     def _flux_idx(self, idx):
         return idx - len(self._heads)
 
+    def _exit_idx(self, idx):
+        return idx - len(self._heads) - len(self._fluxes)
+
     def _is_exit(self, idx):
-        return idx == len(self._heads) + len(self._fluxes)
+        return 0 <= self._exit_idx(idx) < len(self._exits)
+
+    def _exit_label(self, k):
+        return "Exit face" if len(self._exits) == 1 else f"Exit face, piece {k + 1}"
 
     @staticmethod
     def _head_label(i, value):
@@ -6786,7 +6808,8 @@ class _SeepBcSetWidget(QWidget):
             self.list.addItem(self._head_label(i, h["head"]))
         for i, f in enumerate(self._fluxes):
             self.list.addItem(self._flux_label(i, f["flux"]))
-        self.list.addItem("Exit face")
+        for k in range(len(self._exits)):
+            self.list.addItem(self._exit_label(k))
         self.list.blockSignals(False)
 
     def _value_for_text(self, text, stored):
@@ -6828,7 +6851,7 @@ class _SeepBcSetWidget(QWidget):
             return
         coords = [(r["x"], r["y"]) for r in self.table.result_rows()] if self.table else []
         if self._is_exit(self._cur):
-            self._exit = coords
+            self._exits[self._exit_idx(self._cur)] = coords
         elif self._is_flux(self._cur):
             f = self._fluxes[self._flux_idx(self._cur)]
             f["flux"] = self._value_for_text(self.flux_edit.text(), f.get("flux"))
@@ -6865,8 +6888,8 @@ class _SeepBcSetWidget(QWidget):
             f = self._fluxes[self._flux_idx(idx)]
             self.flux_edit.setText(_display_number(f["flux"]))
             rows = [{"x": x, "y": y} for (x, y) in f["coords"]]
-        else:  # exit face
-            rows = [{"x": x, "y": y} for (x, y) in self._exit]
+        else:  # a piece of the exit face
+            rows = [{"x": x, "y": y} for (x, y) in self._exits[self._exit_idx(idx)]]
         self.table = _EditableTable(XY_FIELDS, rows, _new_pt,
                                     on_change=self._schedule_preview)
         self._holder.addWidget(self.table)
@@ -6906,7 +6929,7 @@ class _SeepBcSetWidget(QWidget):
         return ([{"kind": h.get("kind", "head"), "coords": h["coords"]}
                  for h in self._heads]
                 + [{"kind": "flux", "coords": f["coords"]} for f in self._fluxes]
-                + [{"kind": "exit", "coords": self._exit}])
+                + [{"kind": "exit", "coords": piece} for piece in self._exits])
 
     def _on_preview_click(self, x, y, tol):
         """Select the boundary nearest the preview click (within tolerance)."""
@@ -6960,6 +6983,25 @@ class _SeepBcSetWidget(QWidget):
         self._refresh()
         self.list.setCurrentRow(min(idx, self.list.count() - 1))
 
+    def _add_exit(self):
+        self._commit()
+        self._exits.append([])
+        self._cur = -1
+        self._refresh()
+        self.list.setCurrentRow(self.list.count() - 1)
+
+    def _remove_exit(self):
+        idx = self.list.currentRow()
+        if not self._is_exit(idx):
+            return
+        if len(self._exits) > 1:
+            self._exits.pop(self._exit_idx(idx))
+        else:
+            self._exits = [[]]                 # the one row stays, emptied
+        self._cur = -1
+        self._refresh()
+        self.list.setCurrentRow(min(idx, self.list.count() - 1))
+
     def result(self):
         self._commit()
         return {"specified_heads": [{"head": h["head"],
@@ -6968,7 +7010,7 @@ class _SeepBcSetWidget(QWidget):
                                     for h in self._heads],
                 "specified_fluxes": [{"flux": f["flux"], "coords": list(f["coords"])}
                                      for f in self._fluxes],
-                "exit_face": list(self._exit)}
+                "exit_face": exit_face_value(self._exits)}
 
 
 SEEPBC_HELP = {

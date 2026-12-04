@@ -334,6 +334,39 @@ def test_boundary_list_names_the_value():
     return out
 
 
+def test_exit_face_in_pieces():
+    """An exit face in pieces (896c) is one list row per piece; a piece added,
+    filled with one point, and removed comes back out as the pieces left."""
+    import copy
+    from studio.editors import SeepBcEditor
+    out = []
+    model = copy.deepcopy(_load(SEEP04))
+    first = [tuple(c) for c in model["seepage_bc"]["exit_face"]]
+    model["seepage_bc"]["exit_face"] = [first, [(5.0, 2.0)]]
+    dlg = SeepBcEditor().build(model, None)
+    w = dlg._sets[0]
+    base = len(w._heads) + len(w._fluxes)
+    rows = [w.list.item(i).text() for i in range(base, w.list.count())]
+    out += _fail(rows == ["Exit face, piece 1", "Exit face, piece 2"],
+                 f"two exit pieces list as {rows}")
+    w._add_exit()
+    w._exits[-1] = [(7.0, 3.0)]
+    w._cur = -1
+    res = w.result()["exit_face"]
+    out += _fail(res == [first, [(5.0, 2.0)], [(7.0, 3.0)]],
+                 f"three pieces saved as {res}")
+    w.list.setCurrentRow(base + 1)
+    w._remove_exit()
+    w.list.setCurrentRow(base + 1)
+    w._remove_exit()
+    res = w.result()["exit_face"]
+    rows = [w.list.item(i).text() for i in range(base, w.list.count())]
+    out += _fail(res == first and rows == ["Exit face"],
+                 f"down to one piece, the set saved {res} and lists {rows}")
+    dlg.deleteLater()
+    return out
+
+
 # --------------------------------------------------------------------------- #
 # 5. Poisson's ratio
 # --------------------------------------------------------------------------- #
@@ -354,6 +387,7 @@ CHECKS = [
     ("the model checks name a turned-back line", test_turned_back_line_in_the_model_checks),
     ("a blank bottom elevation stays blank", test_blank_bottom_stays_blank),
     ("the boundary list names the typed value", test_boundary_list_names_the_value),
+    ("an exit face in pieces is a row per piece", test_exit_face_in_pieces),
     ("the Materials table heads Poisson's ratio", test_poissons_ratio_header),
 ]
 

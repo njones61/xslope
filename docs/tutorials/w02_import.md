@@ -202,8 +202,9 @@ than this one.
 
 Zones, strengths, water, loads, reinforcement, the tension crack, and SLOPE/W's
 search limits all import, and if the picked analysis reads its pore pressures
-from a solved SEEP/W analysis in the same file, that solved field comes along as
-the model's seepage solution (the SEEP/W model itself does not convert). A
+from a SEEP/W analysis in the same file, SEEP/W's seepage model comes along as
+XSLOPE's own, with SEEP/W's solved field as the model's seepage solution where the
+file was saved solved. A
 reinforcement set arrives as the lines it lays out. The search limits arrive as a
 search window, not a surface, so a file saved without a solved surface arrives
 with no failure surface. What stays behind: a block search or an automatic

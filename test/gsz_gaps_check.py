@@ -28,7 +28,10 @@ geosynthetic's load orientation, the older crack name, perpendicular piles, high
 strength and reinforcement sets, and the notes that now name their feature. Checks 26
 to 29 hold batch B: a non-circular critical surface from SLOPE/W's saved slices, the
 search window, a shear-normal curve as a fitted power curve, and a spatial
-pore-pressure function as a seepage field.
+pore-pressure function as a seepage field. Checks 30 to 34 hold SEEP/W's seepage
+model: its boundary conditions, conductivity and storage, a transient run's times,
+functions and starting state, and a re-solve on SEEP/W's own examples. Check 35 holds
+GeoStudio's floating regions, and check 36 the fixes from the review of that model.
 
 SLOPE/W's own files are Seequent's copyrighted material and are not in this
 repository. The checks that read them look for local copies (``GSZ_VENDOR_CORPUS``
@@ -2288,6 +2291,834 @@ def check_spatial_pore_pressure():
     return fails
 
 
+# --------------------------------------------------------------------------------------
+# 30 to 32: SEEP/W's seepage model (phase 3 of the 2026-12 groundwater import)
+# --------------------------------------------------------------------------------------
+
+SEEPW_EXAMPLES_ZIP = "2025.2 SEEPW Examples.zip"
+
+
+def _seepw_example(member, zip_name=SEEPW_EXAMPLES_ZIP):
+    """One file of one of GeoStudio's 2025.2 examples zips (SEEP/W's by default),
+    read in place (in memory), or None."""
+    z = os.path.join(GSZ_DOWNLOADS, zip_name)
+    if not os.path.isfile(z):
+        return None
+    try:
+        return io.BytesIO(zipfile.ZipFile(z).read(member))
+    except KeyError:
+        return None
+
+
+def _mutate_in_memory(src, fn):
+    """A .gsz held in memory (``src``, a file object) with ``fn(root)`` applied to its
+    model XML and every other member, its solved results among them, kept as it is."""
+    zin = zipfile.ZipFile(src)
+    name = next(n for n in zin.namelist() if "/" not in n and n.lower().endswith(".xml"))
+    root = ET.fromstring(zin.read(name))
+    fn(root)
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as zout:
+        for n in zin.namelist():
+            zout.writestr(n, ET.tostring(root, encoding="unicode") if n == name
+                          else zin.read(n))
+    out.seek(0)
+    return out
+
+
+def _vg_k(suction_kpa, a=0.5, n=2.0, ks=1e-6, gw=9.807):
+    m = 1.0 - 1.0 / n
+    se = (1.0 + (a * suction_kpa / gw) ** n) ** (-m)
+    return ks * se ** 0.5 * (1.0 - (1.0 - se ** (1.0 / m)) ** m) ** 2
+
+
+def _seepw_fixture(path):
+    """A small earth dam with three SEEP/W analyses and a SLOPE/W one on top, every
+    number hand-checkable. The fill (P1 P5 P6 P3 P4) is saturated-unsaturated, a van
+    Genuchten conductivity table (a = 0.5 /m, n = 2, k_sat = 1e-6) with m_v = 1e-4,
+    anisotropic (k_y/k_x = 0.5, dipping 10 degrees toward +x); the toe drain (P5 P2 P6)
+    is saturated-only. Analysis 1 is steady: a reservoir at 6 on the upstream face
+    (reviewed), a seepage face on the downstream face, rain on the crest (reviewed), a
+    zero pressure at the toe point and along the drain's base, a zero pressure on the
+    drain's sloping face (not stateable), a unit gradient at a point, and an impervious
+    barrier. Analysis 2 is a transient instant drawdown from it: the upstream face
+    becomes a seepage face with a zero head at its foot, and the rain stops at one
+    day. Analysis 3 is a SLOPE/W analysis on analysis 2's step 2 (one day), saved
+    unsolved."""
+    sx = [0.01 * (1e5) ** (i / 19) for i in range(20)]
+    kpts = "".join(f'<Point X="{x}" Y="{_vg_k(x)}" />' for x in sx)
+    wpts = "".join(f'<Point X="{x}" Y="{0.05 + 0.35 / (1 + (0.5 * x / 9.807) ** 2) ** 0.5}" />'
+                   for x in sx)
+    bcs = [
+        (1, "Reservoir", "HydHeadvsTime(Variability=Constant,Value=6,Review=true)"),
+        (2, "Seepage face", "HydTotalFlux(Variability=Constant,Value=0,Review=true)"),
+        (3, "Zero pressure", "HydPressureHead(Variability=Constant,Value=0)"),
+        (4, "Rain", "HydUnitFlux(Variability=Constant,Value=1e-08,Review=true)"),
+        (5, "Free drainage", "HydUnitGradient()"),
+        (6, "Zero head", "HydHeadvsTime(Variability=Constant,Value=0,Review=false)"),
+        (7, "Rain stops", "HydUnitFlux(Variability=Function,HydUnitFluxFnNum=1,Review=true)"),
+    ]
+    a1 = [("Lines-1", 1), ("Lines-2", 2), ("Points-2", 3), ("Lines-6", 3),
+          ("Lines-3", 3), ("Lines-4", 4), ("Points-5", 5)]
+    a2 = [("Lines-1", 2), ("Points-1", 6), ("Lines-2", 2), ("Points-2", 3),
+          ("Lines-6", 3), ("Lines-4", 7)]
+
+    def uses(rows):
+        return ("<GeometryUsesHydraulicBCs>" + "".join(
+            f'<GeometryUsesHydraulicBC ID="{g}" Entry="{e}" />' for g, e in rows)
+            + "</GeometryUsesHydraulicBCs>")
+
+    mats = ('<GeometryUsesMaterials><GeometryUsesMaterial ID="Regions-1" Entry="1" />'
+            '<GeometryUsesMaterial ID="Regions-2" Entry="2" /></GeometryUsesMaterials>')
+    steps = "".join(f'<TimeStep Step="43200" ElapsedTime="{t}" Save="true" />'
+                    for t in (43200, 86400, 172800))
+    xml = f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<GSIData Version="11.11" AppVersion="25.2.1.4">
+  <Coordinates><EngCoords UnitSystem="Metric" /></Coordinates>
+  <Analyses Len="3">
+    <Analysis><ID>1</ID><Name>Steady</Name><Kind>SEEP/W</Kind>
+      <Method>SteadyState</Method><GeometryId>1</GeometryId>
+      <ComputedPhysics WaterTransfer="true" /></Analysis>
+    <Analysis><ID>2</ID><Name>Drawdown</Name><Kind>SEEP/W</Kind><ParentID>1</ParentID>
+      <Method>Transient</Method><GeometryId>1</GeometryId>
+      <TimeIncrements><Duration>172800</Duration><TimeSteps Len="3">{steps}</TimeSteps>
+      </TimeIncrements><ComputedPhysics WaterTransfer="true" /></Analysis>
+    <Analysis><ID>3</ID><Name>Stability</Name><Kind>SLOPE/W</Kind><ParentID>2</ParentID>
+      <Method>Spencer</Method><GeometryId>1</GeometryId></Analysis>
+  </Analyses>
+  <BCs Len="{len(bcs)}">
+    {"".join(f'<BC ID="{i}" Name="{n}" Hydraulic="{e}" />' for i, n, e in bcs)}
+  </BCs>
+  <Functions>
+    <Material><Hydraulic>
+      <KFns Len="1"><KFn><ID>1</ID><Name>Fill K</Name>
+        <Function>HydKFn(OutputParam=WaterConductivityX,InputParam=PoreWaterPressure)</Function>
+        <Points Len="20">{kpts}</Points>
+        <Estimate>FnEstHydK(HydKEstMethod=VanGenuchten,VolWCFnNum=1,HydKSat=1e-06,ResWC=0.05)</Estimate>
+      </KFn></KFns>
+      <VolWCFns Len="1"><VolWCFn><ID>1</ID><Name>Fill water content</Name>
+        <Function>VolWCSpline(OutputParam=VolWaterContent,InputParam=PoreWaterPressure,Beta=0.0001)</Function>
+        <Points Len="20">{wpts}</Points>
+      </VolWCFn></VolWCFns>
+    </Hydraulic></Material>
+    <Boundary><Hydraulic><BoundFns Len="1"><BoundFn><ID>1</ID><Name>Rain until day 1</Name>
+      <Function>Step(OutputParam=WaterFlux,InputParam=Time,SlopeAfter=0)</Function>
+      <Points Len="2"><Point X="0" Y="1e-08" /><Point X="86400" Y="0" /></Points>
+    </BoundFn></BoundFns></Hydraulic></Boundary>
+  </Functions>
+  <Geometries Len="1">
+    <Geometry><Name>2D</Name>
+      <Points Len="6">
+        <Point ID="1" X="0" Y="0" /><Point ID="2" X="40" Y="0" />
+        <Point ID="3" X="24" Y="8" /><Point ID="4" X="16" Y="8" />
+        <Point ID="5" X="32" Y="0" /><Point ID="6" X="32" Y="4" />
+      </Points>
+      <Lines Len="7">
+        <Line><ID>1</ID><PointID1>1</PointID1><PointID2>4</PointID2></Line>
+        <Line><ID>2</ID><PointID1>6</PointID1><PointID2>3</PointID2></Line>
+        <Line><ID>3</ID><PointID1>6</PointID1><PointID2>2</PointID2></Line>
+        <Line><ID>4</ID><PointID1>3</PointID1><PointID2>4</PointID2></Line>
+        <Line><ID>5</ID><PointID1>1</PointID1><PointID2>5</PointID2></Line>
+        <Line><ID>6</ID><PointID1>5</PointID1><PointID2>2</PointID2></Line>
+        <Line><ID>7</ID><PointID1>5</PointID1><PointID2>6</PointID2></Line>
+      </Lines>
+      <Regions Len="2">
+        <Region><ID>1</ID><PointIDs>1,5,6,3,4</PointIDs></Region>
+        <Region><ID>2</ID><PointIDs>5,2,6</PointIDs></Region>
+      </Regions>
+    </Geometry>
+  </Geometries>
+  <Materials Len="2">
+    <Material><ID>1</ID><Name>Fill</Name><SeepModel>SatUnsat</SeepModel>
+      <SlopeModel>MohrCoulomb</SlopeModel>
+      <StressStrain><UnitWeight>20</UnitWeight><CohesionPrime>5</CohesionPrime>
+        <PhiPrime>30</PhiPrime></StressStrain>
+      <Hydraulic KFnNum="1" VolWCFnNum="1" KYXRatio="0.5" DipAngle="10" /></Material>
+    <Material><ID>2</ID><Name>Drain</Name><SeepModel>SatOnly</SeepModel>
+      <SlopeModel>MohrCoulomb</SlopeModel>
+      <StressStrain><UnitWeight>21</UnitWeight><PhiPrime>38</PhiPrime></StressStrain>
+      <Hydraulic KSat="0.001" VolWC="0.3" Beta="1e-05" /></Material>
+  </Materials>
+  <Contexts Len="3">
+    <Context><AnalysisID>1</AnalysisID>{mats}{uses(a1)}
+      <GeometryUsesWaterIBs Len="1"><GeometryUsesWaterIB ID="Lines-7" Entry="1" />
+      </GeometryUsesWaterIBs></Context>
+    <Context><AnalysisID>2</AnalysisID>{mats}{uses(a2)}</Context>
+    <Context><AnalysisID>3</AnalysisID>{mats}</Context>
+  </Contexts>
+  <WaterItems Len="3">
+    <WaterItem><AnalysisID>1</AnalysisID><Entry>
+      <UnitWaterWeight>9.807</UnitWaterWeight></Entry></WaterItem>
+    <WaterItem><AnalysisID>2</AnalysisID><Entry>
+      <InitialInputInfo><Option>Parent</Option></InitialInputInfo>
+      <UnitWaterWeight>9.807</UnitWaterWeight></Entry></WaterItem>
+    <WaterItem><AnalysisID>3</AnalysisID><Entry>
+      <ResultInputInfo><Option>Parent</Option><Path path=';;"Drawdown";2' />
+      </ResultInputInfo><UnitWaterWeight>9.807</UnitWaterWeight></Entry></WaterItem>
+  </WaterItems>
+  <StabilityItems Len="1">
+    <StabilityItem><AnalysisID>3</AnalysisID>
+      <Entry><Seismic Horizontal="" Vertical="" /></Entry></StabilityItem>
+  </StabilityItems>
+</GSIData>
+"""
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr("seepw.xml", xml)
+    return path
+
+
+def _bc_rows(bc):
+    """A seep bc dict as comparable rows: (type, value, coords rounded)."""
+    rnd = lambda cs: tuple(sorted((round(x, 6), round(y, 6)) for x, y in cs))  # noqa: E731
+    rows = [(h.get("kind", "head"), h["head"], rnd(h["coords"]))
+            for h in bc.get("specified_heads") or []]
+    rows += [("flux", f["flux"], rnd(f["coords"])) for f in bc.get("specified_fluxes") or []]
+    return rows
+
+
+def check_seepw_steady_model():
+    """30. A SEEP/W analysis imports as XSLOPE's seepage model: a reviewed head as a
+    reservoir, a zero pressure at a point or on a level line as a total head at its
+    elevation, a seepage face and a reviewed rain line as one exit face, the rain as a
+    flux; the fill's conductivity table fitted (van Genuchten a = 0.5, n = 2), its
+    anisotropy, Ss = gamma_w m_v and Sy = saturated less residual water content; the
+    saturated-only drain as k_sat throughout (kr0 = 1) on this unconfined model; and a
+    note for each boundary that does not come across (a zero pressure on a sloping
+    line, a unit gradient, an impervious barrier). Before phase 3 every SEEP/W boundary
+    and conductivity function was dropped."""
+    fails = []
+    with tempfile.TemporaryDirectory() as td:
+        p = _seepw_fixture(os.path.join(td, "seepw.gsz"))
+        _g, (sd, cav) = _import(p, 1, critical_surface=False)
+        bc = sd["seepage_bc"]
+        rows = _bc_rows(bc)
+        want = [("reservoir", 6.0, ((0.0, 0.0), (16.0, 8.0))),
+                ("head", 0.0, ((40.0, 0.0),)),
+                ("head", 0.0, ((32.0, 0.0), (40.0, 0.0))),
+                ("flux", 1e-08, ((16.0, 8.0), (24.0, 8.0)))]
+        if sorted(rows, key=str) != sorted(want, key=str):
+            fails.append(f"30: boundaries {rows}; expected {want}")
+        exit_pts = {(round(x, 6), round(y, 6)) for x, y in bc["exit_face"]}
+        if exit_pts != {(32.0, 4.0), (24.0, 8.0), (16.0, 8.0)}:
+            fails.append(f"30: exit face {bc['exit_face']}; expected the downstream face "
+                         f"and the crest, (32, 4) to (24, 8) to (16, 8)")
+        fill, drain = _mat(sd, "Fill"), _mat(sd, "Drain")
+        ok = (fill and fill["unsat"] == "vg" and abs(fill["vg_a"] - 0.5) < 0.02
+              and abs(fill["vg_n"] - 2.0) < 0.05 and _close(fill["k1"], 1e-6, 1e-3)
+              and _close(fill["k2"], 0.5 * fill["k1"]) and _close(fill["alpha"], -10.0)
+              and _close(fill["Ss"], 9.807e-4) and _close(fill["Sy"], 0.35, 1e-6))
+        if not ok:
+            fails.append(f"30: fill {fill and {k: fill.get(k) for k in ('k1', 'k2', 'alpha', 'unsat', 'vg_a', 'vg_n', 'Ss', 'Sy')}}; "
+                         f"expected k1 1e-6, k2 5e-7, alpha -10, vg a 0.5 n 2, Ss 9.807e-4, Sy 0.35")
+        ok = (drain and _close(drain["k1"], 1e-3) and drain["unsat"] == "lf"
+              and drain["kr0"] == 1.0 and _close(drain["h0"], -8.0)
+              and _close(drain["Ss"], 9.807e-5) and _close(drain["Sy"], 9.807e-5 * 8))
+        if not ok:
+            fails.append(f"30: drain {drain and {k: drain.get(k) for k in ('k1', 'unsat', 'kr0', 'h0', 'Ss', 'Sy')}}; "
+                         f"expected k_sat 1e-3 throughout (lf, kr0 1, h0 -8), Ss 9.807e-5")
+        if sd.get("time_unit") != "sec" or sd.get("tseep") is not None:
+            fails.append(f"30: time unit {sd.get('time_unit')!r}, tseep "
+                         f"{sd.get('tseep') is not None}; expected 'sec' and no tseep")
+        for words in (("sloping line", "NOT imported"), ("unit-gradient", "NOT imported"),
+                      ("impervious barrier",), ("came across as an XSLOPE seepage model",
+                                                "unsolved")):
+            if not _note(cav, *words):
+                fails.append(f"30: no note with {words}")
+    return fails
+
+
+def check_seepw_transient_model():
+    """31. A transient SEEP/W analysis brings its time schedule and functions, and
+    starts where its steady parent left off: the upstream face, held at 6 by the parent
+    and a seepage face from t = 0, is a reservoir that drops to the face's foot at
+    t = 0; the head at the foot follows the same series; the rain is a Step function
+    (one day, then none) held at the parent's rate until t = 0. A SLOPE/W analysis on
+    it, saved unsolved, reads XSLOPE's solve: every material on 'seep', water loads
+    derived from the head boundaries, its stability time the step SLOPE/W names (day 1),
+    and no 'WILL BE WRONG' note. Before phase 3 it imported dry with that note."""
+    fails = []
+    with tempfile.TemporaryDirectory() as td:
+        p = _seepw_fixture(os.path.join(td, "seepw.gsz"))
+        _g, (sd, cav) = _import(p, 2, critical_surface=False)
+        ts = sd.get("tseep") or {}
+        bc = sd["seepage_bc"]
+        heads = {(h["kind"], tuple(map(tuple, h["coords"]))): h["head"]
+                 for h in bc["specified_heads"]}
+        face = heads.get(("reservoir", ((0.0, 0.0), (16.0, 8.0))))
+        foot = heads.get(("head", ((0.0, 0.0),)))
+
+        def anchors(name):
+            col = (ts.get("series") or {}).get(name) or []
+            return [(t, v) for t, v in zip(ts.get("times") or [], col) if v is not None]
+
+        if not (isinstance(face, str) and face == foot
+                and anchors(face) == [(0.0, 6.0), (0.0, 0.0)]):
+            fails.append(f"31: upstream face {face!r} {anchors(face) if isinstance(face, str) else ''}, "
+                         f"foot {foot!r}; expected one series, 6 then 0 at t = 0")
+        rain = next((f["flux"] for f in bc["specified_fluxes"]), None)
+        if not (isinstance(rain, str) and anchors(rain) ==
+                [(0.0, 1e-8), (0.0, 1e-8), (86400.0, 1e-8), (86400.0, 0.0)]):
+            fails.append(f"31: rain {rain!r} {anchors(rain) if isinstance(rain, str) else ''}; "
+                         f"expected 1e-8 until day 1, then 0")
+        if not (ts.get("duration") == 172800 and ts.get("save_times") == [43200, 86400, 172800]
+                and ts.get("stability_time") is None):
+            fails.append(f"31: tseep {ts.get('duration')}, {ts.get('save_times')}, "
+                         f"{ts.get('stability_time')}; expected 172800, the three saved "
+                         f"times, no stability time")
+        if not _note(cav, "starting pore pressures", "parent 'Steady'"):
+            fails.append("31: no note that the run starts from its steady parent")
+
+        _g, (sd3, cav3) = _import(p, 3, critical_surface=False)
+        ts3 = sd3.get("tseep") or {}
+        if not (all(m["u"] == "seep" for m in sd3["materials"])
+                and ts3.get("stability_time") == 86400.0
+                and sd3.get("water_loads") == "auto"
+                and _bc_rows(sd3["seepage_bc"]) == _bc_rows(bc)
+                and not _note(cav3, "WILL BE WRONG")):
+            fails.append(f"31: SLOPE/W on the unsolved transient: u "
+                         f"{[m['u'] for m in sd3['materials']]}, stability time "
+                         f"{ts3.get('stability_time')}, water loads {sd3.get('water_loads')}, "
+                         f"WILL BE WRONG {bool(_note(cav3, 'WILL BE WRONG'))}; expected seep, "
+                         f"86400, auto, the same boundaries and no such note")
+
+        # The model goes into a workbook and comes back.
+        from xslope.fileio import load_slope_data, save_slope_data_to_xlsx
+        out = os.path.join(td, "seepw.xlsx")
+        _quiet(save_slope_data_to_xlsx, sd3, out, template=None)
+        back = _quiet(load_slope_data, out)
+        tb = back.get("tseep") or {}
+        if not (_bc_rows(back["seepage_bc"]) == _bc_rows(bc)
+                and tb.get("series") == ts3.get("series")
+                and back.get("time_unit") == "sec"
+                and _close(_mat(back, "Fill")["vg_a"], _mat(sd3, "Fill")["vg_a"], 1e-6)):
+            fails.append("31: the imported seepage model did not survive a save and reload")
+    return fails
+
+
+def check_seepw_sparse_k_table():
+    """32. GeoStudio splines a conductivity function in log suction and log k
+    (``LogInput=true,LogOutput=true``), so a table of a few points falls between them
+    as a power law. SEEP/W's perched water table example states its conductivity in
+    three points: kr = 1 and 0.8 at suctions of 0.001 and 0.01 kPa, and 0.01 at 100 kPa.
+    Read that way, kr at a suction head of 1 m is 0.030; read straight between the
+    points in suction it is 0.52, a soil that hardly desaturates, and the perched water
+    table did not form (SEEP/W's pore pressures missed by 25% of the head drop; 9% read
+    in log-log)."""
+    from xslope.seep_import import _kr_law
+    fails = []
+    ks = 1e-6
+
+    def sparse(root):
+        kfn = root.find("./Functions/Material/Hydraulic/KFns/KFn")
+        pts = kfn.find("Points")
+        for p in list(pts):
+            pts.remove(p)
+        for x, k in ((0.001, ks), (0.01, 0.8 * ks), (100.0, 0.01 * ks)):
+            ET.SubElement(pts, "Point", X=str(x), Y=str(k))
+        pts.set("Len", "3")
+
+    with tempfile.TemporaryDirectory() as td:
+        p = _mutate(_seepw_fixture(os.path.join(td, "a.gsz")), os.path.join(td, "b.gsz"),
+                    sparse)
+        _g, (sd, _cav) = _import(p, 1, critical_surface=False)
+        m = _mat(sd, "Fill")
+        law = m.get("unsat")
+        p1, p2 = ((m["kr0"], -m["h0"]) if law == "lf" else (m["vg_a"], m["vg_n"]))
+        kr1 = float(_kr_law(law, p1, p2, 1.0))
+        if not 0.015 <= kr1 <= 0.06:
+            fails.append(f"32: the fitted law ({law}, {p1:.4g}, {p2:.4g}) gives kr = "
+                         f"{kr1:.3g} at a suction head of 1 m; GeoStudio's log-log spline "
+                         f"of the table gives 0.030")
+    return fails
+
+
+def check_seepw_initial_water_table():
+    """33. A transient SEEP/W analysis that starts from a level water table, with
+    every head boundary holding that level at t = 0 and no seepage face below it,
+    starts there in XSLOPE too: XSLOPE starts a transient run from the steady solve of
+    its boundary conditions at t = 0, and with the rain held off until then that is
+    the same hydrostatic water table. Before, the steady solve took the rain at its
+    t = 0 rate, and on SEEP/W's rainfall example it started the slope saturated, where
+    SEEP/W starts it at a water table 20 m below the crest. A suction cap on the
+    starting water table, which XSLOPE's start does not have, is named."""
+    fails = []
+
+    def from_water_table(cap):
+        def fn(root):
+            an = [a for a in root.findall("./Analyses/Analysis") if a.findtext("ID") == "2"][0]
+            an.remove(an.find("ParentID"))
+            item = [w for w in root.findall("./WaterItems/WaterItem")
+                    if w.findtext("AnalysisID") == "2"][0]
+            entry = item.find("Entry")
+            entry.find("InitialInputInfo/Option").text = "InitialPiezoSurface"
+            surfs = ET.SubElement(entry, "InitialPiezometricSurfaces", Len="1")
+            surf = ET.SubElement(surfs, "InitialPiezometricSurface")
+            ET.SubElement(surf, "ID").text = "1"
+            ET.SubElement(surf, "CapSuction").text = "true" if cap else "false"
+            ET.SubElement(surf, "MaxSuction").text = str(cap or 0)
+            pts = ET.SubElement(surf, "Points", Len="2")
+            ET.SubElement(pts, "Pt", X="0", Y="0")
+            ET.SubElement(pts, "Pt", X="40", Y="0")
+        return fn
+
+    with tempfile.TemporaryDirectory() as td:
+        base = _seepw_fixture(os.path.join(td, "a.gsz"))
+        for cap in (None, 30.0):
+            p = _mutate(base, os.path.join(td, f"b{cap}.gsz"), from_water_table(cap))
+            _g, (sd, cav) = _import(p, 2, critical_surface=False)
+            ts = sd.get("tseep") or {}
+            rain = next((f["flux"] for f in sd["seepage_bc"]["specified_fluxes"]), None)
+            col = (ts.get("series") or {}).get(rain) or []
+            got = [(t, v) for t, v in zip(ts.get("times") or [], col) if v is not None]
+            if got[:2] != [(0.0, 0.0), (0.0, 1e-08)]:
+                fails.append(f"33: rain {rain!r} {got}; expected 0 until t = 0, then 1e-8")
+            if not _note(cav, "from a water table at elevation 0", "held at zero"):
+                fails.append("33: no note that the run starts from SEEP/W's water table")
+            capped = _note(cav, "caps the suction", "30")
+            if bool(capped) != bool(cap):
+                fails.append(f"33: suction cap {cap}: note {'present' if capped else 'absent'}")
+    return fails
+
+
+def check_seepw_examples():
+    """34. On SEEP/W's own examples (skipped where the 2025.2 examples zip is absent).
+    (a) A SEEP/W analysis imports its own solved field, on the part of the mesh it
+    solved (the earth dam's first analysis leaves the toe drain's 14 nodes out), and
+    XSLOPE's solve of the imported model on that mesh lands within 1% of the head drop
+    of SEEP/W's total heads at every node (0.34%). (b) A region an analysis leaves
+    empty is a void: the lysimeter's pan wall holds no element. Before, its eight
+    elements came across as sand. (c) A SLOPE/W analysis on a solved transient SEEP/W
+    run keeps SEEP/W's field and carries the model, with the stability time of the step
+    it imported. The field is dated to that step, so the water standing against the
+    slope is read off the head boundaries at the same instant: after the drawdown, on
+    SLOPE/W's trial circle, Spencer gives 0.853 against SLOPE/W's 0.855. Read at t = 0,
+    the full reservoir pressed on a drawn-down slope and gave 3.10. (d) A head the
+    steady parent does not have starts at t = 0: the pond filled on a clay liner over a
+    level water table at 4 is held as a reservoir standing below the pond bottom until
+    t = 0, so XSLOPE's run starts from the parent's hydrostatic field, with no note.
+    Before, the pond held its full level from the start and the run began from the
+    pond's steady seepage (below the pond at (0, 3.9), SEEP/W starts at 1 kPa;
+    XSLOPE started at 30)."""
+    import numpy as np
+    from shapely.geometry import Point, Polygon
+    fails = []
+    p = _seepw_example("SEEP2D/Seepage through an earth dam.gsz")
+    if p is not None:
+        from xslope.seep import build_seep_data, run_seepage_analysis
+        _g, (sd, _cav) = _import(p, 1, critical_surface=False)
+        mesh = sd.get("mesh")
+        if mesh is None or len(mesh["nodes"]) != 540 or not sd.get("seepage_bc"):
+            fails.append(f"34a: mesh {None if mesh is None else len(mesh['nodes'])} "
+                         f"nodes, model {bool(sd.get('seepage_bc'))}; expected 540 and a model")
+        else:
+            sol = _quiet(run_seepage_analysis, _quiet(build_seep_data, mesh, sd),
+                         max_iter=2000)
+            y = mesh["nodes"][:, 1]
+            hs = y + sd["seep_u"] / sd["gamma_water"]
+            err = float(np.max(np.abs(sol["head"] - hs)) / (hs.max() - hs.min()))
+            if err > 0.01:
+                fails.append(f"34a: XSLOPE's solve is {100 * err:.2f}% of the head drop "
+                             f"from SEEP/W's at worst; expected within 1%")
+    p = _seepw_example("SEEP2D/Lysimeter behavior.gsz")
+    if p is not None:
+        g, (sd, _cav) = _import(p, 2, critical_surface=False)
+        geom = g["geometries"][1]
+        wall = Polygon([geom["points"][i] for i in geom["regions"][3]])
+        m = sd["mesh"]
+        inside = sum(1 for e, k in zip(m["elements"], m["element_types"])
+                     if wall.contains(Point(m["nodes"][list(e[:k])].mean(axis=0))))
+        if inside:
+            fails.append(f"34b: {inside} element(s) inside the lysimeter's pan wall, "
+                         f"a region SEEP/W leaves empty; expected none")
+    p = _seepw_example("SEEP2D/Rapid drawdown.gsz")
+    if p is not None:
+        _g, (sd, cav) = _import(p, 3)
+        ts = sd.get("tseep") or {}
+        if not (sd.get("seep_u") is not None and sd.get("seepage_bc")
+                and ts.get("stability_time") is not None
+                and ts["stability_time"] in (ts.get("save_times") or [])
+                and sd.get("seep_u_time") == ts["stability_time"]):
+            fails.append(f"34c: field {sd.get('seep_u') is not None}, model "
+                         f"{bool(sd.get('seepage_bc'))}, stability time "
+                         f"{ts.get('stability_time')}, field time {sd.get('seep_u_time')}; "
+                         f"expected SEEP/W's field and the model, the stability time a "
+                         f"saved step, and the field dated to it")
+        else:
+            from xslope.slice import generate_slices
+            from xslope.solve import spencer
+            ok, res = _quiet(generate_slices, sd, circle=sd["circles"][0], num_slices=30,
+                             debug=False, check_inputs=False)
+            fs = _quiet(spencer, res[0])[1]["FS"] if ok else None
+            if fs is None or abs(fs / 0.855 - 1) > 0.01:
+                fails.append(f"34c: Spencer on SLOPE/W's trial circle gives {fs}; "
+                             f"expected SLOPE/W's 0.855 within 1%")
+    p = _seepw_example("SEEP2D/Leakage from pond with clay liner.gsz")
+    if p is not None:
+        _g, (sd, cav) = _import(p, 3, critical_surface=False)
+        ts = sd.get("tseep") or {}
+        pond = [h for h in sd["seepage_bc"]["specified_heads"]
+                if min(y for _x, y in h["coords"]) >= 10.0 - 1e-9]
+        col = [(t, v) for t, v in zip(ts.get("times") or [],
+                                      (ts.get("series") or {}).get(
+                                          pond[0]["head"] if pond else "", []))
+               if v is not None]
+        if not (len(pond) == 2 and all(h["kind"] == "reservoir" for h in pond)
+                and len(col) == 2 and col[0][0] == col[1][0] == 0.0
+                and col[0][1] < 10.0 and col[1][1] == 10.5
+                and not _note(cav, "starting pore pressures")):
+            fails.append(f"34d: pond {[(h['kind'], h['head']) for h in pond]} {col}, "
+                         f"starting-state note {bool(_note(cav, 'starting pore pressures'))}; "
+                         f"expected two reservoir lines below the pond bottom until t = 0, "
+                         f"10.5 after, and no note")
+    return fails
+
+
+def check_floating_regions():
+    """35. GeoStudio draws a lens or an opening as a floating region inside another
+    region, which is not cut around it. The import cuts it out: a lens is a zone of
+    its own material, and an opening the analysis leaves empty is a hole in the model.
+    A circular opening is two points, its center and one on the circle, and a boundary
+    drawn from one to the other is on the opening's edge. Before, a lens overlapped
+    the zone it lay in (the seepage refused it), and a circular opening stopped the
+    import with a geometry error."""
+    import math
+    fails = []
+
+    def floats(root):
+        g = root.find("./Geometries/Geometry")
+        pts = g.find("Points")
+        for pid, x, y in ((7, 10, 1), (8, 14, 1), (9, 14, 2), (10, 10, 2), (11, 20, 3),
+                          (12, 20.5, 3)):
+            ET.SubElement(pts, "Point", ID=str(pid), X=str(x), Y=str(y))
+        regs = g.find("Regions")
+        for rid, ids, kind in ((3, "7,8,9,10", "Floating Polygon"),
+                               (4, "11,12", "Floating Circular Opening")):
+            r = ET.SubElement(regs, "Region")
+            ET.SubElement(r, "ID").text = str(rid)
+            ET.SubElement(r, "PointIDs").text = ids
+            ET.SubElement(r, "Kind").text = kind
+            ET.SubElement(r, "IsFloating").text = "true"
+        lines = g.find("Lines")
+        ln = ET.SubElement(lines, "Line")
+        ET.SubElement(ln, "ID").text = "8"
+        ET.SubElement(ln, "PointID1").text = "11"
+        ET.SubElement(ln, "PointID2").text = "12"
+        ctx = [c for c in root.findall("./Contexts/Context") if c.findtext("AnalysisID") == "1"][0]
+        ET.SubElement(ctx.find("GeometryUsesMaterials"), "GeometryUsesMaterial",
+                      ID="Regions-3", Entry="2")
+
+    with tempfile.TemporaryDirectory() as td:
+        p = _mutate(_seepw_fixture(os.path.join(td, "a.gsz")), os.path.join(td, "b.gsz"),
+                    floats)
+        try:
+            g, (sd, _cav) = _import(p, 1, critical_surface=False)
+        except Exception as exc:
+            return [f"35: the import raised {type(exc).__name__}: {exc}"]
+        polys = sd["polygons"]
+        total = sum(q["polygon"].area for q in polys)
+        hole = 36 * 0.25 * math.sin(2 * math.pi / 72)       # the 72-sided opening's area
+        model = 0.5 * (40 + 8) * 8
+        drain_idx = next(i for i, m in enumerate(sd["materials"]) if m["name"] == "Drain")
+        lens = sum(q["polygon"].area for q in polys if q["mat_id"] == drain_idx
+                   and q["polygon"].bounds[0] < 20)
+        overlap = sum(a["polygon"].intersection(b["polygon"]).area
+                      for i, a in enumerate(polys) for b in polys[i + 1:])
+        if abs(total - (model - hole)) > 1e-6 or abs(lens - 4.0) > 1e-6 or overlap > 1e-9:
+            fails.append(f"35: zones cover {total:.4f} (lens {lens:.4f}, overlap {overlap:.2g});"
+                         f" expected the model less the opening, {model - hole:.4f}, with a "
+                         f"4.0 lens of the drain material and no overlap")
+        from xslope.geostudio import _seepw_geometry
+        shape, coords = _seepw_geometry(g, g["geometries"][1], "Lines-8")
+        on_circle = coords and all(abs(math.hypot(x - 20, y - 3) - 0.5) < 1e-9 for x, y in coords)
+        if shape != "opening" or not on_circle:
+            fails.append(f"35: the line from the opening's center to its circle is {shape}; "
+                         f"expected the opening's edge")
+    return fails
+
+
+SIGMAW_EXAMPLES_ZIP = "2025.2 SIGMAW Examples.zip"
+
+
+def _context_bc(root, aid, gid, entry):
+    """Point analysis ``aid``'s hydraulic boundary on geometry item ``gid`` at BC
+    ``entry``."""
+    ctx = next(c for c in root.findall("./Contexts/Context")
+               if c.findtext("AnalysisID") == str(aid))
+    for u in ctx.find("GeometryUsesHydraulicBCs"):
+        if u.get("ID") == gid:
+            u.set("Entry", str(entry))
+
+
+def check_seepw_review_fixes():
+    """36. The review of phase 3 (r15_review_2026-12-02). (a) A steady parent whose
+    head follows a time function (SIGMA/W's Rapid Drawdown with Consolidation, where
+    the reservoir follows 'Reservoir elevation vs time'): the model comes across, on
+    the SEEP/W analyses and on the SLOPE/W analyses over them. Before, the parent's
+    level was a set of head values, a function's dict could not go in it, and the
+    model was dropped. (b) A transient analysis that runs on from a transient parent
+    starts at <Start> on the chain's clock: SEEP/W's Head versus volume and time, 2b,
+    drains the pond from 10 to 6 over XSLOPE's first ten days, saves its ten steps,
+    and the stability time is its end, 1.296e7. Before, the saved times were all past
+    the run's end and dropped, the stability time was 2.592e7, and the river held 10
+    for the whole run. A stability time past the end of the run is named in a note.
+    (c) A flux from t = 0 on a line where the steady parent holds a seepage face or
+    a head (the fixture's downstream and upstream faces): the model comes across,
+    the flux is the analysis's own, and the starting-state note names the line.
+    Before, a seepage face there raised KeyError and dropped the model, and a head of
+    6 became a flux of 6 until t = 0. (d) SLOPE/W's water option names a step of the
+    SEEP/W run by its number, saved or not: with the fixture's first step unsaved,
+    step 2 is still day 1. Before, it indexed the saved times and read day 2.
+    (e) A SLOPE/W analysis that keeps no time steps of its own (Rapid drawdown, 2a,
+    with its <TimeIncrements> taken out): its field's time is SEEP/W's step, 21,600 s,
+    and the field is dated to it. Before, the import raised formatting the governing
+    step's time (None). (f) Step folders are put in order by number: Infiltration into
+    a multi-layered system, 2, ends at step 2400, not '995'. (g) SEEP/W's seepage face
+    comes across whole (896c): Modeling drains, 3, brings the drain opening's ring
+    beside the toe, and the lysimeter's deep pan its outlet as a piece one point
+    long; each solved on SEEP/W's mesh is within 1% of SEEP/W's heads. (h) A SEEP/W material that
+    carries a unit weight is not said to have none (Settlement due to Pumping, b).
+    (i) The note on storage gives the water-content function's shape against XSLOPE's
+    curve: the levee clay gives up half its Sy by a suction head of 233 ft in XSLOPE
+    and 8.9 ft in SEEP/W's function. (j) The tseep sheet's series stop at column H:
+    column I holds the controls' labels."""
+    fails = []
+    # (a)
+    p = _seepw_example("SIGMA2D/Rapid Drawdown with Consolidation.gsz", SIGMAW_EXAMPLES_ZIP)
+    if p is not None:
+        data = p.getvalue()
+        for aid in (4, 5, 7, 8):
+            _g, (sd, cav) = _import(io.BytesIO(data), aid, critical_surface=False)
+            ts = sd.get("tseep") or {}
+            res = [h for h in (sd.get("seepage_bc") or {}).get("specified_heads") or []
+                   if h["kind"] == "reservoir"]
+            col = (ts.get("series") or {}).get(res[0]["head"]) if res else None
+            if not (res and col and col[0] == 19.0 and col[-1] == 10.0
+                    and not _note(cav, "could not be brought across")):
+                fails.append(f"36a: Rapid Drawdown with Consolidation, analysis {aid}: "
+                             f"reservoir {[h['head'] for h in res]}, series {col}, "
+                             f"dropped {bool(_note(cav, 'could not be brought across'))}; "
+                             f"expected the model, the reservoir falling from 19 to 10")
+    # (b)
+    p = _seepw_example("SEEP2D/Head versus volume and time.gsz")
+    if p is not None:
+        _g, (sd, cav) = _import(p, 2, critical_surface=False)
+        ts = sd.get("tseep") or {}
+        res = [h["head"] for h in sd["seepage_bc"]["specified_heads"]
+               if isinstance(h["head"], str)]
+        col = [(t, v) for t, v in zip(ts.get("times") or [],
+                                      (ts.get("series") or {}).get(res[0] if res else "", []))
+               if v is not None]
+        st, dur, saves = ts.get("stability_time"), ts.get("duration"), ts.get("save_times") or []
+        if not (col == [(0.0, 10.0), (864000.0, 6.0)] and dur == 1.296e7
+                and len(saves) == 10 and max(saves) == dur and st == dur):
+            fails.append(f"36b: Head versus volume 2b: river {col}, duration {dur}, "
+                         f"{len(saves)} saved times up to {max(saves) if saves else None}, "
+                         f"stability time {st}; expected 10 to 6 over the first 864000 s, "
+                         f"1.296e7, ten saved times to the end, and the end")
+    with tempfile.TemporaryDirectory() as td:
+        base = _seepw_fixture(os.path.join(td, "seepw.gsz"))
+
+        def short(root):
+            a = next(a for a in root.findall("./Analyses/Analysis") if a.findtext("ID") == "2")
+            a.find("./TimeIncrements/Duration").text = "43200"
+        _g, (sd, cav) = _import(_mutate(base, os.path.join(td, "b.gsz"), short), 3,
+                                critical_surface=False)
+        if not _note(cav, "past the end of the run"):
+            fails.append("36b: a stability time (86400) past the end of the run (43200) "
+                         "is not named in a note")
+        # (c)
+        def flux_on_face(root):
+            _context_bc(root, 2, "Lines-2", 4)
+        try:
+            _g, (sd, cav) = _import(_mutate(base, os.path.join(td, "c1.gsz"), flux_on_face),
+                                    2, critical_surface=False)
+            fl = [f["flux"] for f in sd["seepage_bc"]["specified_fluxes"]]
+            if not (1e-8 in fl and _note(cav, "'Rain' on", "is a flux from t = 0",
+                                         "'Seepage face' holds a seepage face")):
+                fails.append(f"36c: a flux where the parent has a seepage face: fluxes "
+                             f"{fl}; expected the analysis's own 1e-8 and a starting-state "
+                             f"note naming the line")
+        except Exception as exc:
+            fails.append(f"36c: a flux where the parent has a seepage face: the import "
+                         f"raised {type(exc).__name__}: {exc}")
+
+        def flux_on_reservoir(root):
+            _context_bc(root, 2, "Lines-1", 4)
+        _g, (sd, cav) = _import(_mutate(base, os.path.join(td, "c2.gsz"), flux_on_reservoir),
+                                2, critical_surface=False)
+        ts = sd.get("tseep") or {}
+        vals = []
+        for f in sd["seepage_bc"]["specified_fluxes"]:
+            vals += ([v for v in (ts.get("series") or {}).get(f["flux"], []) if v is not None]
+                     if isinstance(f["flux"], str) else [f["flux"]])
+        if 6.0 in vals or not _note(cav, "is a flux from t = 0", "'Reservoir' holds a head"):
+            fails.append(f"36c: a flux where the parent holds a head of 6: values {vals}, "
+                         f"note {bool(_note(cav, 'is a flux from t = 0'))}; expected no flux "
+                         f"of 6 and a starting-state note naming the line")
+        # (d)
+        def first_unsaved(root):
+            a = next(a for a in root.findall("./Analyses/Analysis") if a.findtext("ID") == "2")
+            del a.find("./TimeIncrements/TimeSteps").findall("TimeStep")[0].attrib["Save"]
+        _g, (sd, _cav) = _import(_mutate(base, os.path.join(td, "d.gsz"), first_unsaved), 3,
+                                 critical_surface=False)
+        st = (sd.get("tseep") or {}).get("stability_time")
+        if st != 86400.0:
+            fails.append(f"36d: SLOPE/W's step 2 with step 1 unsaved reads t = {st}; "
+                         f"expected 86400 (day 1)")
+    # (e)
+    p = _seepw_example("SEEP2D/Rapid drawdown.gsz")
+    if p is not None:
+        def no_steps(root):
+            a = next(a for a in root.findall("./Analyses/Analysis") if a.findtext("ID") == "3")
+            a.remove(a.find("TimeIncrements"))
+        try:
+            _g, (sd, _cav) = _import(_mutate_in_memory(p, no_steps), 3, critical_surface=False)
+            st = (sd.get("tseep") or {}).get("stability_time")
+            if not (st == 21600.0 and sd.get("seep_u_time") == st):
+                fails.append(f"36e: Rapid drawdown 2a with no time steps of its own: "
+                             f"stability time {st}, field time {sd.get('seep_u_time')}; "
+                             f"expected 21600 for both")
+        except Exception as exc:
+            fails.append(f"36e: Rapid drawdown 2a with no time steps of its own: the "
+                         f"import raised {type(exc).__name__}: {exc}")
+    # (f)
+    p = _seepw_example("SEEP2D/Infiltration into multi-layered system.gsz")
+    if p is not None:
+        from xslope.geostudio import read_gsz, gsz_seep_steps
+        g = read_gsz(p)
+        steps = gsz_seep_steps(g, next(a["name"] for a in g["analyses"] if a["id"] == 2))
+        if not steps or steps[-1] != {"step": "2400", "time": 75600.0}:
+            fails.append(f"36f: the last step of Infiltration into multi-layered system 2 "
+                         f"is {steps[-1] if steps else None}; expected step 2400 at 75600")
+    # (g) SEEP/W's seepage face comes across whole (896c): the drain opening's ring as
+    # a second piece beside the toe's, and a lysimeter pan's outlet as a piece one
+    # point long. Each solved on SEEP/W's mesh lands within 1% of the head drop (0.46%
+    # and 0.08%; with only the toe, or no outlet, they were 40.6% and 18.4%).
+    import numpy as np
+    from xslope.seep import build_seep_data, exit_face_pieces, run_seepage_analysis
+    for member, aid, want, label in (
+            ("SEEP2D/Modeling drains.gsz", 3, "ring", "Modeling drains 3"),
+            ("SEEP2D/Lysimeter behavior.gsz", 2, "point", "Lysimeter 4 (deep pan)")):
+        p = _seepw_example(member)
+        if p is None:
+            continue
+        _g, (sd, cav) = _import(p, aid, critical_surface=False)
+        pieces = exit_face_pieces(sd["seepage_bc"])
+        if want == "ring":
+            ok = (len(pieces) == 2 and any(
+                len(c) > 3 and np.hypot(*np.subtract(c[0], c[-1])) < 1e-9
+                and np.hypot(*(np.mean(c[:-1], axis=0) - (23.0, 8.0))) < 0.05
+                for c in pieces))
+        else:
+            ok = any(len(c) == 1 and np.hypot(*np.subtract(c[0], (5.0, 2.05))) < 1e-6
+                     for c in pieces)
+        if not ok or _note(cav, "separate pieces") or _note(cav, "at a single point"):
+            fails.append(f"36g: {label}: the exit face came across as "
+                         f"{[len(c) for c in pieces]} piece(s) of that many points; "
+                         f"expected the {want} among them, and no note of a piece left out")
+            continue
+        mesh = sd["mesh"]
+        sol = _quiet(run_seepage_analysis, _quiet(build_seep_data, mesh, sd), max_iter=2000)
+        y = np.asarray(mesh["nodes"])[:, 1]
+        hs = y + np.asarray(sd["seep_u"]) / sd["gamma_water"]
+        err = float(np.max(np.abs(sol["head"] - hs)) / (hs.max() - hs.min()))
+        if err > 0.01:
+            fails.append(f"36g: {label}: XSLOPE's solve on SEEP/W's mesh is "
+                         f"{100 * err:.2f}% of the head drop from SEEP/W's at worst; "
+                         f"expected within 1%")
+    # (h)
+    p = _seepw_example("SIGMA2D/Settlement due to Pumping.gsz", SIGMAW_EXAMPLES_ZIP)
+    if p is not None:
+        _g, (sd, cav) = _import(p, 3, critical_surface=False)
+        note = _note(cav, "is a SEEP/W analysis", "no strength model")
+        gam = (_mat(sd, "Aquifer") or {}).get("gamma")
+        if not (note and gam and "unit weight" not in note):
+            fails.append(f"36h: Settlement due to Pumping b: Aquifer's gamma {gam}, note "
+                         f"{note[:200]!r}; expected a unit weight and a note that does not "
+                         f"say there is none")
+    # (i)
+    p = _seepw_example("SLOPE2D/Pore-Water Pressure Definition for a Levee Stability.gsz",
+                       SLOPEW_EXAMPLES_ZIP)
+    if p is not None:
+        _g, (_sd, cav) = _import(p, 1, critical_surface=False)
+        note = _note(cav, "takes only the specific yield",
+                     "'Levee - Clay' gives up half its Sy by a suction head of 233 here "
+                     "and 8.91 in SEEP/W's function")
+        if not note:
+            fails.append("36i: no note that the levee clay's storage takes only Sy from "
+                         "SEEP/W's water-content function (233 against 8.91)")
+    # (j)
+    import openpyxl
+    from xslope.geostudio import _TSEEP_MAX_SERIES
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    ws = openpyxl.load_workbook(os.path.join(here, "docs", "inputs", "input_template.xlsx"),
+                                read_only=True)["tseep"]
+    label_col = min(c.column for row in ws.iter_rows(min_row=3, max_row=12) for c in row
+                    if isinstance(c.value, str) and c.value.strip().endswith(":"))
+    if _TSEEP_MAX_SERIES > label_col - 3:
+        fails.append(f"36j: the import writes up to {_TSEEP_MAX_SERIES} series from column "
+                     f"C, and the template's control labels start in column {label_col}")
+    return fails
+
+
+
+def check_seepw_water_loads():
+    """37 (Norm 894b). A solved file whose SEEP/W model comes along with its head
+    boundaries takes its ponded water from them (Water loads = auto), as an unsolved
+    one does, and no reservoir recovered from SEEP/W's field is written. On SLOPE/W's
+    levee example, on SLOPE/W's own circle by Morgenstern-Price, 1c (transient, at its
+    governing step, 014) lands at -0.11% of SLOPE/W and 3b at -0.01%. The reservoir
+    recovered from the field gave +1.08% and +5.88%: read a thousandth of the ground's
+    width (1.09 m) down, the pore pressure under the landside seepage face and in the
+    ditch read as water standing there. Where no model comes along, or it has no head
+    boundary, the recovery stays (29, the Spatial Function example; the synthetic
+    SEEP/W file in run_tests.py's gsz row)."""
+    p = _seepw_example("SLOPE2D/Pore-Water Pressure Definition for a Levee Stability.gsz",
+                       SLOPEW_EXAMPLES_ZIP)
+    if p is None:
+        return []
+    from xslope.geostudio import read_gsz, gsz_to_slope_data, read_gsz_results
+    from xslope.slice import generate_slices
+    from xslope.solve import mprice
+    from xslope.water import derive_water_loads
+    fails = []
+    g = read_gsz(p)
+    for aid, label in ((2, "1c"), (5, "3b")):
+        a = next(a for a in g["analyses"] if a["id"] == aid)
+        # SLOPE/W's factor of safety: the lowest over its saved steps (a transient
+        # analysis keeps one result set per step), or its one result set.
+        sw = None
+        for k in range(1000):
+            rows = read_gsz_results(g, a["name"], f"{k:03d}")
+            if not rows:
+                break
+            low = min(r["fs"] for r in rows)
+            sw = low if sw is None else min(sw, low)
+        if sw is None:
+            sw = min(r["fs"] for r in read_gsz_results(g, a["name"]))
+        sd, cav = _quiet(gsz_to_slope_data, g, aid)
+        ts = sd.get("tseep") or {}
+        when = ts.get("stability_time") if ts.get("stability_time") is not None \
+            else ts.get("duration")
+        derived = derive_water_loads(sd, time=when)
+        if sd.get("water_loads") != "auto" or sd.get("dloads") or not derived["blocks"] \
+                or _note(cav, "recovered from the field"):
+            fails.append(f"37: levee {label}: water loads {sd.get('water_loads')!r}, "
+                         f"{len(sd.get('dloads') or [])} distributed load(s) written, "
+                         f"{len(derived['blocks'])} derived; expected auto from the head "
+                         f"boundaries, with nothing written")
+            continue
+        ok, res = _quiet(generate_slices, sd, circle=sd["circles"][0], num_slices=30,
+                         debug=False, check_inputs=False)
+        fs = None
+        if ok:
+            ok2, r = _quiet(mprice, res[0], f_type="half_sine")
+            fs = r["FS"] if ok2 else None
+        if fs is None or abs(fs / sw - 1.0) > 0.005:
+            fails.append(f"37: levee {label}: XSLOPE {fs} on SLOPE/W's circle against "
+                         f"SLOPE/W's {sw:.4f}; expected within 0.5%")
+    return fails
+
 CHECKS = [
     ("1. gamma_sat written on export", check_gamma_sat_export),
     ("2. unit weight above the water table", check_unit_weight_import),
@@ -2318,6 +3149,14 @@ CHECKS = [
     ("27. the search window", check_search_window),
     ("28. a shear-normal power curve", check_shear_normal_power_curve),
     ("29. a spatial pore-pressure function", check_spatial_pore_pressure),
+    ("30. a steady SEEP/W model", check_seepw_steady_model),
+    ("31. a transient SEEP/W model", check_seepw_transient_model),
+    ("32. a sparse SEEP/W conductivity table", check_seepw_sparse_k_table),
+    ("33. a SEEP/W run from a starting water table", check_seepw_initial_water_table),
+    ("34. SEEP/W's own examples", check_seepw_examples),
+    ("35. floating regions", check_floating_regions),
+    ("36. the phase-3 review fixes", check_seepw_review_fixes),
+    ("37. ponded water from SEEP/W's head boundaries", check_seepw_water_loads),
 ]
 
 

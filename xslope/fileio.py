@@ -1303,23 +1303,39 @@ def _read_seep_bc_sheet(seep_df, sheet_name):
         except (TypeError, ValueError):
             return str(v).strip() or None
 
-    def _read_coords(x_col, y_col, start_row=4):
-        coords = []
+    def _read_pieces(x_col, y_col, start_row=4):
+        """A coordinate table's pieces, in order. One blank row separates two
+        pieces; two blank rows in a row end the table. A piece may be a single
+        point."""
+        pieces, cur, blanks = [], [], 0
         row = start_row
         while row < seep_df.shape[0]:
             try:
                 x_val = seep_df.iloc[row, x_col]
                 y_val = seep_df.iloc[row, y_col]
                 if pd.isna(x_val):
-                    break
-                if pd.notna(x_val) and pd.notna(y_val):
-                    coords.append((float(x_val), float(y_val)))
+                    blanks += 1
+                    if cur:
+                        pieces.append(cur)
+                        cur = []
+                    if blanks >= 2:
+                        break
+                else:
+                    blanks = 0
+                    if pd.notna(y_val):
+                        cur.append((float(x_val), float(y_val)))
             except Exception:
                 break
             row += 1
-        return coords
+        if cur:
+            pieces.append(cur)
+        return pieces
 
-    bc["exit_face"] = _read_coords(1, 2)
+    # The exit face is one list of points when the table holds one piece, as it
+    # always did, and a list of pieces when blank rows split it into several
+    # (seep.exit_face_pieces reads either).
+    _exit = _read_pieces(1, 2)
+    bc["exit_face"] = _exit[0] if len(_exit) == 1 else _exit
 
     type_row = 2  # Excel row 3 (0-indexed)
     col = 4       # column E
@@ -1327,8 +1343,8 @@ def _read_seep_bc_sheet(seep_df, sheet_name):
         if seep_df.shape[0] <= type_row:
             break
         value = _bc_value(seep_df.iloc[type_row, col + 1])
-        coords = _read_coords(col, col + 1)
-        if value is None and not coords:
+        pieces = _read_pieces(col, col + 1)
+        if value is None and not pieces:
             col += 3   # an empty block: the template's preset Type cell alone
             continue
 
@@ -1343,14 +1359,18 @@ def _read_seep_bc_sheet(seep_df, sheet_name):
         # at every node of the polyline.
         is_reservoir = type_text.startswith("reservoir")
 
+        # Each piece of the table (blank rows split it, as on the exit face) is a
+        # boundary of its own, with the table's type and value.
         if is_flux:
             # A flux polyline with fewer than two points binds no mesh edge. It is
             # kept as entered; preflight's seep.bc_polyline_too_short names it.
-            bc["specified_fluxes"].append({"flux": value, "coords": coords})
-        elif coords:
+            for coords in (pieces or [[]]):
+                bc["specified_fluxes"].append({"flux": value, "coords": coords})
+        else:
             kind = "reservoir" if is_reservoir else "head"
-            bc["specified_heads"].append(
-                {"head": value, "coords": coords, "kind": kind})
+            for coords in pieces:
+                bc["specified_heads"].append(
+                    {"head": value, "coords": coords, "kind": kind})
 
         col += 3  # E -> H -> K -> ...
 
@@ -4206,9 +4226,15 @@ def _save_slope_data_into(slope_data, filepath, template, _final_path):
     # === seep bc / seep bc (2) ===
     def _seep_updates(bc):
         u = {}
-        for i, (x, y) in enumerate(bc.get('exit_face') or []):
-            u[cell_ref(5 + i, 2)] = _f(x)                     # B
-            u[cell_ref(5 + i, 3)] = _f(y)                     # C
+        # The exit face's pieces down B/C, one blank row between two of them.
+        from .seep import exit_face_pieces
+        row = 5
+        for piece in exit_face_pieces(bc):
+            for x, y in piece:
+                u[cell_ref(row, 2)] = _f(x)                   # B
+                u[cell_ref(row, 3)] = _f(y)                   # C
+                row += 1
+            row += 1
         # A head block's type cell is its kind ("head" or "reservoir"); default
         # "head" so a dict without an explicit kind writes the plain-Dirichlet type.
         blocks = [(b.get('kind', 'head'), b['head'], b['coords'])

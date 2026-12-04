@@ -315,7 +315,7 @@ Solution (critical surface and factor of safety):
 |:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | n/a\* | 1.829 | 1.754 | 2.076 | 2.026 | 1.813 | 1.808 |
 
-\* OMS is not reported for this problem. Its base normal force is the Fellenius value $W\cos\alpha + D\cos(\alpha-\beta) - u\,\Delta\ell$, which under a full reservoir goes negative on the deepest slices — a quarter of them on the surface it settles on here — so the shear resistance it computes there is meaningless and the factor of safety it reports (0.897) sits far below every other method's. See the [OMS method note](oms.md).
+\* OMS is not reported for this problem. Its base normal force is the Fellenius value $W\cos\alpha + D\cos(\alpha-\beta) - u\,\Delta\ell$, which under a full reservoir goes negative on the deepest slices — 42% of them on the surface the search settles on here — so the shear resistance it computes there is meaningless and the factor of safety it reports is essentially zero (0.00002). See the [OMS method note](oms.md).
 <!-- /fs-table -->
 
 <!-- test: file=files/xslope_earth_dam_up.xlsx, type=circular_search, num_slices=40, fs_bishop=1.829, fs_janbu=1.754, fs_corps=2.076, fs_lowe=2.026, fs_spencer=1.813, fs_mprice=1.808 -->

@@ -97,10 +97,10 @@ EXCLUDED = {
 EXCLUDED_NOTE = (
     "\\* OMS is not reported for this problem. Its base normal force is the "
     "Fellenius value $W\\cos\\alpha + D\\cos(\\alpha-\\beta) - u\\,\\Delta\\ell$, "
-    "which under a full reservoir goes negative on the deepest slices — a "
-    "quarter of them on the surface it settles on here — so the shear "
+    "which under a full reservoir goes negative on the deepest slices — 42% "
+    "of them on the surface the search settles on here — so the shear "
     "resistance it computes there is meaningless and the factor of safety it "
-    "reports (0.897) sits far below every other method's. See the "
+    "reports is essentially zero (0.00002). See the "
     "[OMS method note](oms.md)."
 )
 EXCLUDED_NOTE_MARK = "OMS is not reported for this problem"

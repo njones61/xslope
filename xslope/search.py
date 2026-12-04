@@ -41,11 +41,6 @@ from .slice import crossings_above_center, generate_slices
 # total weight. Valid criticals run 0.2-0.6; degenerate flat circles run ~5e-5.
 MIN_DRIVING_FRAC = 0.01
 
-# A surface with more than this fraction of slices in base tension (negative
-# effective normal) is rejected as a non-failure surface. Valid criticals run
-# 0-10%; the degenerate high-pore-pressure circles run 40-80%.
-MAX_BASE_TENSION_FRAC = 0.25
-
 #: How far, in degrees, a non-circular trial surface may bend back down at any
 #: vertex: the base inclination, read from the toe end to the crest end, falling
 #: from one segment to the next. A surface that bends back has ground jutting up
@@ -59,9 +54,9 @@ MAX_BASE_TENSION_FRAC = 0.25
 #: refusing roots whose line of thrust leaves more than 65% of the slices sent
 #: VP104a to another notch at F = 0.482 with its thrust line outside on exactly
 #: 65%, and its base-tension and base-angle readings had already stopped just
-#: inside those bars (24.4% against 25%, 62 against 65 degrees). A limit on shape
-#: is checked before anything is solved, so the search cannot ride it the same
-#: way.
+#: inside the bars then in force (24.4% against 25%, 62 against 65 degrees). A
+#: limit on shape is checked before anything is solved, so the search cannot ride
+#: it the same way.
 #:
 #: The largest bend in a surface whose methods agree is 7.3 degrees, James Bay's
 #: weak-layer surface (Spencer 1.516, Janbu 1.58, Morgenstern-Price 1.53), with
@@ -332,18 +327,6 @@ def kinks_back(points):
     with np.errstate(invalid='ignore'):
         drop = -np.diff(ang)
     return np.where(np.isfinite(drop), np.maximum(drop, 0.0), 0.0)
-
-
-def _base_tension_too_extensive(df_slices):
-    """True if a large fraction of slices carry a negative effective base normal
-    (base in tension) — a non-physical surface, e.g. a circle through a
-    high-pore-pressure zone where the moment methods then return a negative/near-zero
-    factor of safety. Valid criticals run ~0%; the degenerate cases run 60-80%. A
-    few negative base normals are normal and are NOT rejected (extent only)."""
-    if 'n_eff' not in df_slices.columns:
-        return False
-    N = df_slices['n_eff'].values
-    return len(N) > 0 and float((N < 0).mean()) > MAX_BASE_TENSION_FRAC
 
 
 # === Optional search-window constraints (Slide2 "search limits" semantics) ===
@@ -661,7 +644,7 @@ def _grid_seed_circles(slope_data, method_name, num_slices=20, fs_fail=9999,
                 if not ok:
                     continue
                 FS = solver_result['FS']
-                if not (0 < FS < fs_fail) or _base_tension_too_extensive(df_slices):
+                if not (0 < FS < fs_fail):
                     continue
                 n_valid += 1
                 if circle_cache is not None:
@@ -1083,8 +1066,6 @@ def circular_search(slope_data, method_name, rapid=False, seismic2=False, tol=1e
                         tally.record(x, y, d, solver_success,
                                      None if solver_success else solver_result)
                         FS = solver_result['FS'] if solver_success else fs_fail
-                        if solver_success and _base_tension_too_extensive(df_slices):
-                            FS = fs_fail  # degenerate surface (base mostly in tension)
                         if not (FS > 0):  # reject non-positive / NaN factor of safety
                             FS = fs_fail
                 fs_results.append((FS, d, df_slices, failure_surface, solver_result))
@@ -1494,8 +1475,6 @@ def noncircular_search(slope_data, method_name, rapid=False, seismic2=False, dia
         else:
             solver_success, solver_result = solver(df_slices)
         FS = solver_result['FS'] if solver_success else float('inf')
-        if solver_success and _base_tension_too_extensive(df_slices):
-            FS = float('inf')  # degenerate surface (base mostly in tension)
         if not (FS > 0):  # reject non-positive / NaN factor of safety
             FS = float('inf')
         

@@ -231,9 +231,9 @@ The new term is $\sum (N' + u \Delta \ell)\, a_N$, the moment of the **total** b
     interslice force to make it up. Where $u\,\Delta\ell$ is large — the deep slices of
     a **fully-submerged slope**, for example the upstream face of a dam under a full
     reservoir — $N'$ goes negative, and the shear resistance computed from it is
-    meaningless. On the `earth_dam_up` sample this happens on a quarter of the slices
-    and lowers the factor of safety to 0.897 against Bishop's 1.828, which is why that
-    problem reports OMS as *n/a*. Use a method whose base normal comes from vertical
+    meaningless. On the `earth_dam_up` sample the search settles on a surface where
+    this happens on 42% of the slices, with a factor of safety of essentially zero
+    against Bishop's 1.829, which is why that problem reports OMS as *n/a*. Use a method whose base normal comes from vertical
     equilibrium — Bishop, Janbu, or a complete-equilibrium method such as Spencer — for
     such cases.
 

@@ -22,6 +22,21 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   [Search-Window Limits](https://xslope.org/en/latest/lem/search/#search-window-limits)
   and the
   [pile-stabilized slope](https://xslope.org/en/latest/lem/samples/#7-pile-stabilized-slope-hassiotis-et-al-1997).
+- The search no longer skips a trial surface because more than a quarter of its
+  slices have a negative effective normal force on the base. The rule was meant
+  to keep the Ordinary Method of Slices off meaningless surfaces under a full
+  reservoir, but it also skipped real critical surfaces in a rapid drawdown.
+  Where transient seepage leaves the pore pressure below a drained reservoir
+  above the total stress, a third of the slices on the critical circle can be
+  in tension, and the search returned a circle about 5% above the critical one,
+  or none at all. No shipped result changes, including the drawdown
+  factor-of-safety-vs-time series. The solver still refuses an answer with base
+  tension on more than half its slices
+  ([Interslice Tension](https://xslope.org/en/latest/lem/overview/#interslice-tension)).
+  On the upstream earth dam sample, where the
+  [Ordinary Method of Slices](https://xslope.org/en/latest/lem/oms/) is not
+  reported, its search now settles on a factor of safety of essentially zero
+  rather than 0.897.
 - A distributed load that ends at a slice edge was still counted at that edge
   when another load carried on past it: two strips meeting end to end, or a
   short strip lying on a longer one. The slices beside the joint carried too

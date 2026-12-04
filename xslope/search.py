@@ -383,26 +383,123 @@ def _endpoints_in_ranges(failure_surface, entry_range, exit_range):
     every surface."""
     if entry_range is None and exit_range is None:
         return True
-    if failure_surface is None:
+    ends = _trace_ends(failure_surface)
+    if ends is None:
         return False
+    (entry_x, _), (exit_x, _) = ends
+    return (_x_in_range(entry_x, entry_range) and _x_in_range(exit_x, exit_range))
+
+
+def _x_in_range(x, rng):
+    """True if ``x`` lies in ``rng`` (either order; None passes everything).
+
+    An end ON the range's edge counts as inside it. The circle the search builds
+    through an edge point (:func:`_onto_window`) computes its trace end a few
+    ulps either side of that point, so the edge is given a round-off allowance —
+    a billionth of the coordinate, nothing a surface could be told apart by."""
+    if rng is None:
+        return True
+    lo, hi = min(rng), max(rng)
+    tol = 1e-9 * max(1.0, abs(lo), abs(hi))
+    return lo - tol <= x <= hi + tol
+
+
+def _trace_ends(failure_surface):
+    """``((entry_x, entry_y), (exit_x, exit_y))`` of a surface trace, or None.
+
+    Following Slide2's convention the ENTRY endpoint is the crest-side
+    (higher-ground) trace point and the EXIT endpoint is the toe-side
+    (lower-ground) one, so the limits are independent of slope facing."""
+    if failure_surface is None:
+        return None
     coords = list(failure_surface.coords)
     if len(coords) < 2:
-        return False
-    (xl, yl), (xr, yr) = coords[0], coords[-1]
-    # crest side = the endpoint sitting on higher ground; toe side = the lower one.
+        return None
+    (xl, yl), (xr, yr) = coords[0][:2], coords[-1][:2]
     if yl >= yr:
-        entry_x, exit_x = xl, xr
-    else:
-        entry_x, exit_x = xr, xl
-    if entry_range is not None:
-        a, b = entry_range
-        if not (min(a, b) <= entry_x <= max(a, b)):
-            return False
-    if exit_range is not None:
-        a, b = exit_range
-        if not (min(a, b) <= exit_x <= max(a, b)):
-            return False
-    return True
+        return (xl, yl), (xr, yr)
+    return (xr, yr), (xl, yl)
+
+
+def _ground_y_at(ground_surface, x, near_y):
+    """The ground elevation at ``x``; on a vertical stretch of ground, the point of
+    it nearest ``near_y``. None when ``x`` is off the ground surface."""
+    xs = [p[0] for p in ground_surface.coords]
+    ys = [p[1] for p in ground_surface.coords]
+    if not (min(xs) <= x <= max(xs)):
+        return None
+    span = max(ys) - min(ys) + 1.0
+    cut = LineString([(x, min(ys) - span), (x, max(ys) + span)]).intersection(ground_surface)
+    pts = []
+    for g in getattr(cut, 'geoms', [cut]):
+        if g.is_empty:
+            continue
+        if g.geom_type == 'Point':
+            pts.append(g.y)
+        else:                                   # a vertical piece of ground at x
+            gy = [c[1] for c in g.coords]
+            pts.append(min(max(near_y, min(gy)), max(gy)))
+    if not pts:
+        return None
+    return min(pts, key=lambda y: abs(y - near_y))
+
+
+def _onto_window(slope_data, circle, failure_surface, entry_range, exit_range):
+    """The trial circle moved onto the search window, or None.
+
+    When one end of the circle's trace falls outside its entry or exit range, the
+    circle keeps its center and takes the radius that carries it through the ground
+    point at the nearer end of that range. That circle is the best this center can
+    do inside the window whenever the best it could do without the window lies
+    outside it, and it is what lets a window bind: thrown away instead, a trial
+    near the edge scores fs_fail, and the depth search, stepping a tangent
+    elevation, cannot find the edge where the trace end is most sensitive to it.
+    On Slide2's Tutorial 19, whose critical circle exits on the slope limit at the
+    toe, the window's answer by direct scan is 2.249 and the search returned 2.357:
+    near the toe the circle is nearly tangent to the foundation, and a centimeter of
+    depth moves the exit half a meter along it.
+
+    None when both ends are outside (one radius cannot move both), or when the
+    edge point is off the ground."""
+    ends = _trace_ends(failure_surface)
+    if ends is None:
+        return None
+    (ex, ey), (xx, xy) = ends
+    out_entry = not _x_in_range(ex, entry_range)
+    out_exit = not _x_in_range(xx, exit_range)
+    if out_entry == out_exit:
+        return None
+    x_end, y_end, rng = (ex, ey, entry_range) if out_entry else (xx, xy, exit_range)
+    x_edge = min(rng, key=lambda b: abs(b - x_end))
+    y_edge = _ground_y_at(slope_data['ground_surface'], float(x_edge), y_end)
+    if y_edge is None:
+        return None
+    xo, yo = float(circle['Xo']), float(circle['Yo'])
+    r = float(np.hypot(float(x_edge) - xo, y_edge - yo))
+    return {'Xo': xo, 'Yo': yo, 'Depth': yo - r, 'R': r}
+
+
+def _window_slices(slope_data, circle, entry_range, exit_range, **gen_kwargs):
+    """``generate_slices`` for one trial, with the trial moved onto the entry/exit
+    window when an end falls outside it (:func:`_onto_window`).
+
+    Returns ``(circle, success, result)``: the circle actually sliced (the trial's
+    own, or the moved one) and generate_slices' answer for it. A trial with no
+    window, or already inside it, is the plain call. A trial that cannot be moved
+    comes back as sliced, outside the window, for the caller's range check to
+    reject."""
+    success, result = generate_slices(slope_data, circle=circle, **gen_kwargs)
+    if not success or (entry_range is None and exit_range is None):
+        return circle, success, result
+    if _endpoints_in_ranges(result[1], entry_range, exit_range):
+        return circle, success, result
+    moved = _onto_window(slope_data, circle, result[1], entry_range, exit_range)
+    if moved is None:
+        return circle, success, result
+    m_success, m_result = generate_slices(slope_data, circle=moved, **gen_kwargs)
+    if not m_success:
+        return circle, success, result
+    return moved, m_success, m_result
 
 
 def _validate_search_bounds(center_box, entry_range, exit_range, tangent_depth):
@@ -537,15 +634,19 @@ def _grid_seed_circles(slope_data, method_name, num_slices=20, fs_fail=9999,
                 if not _tangent_depth_ok(yt, tangent_depth):
                     continue
                 circle = {'Xo': float(xc), 'Yo': float(yc), 'Depth': float(yt), 'R': float(R)}
-                success, result = generate_slices(slope_data, circle=circle,
-                                                  num_slices=sweep_slices,
-                                                  composite=composite,
-                                                  check_inputs=False, rapid=rapid)
+                # A trial ending outside the entry/exit window is moved onto its
+                # edge (_onto_window); the moved circle must still keep its tangent
+                # inside the tangent_depth band.
+                circle, success, result = _window_slices(
+                    slope_data, circle, entry_range, exit_range,
+                    num_slices=sweep_slices, composite=composite,
+                    check_inputs=False, rapid=rapid)
                 if not success:
                     continue
                 df_slices, failure_surface = result
                 if (_net_driving_too_small(df_slices) or _too_thin(df_slices, H, MIN_THICKNESS_FRAC)
                         or _too_shallow(df_slices, min_slip_depth)
+                        or not _tangent_depth_ok(circle['Depth'], tangent_depth)
                         or not _endpoints_in_ranges(failure_surface, entry_range, exit_range)):
                     continue
                 if rapid:
@@ -781,8 +882,11 @@ def circular_search(slope_data, method_name, rapid=False, seismic2=False, tol=1e
       * ``entry_range=(xa, xb)`` / ``exit_range=(xc, xd)`` confine the surface trace
         endpoints, in x, to the given ranges. ENTRY is the crest-side (higher-ground)
         endpoint and EXIT the toe-side (lower-ground) one, independent of facing. A
-        trial whose endpoints fall outside is REJECTED (scored fs_fail), never
-        clamped, so the reported minimum genuinely honours the window.
+        trial with one end outside its range is MOVED onto the window: same center,
+        the radius that carries it through the ground point at the nearer end of
+        that range (_onto_window). A trial with both ends outside is rejected
+        (scored fs_fail). Either way the reported surface honours the window, and a
+        window that binds is searched up to its edge rather than short of it.
       * ``tangent_depth=(ymin, ymax)`` confines the circle's lowest point (its tangent
         elevation) to an elevation band; out-of-band trials are rejected.
 
@@ -941,9 +1045,14 @@ def circular_search(slope_data, method_name, rapid=False, seismic2=False, tol=1e
             fs_results = []
             for d in depths:
                 test_circle = {'Xo': x, 'Yo': y, 'Depth': d, 'R': y - d}
-                success, result = generate_slices(slope_data, circle=test_circle,
-                                                  num_slices=num_slices, composite=composite,
-                                                  check_inputs=False, rapid=rapid)
+                # A trial ending outside the entry/exit window is moved onto its
+                # edge (_onto_window), and then carries the moved circle's depth:
+                # that is the depth the next step centers on and the one reported.
+                test_circle, success, result = _window_slices(
+                    slope_data, test_circle, entry_range, exit_range,
+                    num_slices=num_slices, composite=composite,
+                    check_inputs=False, rapid=rapid)
+                d = test_circle['Depth']
                 if not success:
                     FS = fs_fail
                     df_slices = None
@@ -1071,7 +1180,9 @@ def circular_search(slope_data, method_name, rapid=False, seismic2=False, tol=1e
         # With a search window, a seed circle from the input may sit outside it. The
         # SEED is only a launch point, not a reported candidate, so clamp its center
         # into center_box (and its tangent into the tangent_depth band) so the first
-        # grid begins inside the window. Candidates are still rejected, never clamped.
+        # grid begins inside the window. Candidates outside the box or the band are
+        # still rejected, never clamped; one ending outside an entry or exit range
+        # is moved onto that range's edge (_onto_window).
         if center_box is not None:
             x1, y1, x2, y2 = center_box
             x0 = min(max(x0, min(x1, x2)), max(x1, x2))

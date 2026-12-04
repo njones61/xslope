@@ -8,6 +8,20 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
 
 ### Fixed
 
+- A circular search with an entry or exit range could stop short of the range's
+  limit. A trial circle ending just outside the range was thrown away, so when
+  the critical surface sat on the limit, the search settled on a circle just
+  inside it, at a higher factor of safety. A trial circle with one end outside its
+  range now keeps its center and is moved onto the limit. On the Hassiotis pile
+  row 23.1 m from the toe, whose surface enters on the crest-side limit, Bishop
+  gives 1.276 (it was 1.289), and Lowe-Karafiath and Morgenstern-Price drop by
+  about as much. On the row 13.7 m from the toe the limits do not bind; the search
+  takes a different route there and its results rise by up to 0.002. Imported
+  Slide2 and GeoStudio models bring their search limits as a window, so a
+  vendor's slope limit at the toe or crest is now searched up to. See
+  [Search-Window Limits](https://xslope.org/en/latest/lem/search/#search-window-limits)
+  and the
+  [pile-stabilized slope](https://xslope.org/en/latest/lem/samples/#7-pile-stabilized-slope-hassiotis-et-al-1997).
 - A distributed load that ends at a slice edge was still counted at that edge
   when another load carried on past it: two strips meeting end to end, or a
   short strip lying on a longer one. The slices beside the joint carried too

@@ -589,9 +589,11 @@ circles table (see [Editing inputs](../studio/editing.md)), which draws the entr
 ranges and the center box on its preview.
 
 A range applies only when **both** of its ends are filled, and the center box only when all
-four of its cells are; XSLOPE does not supply a missing end. The entry and exit ranges and the
-tangent-depth limit **reject** any trial surface that violates them, so the reported minimum
-lies within the window; the center box confines the search grid itself. Enter each range with
+four of its cells are; XSLOPE does not supply a missing end. A trial circle with one end
+outside its entry or exit range is moved onto that range's nearer end, keeping its center, so
+a surface whose critical position is on a limit is found there. A trial that misses both
+ranges, or the tangent-depth limit, is rejected, so the reported minimum lies within the
+window; the center box confines the search grid itself. Enter each range with
 its smaller value first: the model checks stop a search on a range entered the other way round.
 
 ---

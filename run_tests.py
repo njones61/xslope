@@ -9637,6 +9637,30 @@ def _auto_water_geometry(problems):
     if d['blocks']:
         problems.append(f"a boundary up a model side was read as a pool over the "
                         f"whole section ({got:.6g})")
+    # A river drawn as two blocks meeting at the toe: one along the floodplain, one
+    # up the 1:2 slope. At one level they are one pool, the same as a single block
+    # along both: 180 over the 100 m bed, and a triangle from 180 to nothing along
+    # the slope's wetted 40.25 m to the shoreline at x = 136. Once the shared toe
+    # went to the floodplain block, the slope's straight face had no sample under
+    # the water and its pool was dropped, with the floodplain's end reported cut.
+    flood = [(0, 0), (100, 0), (140, 20), (160, 20)]
+    want = 18000.0 + 0.5 * 180.0 * (36.0 ** 2 + 18.0 ** 2) ** 0.5
+    for heads, what in (((18.0, 18.0), "at one level"),
+                        ((18.0, 17.0), "the slope's block lower")):
+        d, got = res(model(flood, seepage_bc={'specified_heads': [
+            {'head': heads[0], 'coords': [(0, 0), (100, 0)]},
+            {'head': heads[1], 'coords': [(140, 20), (100, 0)]}]}))
+        reach = d['reach'] or (None, None)
+        shore = 100.0 + 2.0 * heads[1]
+        if reach[1] is None or abs(reach[1] - shore) > 1e-6 or d['cut']:
+            problems.append(f"a river drawn as two blocks meeting at the toe, "
+                            f"{what}: expected water up the slope to x = {shore:g} "
+                            f"and no cut, derived reach {d['reach']} and cut "
+                            f"{d['cut']}")
+        if heads[0] == heads[1] and (len(d['blocks']) != 1 or abs(got - want) > 1e-6):
+            problems.append(f"two touching blocks at one level are one pool: "
+                            f"expected 1 block of {want:.6g}, derived "
+                            f"{len(d['blocks'])} of {got:.6g}")
 
     # -- the block carries its shape, not its sampling ---------------------
     # A water surface that bends over a straight reach of ground leaves a point

@@ -182,6 +182,13 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   1,294 ground surfaces built from the GeoStudio, Slide2 and RS2 example files
   and XSLOPE's own workbooks, only the 8 RS2 models of Ng and Shi's cut slope
   change. See [the polygon sheet](https://xslope.org/en/latest/usage/input_template/#worksheet-polygon).
+- Automatic water loads could drop the water on a seepage boundary that starts
+  where another ends. On a river drawn as one boundary along the floodplain and
+  another up the slope, the slope got no water, and preflight reported the
+  floodplain's water as stopping at the toe (`water.pool_cut_short`). The water
+  now runs on from one boundary to the next, and two at the same level form one
+  pool. No shipped workbook's water load changes. See
+  [Where the water load comes from](https://xslope.org/en/latest/usage/preflight/#where-the-water-load-comes-from).
 
 ### Changed
 

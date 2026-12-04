@@ -434,7 +434,10 @@ shoreline where the ground rises out of it, or at the boundary's end, at full de
 where the ground beyond is still lower. The inputs say nothing about water past a
 boundary's end. Where water does stand there, as it does over the impervious clay
 blanket in [SEEP-1](../tutorials/seep01_sheetpile.md), whose boundary stops at the
-blanket's edge, `water.pool_cut_short` says so.
+blanket's edge, `water.pool_cut_short` says so. Where one boundary starts at the
+point where another ends, such as a river drawn as one boundary along the floodplain
+and another up the slope, the water runs on from one to the other, and two at the
+same level form one pool.
 
 The load itself is the weight of the water between that surface and the ground,
 tapering to zero where the two meet, which is the same operation the vendor

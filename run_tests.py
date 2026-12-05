@@ -12,6 +12,7 @@ docs/parametric/ and docs/tutorials/ for test tags of the form:
     <!-- test: file=files/foo.xlsx, type=fem_kc, k_stand=0.38, k_fail=0.385, expected_kc=0.3825, kc_tol=0.005, direction=left, target_size=2.0 -->
     <!-- test: file=files/foo.xlsx, type=seep, expected_flowrate=40.062, tolerance=0.05 -->
     <!-- test: file=files/foo.xlsx, type=seep, expected_flowrate=28.6, element_type=tri6, target_size=2.0, tolerance=0.01 -->
+    <!-- test: file=files/foo.xlsx, type=seep, base_flow_x=0:40, expected_flowrate=4.081e-04, target_size=1.0 -->
     <!-- test: file=files/foo.xlsx, type=seep_head, points=2:2:4.05;4:2:4.15, tolerance=0.02 -->
     <!-- test: file=files/foo.xlsx, type=tseep_head, time=600, points=0:0:5.0;30:0:2.4, tolerance=0.05 -->
     <!-- test: file=files/foo.xlsx, type=seep_elements, expected_flowrate=40.062, target_size=1.5, tolerance=0.05 -->
@@ -35,6 +36,10 @@ sidecar shipped beside the workbook — the route of a page that meshes, solves 
 flow, and only then searches or reduces strength (see ``_stage_seep_fields``).
 ``size_divisions`` is the Build Mesh dialog's auto-size spinner: the section width
 over that number, so a page is locked at the mesh it actually built.
+
+``base_flow_x=x0:x1`` on a seep row locks the flow out through the model's base
+between x0 and x1 instead of the total: the reading a vendor takes on a discharge
+section that covers only part of the base (see _base_flow_between).
 
 ``mesh=file`` solves an FEM row on the workbook's own mesh file
 (``{base}_mesh.json``) instead of meshing afresh at ``target_size``: the route of a
@@ -2854,7 +2859,38 @@ def run_seep_test(test):
 
     if not solution.get('converged', True):
         return None, "seepage solution did not converge (flowrate unreliable)"
+    if test.get('base_flow_x'):
+        x0, x1 = (float(v) for v in str(test['base_flow_x']).split(':'))
+        return _base_flow_between(seep_data['nodes'], solution['q'], x0, x1), None
     return solution['flowrate'], None
+
+
+def _base_flow_between(nodes, q, x0, x1):
+    """Flow out through the model's base (its lowest nodes) between x = x0 and x1.
+
+    A vendor's discharge section can cover only part of the base: on Rocscience's
+    ditch problems (GW12, GW13) RS2 and Slide2 read the flow on a section from the
+    centre line to 40 m, or to about 25 m, where the model runs further. This is the
+    same reading on XSLOPE's solve. Each base node's reaction (``q``, negative for
+    outflow) is the flow through the half-edges either side of it, so a node counts
+    in the share of that span lying between x0 and x1."""
+    import numpy as np
+    nodes = np.asarray(nodes, float)
+    q = np.asarray(q, float)
+    base = np.abs(nodes[:, 1] - nodes[:, 1].min()) < 1e-6
+    xb, out = nodes[base, 0], -q[base]
+    order = np.argsort(xb)
+    xb, out = xb[order], out[order]
+    edges = np.concatenate([[xb[0]], 0.5 * (xb[1:] + xb[:-1]), [xb[-1]]])
+    total = 0.0
+    for i in range(len(xb)):
+        lo, hi = edges[i], edges[i + 1]
+        if hi <= lo:
+            continue
+        share = (min(hi, x1) - max(lo, x0)) / (hi - lo)
+        if share > 0:
+            total += out[i] * min(share, 1.0)
+    return float(total)
 
 
 def run_seep_head_test(test):

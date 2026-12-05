@@ -53,6 +53,9 @@ shared [References](references.md) page.
 <!-- test: file=files/rocscience_gw/gw010.xlsx, type=seep, target_size=0.25, max_iter=1500, expected_flowrate=6.07e-05, tolerance=0.05, benchmark=GW10-q -->
 <!-- test: file=files/rocscience_gw/gw012.xlsx, type=seep, target_size=1.0, expected_flowrate=4.137e-04, tolerance=0.05, benchmark=GW12-q -->
 <!-- test: file=files/rocscience_gw/gw013.xlsx, type=seep, target_size=1.0, expected_flowrate=2.086e-02, tolerance=0.05, benchmark=GW13-q -->
+<!-- test: file=files/rocscience_gw/gw012.xlsx, type=seep, target_size=1.0, base_flow_x=0:40, expected_flowrate=4.081e-04, tolerance=0.05, benchmark=GW12-sect -->
+<!-- test: file=files/rocscience_gw/gw013.xlsx, type=seep, target_size=1.0, base_flow_x=0:24.9, expected_flowrate=2.069e-02, tolerance=0.05, benchmark=GW13-sect-RS2 -->
+<!-- test: file=files/rocscience_gw/gw013.xlsx, type=seep, target_size=1.0, base_flow_x=0:27.3, expected_flowrate=2.082e-02, tolerance=0.05, benchmark=GW13-sect-Slide2 -->
 
 Problems 1–13 are steady-state; problems 15–21 are **transient**, solved with XSLOPE's
 [transient seepage solver](../seep/transient.md). Problems 1, 7 and 8 apply a uniform
@@ -81,8 +84,8 @@ Match dots and status terms follow the shared [definitions](index.md#status-term
 | [9](#gw9) | 🟢 | Seepage through dam | Dam 1: Q = 1.384×10⁻³ vs Slide2 1.378×10⁻³ m³/(min·m) (+0.4%) · dam 2: Q = 4.28×10⁻⁶ vs Slide2 4.23×10⁻⁶ m³/(s·m) (+1.2%) | both dams; body k read from Bowles (1984) Fig E9-2b, not the Chapuis caption |
 | [10](#gw10) | 🟢 | Steady unconfined flow, van Genuchten permeability | Q = 6.070×10⁻⁵ vs Slide2 6.066×10⁻⁵ (+0.1%) · vs Clement 6.076×10⁻⁵ (−0.1%) · phreatic exit el. 4.87 vs Slide2 5.0 (−0.13 m) · vs Clement 4.8 (+0.07 m) | |
 | [11](#gw11) | 🔴 | Earth/rock-fill dam, Gardner permeability function | Free-surface release point el. 17.90 vs Slide2 19.397 (−1.50 m) · vs ABAQUS 19.64 (−1.74 m) · the free surface itself within 0.76 m rms of Slide2's own drawn line over 18 stations | case 1 of 2 (case 2, the zoned dam with a foundation and toe drain, is not built); unsaturated law, mesh size, element order, the *k*<sub>r</sub> floor and the exit-face extent are each measured and none moves the release point |
-| [12](#gw12) | 🟢 | Seepage from a trapezoidal ditch into a deep drainage layer | Q = 4.137×10⁻⁴ vs Slide2 4.093×10⁻⁴ (+1.1%) · vs Vedernikov theory 4.0×10⁻⁴ (+3.4%) · flow-bulb half-width ≈42 vs Slide2 41 (+1) · vs theory 40 (+2) | |
-| [13](#gw12) | 🟢 | Seepage from a triangular ditch into a deep drainage layer | Q = 2.086×10⁻² vs Slide2 2.050×10⁻² (+1.8%) · vs Vedernikov theory 2.0×10⁻² (+4.3%) | |
+| [12](#gw12) | 🟢 | Seepage from a trapezoidal ditch into a deep drainage layer | Q from the centerline to 40 m = 4.081×10⁻⁴ vs RS2 4.082×10⁻⁴ (0.0%) and Slide2 4.093×10⁻⁴ (−0.3%) · total 4.137×10⁻⁴ vs Vedernikov theory 4.0×10⁻⁴ (+3.4%) · flow-bulb half-width ≈42 vs Slide2 41 (+1) · vs theory 40 (+2) | |
+| [13](#gw12) | 🟢 | Seepage from a triangular ditch into a deep drainage layer | Q to 24.9 m = 2.069×10⁻² vs RS2 2.0175×10⁻² (+2.6%) · Q to 27.3 m = 2.082×10⁻² vs Slide2 2.050×10⁻² (+1.6%) · total 2.086×10⁻² vs Vedernikov theory 2.0×10⁻² (+4.3%) | |
 | [14](#gw14) | <span class="nodata">⊘</span> | Unsaturated soil column | | *blocked* — the closed form assumes an exponential conductivity law XSLOPE does not implement |
 | [15](#gw15) | 🟢 | 1-D consolidation, uniform initial excess pore pressure | Isochrones within ≈0.3% of u₀ of the Terzaghi Eq 17.3 closed form | both cases |
 | [16](#gw16) | 🟢 | Pore pressure dissipation of stratified soil | Within ≈0.3–0.5% of u₀ of the recomputed Pyrah 1996 two-layer eigen-series | 3 cases |
@@ -669,16 +672,21 @@ layer, modeled as half-domains by symmetry with the ditch perimeter at head 50 a
 drain at head 0 on the base. The seepage detaches below the ditch and descends as a bulb whose
 width the theory predicts.
 
-The comparison is with the discharge each **Slide2** section reads off its own discharge
-section (§12.2, §13.2). The RS2 manual runs the same two models and reads 4.082×10⁻⁴ and
-2.0175×10⁻², a little below Slide2's on both, so the two programs very nearly agree and
-XSLOPE sits above both.
+Slide2 and RS2 each report the flow through a discharge section along the drained base,
+from the centerline out to a set distance (§12.3 and §13.3 of each manual), so XSLOPE's flow
+is read on the same stretch of its base. On the trapezoidal ditch both sections end 40 m out.
+On the triangular ditch, RS2's ends at 24.9 m and Slide2's at about 27.3 m. The comparison is
+with Slide2's reading, with RS2's shown beside it. Vedernikov's solution gives the whole flow
+and is compared with XSLOPE's total.
 
-| | XSLOPE | Slide2 §12.2 / §13.2 | Vedernikov |
-|---|---|---|---|
-| Trapezoidal: Q per half | 4.137×10⁻⁴ | 4.093×10⁻⁴ (+1.1%) | 4.0×10⁻⁴ (+3.4%) |
-| Trapezoidal: bulb half-width | ≈42 | 41 (+1) | 40 (+2) |
-| Triangular: Q per half | 2.086×10⁻² | 2.050×10⁻² (+1.8%) | 2.0×10⁻² (+4.3%) |
+| | XSLOPE | RS2 | Slide2 | Vedernikov |
+|---|---|---|---|---|
+| Trapezoidal: Q per half, centerline to 40 m | 4.081×10⁻⁴ | 4.082×10⁻⁴ (0.0%) | 4.093×10⁻⁴ (−0.3%) | — |
+| Trapezoidal: Q per half, total | 4.137×10⁻⁴ | — | — | 4.0×10⁻⁴ (+3.4%) |
+| Trapezoidal: bulb half-width | ≈42 | — | 41 (+1) | 40 (+2) |
+| Triangular: Q per half, centerline to 24.9 m | 2.069×10⁻² | 2.0175×10⁻² (+2.6%) | — | — |
+| Triangular: Q per half, centerline to 27.3 m | 2.082×10⁻² | — | 2.050×10⁻² (+1.6%) | — |
+| Triangular: Q per half, total | 2.086×10⁻² | — | — | 2.0×10⁻² (+4.3%) |
 
 Both runs converge within the default limit of 400 iterations, the trapezoidal ditch in
 102 and the triangular one in 198.

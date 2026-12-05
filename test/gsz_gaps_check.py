@@ -3238,6 +3238,104 @@ def check_seepw_thin_zones():
     return fails
 
 
+def _seepw_strip_elements(src, g, an):
+    """SEEP/W's own record of which elements of an analysis's mesh carry an interface
+    material: ``{(cx, cy) rounded to 1e-6: SEEP/W material ID}``, read from its mesh
+    file (each strip element's line and side, element_line_association) and the
+    analysis's CW/CCW line-side materials, never from XSLOPE's zones. Which
+    turn_orientation is the clockwise side is measured, not assumed: the clockwise
+    side is on the right going from a line's first point to its second."""
+    import re
+    import numpy as np
+    from xslope.geostudio import _read_ply
+    src.seek(0)
+    z = zipfile.ZipFile(src)
+    ply = _read_ply(z.read(an["name"] + "/Mesh.ply"))
+    nodes = np.array([[r["x"], r["y"]] for r in ply["node"]])
+    els = ply["element"]
+    xml = z.read(next(n for n in z.namelist()
+                      if "/" not in n and n.lower().endswith(".xml"))).decode("utf-8")
+    ctx = next(c for c in re.findall(r"<Context>.*?</Context>", xml, re.S)
+               if re.search(rf"<AnalysisID>{an['id']}</AnalysisID>", c))
+    side_mat = {}
+    for tag, side in (("CWLineSideUsesMaterial", "CW"), ("CCWLineSideUsesMaterial", "CCW")):
+        for lid, mid in re.findall(rf'<{tag} ID="(\d+)" UsesID="(\d+)"', ctx):
+            side_mat[(int(lid), side)] = int(mid)
+    geo = g["geometries"][an["geometry_id"]]
+
+    def centroid(e):
+        k = 4 if e["shape_kind"] == 3 else 3
+        return nodes[[i - 1 for i in e["id"][:k]]].mean(axis=0)
+
+    rows = [a for a in ply["element_line_association"]
+            if els[a["id"] - 1]["shape_kind"] in (2, 3)]
+    right = {1: 0, -1: 0}
+    for a in rows:
+        p, q = (np.array(geo["points"][i]) for i in geo["lines"][a["owner"]])
+        c = centroid(els[a["id"] - 1])
+        if (q - p)[0] * (c - p)[1] - (q - p)[1] * (c - p)[0] < 0:
+            right[a["turn_orientation"]] += 1
+    cw = max(right, key=right.get)
+    out = {}
+    for a in rows:
+        mid = side_mat.get((a["owner"], "CW" if a["turn_orientation"] == cw else "CCW"))
+        if mid is not None:
+            c = centroid(els[a["id"] - 1])
+            out[(round(float(c[0]), 6), round(float(c[1]), 6))] = mid
+    return out
+
+
+def check_seepw_mesh_seam_elements():
+    """40 (Norm 909a). On SEEP/W's own mesh, each element takes the material of the
+    zone its centroid falls in, a centroid on a zone's edge included. The imported
+    zones of SEEP/W's layered embankment example share edges where no material
+    changes (x = 28.5, 35.5 and 54.5 on analysis 3), and those edges pass through the
+    centroids of elements in the interface strips. Counting only the strict interior,
+    92 such elements on analysis 3 and 23 on analysis 4 took clay rather than the layer
+    material, and XSLOPE's solve on that mesh missed SEEP/W's heads by 4.13% and 1.61%
+    of the head drop. Here every element must carry the material SEEP/W's own record
+    gives it (each strip element's line and side in its mesh file, with the analysis's
+    line-side materials), and the solve on SEEP/W's mesh must land within 0.2% of
+    SEEP/W's heads at every node (measured 0.05% and 0.10%)."""
+    import numpy as np
+    from xslope.seep import build_seep_data, run_seepage_analysis
+    fails = []
+    src = _seepw_example("SEEP2D/Anisotropy in embankments.gsz")
+    if src is None:
+        return []
+    for aid in (3, 4):
+        src.seek(0)
+        g, (sd, cav) = _import(src, aid, critical_surface=False)
+        an = next(a for a in g["analyses"] if a["id"] == aid)
+        record = _seepw_strip_elements(src, g, an)
+        layer_id = next(k for k, v in g["materials"].items() if v.get("name") == "Layers")
+        names = [m["name"] for m in sd["materials"]]
+        mesh = sd["mesh"]
+        xy = np.asarray(mesh["nodes"], dtype=float)
+        wrong = 0
+        for e, t, mid in zip(mesh["elements"], mesh["element_types"],
+                             mesh["element_materials"]):
+            c = xy[list(e[:4 if t in (4, 8, 9) else 3])].mean(axis=0)
+            in_layer = record.get((round(float(c[0]), 6), round(float(c[1]), 6))) == layer_id
+            if in_layer != names[mid - 1].endswith("(Layers)"):
+                wrong += 1
+        if wrong or not record:
+            fails.append(f"40 analysis {aid}: {wrong} of {len(mesh['elements'])} elements "
+                         f"carry a material other than SEEP/W's record gives them "
+                         f"({len(record)} strip elements in the record); expected none")
+        h_sw = xy[:, 1] + np.asarray(sd["seep_u"], dtype=float) / sd["gamma_water"]
+        sol = _quiet(run_seepage_analysis, _quiet(build_seep_data, mesh, sd), tol=1e-8,
+                     max_iter=2000)
+        ok = np.isfinite(h_sw)
+        d = np.abs(np.asarray(sol["head"], dtype=float) - h_sw)[ok]
+        pct = 100.0 * d.max() / float(h_sw[ok].max() - h_sw[ok].min())
+        if pct > 0.2:
+            fails.append(f"40 analysis {aid}: XSLOPE's solve on SEEP/W's mesh is "
+                         f"{pct:.2f}% of the head drop off SEEP/W at worst; expected "
+                         f"within 0.2%")
+    return fails
+
+
 CHECKS = [
     ("1. gamma_sat written on export", check_gamma_sat_export),
     ("2. unit weight above the water table", check_unit_weight_import),
@@ -3278,6 +3376,7 @@ CHECKS = [
     ("37. ponded water from SEEP/W's head boundaries", check_seepw_water_loads),
     ("38. SEEP/W's suction cap on the start", check_seepw_start_cap),
     ("39. barriers and interfaces as thin zones", check_seepw_thin_zones),
+    ("40. SEEP/W's mesh: elements on a seam", check_seepw_mesh_seam_elements),
 ]
 
 

@@ -6695,6 +6695,13 @@ def gsz_mesh(gsz, analysis_name, polygons=None, regions=None):
 def _element_materials(nodes, elements, element_types, polygons):
     """Each element's material, 1-based, from the zone its centroid falls in.
 
+    A centroid on a zone's edge counts as in it (``covers``, not ``contains``): the
+    imported zones can share an edge where no material changes, and a centroid lying
+    exactly on it belongs to the zones on both sides. On SEEP/W's layered embankment
+    example, seams at x = 28.5, 35.5 and 54.5 pass through the centroids of 92 of its
+    elements in its interface strips; ``contains`` left them in no zone, so they took
+    clay rather than the layer material.
+
     element_materials is 1-based, and every element must have one: fem.py and seep.py
     index straight into it. An element whose centroid lands in no zone (the mesh edge
     rounding outside a polygon) falls back to the first material rather than 0, which
@@ -6707,7 +6714,7 @@ def _element_materials(nodes, elements, element_types, polygons):
             cy = float(np.mean(nodes[elem[:k], 1]))
             c = Point(cx, cy)
             for p in polygons:
-                if p["polygon"].contains(c):
+                if p["polygon"].covers(c):
                     mats[i] = p["mat_id"] + 1
                     break
     return mats

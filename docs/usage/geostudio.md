@@ -448,7 +448,7 @@ across:
 | Rapid drawdown, the steady state before drawdown | 0.40 |
 | Exit gradients | 0.45 |
 | Foundation with anisotropy, four analyses | 0.00 |
-| Anisotropy in embankments, isotropic and anisotropic | 0.09, 0.06 |
+| Anisotropy in embankments, four analyses | 0.05 to 0.10 |
 | Leakage from a pond with a clay liner | 0.45, 0.18 |
 | Modeling drains, no drain, the drain as a boundary, and the drain opening | 0.41, 0.44, 0.46 |
 | Lysimeter, four pans | 0.07 to 0.23 |
@@ -463,7 +463,6 @@ Where something does not come across, the difference is what that something does
 | Example | Largest difference, % of the head drop | Description |
 |---|---|---|
 | Transpiration, the starting condition | 7.5 | Zero pressure on a sloping line. Held at each node on the line, the difference is 0.00% |
-| Anisotropy in embankments, with layers | 16, 11 | The layers are interface materials. Without them, the same embankment lands within 0.09% of SEEP/W's |
 
 Three examples differ by more than this with nothing left out: SEEP/W's drainage-basin
 example by 15 to 19% at four surface nodes at breaks in the slope, in dry ground (0.8%

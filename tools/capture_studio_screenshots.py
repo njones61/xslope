@@ -893,7 +893,11 @@ def capture_seep_bc_editor():
     """Seep BC editor on the earth dam's boundary set, with a demonstration
     infiltration flux added across the crest (the no-flow strip between the pool
     head and the exit face) and selected — so the shot shows the flux value field,
-    its points, and the preview's emphasis on the selected boundary."""
+    its points, and the preview's emphasis on the selected boundary. A second exit
+    face, a drain's outlet as a single point on the base at x = 80, is added too, so
+    the list shows Exit face 1 and Exit face 2 and the preview draws the point as a
+    dot. The shot shows the Type dropdown on the selected flux and the Add/Remove
+    boundary buttons (template v29, Norm 902)."""
     from xslope.fileio import load_slope_data
     from studio.editors import SeepBcEditor
 
@@ -903,6 +907,7 @@ def capture_seep_bc_editor():
     x1 = min(x for x, _ in bc["exit_face"])
     crest = [(x, y) for x, y in data["ground_surface"].coords if x0 <= x <= x1]
     bc["specified_fluxes"] = [{"flux": 1.5, "coords": crest}]
+    bc["exit_face"] = [[tuple(c) for c in bc["exit_face"]], [(80.0, 0.0)]]
     dlg = SeepBcEditor().build(data, None,
                                select=(0, len(bc["specified_heads"])))
     dlg.resize(1080, 560)

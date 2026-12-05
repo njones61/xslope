@@ -256,7 +256,7 @@ unchecked) in a transient analysis, a zero-pressure boundary along a stretch tha
 not level (each of its nodes comes across as a head at that one point, with no-flow
 between them), a seepage face along a zone edge inside the model or on a node inside a
 zone, and the conditions listed for RS2. A seepage face on a single node comes across as
-a piece of the exit face one point long.
+an exit face one point long.
 
 A model saved without its groundwater file cannot have its seepage set up. A transient
 one holds the water table Slide2 computed at each stage, and the import uses the last

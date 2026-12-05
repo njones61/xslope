@@ -394,14 +394,15 @@ seepage model, so it can be solved in XSLOPE, or changed and solved again. The
 boundary conditions go on the [seep bc](input_template.md#worksheet-seep-bc) sheet,
 each material's conductivity and storage on the mat sheet, and a transient analysis's
 times and functions on the [tseep](input_template.md#worksheet-tseep) sheet. Every
-material takes `u = seep`.
+material takes `u = seep`. Lines that hold the same condition and meet end to end come
+across as one boundary, as SEEP/W often states one condition line by line.
 
 | SEEP/W | XSLOPE |
 |---|---|
 | Total head, constant or a function of time | A head boundary; a function of time becomes a time series on the tseep sheet |
 | Total head with the nodes above the water reviewed as a potential seepage face | A `reservoir` head boundary: held where the water stands above it, a seepage face once the water has left it |
 | Pressure head at a point, or along a level line | A head boundary at the elevation plus the pressure head |
-| Potential seepage face (a total flux of zero, reviewed) | The exit face, every piece of it, a seepage face at a single point (a lysimeter's outlet) included |
+| Potential seepage face (a total flux of zero, reviewed) | An exit face for each separate stretch, a seepage face at a single point (a lysimeter's outlet) included |
 | Unit flux, constant or a function of time | A flux boundary; an infiltration line SEEP/W reviews is also the exit face, so water that cannot soak in runs off |
 | Saturated conductivity, the K<sub>y</sub>′/K<sub>x</sub>′ ratio and its direction | k1, k2 and alpha |
 | A saturated-unsaturated conductivity function | The XSLOPE law that fits it best, by least squares in log<sub>10</sub> k<sub>r</sub> up to the model's height, with the function read between its points in log suction and log k, as GeoStudio draws it |
@@ -412,6 +413,15 @@ material takes `u = seep`.
 | A step function of time | A step on the tseep sheet (the time repeated); a spline function runs straight between its points |
 | A transient analysis started from its steady-state parent | The parent's boundary values held until time 0, so XSLOPE's steady solve at time 0, which starts every transient run, is the parent's answer. A head the parent does not have, such as a pond filled at time 0 above a level water table, is held as a reservoir standing below its line until then |
 | A transient analysis started from a level water table, at the head its head boundaries hold | Each flux held at zero until time 0, so the steady solve at time 0 is that water table |
+| An interface material on a side of a line | A thin zone along that side, as thick as SEEP/W meshes it, with the interface material's seepage properties |
+| An interface material with no seepage model, whose elements SEEP/W leaves out | A thin zone as thick as SEEP/W meshes it, with a conductivity a millionth of the lowest in the model |
+| An impervious barrier on a line | A thin zone centered on the line, 0.002 of the model's width or height (the larger) thick, with a conductivity a millionth of the lowest in the model |
+
+Each part of a thin zone keeps the strength and unit weight of the soil it lies in,
+under a material of its own named after it, such as `Foundation Material (barrier)`,
+so a stability analysis reads the same soil there. Where SEEP/W's own mesh comes
+across with its field, it is cut along a barrier or an interface with no material,
+and a seepage run on that mesh keeps the cut.
 
 The rest of the boundary is no-flow, as it is in SEEP/W. GeoStudio stores
 conductivity in length per second, so the model's **Time** unit is `sec`.
@@ -511,9 +521,6 @@ pore pressure the stability analysis reads.
 - A **pressure head held along a line that is not level**. Its total head changes with
   elevation along the line, and one XSLOPE head boundary holds one total head, so it is
   not imported and the line is no-flow.
-- **Impervious barriers and interface materials** along lines inside the model. Where
-  SEEP/W's own mesh comes across with its field, the notes say whether it is cut along
-  them; a seepage run on that mesh keeps the cut, and a mesh XSLOPE builds does not.
 - A **unit-gradient**, **head-versus-volume**, or **land-climate** boundary, and a total
   flux other than zero. XSLOPE has none of these.
 - **Starting pore pressures** that are not a steady state. XSLOPE starts a transient run
@@ -522,7 +529,9 @@ pore pressure the stability analysis reads.
   boundaries do not hold, a pore pressure set on a material, and the end of a transient
   parent's run do not come across. A
   suction cap leaves XSLOPE's slope drier above the cap's height than SEEP/W's at the
-  start, and slower to wet.
+  start, and slower to wet, so while rain wets it the factor of safety can come out
+  higher than SEEP/W's. A small inflow on the ground surface at time 0 gives a wetter
+  start (see [Initial conditions](../seep/transient.md#initial-conditions)).
 - **Coupled heat, air, or solute transfer**. XSLOPE's seepage is water flow alone. A
   one-dimensional, plan-view, axisymmetric, or three-dimensional analysis is refused.
 

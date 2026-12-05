@@ -464,11 +464,43 @@ condition that does not close within the budget leaves `converged` False on the 
 the same flag a force-accepted time step clears, so a transient run begun from a field that is not a
 steady state reports this in its result.
 
-Because of that rule, the way to start from a particular steady state — a full reservoir before
-drawdown, say — is simply to give the driving series that value at $t = 0$. To hold it briefly
-and then change it, use a **step** (a repeated time): the series sits at the initial value
-through $t = 0$, so the initial condition is unaffected, and then steps or ramps to the new
-value later. This is the standard drawdown setup.
+**Starting a drawdown.** To analyze a reservoir drawdown, the run should start from steady
+seepage with the reservoir at full pool. XSLOPE starts every transient run from steady seepage
+under the boundary values at time 0, so the reservoir series begins at full pool and falls from
+there. For a reservoir drawn down from 30 m to 10 m over 10 days, the series is:
+
+| Time (days) | pool (m) |
+|---|---|
+| 0 | 30 |
+| 10 | 10 |
+
+The run starts from steady seepage with the reservoir at 30 m, and the level falls at a
+constant rate to 10 m at day 10.
+
+**Starting a rainfall analysis.** To see how a storm affects a slope, the run should start from
+the slope as it is before the storm. Above the water table, how wet that is depends on how much
+water soaks in from the surface. XSLOPE starts every transient run from steady seepage under the
+boundary values at time 0. If the ground surface has no inflow at time 0, no water moves above
+the water table, and the suction grows with height: about 9.8 kPa per meter (62.4 psf per foot),
+or about 98 kPa at 10 m above the water table.
+
+Ground that gets rain every year is wetter than that. Water keeps soaking down through it, so its
+suction stops growing with height. It levels off where the soil's unsaturated conductivity equals
+the infiltration rate. A start that is too dry makes the factor of safety during the storm come
+out too high, for two reasons. Suction adds strength where the soil has φb. And dry soil wets
+slowly, because it conducts water poorly and more water must go in to wet it.
+
+To start from a wetter slope, give the ground surface its long-term average infiltration at
+time 0, and the storm's rate after that. For a storm of 50 mm a day on ground that takes in
+1 mm a day on average, the flux series is:
+
+| Time (days) | rain (m/day) |
+|---|---|
+| 0 | 0.001 |
+| 0 | 0.05 |
+
+The starting steady seepage uses the first row, and the storm's rate applies from the first time
+step on (a repeated time is a [step](#time-series)).
 
 ## Outputs {#outputs}
 

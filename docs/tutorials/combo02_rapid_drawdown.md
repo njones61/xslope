@@ -403,8 +403,8 @@ boundary conditions. Switch the mode strip to **Seepage** (`Ctrl+2`) and click
 **Seep BC** in the Inputs dock. The editor has two tabs.
 
 **Set 1** is the ordinary boundary set: it describes the dam under the full
-reservoir. Press **Add head** twice, then select the **Exit face** entry already
-in the list.
+reservoir. Press **Add boundary** three times: two heads, then an exit face (set
+its **Type:** to `exit face`).
 
 *Head 1 — the reservoir*, at **Head value (ft)** `160`, along the upstream
 foreshore and up the submerged part of the face:
@@ -422,7 +422,7 @@ foreshore and up the submerged part of the face:
 | 550 | 100 |
 | 750 | 100 |
 
-*Exit face*, over the whole downstream slope, from the crest to the tailwater:
+*Exit face 1*, over the whole downstream slope, from the crest to the tailwater:
 
 | x | y |
 | :---: | :---: |
@@ -435,8 +435,8 @@ The three boundary types and the no-flow default are worked through in
 **Set 2 (rapid drawdown)** is a second, independent boundary set on the same
 section. Its job is to describe the dam under the drawn-down pool, so that a
 second steady solve can be made from it. It is the same three entries Set 1
-has, with the reservoir 50 ft lower. Press **Add head** twice, then select the
-**Exit face** entry already in the list:
+has, with the reservoir 50 ft lower. Press **Add boundary** three times: two
+heads, then an exit face:
 
 ![Set 2, the drawn-down boundary set](images/combo02_studio_seep_bc2.png)
 
@@ -456,7 +456,7 @@ foreshore and up the face as far as the lowered pool wets it:
 | 550 | 100 |
 | 750 | 100 |
 
-*Exit face*, over the whole downstream slope, unchanged:
+*Exit face 1*, over the whole downstream slope, unchanged:
 
 | x | y |
 | :---: | :---: |
@@ -615,8 +615,8 @@ including the stage 2 time the drawdown reads its second field at, so Set 2 is
 not needed and the transient route does not use it.
 
 Click **Seep BC** and open the **Set 2 (rapid drawdown)** tab. With the top entry
-selected, click **Remove head** twice, which takes out both heads. Select **Exit
-face**, select its rows and click **Remove selected**. Click **OK**. Set 1 is
+selected, click **Remove boundary** three times, which takes out both heads and
+the exit face. Click **OK**. Set 1 is
 untouched: it holds the reservoir boundary the schedule drives, and the transient run
 starts from its steady solution.
 

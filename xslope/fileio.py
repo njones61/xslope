@@ -1138,7 +1138,7 @@ def ensure_reinforce_pullout(slope_data):
 
 # Highest input-template version this build can read. Bump together with the
 # template (docs/inputs/input_template.xlsx, main!D5) and its reader support.
-SUPPORTED_TEMPLATE_VERSION = 28
+SUPPORTED_TEMPLATE_VERSION = 29
 
 # The template version that inserted the 1D element size cell at main!D20, pushing
 # every main-sheet run option below it down one row. Files at or above it are read
@@ -1261,35 +1261,54 @@ SEARCH_WINDOW_KEYS = (
 )
 
 
-def _read_seep_bc_sheet(seep_df, sheet_name):
-    """Parse one ``seep bc`` sheet into specified heads, fluxes, and the exit face.
+# The template version whose seep bc sheets are ten boundary tables of one kind, each
+# with its own type (head, reservoir, flux or exit face), from B/C across to AC/AD.
+# Before it the exit face had a table of its own in B/C and at most five head or flux
+# tables followed it, from E/F.
+_SEEP_BC_TYPED_TEMPLATE_VERSION = 29
+_SEEP_BC_TABLES = 10          # boundary tables per seep bc sheet (v29 on)
+_SEEP_BC_TABLES_OLD = 5       # head/flux tables per sheet before v29
+_SEEP_BC_EXIT_TYPE = "exit face"
 
-    Layout (v15): exit face in B/C from row 5 down; then up to 5 BC blocks in
-    E/F, H/I, K/L, N/O, Q/R. Row 3 of a block holds the TYPE cell (x column) and
-    the VALUE (y column); coordinates start at row 5. Every block is read: one
-    with neither a value nor a point is empty and skipped, and one with points
-    but a blank VALUE cell is kept with the value ``None`` -- a half-filled block
-    a file saved mid-edit can carry. Preflight's ``seep.bc_value_missing`` names
-    it for the runs that read it. (A blank value once ended the scan, which
-    silently dropped that block and every block after it.)
 
-    Backward compatibility: templates v14 and earlier put the literal label
-    "Head:" in the type cell, so a block is a flux BC only when the type text
-    starts with "flux" — every older file therefore still loads as a head BC.
+def _read_seep_bc_sheet(seep_df, sheet_name, template_version=SUPPORTED_TEMPLATE_VERSION):
+    """Parse one ``seep bc`` sheet into specified heads, fluxes, and the exit faces.
 
-    Head type (v18): a head block carries a ``kind`` — "reservoir" when the type
-    cell text starts with "reservoir" (a node is held at the level while
-    submerged, is a seepage-exit face once the level falls back below it, and is
-    no-flow until the water first reaches it), else "head" (a plain Dirichlet held
-    at the value at every node of the polyline, at all times). A blank or legacy
-    "Head:" type cell reads as "head".
+    Layout (v29 on): ten boundary tables, B/C, E/F, ... AC/AD. Row 3 of a table holds
+    its TYPE cell (x column: head, reservoir, flux or exit face) and its VALUE (y
+    column; an exit face takes none). Its points start at row 5 and run to the first
+    blank row. Each table is one boundary, so a set may have several exit faces, one
+    per table, and an exit face may be a single point (a seepage face one node long).
 
-    Value cells (v18): a block's VALUE cell may hold either a number (a constant
-    head/flux, as always) or a string naming a ``tseep`` time series (a
-    time-varying BC). This reader keeps whichever it finds — a numeric string is
-    coerced to float, anything else is kept as the trimmed series-name string.
-    A name the tseep sheet does not define is kept too; preflight's
-    ``seep.series_undefined`` names it when a seepage analysis is checked.
+    Layout (v15 to v28): the exit face in B/C from row 5 down; then up to 5 head or
+    flux tables in E/F, H/I, K/L, N/O, Q/R, typed and valued as above.
+
+    Every table is read: one with neither a value nor a point is empty and skipped,
+    and one with points but a blank VALUE cell is kept with the value ``None`` -- a
+    half-filled table a file saved mid-edit can carry. Preflight's
+    ``seep.bc_value_missing`` names it for the runs that read it. (A blank value once
+    ended the scan, which silently dropped that table and every one after it.)
+
+    Backward compatibility: templates v14 and earlier put the literal label "Head:"
+    in the type cell, so a table is a flux only when the type text starts with
+    "flux" -- every older file therefore still loads as a head.
+
+    Head type (v18): a head carries a ``kind`` -- "reservoir" when the type cell text
+    starts with "reservoir" (a node is held at the level while submerged, is a
+    seepage-exit face once the level falls back below it, and is no-flow until the
+    water first reaches it), else "head" (a plain Dirichlet held at the value at every
+    node of the polyline, at all times). A blank or legacy "Head:" type cell reads as
+    "head".
+
+    Value cells (v18): a table's VALUE cell may hold either a number (a constant
+    head/flux, as always) or a string naming a ``tseep`` time series (a time-varying
+    boundary). This reader keeps whichever it finds -- a numeric string is coerced to
+    float, anything else is kept as the trimmed series-name string. A name the tseep
+    sheet does not define is kept too; preflight's ``seep.series_undefined`` names it
+    when a seepage analysis is checked.
+
+    ``exit_face`` is one list of points for one exit face, as it always was, and a
+    list of exit faces for several (``seep.exit_faces`` reads either).
     """
     bc = {"specified_heads": [], "specified_fluxes": [], "exit_face": []}
 
@@ -1303,77 +1322,67 @@ def _read_seep_bc_sheet(seep_df, sheet_name):
         except (TypeError, ValueError):
             return str(v).strip() or None
 
-    def _read_pieces(x_col, y_col, start_row=4):
-        """A coordinate table's pieces, in order. One blank row separates two
-        pieces; two blank rows in a row end the table. A piece may be a single
-        point."""
-        pieces, cur, blanks = [], [], 0
+    def _read_coords(x_col, y_col, start_row=4):
+        """A table's points, from row 5 to the first blank row."""
+        coords = []
         row = start_row
         while row < seep_df.shape[0]:
             try:
                 x_val = seep_df.iloc[row, x_col]
                 y_val = seep_df.iloc[row, y_col]
                 if pd.isna(x_val):
-                    blanks += 1
-                    if cur:
-                        pieces.append(cur)
-                        cur = []
-                    if blanks >= 2:
-                        break
-                else:
-                    blanks = 0
-                    if pd.notna(y_val):
-                        cur.append((float(x_val), float(y_val)))
+                    break
+                if pd.notna(y_val):
+                    coords.append((float(x_val), float(y_val)))
             except Exception:
                 break
             row += 1
-        if cur:
-            pieces.append(cur)
-        return pieces
+        return coords
 
-    # The exit face is one list of points when the table holds one piece, as it
-    # always did, and a list of pieces when blank rows split it into several
-    # (seep.exit_face_pieces reads either).
-    _exit = _read_pieces(1, 2)
-    bc["exit_face"] = _exit[0] if len(_exit) == 1 else _exit
+    exits = []
+    typed = template_version >= _SEEP_BC_TYPED_TEMPLATE_VERSION
+    if typed:
+        col = 1        # column B: every table is typed
+    else:
+        face = _read_coords(1, 2)
+        if face:
+            exits.append(face)
+        col = 4        # column E: the head/flux tables after the exit face's own
 
     type_row = 2  # Excel row 3 (0-indexed)
-    col = 4       # column E
     while col + 1 < seep_df.shape[1]:
         if seep_df.shape[0] <= type_row:
             break
         value = _bc_value(seep_df.iloc[type_row, col + 1])
-        pieces = _read_pieces(col, col + 1)
-        if value is None and not pieces:
-            col += 3   # an empty block: the template's preset Type cell alone
+        coords = _read_coords(col, col + 1)
+        if value is None and not coords:
+            col += 3   # an empty table: the template's preset Type cell alone
             continue
 
         type_cell = seep_df.iloc[type_row, col]
         type_text = str(type_cell).strip().lower() if pd.notna(type_cell) else ""
-        is_flux = type_text.startswith("flux")
-        # v18: two Dirichlet head types share the head block layout. "reservoir": a
-        # node is held at the level while submerged, becomes a seepage-exit face
-        # once the level falls back below it, and is no-flow until the water first
-        # reaches it. Anything else that is not a flux — "head", the legacy "Head:"
-        # label, or a blank type cell — is a plain Dirichlet head held at the value
-        # at every node of the polyline.
-        is_reservoir = type_text.startswith("reservoir")
-
-        # Each piece of the table (blank rows split it, as on the exit face) is a
-        # boundary of its own, with the table's type and value.
-        if is_flux:
+        if typed and type_text.startswith("exit"):
+            # An exit face has no value; its points are the whole of it.
+            if coords:
+                exits.append(coords)
+        elif type_text.startswith("flux"):
             # A flux polyline with fewer than two points binds no mesh edge. It is
             # kept as entered; preflight's seep.bc_polyline_too_short names it.
-            for coords in (pieces or [[]]):
-                bc["specified_fluxes"].append({"flux": value, "coords": coords})
-        else:
-            kind = "reservoir" if is_reservoir else "head"
-            for coords in pieces:
-                bc["specified_heads"].append(
-                    {"head": value, "coords": coords, "kind": kind})
+            bc["specified_fluxes"].append({"flux": value, "coords": coords})
+        elif coords:
+            # v18: two Dirichlet head types share the table layout. "reservoir": a
+            # node is held at the level while submerged, becomes a seepage-exit face
+            # once the level falls back below it, and is no-flow until the water
+            # first reaches it. Anything else that is not a flux -- "head", the
+            # legacy "Head:" label, or a blank type cell -- is a plain Dirichlet head
+            # held at the value at every node of the polyline.
+            kind = "reservoir" if type_text.startswith("reservoir") else "head"
+            bc["specified_heads"].append(
+                {"head": value, "coords": coords, "kind": kind})
 
-        col += 3  # E -> H -> K -> ...
+        col += 3  # B -> E -> H -> ...
 
+    bc["exit_face"] = exits[0] if len(exits) == 1 else exits
     return bc
 
 
@@ -3040,9 +3049,11 @@ def load_slope_data(filepath, dest=None, overwrite=False):
 
 
     # === SEEPAGE ANALYSIS BOUNDARY CONDITIONS ===
-    seepage_bc = _read_seep_bc_sheet(xls.parse('seep bc', header=None), 'seep bc')
+    seepage_bc = _read_seep_bc_sheet(xls.parse('seep bc', header=None), 'seep bc',
+                                     template_version=_tv)
     try:
-        seepage_bc2 = _read_seep_bc_sheet(xls.parse('seep bc (2)', header=None), 'seep bc (2)')
+        seepage_bc2 = _read_seep_bc_sheet(xls.parse('seep bc (2)', header=None),
+                                          'seep bc (2)', template_version=_tv)
     except (ValueError, KeyError):
         # Sheet absent (older workbook) -> no second BC set.
         seepage_bc2 = {"specified_heads": [], "specified_fluxes": [], "exit_face": []}
@@ -4224,43 +4235,68 @@ def _save_slope_data_into(slope_data, filepath, template, _final_path):
         updates['lloads'] = lloads_u
 
     # === seep bc / seep bc (2) ===
-    def _seep_updates(bc):
+    def _seep_updates(bc, sheet):
+        """The cells for one boundary set. From v29 every boundary is a table of its
+        own, typed head, reservoir, flux or exit face, from B/C across: heads first,
+        then fluxes, then exit faces. Before v29 the exit face has its own table in
+        B/C and the heads and fluxes follow from E/F. A set with more boundaries than
+        the sheet has tables is refused, never written past the last table."""
+        from .seep import exit_faces
         u = {}
-        # The exit face's pieces down B/C, one blank row between two of them.
-        from .seep import exit_face_pieces
-        row = 5
-        for piece in exit_face_pieces(bc):
-            for x, y in piece:
-                u[cell_ref(row, 2)] = _f(x)                   # B
-                u[cell_ref(row, 3)] = _f(y)                   # C
-                row += 1
-            row += 1
-        # A head block's type cell is its kind ("head" or "reservoir"); default
-        # "head" so a dict without an explicit kind writes the plain-Dirichlet type.
-        blocks = [(b.get('kind', 'head'), b['head'], b['coords'])
+        # A head's type cell is its kind ("head" or "reservoir"); default "head" so a
+        # dict without an explicit kind writes the plain-Dirichlet type.
+        tables = [(b.get('kind', 'head'), b['head'], b['coords'])
                   for b in bc.get('specified_heads') or []]
-        blocks += [('flux', b['flux'], b['coords'])
+        tables += [('flux', b['flux'], b['coords'])
                    for b in bc.get('specified_fluxes') or []]
-        for k, (kind, value, coords) in enumerate(blocks):
-            x_col = 5 + k * 3                                 # E, H, K, ...
+        exits = exit_faces(bc)
+        if _dest_version >= _SEEP_BC_TYPED_TEMPLATE_VERSION:
+            tables += [(_SEEP_BC_EXIT_TYPE, None, face) for face in exits]
+            if len(tables) > _SEEP_BC_TABLES:
+                raise ValueError(
+                    f"The '{sheet}' sheet holds {_SEEP_BC_TABLES} boundaries; this "
+                    f"model has {len(tables)} there (heads, fluxes and exit faces "
+                    f"together). Combine or remove some before saving.")
+            first_col = 2                                     # B
+        else:
+            if len(exits) > 1:
+                raise ValueError(
+                    f"Template version {_dest_version} has one exit face table on "
+                    f"the '{sheet}' sheet; this model has {len(exits)} exit faces "
+                    f"there. Save to template version "
+                    f"{_SEEP_BC_TYPED_TEMPLATE_VERSION} or later.")
+            if len(tables) > _SEEP_BC_TABLES_OLD:
+                raise ValueError(
+                    f"Template version {_dest_version} holds "
+                    f"{_SEEP_BC_TABLES_OLD} head or flux boundaries on the "
+                    f"'{sheet}' sheet; this model has {len(tables)} there. Save to "
+                    f"template version {_SEEP_BC_TYPED_TEMPLATE_VERSION} or later, "
+                    f"which holds {_SEEP_BC_TABLES}.")
+            for i, (x, y) in enumerate(exits[0] if exits else []):
+                u[cell_ref(5 + i, 2)] = _f(x)                 # B
+                u[cell_ref(5 + i, 3)] = _f(y)                 # C
+            first_col = 5                                     # E
+        for k, (kind, value, coords) in enumerate(tables):
+            x_col = first_col + k * 3                         # B (or E), then every third
             y_col = x_col + 1
-            u[cell_ref(3, x_col)] = kind                      # type cell (head/reservoir/flux)
-            # v18: a string value is a tseep series name (time-varying BC) -- written
-            # verbatim; a number is a constant head/flux. A blank value (a block
-            # still being filled in) stays a blank cell, so the block reopens as it
-            # was saved and preflight's seep.bc_value_missing still names it.
+            u[cell_ref(3, x_col)] = kind                      # the type cell
+            # v18: a string value is a tseep series name (time-varying boundary) --
+            # written verbatim; a number is a constant head/flux. A blank value (a
+            # table still being filled in) stays a blank cell, so the table reopens
+            # as it was saved and preflight's seep.bc_value_missing still names it.
+            # An exit face has no value.
             if isinstance(value, str):
                 u[cell_ref(3, y_col)] = value
-            elif not _isnan(value):
+            elif value is not None and not _isnan(value):
                 u[cell_ref(3, y_col)] = _f(value)
             for i, (x, y) in enumerate(coords):
                 u[cell_ref(5 + i, x_col)] = _f(x)
                 u[cell_ref(5 + i, y_col)] = _f(y)
         return u
-    s1 = _seep_updates(slope_data.get('seepage_bc') or {})
+    s1 = _seep_updates(slope_data.get('seepage_bc') or {}, 'seep bc')
     if s1:
         updates['seep bc'] = s1
-    s2 = _seep_updates(slope_data.get('seepage_bc2') or {})
+    s2 = _seep_updates(slope_data.get('seepage_bc2') or {}, 'seep bc (2)')
     if s2:
         updates['seep bc (2)'] = s2
 
@@ -4269,7 +4305,7 @@ def _save_slope_data_into(slope_data, filepath, template, _final_path):
     # actually has the sheet (an older template has no place to put it). The layout
     # mirrors the parser (cell_map §3): time axis down column B, named series across
     # C.., controls in column J, save_times vertical under a column-J header whose row
-    # depends on the DESTINATION version (J10 through v21, J11 from v22).
+    # depends on the DESTINATION version (J10 through v21, J11 v22-v28, J12 from v29).
     tseep = slope_data.get('tseep')
     if tseep and 'tseep' in _dest_sheets:
         tu = {'B2': 'time'}

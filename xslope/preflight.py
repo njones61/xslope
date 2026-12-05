@@ -1209,10 +1209,10 @@ class _Ctx:
     def bc_counts(self, which=1):
         """``(n_heads, n_fluxes, n_exit_points)`` for a boundary-condition set."""
         bc = self.sd.get("seepage_bc" if which == 1 else "seepage_bc2") or {}
-        from .seep import exit_face_pieces
+        from .seep import exit_faces
         return (len(bc.get("specified_heads") or []),
                 len(bc.get("specified_fluxes") or []),
-                sum(len(p) for p in exit_face_pieces(bc)))
+                sum(len(p) for p in exit_faces(bc)))
 
     @property
     def unconfined(self):
@@ -3824,8 +3824,8 @@ def _seep_no_gradient(ctx):
     # gradient (the corpus's dam-with-a-seepage-face cases). An exit face that
     # sits entirely above every specified head drains nothing and rescues
     # nothing.
-    from .seep import exit_face_pieces
-    exit_face = [pt for piece in exit_face_pieces(bc) for pt in piece]
+    from .seep import exit_faces
+    exit_face = [pt for piece in exit_faces(bc) for pt in piece]
     finite_heads = [float(b.get("head")) for b in heads if _finite(b.get("head"))]
     if exit_face and finite_heads:
         try:
@@ -3849,7 +3849,7 @@ def _seep_no_gradient(ctx):
 
 
 @rule("seep.bc_polyline_too_short", ERROR, ("seep",),
-      "A flux line needs two points; a head or an exit-face piece given as one "
+      "A flux line needs two points; a head or an exit face given as one "
       "point needs a node there.")
 def _seep_bc_short(ctx):
     """A specified HEAD may be a single point: the mesher puts a node there
@@ -3923,11 +3923,11 @@ def _seep_bc_short(ctx):
             if why:
                 out.append(f"Specified flux #{n + 1}{set_name} {why}, so it has no "
                            f"length to carry a flux {where}.")
-        from .seep import exit_face_pieces
-        pieces = exit_face_pieces(bc)
+        from .seep import exit_faces
+        pieces = exit_faces(bc)
         for n, piece in enumerate(pieces):
             name = ("The exit face" if len(pieces) == 1
-                    else f"Piece {n + 1} of the exit face") + set_name
+                    else f"Exit face #{n + 1}") + set_name
             msg = holds_nothing(piece, name, where)
             if msg:
                 out.append(msg)
@@ -4991,10 +4991,10 @@ def _seep_bc_off_boundary(ctx):
                  for n, b in enumerate(bc.get("specified_heads") or [])]
         lines += [(f"Specified flux #{n + 1}", _coords(b.get("coords")))
                   for n, b in enumerate(bc.get("specified_fluxes") or [])]
-        from .seep import exit_face_pieces
-        _pieces = exit_face_pieces(bc)
+        from .seep import exit_faces
+        _pieces = exit_faces(bc)
         lines += [("The exit face" if len(_pieces) == 1
-                   else f"Piece {k + 1} of the exit face", _coords(piece))
+                   else f"Exit face #{k + 1}", _coords(piece))
                   for k, piece in enumerate(_pieces)]
         for name, c in lines:
             if not all(math.isfinite(v) for q in c for v in q):
@@ -5120,8 +5120,8 @@ def _head_line_above_water(ctx):
         # no material carrying an unsaturated law (see seep_flow_regime). A
         # transient march (set 1 of a model with a tseep sheet) is variably
         # saturated always.
-        from .seep import exit_face_pieces
-        unconfined = (bool(exit_face_pieces(bc))
+        from .seep import exit_faces
+        unconfined = (bool(exit_faces(bc))
                       or any(str(h.get("kind") or "").strip().lower() == "reservoir"
                              for h in heads)
                       or has_law

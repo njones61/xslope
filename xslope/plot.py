@@ -1953,8 +1953,8 @@ def plot_seepage_bc_lines(ax, slope_data, style=None):
         """
         specified_heads = seepage_bc.get("specified_heads") or []
         specified_fluxes = seepage_bc.get("specified_fluxes") or []
-        from .seep import exit_face_pieces
-        exit_pieces = exit_face_pieces(seepage_bc)
+        from .seep import exit_faces
+        exit_pieces = exit_faces(seepage_bc)
 
         # Each distinct legend label is emitted once (robust to block ordering:
         # a reservoir block ahead of a head block must not suppress the head label).

@@ -2951,7 +2951,7 @@ def _fe_groundwater(d, used, materials, polygons, domain_polygon, len_m,
     from .seep import _eval_series
     from .seep import exit_face_value
     from .seep_import import (boundary_line, boundary_tolerance, edge_runs,
-                              exit_face_pieces_from_runs, point_runs, series_table,
+                              exit_faces_from_runs, point_runs, series_table,
                               station)
     gw = d.get("groundwater") or {}
     setup = gw.get("setup") or {}
@@ -3231,7 +3231,7 @@ def _fe_groundwater(d, used, materials, polygons, domain_polygon, len_m,
         else:
             off_boundary += 1
     exit_runs = edge_runs(ring, exit_edges)
-    exit_pieces = exit_face_pieces_from_runs(ring, exit_runs, gap_is_held)
+    exit_pieces = exit_faces_from_runs(ring, exit_runs, gap_is_held)
     # A seepage face at a node with no face edge (Slide2 hands these over as
     # ``exit_points``): a piece of the exit face one point long.
     for pt in gw.get("exit_points") or []:
@@ -3252,9 +3252,8 @@ def _fe_groundwater(d, used, materials, polygons, domain_polygon, len_m,
                        else ""))
     if exit_coords:
         face = face_word or f"{prog}'s seepage face, 'unknown seepage'"
-        what.append(f"an exit face ({face}"
-                    + (f", in {len(exit_pieces)} pieces" if len(exit_pieces) > 1
-                       else "") + ")")
+        what.append((f"{len(exit_pieces)} exit faces" if len(exit_pieces) > 1
+                     else "an exit face") + f" ({face})")
     notes.append(
         f"{prog}'s {'transient' if transient else 'steady'} finite element groundwater "
         f"analysis came across as an XSLOPE seepage model: "
@@ -3415,8 +3414,8 @@ def _price_from_seepage(loads, levels, domain_polygon, tseep, exit_face=()):
     tol = boundary_tolerance(domain_polygon)
     out, priced, dry, partial, unheld, on_face, notes, loud = ([], [], [], [], [], [],
                                                                [], [])
-    from .seep import exit_face_pieces
-    lines = [LineString(c) for c in exit_face_pieces(exit_face) if len(c) > 1]
+    from .seep import exit_faces
+    lines = [LineString(c) for c in exit_faces(exit_face) if len(c) > 1]
     face = unary_union([ln.buffer(tol) for ln in lines]) if lines else None
     when = (f" at t = {tseep['stability_time']:g}, the instant the stability analysis "
             f"reads" if tseep else "")

@@ -335,14 +335,27 @@ def read_gsz(path):
                 # one point on the circle.
                 if (_text(r, "IsFloating", "") or "").lower() == "true":
                     gfloating[int(_text(r, "ID"))] = _text(r, "Kind", "") or "Floating"
+        gthick = {}
         for ln in g.findall("./Lines/Line"):
             p1, p2 = _text(ln, "PointID1"), _text(ln, "PointID2")
             if p1 and p2:
                 gglines[int(_text(ln, "ID"))] = (int(p1), int(p2))
+                # The thickness SEEP/W meshes an interface on each side of the line
+                # (<CWSide MeshThickness>, <CCWSide ...>), where it meshes one.
+                sides = []
+                for tag in ("CWSide", "CCWSide"):
+                    el = ln.find(tag)
+                    try:
+                        sides.append(float(el.get("MeshThickness"))
+                                     if el is not None else None)
+                    except (TypeError, ValueError):
+                        sides.append(None)
+                if any(t is not None for t in sides):
+                    gthick[int(_text(ln, "ID"))] = tuple(sides)
         # <Settings><Kind> is '3D' (or Axisymmetric, Plan, ...) for anything but the
         # plane-strain section a 2D analysis uses, which writes no Kind.
         geometries[gidx] = {"points": gpoints, "regions": gregions, "lines": gglines,
-                            "floating": gfloating,
+                            "floating": gfloating, "line_thickness": gthick,
                             "kind": _text(g, "Settings/Kind", "") or ""}
 
     # Flat, merged views for any caller that reads gsz["points"]/["regions"]/["lines"]
@@ -494,7 +507,7 @@ def read_gsz(path):
     # Region -> material is defined PER ANALYSIS, in <Contexts>, not on the region.
     # The same geometry can therefore carry different soils in different analyses.
     # Hydraulic BCs are attached the same way, keyed by geometry item.
-    contexts, hyd_bcs, context_tags = {}, {}, {}
+    contexts, hyd_bcs, context_tags, line_sides, barriers = {}, {}, {}, {}, {}
     for c in root.findall("./Contexts/Context"):
         aid = int(_text(c, "AnalysisID"))
         # What else the analysis hangs on its geometry, by tag, with how many items:
@@ -508,6 +521,19 @@ def read_gsz(path):
             if m and gum.get("Entry"):
                 assign[int(m.group(1))] = int(gum.get("Entry"))
         contexts[aid] = assign
+        # The material SEEP/W puts on each side of a line, as an interface: line ID ->
+        # material ID, for its clockwise side (the right-hand side going from the
+        # line's first point to its second) and its counterclockwise side.
+        line_sides[aid] = {
+            side: {int(e.get("ID")): int(e.get("UsesID"))
+                   for e in c.findall(f"./{tag}s/{tag}")
+                   if (e.get("ID") or "").isdigit() and (e.get("UsesID") or "").isdigit()}
+            for side, tag in (("cw", "CWLineSideUsesMaterial"),
+                              ("ccw", "CCWLineSideUsesMaterial"))}
+        # The lines that hold an impervious barrier.
+        barriers[aid] = sorted(
+            int(m.group(1)) for e in c.findall("./GeometryUsesWaterIBs/GeometryUsesWaterIB")
+            for m in [re.match(r"Lines-(\d+)$", e.get("ID", ""))] if m)
         applied = []
         for g in c.findall("./GeometryUsesHydraulicBCs/GeometryUsesHydraulicBC"):
             gid, entry = g.get("ID", ""), g.get("Entry")
@@ -791,6 +817,7 @@ def read_gsz(path):
         "stability": stability, "kfns": kfns, "mfns": mfns, "sfns": sfns,
         "fn3ds": fn3ds, "bcs": bcs, "vwcfns": vwcfns, "boundfns": boundfns,
         "hyd_bcs": hyd_bcs, "context_tags": context_tags,
+        "line_sides": line_sides, "barriers": barriers,
         "reinforcements": reinforcements,
         "unit_system": unit_system, "design_factors": design_factors,
     }
@@ -3416,6 +3443,13 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
                              "mat_id": mat_index[mid]})
     if not polygons:
         raise ValueError("This analysis has no material regions to import.")
+    # SEEP/W's impervious barriers and interface materials, as thin zones of their
+    # own seepage properties in the soil they cross (Norm 898b). Cut here, before
+    # anything reads the zones, so SEEP/W's own mesh and XSLOPE's both see them.
+    thin_notes = []
+    if seepw is not None:
+        thin_notes = _seepw_thin_zones(gsz, seepw, geom, polygons, materials)
+        caveats.extend(thin_notes)
 
     # S=f(depth) measures depth from the top of the material's own layer, column by
     # column; cp measures it from one elevation. They agree when that top is level.
@@ -3796,7 +3830,7 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
     if seepw is not None:
         seepw_built, seepw_attach = _seepw_import(
             gsz, analysis, seepw, geom, assign, mat_index, materials, domain_polygon,
-            gamma_water, seep, step, caveats)
+            gamma_water, seep, step, caveats, thin_zones=bool(thin_notes))
         if seepw_attach is not None:
             seepw_attach(slope_data)
 
@@ -4518,6 +4552,8 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
     # Unit sanity cross-checks (gamma_water vs the declared system, material gammas,
     # E magnitude) as caveats -- warnings, never errors (units plan phase 2, sec 2e).
     caveats.extend(units_check(slope_data))
+    for m in materials:
+        m.pop("_thin", None)
     return slope_data, caveats
 
 
@@ -5784,6 +5820,11 @@ def seepw_model(gsz, seep_analysis, geom, assign, mat_index, materials,
 
     for h in heads + fluxes:
         h.pop("_src", None)
+    # SEEP/W states a condition line by line (often edge by edge): same-value lines
+    # that meet end to end become one, the same condition in one seep bc table.
+    from .seep_import import join_boundaries
+    heads = join_boundaries(heads, "head", tol)
+    fluxes = join_boundaries(fluxes, "flux", tol)
     from .seep import exit_face_value
     seepage_bc = {"specified_heads": heads, "specified_fluxes": fluxes,
                   "exit_face": exit_face_value(exit_pieces)}
@@ -5797,8 +5838,17 @@ def seepw_model(gsz, seep_analysis, geom, assign, mat_index, materials,
         if sm is None or mid not in mat_index:
             continue
         by_mat.setdefault(mat_index[mid], []).append(sm)
+    # A thin zone standing for an interface takes the interface material's seepage
+    # properties; one standing for a barrier, or for an interface with no seepage
+    # model, those of the soil it lies in with a near-zero conductivity, set below.
+    thin = {i: m["_thin"] for i, m in enumerate(materials) if m.get("_thin")}
+    for i, th in thin.items():
+        if th["src"] is not None:
+            by_mat[i] = [th["src"]]
     curves, held, shapes = [], [], []
     for i, mat in enumerate(materials):
+        if i in thin and thin[i]["src"] is None:
+            continue
         sms = by_mat.get(i) or []
         if not sms:
             notes.append((f"material '{mat['name']}' lies on no region of SEEP/W's "
@@ -5848,6 +5898,17 @@ def seepw_model(gsz, seep_analysis, geom, assign, mat_index, materials,
                           f"transient run needs one. Set Ss before running the "
                           f"seepage", True))
 
+    ks = [k for i, m in enumerate(materials) if i not in thin
+          for k in (m.get("k1"), m.get("k2")) if k is not None and k > 0]
+    for i, th in thin.items():
+        mat = materials[i]
+        if th["src"] is None:
+            base = materials[th["base"]]
+            mat.update({k: base.get(k) for k in _HYD_KEYS})
+            k_null = THIN_ZONE_K_FRAC * min(ks) if ks else None
+            mat.update(k1=k_null, k2=k_null)
+        mat.pop("_thin", None)
+
     # --- the time schedule ---------------------------------------------------------
     tseep = None
     if transient:
@@ -5884,9 +5945,8 @@ def seepw_model(gsz, seep_analysis, geom, assign, mat_index, materials,
         what.append(f"{len(fluxes)} flux boundar{'y' if len(fluxes) == 1 else 'ies'}"
                     + (f" ({n_fseries} following a time series)" if n_fseries else ""))
     if exit_coords:
-        what.append("an exit face (SEEP/W's potential seepage face"
-                    + (f", in {len(exit_pieces)} pieces" if len(exit_pieces) > 1
-                       else "") + ")")
+        what.append((f"{len(exit_pieces)} exit faces" if len(exit_pieces) > 1
+                     else "an exit face") + " (SEEP/W's potential seepage face)")
     summary = (f"SEEP/W's {'transient' if transient else 'steady-state'} analysis "
                f"'{name}' came across as an XSLOPE seepage model: "
                + (", ".join(what[:-1]) + " and " + what[-1] if len(what) > 1 else
@@ -5945,11 +6005,12 @@ def seepw_model(gsz, seep_analysis, geom, assign, mat_index, materials,
                       f"the boundaries following {', '.join(repr(d) for d in dropped_series)} "
                       f"were NOT imported", True))
     tags = gsz.get("context_tags", {}).get(seep_analysis["id"], {})
-    if tags.get("GeometryUsesWaterIBs"):
+    if tags.get("GeometryUsesWaterIBs") and not thin:
         notes.append((f"SEEP/W's analysis has {tags['GeometryUsesWaterIBs']} impervious "
                       f"barrier(s) inside the model. XSLOPE's seepage has no internal "
                       f"barrier, so water passes there; they were NOT imported", True))
-    if tags.get("CWLineSideUsesMaterials") or tags.get("CCWLineSideUsesMaterials"):
+    if (tags.get("CWLineSideUsesMaterials") or tags.get("CCWLineSideUsesMaterials")) \
+            and not thin:
         n = (tags.get("CWLineSideUsesMaterials", 0)
              + tags.get("CCWLineSideUsesMaterials", 0))
         notes.append((f"SEEP/W puts interface materials on {n} side(s) of lines (thin "
@@ -6056,7 +6117,12 @@ def _seepw_initial_words(gsz, seep_analysis, materials_used, gamma_water,
             words.append(f"SEEP/W caps the suction above its starting water table at "
                          f"{caps[0]:g}, which XSLOPE's hydrostatic start does not, so "
                          f"XSLOPE's slope starts drier wherever it is more than "
-                         f"{caps[0] / gamma_water:.3g} above the water table")
+                         f"{caps[0] / gamma_water:.3g} above the water table. Water "
+                         f"entering at the surface wets a drier slope more slowly, so "
+                         f"while it wets XSLOPE's factor of safety can come out higher "
+                         f"than SEEP/W's. A small inflow on the ground surface at "
+                         f"t = 0, such as the long-term average infiltration, gives a "
+                         f"wetter start, as SEEP/W's own documentation recommends")
     elif (w.get("initial") or "") == "InitialPiezoSurface":
         lines = [ln for ln in w.get("initial_piezo") or [] if ln]
         where = ("; ".join(" to ".join(f"({x:.4g}, {y:.4g})" for x, y in (ln[0], ln[-1]))
@@ -6129,8 +6195,180 @@ def _seepw_stability_time(gsz, analysis, seepw, seep, caveats):
     return None
 
 
+#: The conductivity of a thin zone that stands for an impervious barrier, or for an
+#: interface SEEP/W gives a material with no seepage model (SEEP/W leaves those
+#: elements out, so no water crosses them), as a fraction of the lowest conductivity
+#: in the model.
+THIN_ZONE_K_FRAC = 1e-6
+#: The thickness of a barrier's thin zone, which SEEP/W draws with none, as a fraction
+#: of the larger dimension of the model.
+THIN_ZONE_BARRIER_FRAC = 2e-3
+#: An XSLOPE material's seepage fields. A thin zone takes these from its interface
+#: material (or a near-zero conductivity), and every other field from the soil it lies in.
+_HYD_KEYS = ("k1", "k2", "alpha", "unsat", "kr0", "h0", "vg_a", "vg_n", "vg_l", "Ss",
+             "Sy")
+
+
+def _seepw_null(src):
+    """True for a SEEP/W material with no seepage model, whose elements SEEP/W leaves
+    out of the solve, so that no water crosses them."""
+    if src is None:
+        return True
+    model = (src.get("seep_model") or "").strip().lower()
+    return model in ("", "none") and not (src.get("hydraulic") or {})
+
+
+def _seepw_thin_zones(gsz, seepw, geom, polygons, materials):
+    """SEEP/W's impervious barriers and interface materials as thin zones (Norm 898b).
+
+    An interface material on a side of a line becomes a strip along that side, as
+    thick as SEEP/W meshes it there (the line's MeshThickness on that side), with the
+    interface material's seepage properties; one with no seepage model, whose
+    elements SEEP/W leaves out, has a conductivity THIN_ZONE_K_FRAC of the lowest in
+    the model. A barrier, which SEEP/W draws with no thickness, becomes a strip
+    centered on its line, THIN_ZONE_BARRIER_FRAC of the model's larger dimension
+    thick, of that same near-zero conductivity. A strip is cut out of each zone it
+    crosses, and its part in that zone takes a material of its own: the zone's
+    material, strength and unit weight unchanged, with the strip's seepage properties.
+    Where an interface carries the same SEEP/W material as the region beside it, it
+    changes nothing and is not cut. A strip reaching into an earlier one leaves it as
+    it is.
+
+    The SEEP/W side convention: the clockwise side of a line is on the right going
+    from its first point to its second (SEEP/W's own mesh puts the elements of a
+    clockwise interface there). ``polygons`` and ``materials`` are changed in place;
+    each new material carries ``_thin = {'base': index, 'src': SEEP/W material ID or
+    None}`` until :func:`seepw_model` gives it its seepage properties. Returns the
+    notes, plain strings."""
+    from .rs2 import _hole_free_parts
+    aid = seepw["id"]
+    sides = (gsz.get("line_sides") or {}).get(aid) or {}
+    bars = (gsz.get("barriers") or {}).get(aid) or []
+    if not (sides.get("cw") or sides.get("ccw") or bars):
+        return []
+    pts, lines = geom["points"], geom["lines"]
+    thick = geom.get("line_thickness") or {}
+    seep_assign = gsz["contexts"].get(aid, {})
+    region_polys = {}
+    for rid in seep_assign:
+        ring = geom["regions"].get(rid)
+        if ring and all(i in pts for i in ring):
+            poly = Polygon([pts[i] for i in ring])
+            region_polys[rid] = poly if poly.is_valid else poly.buffer(0)
+    whole = unary_union([p["polygon"] for p in polygons])
+    x0, y0, x1, y1 = whole.bounds
+    t_bar = THIN_ZONE_BARRIER_FRAC * max(x1 - x0, y1 - y0)
+    tiny = 1e-9 * whole.area
+
+    def ends(lid):
+        ab = lines.get(lid)
+        if ab is None or ab[0] not in pts or ab[1] not in pts:
+            return None
+        (ax, ay), (bx, by) = pts[ab[0]], pts[ab[1]]
+        length = math.hypot(bx - ax, by - ay)
+        if length <= 0.0:
+            return None
+        # The unit normal toward the line's clockwise (right-hand) side.
+        return (ax, ay), (bx, by), ((by - ay) / length, -(bx - ax) / length)
+
+    strips = []   # (strip, seepage source or None, what, line ID, SEEP/W material, t)
+    for lid in bars:
+        e = ends(lid)
+        if e is None:
+            continue
+        (ax, ay), (bx, by), (nx, ny) = e
+        h = 0.5 * t_bar
+        strips.append((Polygon([(ax - nx * h, ay - ny * h), (bx - nx * h, by - ny * h),
+                                (bx + nx * h, by + ny * h), (ax + nx * h, ay + ny * h)]),
+                       None, "barrier", lid, None, t_bar))
+    for k, side in enumerate(("cw", "ccw")):
+        for lid, mid in sorted((sides.get(side) or {}).items()):
+            e = ends(lid)
+            t = (thick.get(lid) or (None, None))[k]
+            if e is None or not t or t <= 0.0:
+                continue
+            (ax, ay), (bx, by), (nx, ny) = e
+            sgn = 1.0 if side == "cw" else -1.0
+            src = gsz["materials"].get(mid)
+            null = _seepw_null(src)
+            strips.append((Polygon([(ax, ay), (bx, by), (bx + sgn * nx * t, by + sgn * ny * t),
+                                    (ax + sgn * nx * t, ay + sgn * ny * t)]),
+                           None if null else mid, "null" if null else "interface", lid,
+                           mid, t))
+
+    new_mats, made = {}, {}
+    for strip, src, what, lid, mid, t in strips:
+        out, hit = [], False
+        for entry in polygons:
+            poly = entry["polygon"]
+            inter = poly.intersection(strip) if poly.intersects(strip) else None
+            if inter is None or inter.area <= tiny or \
+                    materials[entry["mat_id"]].get("_thin") is not None:
+                out.append(entry)
+                continue
+            if src is not None:
+                rp = inter.representative_point()
+                rid = next((r for r, rpoly in region_polys.items() if rpoly.covers(rp)),
+                           None)
+                if rid is not None and seep_assign.get(rid) == src:
+                    out.append(entry)
+                    continue
+            base = entry["mat_id"]
+            key = (base, src, what == "barrier")
+            if key not in new_mats:
+                m = dict(materials[base])
+                label = ("barrier" if what == "barrier" else
+                         (gsz["materials"].get(mid) or {}).get("name") or "interface")
+                m["name"] = f"{materials[base]['name']} ({label})"
+                m["_thin"] = {"base": base, "src": src}
+                materials.append(m)
+                new_mats[key] = len(materials) - 1
+            for part in _hole_free_parts(poly.difference(strip)):
+                if part.area > tiny:
+                    out.append(dict(entry, polygon=Polygon(part.exterior.coords)))
+            for part in _hole_free_parts(inter):
+                if part.area > tiny:
+                    out.append(dict(entry, polygon=Polygon(part.exterior.coords),
+                                    mat_id=new_mats[key]))
+            hit = True
+        polygons[:] = out
+        if hit:
+            entry = made.setdefault((what, mid), {"lines": set(), "sides": 0, "t": set()})
+            entry["lines"].add(lid)
+            entry["sides"] += 1
+            entry["t"].add(float(f"{t:.6g}"))
+
+    notes = []
+    for (what, mid), e in sorted(made.items(), key=lambda kv: (kv[0][0], kv[0][1] or 0)):
+        n = len(e["lines"])
+        if what == "barrier":
+            notes.append(
+                f"SEEP/W's impervious barrier on {n} line(s) came across as a thin zone "
+                f"{t_bar:.3g} thick centered on each line, with a conductivity a "
+                f"millionth of the lowest in the model. Each part of it keeps the "
+                f"strength and unit weight of the soil it lies in, under a material of "
+                f"its own named '(barrier)'")
+            continue
+        name = (gsz["materials"].get(mid) or {}).get("name") or f"material {mid}"
+        ts = ", ".join(f"{t:g}" for t in sorted(e["t"]))
+        if what == "null":
+            notes.append(
+                f"SEEP/W's interface material '{name}' on {e['sides']} side(s) of {n} "
+                f"line(s) has no seepage model, so SEEP/W leaves its elements out and no "
+                f"water crosses them. It came across as thin zones as thick as SEEP/W "
+                f"meshes it ({ts}), with a conductivity a millionth of the lowest in the "
+                f"model, each keeping the strength and unit weight of the soil beside it")
+        else:
+            notes.append(
+                f"SEEP/W's interface material '{name}' on {e['sides']} side(s) of {n} "
+                f"line(s) came across as thin zones as thick as SEEP/W meshes it ({ts}), "
+                f"with its own seepage properties, each keeping the strength and unit "
+                f"weight of the soil beside it")
+    return notes
+
+
 def _seepw_import(gsz, analysis, seepw, geom, assign, mat_index, materials,
-                  domain_polygon, gamma_water, seep, step, caveats):
+                  domain_polygon, gamma_water, seep, step, caveats, thin_zones=False):
     """SEEP/W's seepage model for an import, and what the import says about it:
     ``(model, attach)``, or ``(None, None)`` where it cannot be built.
 
@@ -6196,7 +6434,9 @@ def _seepw_import(gsz, analysis, seepw, geom, assign, mat_index, materials,
                 f"the mesh SEEP/W solved on, which came across with its field, is cut "
                 f"inside the model along {cuts} element edge(s), where SEEP/W splits it "
                 f"at an impervious barrier or an interface with no material. A seepage "
-                f"run on that mesh keeps those cuts; a mesh XSLOPE builds does not")
+                f"run on that mesh keeps those cuts"
+                + ("; a mesh XSLOPE builds carries the thin zones that stand for them"
+                   if thin_zones else "; a mesh XSLOPE builds does not"))
 
     def attach(slope_data):
         slope_data["seepage_bc"] = model["seepage_bc"]
@@ -6237,16 +6477,16 @@ def _mesh_cuts(mesh, domain_polygon, tol):
 
 
 def _seepw_exit_face(exits, heads, domain_polygon, tol):
-    """SEEP/W's seepage-face lines and points as the pieces of XSLOPE's exit face.
+    """SEEP/W's seepage-face lines and points as XSLOPE's exit faces.
 
-    Lines that meet end to end are one piece. Pieces on the model's outer boundary
-    are joined across a stretch of boundary that constant heads hold throughout (the
-    head takes precedence at a shared node, so the join changes nothing), using
-    :func:`xslope.seep_import.exit_face_pieces_from_runs`. A seepage face at a
-    single point (a lysimeter's outlet) is a piece of one point. Every piece comes
-    across; the seep bc sheet holds them in one table, a blank row between two."""
+    Lines that meet end to end are one exit face. Exit faces on the model's outer
+    boundary are joined across a stretch of boundary that constant heads hold
+    throughout (the head takes precedence at a shared node, so the join changes
+    nothing), using :func:`xslope.seep_import.exit_faces_from_runs`. A seepage face
+    at a single point (a lysimeter's outlet) is an exit face of one point. Every one
+    comes across, each its own table on the seep bc sheet."""
     from shapely.ops import linemerge as _linemerge
-    from .seep_import import boundary_line, edge_runs, exit_face_pieces_from_runs
+    from .seep_import import boundary_line, edge_runs, exit_faces_from_runs
     segs = [tuple(map(tuple, c["coords"])) for c in exits
             if c.get("coords") and len(c["coords"]) >= 2]
     points = [tuple(c["coords"][0]) for c in exits
@@ -6275,7 +6515,7 @@ def _seepw_exit_face(exits, heads, domain_polygon, tol):
             return held_geom.contains(stretch)
 
         pieces = [[tuple(p) for p in c]
-                  for c in exit_face_pieces_from_runs(ring, runs, gap_is_held)]
+                  for c in exit_faces_from_runs(ring, runs, gap_is_held)]
     elif segs:
         merged = _linemerge(MultiLineString([list(s) for s in segs]))
         pieces = [[tuple(p) for p in g.coords] for g in getattr(merged, "geoms", [merged])]

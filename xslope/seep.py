@@ -223,32 +223,32 @@ def bc_node_tolerance(nodes):
     return BC_NODE_TOL_FRAC * max(x_range, y_range)
 
 
-def exit_face_pieces(bc_or_face):
-    """The exit face as a list of pieces, each a list of ``(x, y)`` points.
+def exit_faces(bc_or_face):
+    """A boundary set's exit faces, each a list of ``(x, y)`` points.
 
-    A boundary set's ``exit_face`` is one list of points when the face is one
-    piece, as it always was, and a list of pieces when the seep bc sheet's table
-    splits it with blank rows (one blank row between two pieces). A piece may be a
-    single point: a seepage face one node long. Takes the boundary-set dict or the
-    ``exit_face`` value itself, and always returns pieces."""
+    A set's ``exit_face`` is one list of points when it has one exit face, as it
+    always had, and a list of exit faces when it has several (each its own table on
+    the seep bc sheet from template v29). An exit face may be a single point: a
+    seepage face one node long. Takes the boundary-set dict or the ``exit_face``
+    value itself, and always returns a list of exit faces."""
     face = (bc_or_face.get("exit_face") if isinstance(bc_or_face, dict)
             else bc_or_face) or []
     face = list(face)
     if not face:
         return []
-    if np.ndim(face[0]) == 1:                  # one piece: a list of points
+    if np.ndim(face[0]) == 1:                  # one exit face: a list of points
         return [[tuple(p) for p in face]]
-    return [[tuple(p) for p in piece] for piece in face if len(piece)]
+    return [[tuple(p) for p in f] for f in face if len(f)]
 
 
-def exit_face_value(pieces):
-    """The ``exit_face`` value for a list of pieces: empty for none, the piece's
-    own list of points for one (the form every one-piece file has always had), and
-    the list of pieces for several. The inverse of :func:`exit_face_pieces`."""
-    pieces = [[tuple(p) for p in piece] for piece in (pieces or []) if len(piece)]
-    if not pieces:
+def exit_face_value(faces):
+    """The ``exit_face`` value for a list of exit faces: empty for none, the face's
+    own list of points for one (the form every one-face file has always had), and
+    the list of faces for several. The inverse of :func:`exit_faces`."""
+    faces = [[tuple(p) for p in f] for f in (faces or []) if len(f)]
+    if not faces:
         return []
-    return pieces[0] if len(pieces) == 1 else pieces
+    return faces[0] if len(faces) == 1 else faces
 
 
 # =============================================================================
@@ -593,7 +593,7 @@ def build_seep_data(mesh, slope_data, seep_bc=1, check_inputs=True):
     # deactivate it and the fixed tailwater head floats free, raising the whole
     # downstream field and depressing the through-flow.
     # Each piece binds the nodes along it; a one-point piece binds the node there.
-    for piece in exit_face_pieces(seepage_bc):
+    for piece in exit_faces(seepage_bc):
         seg_coords = np.array(piece, dtype=float)
         dists = _min_distance_to_polyline(nodes, seg_coords)
         mask = (dists <= tolerance) & (bc_type != 1)

@@ -1905,7 +1905,7 @@ def _fe_groundwater_inputs(d, scen, materials, polygons, domain_polygon, uw):
         notes.append(
             f"{len(lone)} Slide2 seepage-face node(s) ('Unknown (P=0 or Q=0)') have no "
             f"neighbor along the boundary that is a seepage face or held at a head; each "
-            f"came across as a piece of the exit face one point long, a seepage face at "
+            f"came across as an exit face one point long, a seepage face at "
             f"that one node")
     if off:
         loud.append(

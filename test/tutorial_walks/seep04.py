@@ -94,10 +94,11 @@ def walk(w):
     with w.step("Building the boundary conditions"):
         def act(dlg):
             s1 = seep_bc_set(dlg, 0)
-            press(s1, "Add head")
+            press(s1, "Add boundary")
             set_field(s1, "Head value (m)", head_val)
             paste(editable(s1), head_pts)
-            select_row(s1.list, "Exit face")
+            press(s1, "Add boundary")
+            set_field(s1, "Type", "exit face")
             paste(editable(s1), exit_pts)
         st.edit("Seep BC", act)
         bc = st.data["seepage_bc"]
@@ -162,7 +163,8 @@ def walk(w):
         def act(dlg):
             s1 = seep_bc_set(dlg, 0)
             for v, pts in fluxes:
-                press(s1, "Add flux")
+                press(s1, "Add boundary")
+                set_field(s1, "Type", "flux")
                 set_field(s1, "Flux value (m/sec)", v)
                 paste(editable(s1), pts)
             seen["list"] = list_rows(s1.list)
@@ -180,7 +182,7 @@ def walk(w):
             w.check(row is not None and _num(re.sub(r".*q = ([^)]+)\).*", r"\1", row)) is not None
                     and abs(_num(re.sub(r".*q = ([^)]+)\).*", r"\1", row)) - float(v)) <= 1e-6 * float(v),
                     "the list does not show Flux %d's rate as typed: %r" % (i, row))
-        w.check(lst and lst[-1] == "Exit face", "the list does not end with 'Exit face': %s" % lst)
+        w.check(lst and lst[-1] == "Exit face 1", "the list does not end with 'Exit face 1': %s" % lst)
         got = [str(f["flux"]) for f in st.data["seepage_bc"]["specified_fluxes"]]
         w.require([_num(g) for g in got] == [float(v) for v, _ in fluxes],
                   "the fluxes saved as %s" % got)

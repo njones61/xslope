@@ -178,6 +178,36 @@ def _filled_template(name, cells):
     return out
 
 
+def _profile_names_shown(src, name):
+    """A scratch copy of ``src`` whose profile-sheet name row reads as Excel shows it.
+
+    Row 6 of each profile block echoes its material's name through a lookup on the
+    mat sheet. A workbook XSLOPE saved holds the formula with no cached result
+    (Excel works it out on open), so a render of the file itself leaves the row
+    blank. The copy, written outside the repository and only rendered, carries each
+    block's name as text in that cell (the cell one column left of its Mat ID); the
+    shipped file keeps its formula.
+    """
+    import tempfile
+
+    import openpyxl
+
+    from xslope.fileio import load_slope_data
+
+    with contextlib.redirect_stdout(io.StringIO()):
+        materials = load_slope_data(src)["materials"]
+    names = {i + 1: str(m.get("name", "")) for i, m in enumerate(materials)}
+    wb = openpyxl.load_workbook(src, rich_text=True)
+    ws = wb["profile"]
+    for c in range(2, ws.max_column + 1, 3):
+        mid = ws.cell(row=5, column=c).value
+        if isinstance(mid, (int, float)) and names.get(int(mid)):
+            ws.cell(row=6, column=c - 1).value = names[int(mid)]
+    out = os.path.join(tempfile.mkdtemp(prefix="xslope_tutorial_sheet_"), name)
+    wb.save(out)
+    return out
+
+
 def placeholder(name, title, lines, width=1200):
     """A visible TODO card standing in for a capture only a person can take.
 
@@ -2216,9 +2246,16 @@ def seep01_sheets():
     left so the row is identifiable. Row 10 rather than 9 starts the window under the
     sheet's merged *Seepage* band header, which a frame ending inside would raise on.
 
-    ``seep bc`` runs through the empty BC #3 beside the two filled blocks, for the
-    reason LEM-1's profile window does: the empty neighbor is what the sheet looks
-    like, and cropping it makes the capture read as a table rather than a worksheet.
+    ``profile`` renders from a copy whose name row reads as Excel shows it (see
+    ``_profile_names_shown``): the shipped file holds the name as a lookup with no
+    cached result.
+
+    ``seep bc`` is filled on the blank template, as ``main`` is, with the page's two
+    head tables (Seep BC #1 and #2), the cells the shipped model holds: the figure is
+    the sheet the reader builds. It runs through the
+    empty Seep BC #3 beside them, for the reason LEM-1's profile window does: the
+    empty neighbor is what the sheet looks like, and cropping it makes the capture
+    read as a table rather than a worksheet.
     """
     # main from the blank template with the page's three edits, for the reason
     # lem01_sheets gives: the cells the page leaves alone must read as the
@@ -2229,8 +2266,16 @@ def seep01_sheets():
            "main", rows=(1, 26), cols="A:D")
     render("seep01_sheet_mat.png", SEEP01, "mat", rows=(10, 12), cols="AG:AQ",
            identity_cols="A:B")
-    render("seep01_sheet_profile.png", SEEP01, "profile", rows=(1, 15), cols="A:H")
-    render("seep01_sheet_seep_bc.png", SEEP01, "seep bc", rows=(1, 8), cols="A:L")
+    render("seep01_sheet_profile.png",
+           _profile_names_shown(SEEP01, "seep01_profile.xlsx"), "profile",
+           rows=(1, 15), cols="A:H")
+    render("seep01_sheet_seep_bc.png",
+           _filled_template("seep01_seep_bc.xlsx", {
+               "seep bc!B3": "head", "seep bc!C3": 13,
+               "seep bc!B5": 0, "seep bc!C5": 10, "seep bc!B6": 20, "seep bc!C6": 10,
+               "seep bc!E3": "head", "seep bc!F3": 10,
+               "seep bc!E5": 30.1, "seep bc!F5": 10, "seep bc!E6": 50, "seep bc!F6": 10}),
+           "seep bc", rows=(1, 8), cols="A:I")
 
 
 def _seep01_mesh(model, size=SEEP01_SIZE, element_type=SEEP01_ELEMENT, **kwargs):

@@ -218,10 +218,9 @@ specified head (blue squares), exit face (red circles), specified flux (green tr
 pointing up for inflow and down for outflow). The sample carries the two head boundaries and
 the exit face; the crest flux is added here so all three appear together.*
 
-Any boundary table can hold **several pieces**, one blank row between two of them (two blank
-rows end the table). Each piece is a boundary of its own, with the table's type and value. The
-exit face is drawn this way where water can leave in more than one place, such as the
-downstream slope and the outlet of a drain.
+Each boundary is its own table on the **seep bc** sheet, so a model may have **several exit
+faces** where water can leave in more than one place, such as the downstream slope and the
+outlet of a drain.
 
 ### Specified head (Dirichlet)
 
@@ -282,7 +281,7 @@ which releases it to no-flow. An inactive node is taken back into the face when 
 climbs back to zero and the iteration is no longer pushing water in. The iteration repeats until
 the set stops changing, which is also one of the convergence conditions below.
 
-A piece of the exit face may be a **single point**, such as the outlet of a lysimeter pan. Its
+An exit face may be a **single point**, such as the outlet of a lysimeter pan. Its
 node takes the test above on every mesh: it is held at zero pressure while water flows out
 through it, and is no-flow otherwise.
 
@@ -579,13 +578,13 @@ defaults.
 
 ### Boundary conditions
 
-The **seep bc** sheet carries the boundary geometry: up to five head or flux blocks, each with
-a type cell (`head`, `reservoir` or `flux`), a value, and a coordinate sequence; plus one
-exit-face polyline. A second sheet, **seep bc (2)**, carries the drawn-down
+The **seep bc** sheet carries the boundary geometry: up to ten boundaries, each a table with
+a type cell (`head`, `flux`, `reservoir` or `exit face`), a value (none for an exit face), and a
+coordinate sequence. A second sheet, **seep bc (2)**, carries the drawn-down
 boundary set for a [rapid drawdown](seep_slope.md#workflow) analysis. Values on
 the first sheet may name a [tseep series](transient.md#time-series) instead of a number, which is
-what makes the run transient; the second is a steady state and takes numbers only. A block drawn
-with points and a blank value is kept when the file opens, and the
+what makes the run transient; the second is a steady state and takes numbers only. A boundary
+drawn with points and a blank value is kept when the file opens, and the
 [model checks](../usage/preflight.md) refuse it for any run that reads it.
 
 !!! note "The boundary conditions also place the water load"

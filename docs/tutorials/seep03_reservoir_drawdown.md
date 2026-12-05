@@ -229,9 +229,8 @@ covers — are the subject of
 here. The three entries this dam needs, and their points, are given below.
 
 Click **Seep BC** in the Inputs dock. The editor opens on **Set 1**. Press **Add
-head** twice and fill the two entries, then select the **Exit face** entry already
-in the list and give it its points. Each table below pastes straight into
-the points grid.
+boundary** for each of the three entries, set its **Type:**, and fill it in. Each
+table below pastes straight into the points grid.
 
 **Head 1 — the reservoir.** Leave **Type:** at `head` and set
 **Head value (m):** to `18`. Its polyline runs along the foundation contact at
@@ -250,8 +249,8 @@ switched to when the drawdown is added. On a standing pool with the polyline
 fully submerged the two behave identically, so the steady build keeps the plain
 `head`.
 
-**Head 2 — the tailwater.** Press **Add head** again, set
-**Head value (m):** to `2`, and enter the two points of the downstream
+**Head 2 — the tailwater.** Press **Add boundary** again, leave **Type:** at
+`head`, set **Head value (m):** to `2`, and enter the two points of the downstream
 boundary:
 
 | x | y |
@@ -261,8 +260,9 @@ boundary:
 
 **Exit face.** An exit face is the boundary where water may discharge to the
 atmosphere, and its wet extent is an output rather than an input; the active-set
-rule is worked through in [SEEP-2](seep02_johnson_dam.md#the-seepage-face). Draw it over the whole downstream slope, from the crest to the
-tailwater:
+rule is worked through in [SEEP-2](seep02_johnson_dam.md#the-seepage-face). Set its
+**Type:** to `exit face` and draw it over the whole downstream slope, from the
+crest to the tailwater:
 
 | x | y |
 | :---: | :---: |

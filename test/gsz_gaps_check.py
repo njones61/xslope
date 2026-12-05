@@ -2762,14 +2762,20 @@ def check_seepw_examples():
                                       (ts.get("series") or {}).get(
                                           pond[0]["head"] if pond else "", []))
                if v is not None]
-        if not (len(pond) == 2 and all(h["kind"] == "reservoir" for h in pond)
+        # SEEP/W states the pool on the pond's bottom and its side as two lines; they
+        # meet end to end with the same pool, so they come across as one boundary.
+        ends = sorted([tuple(round(v, 6) for v in pond[0]["coords"][0]),
+                       tuple(round(v, 6) for v in pond[0]["coords"][-1])]) if pond else []
+        if not (len(pond) == 1 and pond[0]["kind"] == "reservoir"
+                and ends == [(0.0, 10.0), (2.15, 10.5)]
                 and len(col) == 2 and col[0][0] == col[1][0] == 0.0
                 and col[0][1] < 10.0 and col[1][1] == 10.5
                 and not _note(cav, "starting pore pressures")):
-            fails.append(f"34d: pond {[(h['kind'], h['head']) for h in pond]} {col}, "
-                         f"starting-state note {bool(_note(cav, 'starting pore pressures'))}; "
-                         f"expected two reservoir lines below the pond bottom until t = 0, "
-                         f"10.5 after, and no note")
+            fails.append(f"34d: pond {[(h['kind'], h['head'], h['coords']) for h in pond]} "
+                         f"{col}, starting-state note "
+                         f"{bool(_note(cav, 'starting pore pressures'))}; expected one "
+                         f"reservoir line from (0, 10) to (2.15, 10.5), below the pond "
+                         f"bottom until t = 0, 10.5 after, and no note")
     return fails
 
 
@@ -2995,7 +3001,7 @@ def check_seepw_review_fixes():
     # point long. Each solved on SEEP/W's mesh lands within 1% of the head drop (0.46%
     # and 0.08%; with only the toe, or no outlet, they were 40.6% and 18.4%).
     import numpy as np
-    from xslope.seep import build_seep_data, exit_face_pieces, run_seepage_analysis
+    from xslope.seep import build_seep_data, exit_faces, run_seepage_analysis
     for member, aid, want, label in (
             ("SEEP2D/Modeling drains.gsz", 3, "ring", "Modeling drains 3"),
             ("SEEP2D/Lysimeter behavior.gsz", 2, "point", "Lysimeter 4 (deep pan)")):
@@ -3003,7 +3009,7 @@ def check_seepw_review_fixes():
         if p is None:
             continue
         _g, (sd, cav) = _import(p, aid, critical_surface=False)
-        pieces = exit_face_pieces(sd["seepage_bc"])
+        pieces = exit_faces(sd["seepage_bc"])
         if want == "ring":
             ok = (len(pieces) == 2 and any(
                 len(c) > 3 and np.hypot(*np.subtract(c[0], c[-1])) < 1e-9
@@ -3013,9 +3019,9 @@ def check_seepw_review_fixes():
             ok = any(len(c) == 1 and np.hypot(*np.subtract(c[0], (5.0, 2.05))) < 1e-6
                      for c in pieces)
         if not ok or _note(cav, "separate pieces") or _note(cav, "at a single point"):
-            fails.append(f"36g: {label}: the exit face came across as "
-                         f"{[len(c) for c in pieces]} piece(s) of that many points; "
-                         f"expected the {want} among them, and no note of a piece left out")
+            fails.append(f"36g: {label}: the seepage face came across as "
+                         f"{[len(c) for c in pieces]} exit face(s) of that many points; "
+                         f"expected the {want} among them, and no note of one left out")
             continue
         mesh = sd["mesh"]
         sol = _quiet(run_seepage_analysis, _quiet(build_seep_data, mesh, sd), max_iter=2000)
@@ -3119,6 +3125,119 @@ def check_seepw_water_loads():
                          f"SLOPE/W's {sw:.4f}; expected within 0.5%")
     return fails
 
+def check_seepw_start_cap():
+    """38 (Norm 905a). SEEP/W caps the suction above a starting water table at its
+    MaxSuction; XSLOPE has no such cap and starts from the steady solve of its
+    boundaries at t = 0. On SLOPE/W's rainfall example, case 1 (water table at 10, the
+    crest 20 m above it, MaxSuction 73.55 kPa), the import names the cap among the
+    starting-state differences, says the slope starts drier and its factor of safety
+    can come out higher while it wets, and gives the remedy SEEP/W's manual gives: a
+    small inflow on the ground surface at t = 0. Nothing on the tseep sheet holds a
+    cap."""
+    fails = []
+    with tempfile.TemporaryDirectory() as td:
+        path = _example(td, "2025.2 SLOPEW Examples.zip",
+                        "SLOPE2D/Factors Controlling Rainfall-Induced Instability.gsz")
+        if path is None:
+            return []
+        g, (sd, cav) = _import(path, 1, critical_surface=False)
+        if "max_suction" in (sd.get("tseep") or {}):
+            fails.append("38: the tseep sheet still carries a max_suction")
+        note = _note(cav, "starting pore pressures are not XSLOPE's",
+                     "caps the suction above its starting water table at 73.55")
+        if not note:
+            fails.append("38: no note naming SEEP/W's suction cap on the start")
+        elif not all(w in note for w in ("starts drier", "factor of safety can come "
+                                         "out higher", "small inflow on the ground "
+                                         "surface at t = 0")):
+            fails.append(f"38: the note does not give the cost and the remedy: {note}")
+    return fails
+
+
+def _thin_zone_score(g, sd, aid, size=2.0):
+    """XSLOPE's steady solve of an imported SEEP/W model on a tri6 mesh of its own
+    against SEEP/W's solved heads: ``(max %, rms %, flow, nodes compared)``, the
+    differences at SEEP/W's nodes as percentages of SEEP/W's head drop. A node on a
+    barrier line is set aside: SEEP/W's mesh is cut there and holds a head on each
+    side, where XSLOPE's thin zone holds the drop across its width."""
+    import numpy as np
+    from shapely.geometry import LineString, Point
+    from xslope.geostudio import read_gsz_seep
+    from xslope.mesh import (build_mesh_from_polygons, get_material_polygons,
+                             interpolate_at_point)
+    from xslope.seep import build_seep_data, run_seepage_analysis
+    an = next(a for a in g["analyses"] if a["id"] == aid)
+    sw, u, _ = _quiet(read_gsz_seep, g, an["name"])
+    xy = np.asarray(sw["nodes"], dtype=float)
+    h_sw = xy[:, 1] + np.asarray(u, dtype=float) / sd["gamma_water"]
+    drop = float(np.nanmax(h_sw) - np.nanmin(h_sw))
+    mesh = _quiet(build_mesh_from_polygons, get_material_polygons(sd), size, "tri6")
+    sol = _quiet(run_seepage_analysis, _quiet(build_seep_data, mesh, sd), tol=1e-8,
+                 max_iter=2000)
+    h = np.asarray(sol["head"], dtype=float)
+    geo = (g["geometries"].get(an.get("geometry_id"))
+           or next(iter(g["geometries"].values())))
+    bars = [LineString([geo["points"][a], geo["points"][b]])
+            for lid in g["barriers"].get(aid, []) for a, b in [geo["lines"][lid]]]
+    d = []
+    for (x, y), hs in zip(xy, h_sw):
+        if not np.isfinite(hs) or any(L.distance(Point(x, y)) < 1e-6 for L in bars):
+            continue
+        v, found = interpolate_at_point(mesh["nodes"], mesh["elements"],
+                                        mesh["element_types"], h, (x, y),
+                                        return_found=True, signed=True)
+        if found:
+            d.append(abs(v - hs))
+    d = np.asarray(d)
+    return (100.0 * d.max() / drop, 100.0 * np.sqrt(np.mean(d ** 2)) / drop,
+            float(sol["flowrate"]), len(d))
+
+
+def check_seepw_thin_zones():
+    """39 (Norm 898b). SEEP/W's impervious barriers and interface materials come
+    across as thin zones: a strip as thick as SEEP/W meshes the interface, with the
+    interface material's seepage properties (a conductivity a millionth of the
+    model's lowest where it has none, as SEEP/W leaves those elements out), and a
+    strip 0.002 of the model's size thick, centered on the line, of that same
+    near-zero conductivity for a barrier. Each keeps the strength and unit weight of
+    the soil it lies in. On SEEP/W's Cutoff under dam, solved on a tri6 mesh XSLOPE
+    builds: (a) the cutoff as a null interface, 0.5 ft each side, lands within 1.8% of
+    SEEP/W's head drop at every SEEP/W node (rms 0.33%), with 5.56e-3 ft3/s against
+    the example's 5.63e-3; (b) the cutoff as a barrier, within 1.4% (rms 0.30%), with
+    5.62e-3. The largest differences sit at the cutoff's tip, where SEEP/W tapers its
+    interface elements to a point. Without the thin zones the cutoff was missing: 29%
+    and 30% of the head drop, and 6.74e-3."""
+    fails = []
+    p = _seepw_example("SEEP2D/Cutoff under dam.gsz")
+    if p is None:
+        return []
+    for aid, label, want_name, max_pct in ((1, "a", "(Interface Cutoff)", 2.0),
+                                           (2, "b", "(barrier)", 1.6)):
+        p.seek(0)
+        g, (sd, cav) = _import(p, aid, critical_surface=False)
+        thin = [m for m in sd["materials"] if m["name"].endswith(want_name)]
+        if len(thin) != 1 or thin[0]["k1"] > 1e-8:
+            fails.append(f"39{label}: thin-zone materials {[m['name'] for m in thin]}; "
+                         f"expected one '{want_name}' of k a millionth of 0.001")
+            continue
+        base = next(m for m in sd["materials"] if m["name"] == "Foundation Material")
+        if any(thin[0].get(k) != base.get(k) for k in ("gamma", "c", "phi", "option")):
+            fails.append(f"39{label}: the thin zone's strength or unit weight is not "
+                         f"the foundation's")
+        if not _note(cav, "thin zone"):
+            fails.append(f"39{label}: no note of the thin zones")
+        if _note(cav, "NOT imported", "barrier") or _note(cav, "NOT imported",
+                                                          "interface material"):
+            fails.append(f"39{label}: the barrier or interface is still called "
+                         f"not imported")
+        mx, rms, q, n = _thin_zone_score(g, sd, aid)
+        if mx > max_pct or rms > 0.5 or abs(q / 5.63e-3 - 1.0) > 0.015:
+            fails.append(f"39{label}: XSLOPE's solve is {mx:.2f}% of the head drop off "
+                         f"SEEP/W at worst (rms {rms:.2f}%, {n} nodes), flow {q:.4g}; "
+                         f"expected within {max_pct}% (rms 0.5%) and 1.5% of 5.63e-3")
+    return fails
+
+
 CHECKS = [
     ("1. gamma_sat written on export", check_gamma_sat_export),
     ("2. unit weight above the water table", check_unit_weight_import),
@@ -3157,6 +3276,8 @@ CHECKS = [
     ("35. floating regions", check_floating_regions),
     ("36. the phase-3 review fixes", check_seepw_review_fixes),
     ("37. ponded water from SEEP/W's head boundaries", check_seepw_water_loads),
+    ("38. SEEP/W's suction cap on the start", check_seepw_start_cap),
+    ("39. barriers and interfaces as thin zones", check_seepw_thin_zones),
 ]
 
 

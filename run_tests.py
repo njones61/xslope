@@ -11406,12 +11406,14 @@ MODULE_CHECKS = {
         "mesh node there, on the base or inside a zone, on triangles and "
         "quadrilaterals, with no sliver element, and gives the field of the same "
         "model with a vertex at that point held by hand."),
-    'exit_face_pieces': (
-        'exit_face_pieces_check.py',
-        "A boundary table on the seep bc sheet in pieces (896c, 897b): one blank "
-        "row between two pieces and two to end the table, read and saved as typed; "
-        "an exit-face piece one point long lets water out there exactly as zero "
-        "pressure held at that node does; a flux piece of one point is refused."),
+    'seep_bc_tables': (
+        'seep_bc_tables_check.py',
+        "The seep bc sheet's ten boundary tables (template v29): each typed head, "
+        "reservoir, flux or exit face, read and saved one boundary to a table, so a "
+        "set may have several exit faces; more than the sheet holds is refused; "
+        "older files keep their own layout; a one-point exit face lets water out "
+        "there exactly as zero pressure held at that node does; a one-point flux "
+        "is refused."),
     'pile_symmetry': (
         'pile_symmetry_check.py',
         "A slope and its mirror image must give the same factor of safety. The "
@@ -12338,7 +12340,7 @@ def run_transient_seep_test(test):
     storage terms, the saved-frame schedule — checked directly rather than through
     a verification page's head stations.
 
-    The check itself lives in test/transient_seep_check.py (13 locks, ~30 s,
+    The check itself lives in test/transient_seep_check.py (14 locks, ~30 s,
     because it solves several short marches).
 
     Returns (0.0, None) on success, else (None, message) — a pass/fail test.
@@ -20104,10 +20106,10 @@ def main():
         tests.append({'type': 'seep_point_head',
                       'file': 'one-point specified head',
                       'method': '-', 'source': 'seep_point_head'})
-        # Boundary tables in pieces (896c, 897b): blank rows, one-point exit pieces.
-        tests.append({'type': 'exit_face_pieces',
-                      'file': 'boundary tables in pieces',
-                      'method': '-', 'source': 'exit_face_pieces'})
+        # The seep bc sheet's ten typed boundary tables (v29), one-point exit faces.
+        tests.append({'type': 'seep_bc_tables',
+                      'file': 'seep bc boundary tables',
+                      'method': '-', 'source': 'seep_bc_tables'})
 
     if run_tseep:
         # Transient exit-face anti-cycling: the partly-wet resolution of a cycling
@@ -20115,11 +20117,11 @@ def main():
         tests.append({'type': 'tseep_exit_cycle',
                       'file': 'tri6 exit-edge limit cycle (transient)',
                       'method': '-', 'source': 'tseep_exit_cycle'})
-        # The transient solver's own lock set (test/transient_seep_check.py): 13
+        # The transient solver's own lock set (test/transient_seep_check.py): 14
         # locks on the stepper and the storage terms. It solves several short
         # marches (~30 s).
         tests.append({'type': 'transient_seep',
-                      'file': 'transient seepage solver (13 locks)',
+                      'file': 'transient seepage solver (14 locks)',
                       'method': '-', 'source': 'transient_seep'})
         # The same solver driven through the Studio panels, headless: the run
         # dialog, the runner and its cancel, the transient view and its playback,

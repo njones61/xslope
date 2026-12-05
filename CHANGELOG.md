@@ -239,13 +239,27 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   holds that node alone; the model checks used to refuse a head with fewer
   than two points. See
   [Specified head](https://xslope.org/en/latest/seep/overview/#specified-head-dirichlet).
-- Seepage: a boundary table on the seep bc sheet can hold several pieces, one
-  blank row between two of them; two blank rows end the table. The exit face can
-  run down the downstream slope and also sit at a drain's outlet, in one table.
-  A piece of the exit face may be a single point, such as a lysimeter's outlet,
-  held at zero pressure while water flows out there. The exit face used to be one
-  line. See
+- The input template is version 29. The seep bc sheet holds ten boundary tables,
+  Seep BC #1 to Seep BC #10, each one boundary: a type cell (a dropdown reading
+  head, flux, reservoir, or exit face; seep bc (2) has no reservoir), the value to
+  its right, and the points below. A set may have several exit faces, such as the
+  downstream slope and a drain's outlet, and an exit face may be a single point,
+  such as a lysimeter's outlet, held at zero pressure while water flows out
+  there. The sheet used to hold one exit face, in columns B and C, and five head
+  or flux tables. Workbooks made on earlier versions still load, and the
+  workbooks the seepage tutorials use are saved on version 29. See
   [Worksheet: seep bc](https://xslope.org/en/latest/usage/input_template/#worksheet-seep-bc).
+- Studio: the Seep BC editor holds one list of boundaries, with **Add boundary**
+  and **Remove boundary**, and each boundary has a **Type** (head, flux,
+  reservoir, or exit face), as on the seep bc sheet; a set holds up to ten. It
+  used to have buttons for heads and fluxes and one Exit face entry on every set,
+  empty where there was none. See
+  [Editing Inputs](https://xslope.org/en/latest/studio/editing/#the-inputs-tree-and-the-editors).
+- GeoStudio import: SEEP/W lines that hold the same condition and meet end to end
+  come across as one boundary. SEEP/W often states one condition line by line:
+  its drainage-basin example puts its recharge on 41 lines, which now fit one
+  table. See
+  [SEEP/W's seepage model](https://xslope.org/en/latest/usage/geostudio/#seepw-model).
 - Seepage: a model with no exit face is now solved as saturated–unsaturated
   flow, as RS2, Slide2 and SEEP/W solve it. The water table finds its own
   level, and above it each material's conductivity falls off by its

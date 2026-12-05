@@ -1298,11 +1298,13 @@ of the model's width or height, whichever is larger, count as one point. A flux 
 at least two points. Build the mesh after adding the point: preflight
 (`seep.bc_polyline_too_short`) refuses a one-point head with no mesh node under it.
 
-An exit face in several pieces (a downstream slope and a drain's outlet, say) is a list of
-pieces: `'exit_face': [[(x, y), ...], [(x, y)]]`. A piece may be one point: that node is held
-at zero pressure while water flows out through it and is no-flow otherwise. On the seep bc
-sheet any table splits into pieces at one blank row, and two blank rows end it; each piece of
-a head or flux table is a boundary of its own with the table's type and value.
+Several exit faces (a downstream slope and a drain's outlet, say) are a list of them:
+`'exit_face': [[(x, y), ...], [(x, y)]]`. An exit face may be one point: that node is held at
+zero pressure while water flows out through it and is no-flow otherwise. The seep bc sheet
+holds ten tables per set, each one boundary: a type cell (`head`, `flux`, `reservoir` or
+`exit face`), its value to the right (none for an exit face), and points from row 5 to the
+first blank row. A set with more than ten boundaries cannot be saved; join lines that hold the
+same value and meet end to end.
 
 ```python
 slope_data['seepage_bc'] = {
@@ -1380,9 +1382,13 @@ for c in caveats:
   stability analysis's pore pressure until the user re-runs the seepage. Unsolved file: mesh,
   run the seepage, then the stability analysis. A SEEP/W analysis brings no failure surface and
   no strength. Every piece of SEEP/W's seepage face comes across, a single point included.
+  Impervious barriers and interface materials become thin zones: their own mat rows,
+  named `<soil> (barrier)` or `<soil> (<interface material>)`, with the soil's strength
+  and γ and the interface's k (a millionth of the model's lowest for a barrier or a
+  material with no seepage model).
   The caveats name what does not convert (a pressure head on a sloping line,
-  barriers and interface materials, unit-gradient
-  and land-climate boundaries, a capped or material-set starting pressure); on an unsolved
+  unit-gradient
+  and land-climate boundaries, a material-set starting pressure); on an unsolved
   file they begin THE FACTOR OF SAFETY MAY BE WRONG.
 - `import_slmd(..., scenario=None)` picks the scenario. `import_dxf(..., material_map=...)`
   brings in geometry only — the mat sheet gets layer names as placeholders and you fill in the

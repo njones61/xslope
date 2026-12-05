@@ -158,8 +158,8 @@ here.
 
 Click **Seep BC** in the Inputs dock. The editor opens on **Set 1**.
 
-**Head 1 — the reservoir.** Press **Add head**, leave **Type:** at `head`, and
-set **Head value (m):** to `10`. Its polyline runs up the submerged part of the
+**Head 1 — the reservoir.** Press **Add boundary**, leave **Type:** at `head`,
+and set **Head value (m):** to `10`. Its polyline runs up the submerged part of the
 upstream face, from the heel to the waterline. Enter or copy-paste the following
 points:
 
@@ -171,8 +171,8 @@ points:
 Every node on that line is under water or at its surface, so holding the total
 head at 10 along it is exact.
 
-**Exit face — the toe drain.** Select the **Exit face** entry already in
-the list. Its line runs along the base, over the 12 m the drain occupies. Enter
+**Exit face — the toe drain.** Press **Add boundary** and set **Type:** to
+`exit face`. Its line runs along the base, over the 12 m the drain occupies. Enter
 or copy-paste the following points:
 
 | x | y |
@@ -356,8 +356,9 @@ are kept here, which is what the source problem applies.
 
 ### Entering the flux boundary conditions
 
-Enter the three blocks in **Seep BC**, each the same way: press **Add flux**,
-set **Flux value (m/sec):**, and enter or copy-paste the block's two points.
+Enter the three blocks in **Seep BC**, each the same way: press **Add boundary**,
+set **Type:** to `flux` and **Flux value (m/sec):**, and enter or copy-paste the
+block's two points.
 
 **Flux 1 — the upstream face above the waterline.** Flux value
 `8.94427191e-09`:
@@ -384,7 +385,7 @@ set **Flux value (m/sec):**, and enter or copy-paste the block's two points.
 ![The boundary list with Flux 1 selected](images/seep04_studio_seep_bc.png)
 
 The list now reads `Head 1  (h = 10)`, the three flux blocks with their rates,
-and `Exit face`. Flux 1 is selected in the shot — its rate in the value box
+and `Exit face 1`. Flux 1 is selected in the shot — its rate in the value box
 (displayed shortened), its two points below — and the preview draws the selected
 boundary bold over its stretch of the upstream face, dimming the others.
 

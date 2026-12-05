@@ -76,19 +76,20 @@ def walk(w):
     with w.step("Building the boundary conditions"):
         h1 = (p.number(r"\*\*Head 1 — the reservoir\.\*\* Leave \*\*Type:\*\* at `head` and set \*\*Head value \(m\):\*\* to `(\d+)`")[0],
               page_rows(p.table(r"\*\*Head 1 — the reservoir\.\*\*")))
-        h2 = (p.number(r"\*\*Head 2 — the tailwater\.\*\* Press \*\*Add head\*\* again, set \*\*Head value \(m\):\*\* to `(\d+)`")[0],
+        h2 = (p.number(r"\*\*Head 2 — the tailwater\.\*\* Press \*\*Add boundary\*\* again, leave \*\*Type:\*\* at `head`, set \*\*Head value \(m\):\*\* to `(\d+)`")[0],
               page_rows(p.table(r"\*\*Head 2 — the tailwater\.\*\*")))
         ex = page_rows(p.table(r"\*\*Exit face\.\*\* An exit face is the boundary"))
 
         def act(dlg):
             s1 = seep_bc_set(dlg, 0)
-            press(s1, "Add head")
-            press(s1, "Add head")
+            press(s1, "Add boundary")
+            press(s1, "Add boundary")
             for i, (val, pts) in enumerate((h1, h2), 1):
                 select_row(s1.list, "Head %d" % i)
                 set_field(s1, "Head value (m)", val)
                 paste(editable(s1), pts)
-            select_row(s1.list, "Exit face")
+            press(s1, "Add boundary")
+            set_field(s1, "Type", "exit face")
             paste(editable(s1), ex)
         st.edit("Seep BC", act)
         sb = st.data["seepage_bc"]

@@ -2457,14 +2457,14 @@ def check_s2_fe_groundwater():
         if not _has(cav, "MAY BE WRONG", "seepage-face edge(s) lie on a zone edge inside"):
             fails.append("seepage-face nodes on a zone edge inside the model were dropped "
                          "with no note")
-        from xslope.seep import exit_face_pieces
+        from xslope.seep import exit_faces
         if (_has(cav, "MAY BE WRONG", "no neighbor")
                 or not _has(cav, "1 Slide2 seepage-face node(s)", "no neighbor",
                             "one point long")
-                or [(30.0, 0.0)] not in exit_face_pieces(sd["seepage_bc"])):
+                or [(30.0, 0.0)] not in exit_faces(sd["seepage_bc"])):
             fails.append(f"a lone seepage-face node on the boundary, (30, 0), did not come "
                          f"across as a one-point piece of the exit face, with its note: "
-                         f"{exit_face_pieces(sd['seepage_bc'])}")
+                         f"{exit_faces(sd['seepage_bc'])}")
         if not _has(cav, "MAY BE WRONG", "1 Slide2 seepage-face node(s)", "lie on neither"):
             fails.append("a seepage-face node inside a zone was dropped with no note")
         # A .slim and a .sli carry the deck as a .slmd does: inside the .slim, beside
@@ -2916,8 +2916,8 @@ def check_rs2_fe_heads():
 
 
 def check_rs2_fe_exit_faces():
-    """B26. A seepage face in pieces comes across whole, every piece (896c), and two
-    pieces are not joined across an edge with no condition. Seepage-face edges that
+    """B26. A seepage face in pieces comes across whole, every piece an exit face
+    (896c), and two pieces are not joined across an edge with no condition. Seepage-face edges that
     change between stages are named loudly unless a head holds their nodes when RS2
     removes them."""
     fails = []
@@ -2927,18 +2927,18 @@ def check_rs2_fe_exit_faces():
         # pool (6-7-8-9), split by an unconditioned face node at (15, 15.75).
         edges = [[(3, 4), (4, 5), (6, 7), (7, 8), (8, 9)]]
         _, (sd, cav) = _fez(_write_fe_fez(td, "pieces", edges=edges, more_nodes=face))
-        from xslope.seep import exit_face_pieces
-        pieces = exit_face_pieces(sd["seepage_bc"])
+        from xslope.seep import exit_faces
+        pieces = exit_faces(sd["seepage_bc"])
         low = [p for p in pieces if _bc_on(p, (0, 6), (0, 9), (10, 13.5))]
         high = [p for p in pieces if _bc_on(p, (30, 18))]
         if (len(pieces) != 2 or len(low) != 1 or len(high) != 1 or low == high
-                or _has(cav, "separate pieces") or not _has(cav, "in 2 pieces")):
+                or _has(cav, "separate pieces") or not _has(cav, "2 exit faces")):
             fails.append(f"two seepage-face pieces came across as {pieces}; expected "
                          f"both, (0, 6) to (10, 13.5) and the one through (30, 18), "
-                         f"and the summary saying 'in 2 pieces'")
+                         f"and the summary saying '2 exit faces'")
         # Two pieces one mesh edge apart (4-5 has no condition and no node inside).
         _, (sd, cav) = _fez(_write_fe_fez(td, "gap", edges=[[(3, 4), (5, 6)]]))
-        pieces = exit_face_pieces(sd["seepage_bc"])
+        pieces = exit_faces(sd["seepage_bc"])
         if len(pieces) != 2 or any(_bc_on(p, (5, 11.25)) for p in pieces):
             fails.append(f"two pieces one unconditioned edge apart were joined: {pieces}")
         # Removed in stage 2 with nothing holding the nodes, and added in stage 2.

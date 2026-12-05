@@ -31,9 +31,11 @@ The pieces here are the ones every importer needs, whatever the file format:
     share a condition, and :func:`edge_runs` does the same for conditions on mesh
     edges. XSLOPE's ``seep bc`` sheet states a boundary condition as a polyline
     with one value, and its lines bind mesh nodes on internal zone edges too.
-  - :func:`exit_face_pieces_from_runs` joins the seepage-face runs into as few
-    exit-face pieces as can be drawn without changing a condition; the sheet
-    holds them all, one blank row between two pieces.
+  - :func:`join_boundaries` joins heads or fluxes of one value that meet end to
+    end, so a condition a vendor states line by line takes one table.
+  - :func:`exit_faces_from_runs` joins the seepage-face runs into as few exit
+    faces as can be drawn without changing a condition; each is its own table on
+    the sheet.
   - :func:`fit_kr_table` fits one of XSLOPE's unsaturated laws to a tabulated
     conductivity function, by least squares in log10 kr over a suction range.
   - :func:`series_table` lays several time series onto the shared time axis of
@@ -217,8 +219,59 @@ def edge_runs(ring, edges):
     return out
 
 
-def exit_face_pieces_from_runs(ring, exit_runs, gap_is_held):
-    """Join seepage-face runs into the pieces of XSLOPE's exit face.
+def join_boundaries(items, value_key, tol):
+    """Join boundaries of one type that hold the same value and meet end to end.
+
+    ``items`` are head or flux boundaries (``{value_key: value, "coords": [...],
+    ...}``, a head's ``kind`` included). Two join when their values are equal (the
+    same number or the same tseep series), their kinds are equal, and an end of one
+    lies within ``tol`` of an end of the other; a join that would close a ring is not
+    made, and a boundary of one point is left as it is. The solver holds a head, or
+    loads a flux onto, the mesh edges that lie on a boundary's line, whichever way
+    the line runs, so the joined line is the same condition. A vendor model often
+    states one condition as many short lines (one per geometry line, or per edge);
+    joined, it fits the seep bc sheet's ten tables. Returns new dicts, in the order
+    of each one's first line."""
+    out = [dict(it, coords=[tuple(c) for c in it["coords"]]) for it in items]
+
+    def close(p, q):
+        return math.hypot(p[0] - q[0], p[1] - q[1]) <= tol
+
+    joined = True
+    while joined:
+        joined = False
+        for i, a in enumerate(out):
+            if len(a["coords"]) < 2:
+                continue
+            for j in range(i + 1, len(out)):
+                b = out[j]
+                if (len(b["coords"]) < 2 or b[value_key] != a[value_key]
+                        or b.get("kind") != a.get("kind")):
+                    continue
+                A, B = a["coords"], b["coords"]
+                if close(A[-1], B[0]):
+                    line = A + B[1:]
+                elif close(A[-1], B[-1]):
+                    line = A + B[-2::-1]
+                elif close(A[0], B[-1]):
+                    line = B + A[1:]
+                elif close(A[0], B[0]):
+                    line = B[::-1] + A[1:]
+                else:
+                    continue
+                if close(line[0], line[-1]):
+                    continue
+                a["coords"] = line
+                out.pop(j)
+                joined = True
+                break
+            if joined:
+                break
+    return out
+
+
+def exit_faces_from_runs(ring, exit_runs, gap_is_held):
+    """Join seepage-face runs into XSLOPE's exit faces.
 
     Two runs are joined along the boundary between them only where
     ``gap_is_held(s0, s1)`` says the stretch between them has nodes and every one
@@ -226,8 +279,8 @@ def exit_face_pieces_from_runs(ring, exit_runs, gap_is_held):
     over the exit face at a shared node, so drawing the exit face through those
     nodes changes nothing. A stretch with no condition (no flow), even a single
     mesh edge with no node inside it, is not crossed: that would make it a seepage
-    face. Runs that still do not join are separate pieces, which the ``seep bc``
-    sheet holds in one table with a blank row between two of them.
+    face. Runs that still do not join are separate exit faces, each its own table
+    on the ``seep bc`` sheet.
 
     Returns the pieces' coordinates in order around the boundary (empty when there
     are no runs).

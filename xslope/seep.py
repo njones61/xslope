@@ -5170,8 +5170,9 @@ def run_transient_seepage(seep_data, tseep_data, theta=1.0, lumped=True,
     # condition is the steady saturated-unsaturated solve wherever an exit face can
     # form or a material carries a law. Where no exit face can form, a material with
     # no unsaturated law is held saturated (kr = 1) throughout, as the steady solve
-    # holds it. Its storage is unchanged by that: a blank h0 already reads as -1
-    # there (see storage_capacity_vec).
+    # holds it. Its storage is unchanged by that: a blank h0 reads as 0, which
+    # leaves no drainage band, only the residual floor above the phreatic surface
+    # (see storage_capacity_vec).
     _states = _unsat_laws_by_mat(seep_data)
     _unconfined = bool(_may_have_exit
                        or np.any(_states[np.unique(mat_ids)] == "law"))

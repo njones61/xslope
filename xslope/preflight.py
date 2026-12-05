@@ -4534,7 +4534,7 @@ def _tseep_storage(ctx):
 
 
 @rule("tseep.retention_band_substituted", WARNING, ("tseep",),
-      "h0 = 0 on a linear-front or Gardner material invents a one-unit drainage band.")
+      "h0 = 0 on a linear-front or Gardner material leaves no drainage band.")
 def _tseep_retention_band(ctx):
     if ctx.tseep is None:
         return None
@@ -4546,11 +4546,27 @@ def _tseep_retention_band(ctx):
         if h0 is not None and h0 != 0.0:
             continue
         yield (f"{ctx.mat_label(i)} has h0 = {_fmt(m.get('h0'))} with "
-               f"unsat = {model}. On a transient run h0 is the pressure band the "
-               f"soil drains over, and a zero is silently replaced by -1 -- one "
-               f"length unit of the model's own system, invented rather than "
-               f"entered. Enter the negative pressure head at which the material "
-               f"reaches its residual conductivity {_AT_MAT}.")
+               f"unsat = {model}. On a transient run the soil gives up its water "
+               f"(Sy) over the pressure band h0 < psi < 0, and with h0 = 0 there is "
+               f"no band: the soil gives up almost none of its water as the water "
+               f"table falls, so the water table follows the boundary almost at "
+               f"once. {_h0_advice(model)} {_AT_MAT}.")
+
+
+def _h0_advice(model, kr_note=True):
+    """What h0 means for the material's law, closing both h0 warnings.
+
+    Gardner's conductivity takes a and n only, so on a Gardner material h0 sets the
+    storage band alone; on a linear front it is also where kr reaches kr0.
+    ``kr_note`` adds what h0 = 0 does to the linear-front conductivity."""
+    if model == "gard":
+        return ("Gardner's conductivity does not use h0; on a transient run h0 "
+                "sets only this band. Enter h0 as the negative pressure head over "
+                "which the material gives up its water")
+    note = ("The conductivity also drops straight to kr0 at the water table. "
+            if kr_note else "")
+    return (f"{note}Enter h0 as the negative pressure head at which the material "
+            f"reaches kr0")
 
 
 @rule("tseep.retention_band_sign", WARNING, ("tseep",),
@@ -4585,8 +4601,8 @@ def _tseep_retention_band_sign(ctx):
                f"over is h0 < psi < 0, so a positive h0 leaves it empty and the "
                f"moisture capacity above the phreatic surface is the residual "
                f"floor alone -- a ten-thousandth of Sy/|h0| -- rather than "
-               f"Sy/|h0| itself.{extra} Enter h0 as the negative pressure head at "
-               f"which the material reaches its residual conductivity {_AT_MAT}.")
+               f"Sy/|h0| itself.{extra} {_h0_advice(model, kr_note=False)} "
+               f"{_AT_MAT}.")
 
 
 @rule("tseep.duration_invalid", ERROR, ("tseep",),

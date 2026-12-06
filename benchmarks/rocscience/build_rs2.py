@@ -478,6 +478,14 @@ def rs2_31d():
     return 'vp044d.xlsx'
 
 
+# RS2 #61 case 2's own SSR Search Area, read verbatim from the SSR_polygonal_zones block
+# of 'slope stability #061_02.fez' (rs2_ssr_zones.py). The ring repeats its first vertex.
+_RS2_61_CASE2_SSR_SEARCH = [
+    (8.516, 12.255), (8.686, 6.779), (21.55, 8.975), (28.407, 13.412), (31.455, 18.522),
+    (32.3046, 20.2236), (28.228, 21.032), (26.57, 17.894), (22.043, 13.995),
+    (8.516, 12.255)]
+
+
 def rs2_61a():
     """RS2 #61 case 1 -- Local and Global Minima for a Homogeneous Slope, after
     Cheng, Lansivaara & Wei (2007). Case 1 is the UNCONSTRAINED global minimum
@@ -511,7 +519,14 @@ def rs2_61a():
     (published 1.336) and case 3 = 1.4368, while the generic entry/exit/tangent
     construction lands at Xo=23, Yo=29, tangent 3.0 -- which holds case 1 and
     leaves case 3 with nothing to refine.
+
+    The file also carries case 2's SSR Search Area ('#061_02.fez', verbatim) as an
+    'ssr reduce' zone with 'ssr elastic' zones over the rest of the model, RS2's own
+    treatment (rs2_ssr_zones.ssr_overlays), for the case-2 strength-reduction row.
+    The overlays are finite element only: never meshed and never sliced, so the
+    limit-equilibrium searches on this file do not see them.
     """
+    from rs2_ssr_zones import ssr_overlays
     poly = [(54.324, 0.073), (-0.057, 0.073), (-0.057, 9.965), (10.118, 9.965),
             (20.011, 14.883), (26.003, 19.858), (31.939, 19.858), (34.878, 22.797),
             (42.905, 26.811), (54.324, 26.811), (54.324, 0.073)]
@@ -521,6 +536,7 @@ def rs2_61a():
                         E=14000.0, nu=0.3)],
         circle={'Xo': 23.0, 'Yo': 36.0, 'Depth': 3.5, 'R': 32.5},
         max_depth=0.073)
+    sd['ssr_zones'] = ssr_overlays(sd, [(_RS2_61_CASE2_SSR_SEARCH, False)])
     save_slope_data_to_xlsx(sd, os.path.join(OUT, 'rs2_61a.xlsx'))
     return 'rs2_61a.xlsx'
 
@@ -848,13 +864,27 @@ def rs2_67c():
     return 'rs2_67c.xlsx'
 
 
+# RS2 #67's upstream SSR Search Areas, read verbatim from the SSR_polygonal_zones blocks
+# of 'slope stability #067_04 (90h).fez' (Case 3 upstream) and '#067_06 (1500h).fez'
+# (Case 4 upstream) (rs2_ssr_zones.py): rectangles that cut the dam at x = 102.3.
+_RS2_67D_SSR_SEARCH = [(-6.95691, -29.8799), (102.318, -29.8799), (102.318, 66.9821),
+                       (-6.95691, 66.9821)]
+_RS2_67F_SSR_SEARCH = [(-5.89862, -33.6746), (102.478, -33.6746), (102.478, 70.3747),
+                       (-5.89862, 70.3747)]
+
+
 def rs2_67d():
     """RS2 #67 Case 3 upstream — same 90 h snapshot field as rs2_67c; the tag confines
     the SSR to RS2's upstream Search Area (rectangle x in [-6.96, 102.32]) so the critical
     mechanism is the upstream face. Pore pressure IMPORTED from '#067_04 (90h).fea'
     (rs2_67d_mesh.json / rs2_67d_seep.csv). Published: RS2 SSR 2.04 | Slide2 Bishop 1.99 /
-    Janbu 1.89 / Spencer 2.07 / GLE-MP 2.06 | ref LEM 2.03."""
+    Janbu 1.89 / Spencer 2.07 / GLE-MP 2.06 | ref LEM 2.03.
+
+    The Search Area is carried as an 'ssr reduce' zone with 'ssr elastic' zones over
+    the rest of the model, RS2's own treatment (rs2_ssr_zones.ssr_overlays)."""
+    from rs2_ssr_zones import ssr_overlays
     sd = _rs2_67_slope_data(u='seep', outline=_RS2_67_DAM_90H)
+    sd['ssr_zones'] = ssr_overlays(sd, [(_RS2_67D_SSR_SEARCH, False)])
     save_slope_data_to_xlsx(sd, os.path.join(OUT, 'rs2_67d.xlsx'))
     return 'rs2_67d.xlsx'
 
@@ -957,10 +987,16 @@ def rs2_67f(target_size=3.0):
     confines the SSR to RS2's upstream Search Area (as Case 3 upstream does) so the critical
     mechanism is the upstream face ('#067_06.slw'). Field written to rs2_67f_mesh.json /
     rs2_67f_seep.csv. Published: RS2 SSR 2.76 | Slide2 Bishop 2.66 / Janbu 2.52 / Spencer 2.79 /
-    GLE-MP 2.76 | ref LEM 2.80. The own-flow SSRM lands at 2.742, -0.6% from RS2's own SSR."""
+    GLE-MP 2.76 | ref LEM 2.80. The own-flow SSRM lands at 2.742, -0.6% from RS2's own SSR.
+
+    The Search Area is carried as an 'ssr reduce' zone with 'ssr elastic' zones over
+    the rest of the model, RS2's own treatment (rs2_ssr_zones.ssr_overlays)."""
+    from rs2_ssr_zones import ssr_overlays
     mesh, solution = _rs2_67_drawdown_solve(target_size)
     _write_seep_sidecars(mesh, solution, OUT, 'rs2_67f')
-    save_slope_data_to_xlsx(_rs2_67ef_seep_slope_data(), os.path.join(OUT, 'rs2_67f.xlsx'))
+    sd = _rs2_67ef_seep_slope_data()
+    sd['ssr_zones'] = ssr_overlays(sd, [(_RS2_67F_SSR_SEARCH, False)])
+    save_slope_data_to_xlsx(sd, os.path.join(OUT, 'rs2_67f.xlsx'))
     return 'rs2_67f.xlsx'
 
 
@@ -1798,6 +1834,36 @@ def _rs2_64_split_slope_data(ext, mc_poly, c, phi, g_mc, g_el, piezo, k=0.03,
     return sd
 
 
+# RS2 #64's own SSR Search Areas for the four rows scored under them (cases 2, 4, 7
+# and 11), read verbatim from the SSR_polygonal_zones blocks of 'slope stability
+# #064_02 / _04 / _07 / _11.fez' (rs2_ssr_zones.py). Some rings repeat their first
+# vertex, as the vendor writes them.
+_RS2_64B_SSR_SEARCH = [
+    (8.586, 8.21), (5.834, 6.959), (6.985, 3.006), (10.538, -0.747), (16.793, -1.748),
+    (22.947, -1.097), (24.499, 1.555), (22.797, 3.006), (20.445, 1.305), (17.043, 1.005),
+    (11.939, 1.805), (9.54718, 4.7567), (9.637, 7.109)]
+_RS2_64D_SSR_SEARCH = [
+    (4.467, 6.136), (3.297, 3.758), (6.455, 0.717), (11.056, -1.272), (17.645, -1.272),
+    (18.737, 0.795), (17.489, 1.691), (15.345, 0.561), (10.003, 1.418), (5.949, 4.031),
+    (4.467, 6.136)]
+_RS2_64G_SSR_SEARCH = [
+    (6.726, 7.086), (5.442, 5.549), (6.703, 3.353), (8.58, 0.973), (12.299, -1.186),
+    (15.538, -1.726), (19.497, -1.846), (22.991, 0.615), (19.668, 1.926), (17.788, 0.352),
+    (12.322, 1.445), (9.131, 3.675), (6.726, 7.086)]
+_RS2_64K_SSR_SEARCH = [
+    (3.413, 5.74), (2.387, 4.091), (3.413, 2.113), (5.538, 0.391), (9.604, -1.404),
+    (12.242, -1.404), (14.0932, -0.511713), (14.0932, 1.014), (11.839, 1.014),
+    (10.593, 0.465), (8.175, 1.454), (5.831, 2.699), (4.45466, 4.16031), (3.413, 5.74)]
+
+
+def _rs2_64_zoned(sd, ring):
+    """Carry an RS2 #64 Search Area as an 'ssr reduce' zone with 'ssr elastic' zones
+    over the rest of the model, RS2's own treatment (rs2_ssr_zones.ssr_overlays)."""
+    from rs2_ssr_zones import ssr_overlays
+    sd['ssr_zones'] = ssr_overlays(sd, [(ring, False)])
+    return sd
+
+
 def rs2_64a():
     """RS2 #64 Case 1 -- Slope 1 ORIGINAL, short-term (dry). c = 40.9, phi = 40.2,
     gamma = 20.5. Published: RS2 SSR 5.14 | Ref 5.25 | Slide2 5.24."""
@@ -1810,6 +1876,7 @@ def rs2_64b():
     """RS2 #64 Case 2 -- Slope 1 FAILED, short-term (dry). c = 27.8, phi = 34,
     gamma = 20.5. Published: RS2 SSR 6.10 | Ref 6.67 | Slide2 6.64."""
     sd = _rs2_64_slope_data(_RS2_64B, 27.8, 34.0, 20.5)
+    _rs2_64_zoned(sd, _RS2_64B_SSR_SEARCH)
     save_slope_data_to_xlsx(sd, os.path.join(OUT, 'rs2_64b.xlsx'))
     return 'rs2_64b.xlsx'
 
@@ -1826,6 +1893,7 @@ def rs2_64d():
     """RS2 #64 Case 4 -- Slope 2 FAILED, short-term (dry). c = 28.4, phi = 33,
     gamma = 20. Published: RS2 SSR 4.95 | Ref 5.32 | Slide2 5.32."""
     sd = _rs2_64_slope_data(_RS2_64D, 28.4, 33.0, 20.0)
+    _rs2_64_zoned(sd, _RS2_64D_SSR_SEARCH)
     save_slope_data_to_xlsx(sd, os.path.join(OUT, 'rs2_64d.xlsx'))
     return 'rs2_64d.xlsx'
 
@@ -1850,6 +1918,7 @@ def rs2_64g():
     """RS2 #64 Case 7 -- Slope 1 ORIGINAL, long-term (saturated + 0.03 g). c = 12,
     phi = 26, gamma = 20.5. Published: RS2 SSR 1.7 | Ref 1.79 | Slide2 1.68."""
     sd = _rs2_64_slope_data(_RS2_64G, 12.0, 26.0, 20.5, piezo=_RS2_64G_PZ, k=0.03)
+    _rs2_64_zoned(sd, _RS2_64G_SSR_SEARCH)
     save_slope_data_to_xlsx(sd, os.path.join(OUT, 'rs2_64g.xlsx'))
     return 'rs2_64g.xlsx'
 
@@ -1882,6 +1951,7 @@ def rs2_64k():
     """RS2 #64 Case 11 -- Slope 3 ORIGINAL, long-term (saturated + 0.03 g). c = 7,
     phi = 32, gamma = 20. Published: RS2 SSR 1.46 | Ref 1.51 | Slide2 1.51."""
     sd = _rs2_64_slope_data(_RS2_64K, 7.0, 32.0, 20.0, piezo=_RS2_64K_PZ, k=0.03)
+    _rs2_64_zoned(sd, _RS2_64K_SSR_SEARCH)
     save_slope_data_to_xlsx(sd, os.path.join(OUT, 'rs2_64k.xlsx'))
     return 'rs2_64k.xlsx'
 

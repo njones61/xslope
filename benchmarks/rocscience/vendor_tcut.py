@@ -64,6 +64,13 @@ VENDOR_T_CUT = {
         'Filter': 0.0,
         'Core': 85.0,
     },
+    # RS2-4-zone: vp005's model under #005's SSR Exclusion Area (same vendor model)
+    'vp005_zone.xlsx': {
+        'Rockfill': 0.0,
+        'Transitions': 0.0,
+        'Filter': 0.0,
+        'Core': 85.0,
+    },
     # RS2-5
     #   LEM sample file (RS2-5 SSRM tag). FEM-only field.
     'xslope_acads_weak_layer.xlsx': {
@@ -725,6 +732,12 @@ VENDOR_T_CUT = {
         'Soil 2': 400.0,
         'Soil 3': 500.0,
     },
+    # RS2-P4-VP68-zone: vp068's model under #068's SSR Search Area (same vendor model)
+    'vp068_zone.xlsx': {
+        'Soil 1': 600.0,
+        'Soil 2': 400.0,
+        'Soil 3': 500.0,
+    },
     # RS2-P4-VP69 — '#069' gives every material T: 0. Both fills are c = 0, so the
     #   cap coincides with the Mohr-Coulomb apex and is inert; transcribed anyway.
     'vp069.xlsx': {
@@ -885,6 +898,13 @@ VENDOR_E_NU = {
     },
     # RS2-4
     'vp005.xlsx': {
+        'Rockfill': (0.4, 50000.0),
+        'Transitions': (0.4, 50000.0),
+        'Filter': (0.4, 50000.0),
+        'Core': (0.4, 50000.0),
+    },
+    # RS2-4-zone (same vendor model as vp005)
+    'vp005_zone.xlsx': {
         'Rockfill': (0.4, 50000.0),
         'Transitions': (0.4, 50000.0),
         'Filter': (0.4, 50000.0),
@@ -1538,6 +1558,12 @@ VENDOR_E_NU = {
     },
     # RS2-P4-VP68
     'vp068.xlsx': {
+        'Soil 1': (0.4, 1000000.0),
+        'Soil 2': (0.4, 1000000.0),
+        'Soil 3': (0.4, 1000000.0),
+    },
+    # RS2-P4-VP68-zone (same vendor model as vp068)
+    'vp068_zone.xlsx': {
         'Soil 1': (0.4, 1000000.0),
         'Soil 2': (0.4, 1000000.0),
         'Soil 3': (0.4, 1000000.0),

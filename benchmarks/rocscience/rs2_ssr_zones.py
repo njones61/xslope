@@ -222,6 +222,41 @@ def exclusion_to_search_area(zone, domain):
     return [(float(x), float(y)) for x, y in rest.exterior.coords]
 
 
+def ssr_overlays(slope_data, rings):
+    """RS2 SSR rings as the polygon-sheet SSR overlays the RS2 importer writes.
+
+    ``rings`` is a list of ``(verts, is_exclusion)``: a vendor ring, verbatim, and
+    its kind. RS2 keeps every element inside an exclusion area, or outside a search
+    area, linear elastic. The overlays come from the importer's own mapping
+    (:func:`xslope.rs2._ssr_zones_to_overlays`), so a corpus builder and an imported
+    ``.fez`` hold the same elements the same way: an exclusion ring becomes one
+    'ssr elastic' zone, and a search ring an 'ssr reduce' zone plus 'ssr elastic'
+    zones over the rest of the model.
+
+    The rest of the model is cut from the model outline, which is derived from the
+    builder's geometry exactly as ``load_slope_data`` derives it from the written
+    file: profile lines through ``build_polygons``, else the material polygons.
+    Returns the list of zone dicts for ``slope_data['ssr_zones']``.
+    """
+    from shapely.geometry import Polygon as _Polygon
+    from xslope.fileio import build_ground_surface_from_polygons
+    from xslope.mesh import build_polygons
+    from xslope.rs2 import _ssr_zones_to_overlays
+    if slope_data.get('profile_lines'):
+        polys = [{'polygon': _Polygon(p['coords']), 'mat_id': p['mat_id']}
+                 for p in build_polygons(
+                     slope_data={'profile_lines': slope_data['profile_lines'],
+                                 'max_depth': slope_data.get('max_depth')})]
+    else:
+        polys = slope_data['polygons']
+    _, domain = build_ground_surface_from_polygons(polys)
+    overlays, notes, _, _, _ = _ssr_zones_to_overlays(
+        [{'verts': list(v), 'exclusion': bool(e)} for v, e in rings], domain)
+    if notes:
+        raise ValueError('; '.join(notes))
+    return overlays
+
+
 def read_mc_footprint(path, mc_names=None, simplify_tol=0.05):
     """Union polygon of the vendor mesh elements whose material CAN yield (Mohr-
     Coulomb), i.e. the "MC corridor" of the material partition.

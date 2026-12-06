@@ -779,7 +779,7 @@ alone takes 370 to bring it back down.
   zero.)
 
 <!-- Transient regression: total head at three interior stations at the end of the storm's hold (day 200 = 1.728e7 sec), re-solved through the run_tests tseep_head path (tri3, target_size=1.0). Built by tools/build_seep04_transient.py, which asserts the same three values. -->
-<!-- test: file=files/xslope_dam_infiltration_storm.xlsx, type=tseep_head, target_size=1.0, time=17280000, points=26:8:8.4252;26:4:8.0578;34:2:5.3155, tolerance=0.05 -->
+<!-- test: file=files/xslope_dam_infiltration_storm.xlsx, type=tseep_head, target_size=1.0, time=17280000, points=26:8:8.4071;26:4:8.0408;34:2:5.3351, tolerance=0.05 -->
 
 ---
 

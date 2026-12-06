@@ -2893,13 +2893,32 @@ def _base_flow_between(nodes, q, x0, x1):
     return float(total)
 
 
+def _head_in_element(seep_data, head, xq, yq):
+    """The solved head at (xq, yq), read the way the pages' figures draw the field
+    (``_sample`` in benchmarks/rocscience/make_gw_transient_figures.py): interpolated
+    inside the element that contains the point, with the shape functions the solver
+    used, and signed, so nothing is clamped at zero. Returns None for a point that
+    lies in no element; the caller fails the row naming the point.
+
+    An inverse-distance average over the four nearest nodes, which this replaces
+    (Norm 915a), blends in nodes outside the containing element near a boundary:
+    at x = 1 on GW19's top boundary, where the lagoon holds pressure head +1
+    exactly, it read +0.87."""
+    from xslope.mesh import interpolate_at_point
+    value, found = interpolate_at_point(
+        seep_data['nodes'], seep_data['elements'], seep_data['element_types'],
+        head, (float(xq), float(yq)), return_found=True, signed=True)
+    return float(value) if found else None
+
+
 def run_seep_head_test(test):
     """Check solved total head at named points (groundwater-corpus tags).
 
     Tag keys: file, points="x:y:h;x:y:h;...", tolerance (m, absolute),
     optional target_size / element_type. Meshes and solves live like
-    run_seep_test, then interpolates head at each point by inverse-distance
-    over the four nearest nodes. Pass/fail: returns 0.0 on success."""
+    run_seep_test, then reads head at each point inside the element that
+    contains it (``_head_in_element``); a point in no element fails the row
+    with the point named. Pass/fail: returns 0.0 on success."""
     import numpy as np
     from xslope.fileio import load_slope_data
     from xslope.mesh import (get_material_polygons, build_mesh_from_polygons,
@@ -2919,20 +2938,16 @@ def run_seep_head_test(test):
     if not solution.get('converged', True):
         return None, "seepage solution did not converge"
 
-    nodes = seep_data['nodes']
-    h = np.asarray(solution['head'])
-
-    def head_at(xq, yq):
-        d2 = (nodes[:, 0] - xq) ** 2 + (nodes[:, 1] - yq) ** 2
-        idx = np.argsort(d2)[:4]
-        w = 1.0 / np.maximum(d2[idx], 1e-12)
-        return float(np.sum(w * h[idx]) / np.sum(w))
+    h = np.asarray(solution['head'], dtype=float)
 
     tol = float(test.get('tolerance', 0.01))
     errs = []
     for triplet in str(test['points']).split(';'):
         xs_, ys_, hs_ = (float(v) for v in triplet.split(':'))
-        got = head_at(xs_, ys_)
+        got = _head_in_element(seep_data, h, xs_, ys_)
+        if got is None:
+            errs.append(f"({xs_:g},{ys_:g}): the point lies in no element of the mesh")
+            continue
         miss = _as_written_miss(test, f"head at ({xs_:g},{ys_:g})", got,
                                 written=triplet.split(':')[2])
         if abs(got - hs_) > tol:
@@ -2948,10 +2963,11 @@ def run_tseep_head_test(test):
     """Check solved TRANSIENT total head at named points at a save time (the
     transient-seepage groundwater/GeoStudio corpus tags — the Pattern-B locks).
 
-    This is the transient sibling of run_seep_head_test: it meshes and samples
-    head at named (x,y) points the identical way (inverse-distance over the four
-    nearest nodes, absolute head tolerance), but the field comes from a frame of
-    a transient solve rather than a single steady solve.
+    This is the transient sibling of run_seep_head_test: it meshes and reads
+    head at named (x,y) points the identical way (inside the element that
+    contains the point, ``_head_in_element``; a point in no element fails the
+    row; absolute head tolerance), but the field comes from a frame of a
+    transient solve rather than a single steady solve.
 
     Tag keys: file (an .xlsx carrying a v18 ``tseep`` sheet), time (the save time
     t whose frame is sampled — it must land on the solver's save schedule, which
@@ -3009,19 +3025,15 @@ def run_tseep_head_test(test):
         return None, str(e)
     h = np.asarray(solution['frames'][fi]['head'], dtype=float)
 
-    nodes = seep_data['nodes']
-
-    def head_at(xq, yq):
-        d2 = (nodes[:, 0] - xq) ** 2 + (nodes[:, 1] - yq) ** 2
-        idx = np.argsort(d2)[:4]
-        w = 1.0 / np.maximum(d2[idx], 1e-12)
-        return float(np.sum(w * h[idx]) / np.sum(w))
-
     tol = float(test.get('tolerance', 0.01))
     errs = []
     for triplet in str(test['points']).split(';'):
         xs_, ys_, hs_ = (float(v) for v in triplet.split(':'))
-        got = head_at(xs_, ys_)
+        got = _head_in_element(seep_data, h, xs_, ys_)
+        if got is None:
+            errs.append(f"({xs_:g},{ys_:g}) @t={t:g}: the point lies in no element "
+                        f"of the mesh")
+            continue
         miss = _as_written_miss(test, f"head at ({xs_:g},{ys_:g}) @t={t:g}", got,
                                 written=triplet.split(':')[2])
         if abs(got - hs_) > tol:

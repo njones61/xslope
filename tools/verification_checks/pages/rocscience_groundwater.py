@@ -97,11 +97,8 @@ CONFIG = PageConfig(
         ('benchmark=GW18-t', 2),
         # the section publishes the near-steady top-boundary profile (locked in
         # full by GW19-top-t11340) and the rms of the early frames; the three
-        # interior probes per frame are a regression guard.  At 73 min the
-        # counter also sees one of them: the (1, 5) probe is 0.033 m of
-        # pressure head, which rounds onto a +0.03 residual the near-steady
-        # table prints.
-        ('benchmark=GW19-t73', 1),
+        # interior probes per frame are a regression guard.
+        ('benchmark=GW19-t73', 0),
         ('benchmark=GW19-t416', 0),
         ('benchmark=GW19-t792', 0),
         ('benchmark=GW19-t11340', 0),

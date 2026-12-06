@@ -1112,12 +1112,14 @@ def _vp102_snapshot_slope_data():
 
     Carries RS2 Part IV VP102's own SSR Search Area over the downstream half, read
     verbatim from the vendor #102_2_* drawdown models (see
-    build_problems._VP102_SSR_SEARCH_TRANSIENT) as a v20 polygon-sheet overlay row."""
+    build_problems._VP102_SSR_SEARCH_TRANSIENT) as an 'ssr reduce' zone with 'ssr
+    elastic' zones over the rest of the model, RS2's own treatment
+    (rs2_ssr_zones.ssr_overlays)."""
     from build_problems import _vp102_slope_data, _VP102_SSR_SEARCH_TRANSIENT
+    from rs2_ssr_zones import ssr_overlays
     sd = _vp102_slope_data()
     sd['materials'][0]['u'] = 'seep'
-    sd['ssr_zones'] = [{'kind': 'reduce',
-                        'polygon': list(_VP102_SSR_SEARCH_TRANSIENT)}]
+    sd['ssr_zones'] = ssr_overlays(sd, [(_VP102_SSR_SEARCH_TRANSIENT, False)])
     return sd
 
 

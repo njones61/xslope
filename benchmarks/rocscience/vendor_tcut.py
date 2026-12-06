@@ -724,7 +724,6 @@ VENDOR_T_CUT = {
     'vp067c.xlsx': {
         'Embankment': 1780.0,
         'Foundation': 1600.0,
-        'Foundation lower': 1600.0,
     },
     # RS2-P4-VP68
     'vp068.xlsx': {
@@ -1554,7 +1553,6 @@ VENDOR_E_NU = {
     'vp067c.xlsx': {
         'Embankment': (0.4, 1000000.0),
         'Foundation': (0.4, 1000000.0),
-        'Foundation lower': (0.4, 1000000.0),
     },
     # RS2-P4-VP68
     'vp068.xlsx': {

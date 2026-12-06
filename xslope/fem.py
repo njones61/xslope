@@ -16316,10 +16316,12 @@ def _ssr_band_warnings(findings, has_search_area, unit=""):
     w = min(widths) if widths else None
     size = None
     if w:
-        # Half the narrowest width, rounded DOWN to two significant figures: the
-        # element size that puts two elements across it.
-        mag = 10.0 ** (np.floor(np.log10(w / 2.0)) - 1)
-        size = float(np.floor(w / 2.0 / mag) * mag)
+        # A quarter of the narrowest width, rounded DOWN to two significant
+        # figures: the element size that puts four elements across it. Two across
+        # still reads high (RS2-64's search corridors 9-11%, VP69 2.6%); about
+        # four comes within a few percent of the finest mesh.
+        mag = 10.0 ** (np.floor(np.log10(w / 4.0)) - 1)
+        size = float(np.floor(w / 4.0 / mag) * mag)
     across = f"At its narrowest it is about {_num(w, 2)}{u} across" if w else "It is"
 
     thin = any(f["kind"] == "thin" for f in findings)
@@ -16345,7 +16347,7 @@ def _ssr_band_warnings(findings, has_search_area, unit=""):
         f"The {area} is too thin for this mesh {where}. {state}. The soil on "
         f"either side cannot yield, so it holds those elements, and the factor of "
         f"safety comes out too high, or no failure is found. Use elements small "
-        f"enough that at least two span the area: {fix}, or use a smaller element "
+        f"enough that at least four span the area: {fix}, or use a smaller element "
         f"size when you build the mesh in Studio."]
 
 

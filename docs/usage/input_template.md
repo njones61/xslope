@@ -434,6 +434,11 @@ stiff foundation at full strength so the failure forms in the fill. They corresp
 Search Area and Exclusion Area. RS2 makes the elements it leaves unreduced elastic, which is
 `ssr elastic`.
 
+The soil around a search area holds the elements inside it, so a search area only one or two
+elements thick gives a factor of safety that is too high. Give the `ssr reduce` polygon a Size
+small enough that at least four elements span its narrowest width, then halve the Size and run
+again; if the factor of safety moves by more than about 1%, refine further.
+
 A model whose geometry is on the **profile** sheet can still have SSR zones on the **polygon**
 sheet.
 

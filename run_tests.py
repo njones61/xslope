@@ -18872,6 +18872,119 @@ def run_side_roller_test(test):
     return 0.0, None
 
 
+def run_ssr_band_test(test):
+    """Guard the warning solve_ssrm gives when an SSR search area is too thin for
+    the mesh to carry a slip surface through it.
+
+    Membership in a zone is by element centroid and the mesh does not follow the
+    zone, so a search area drawn as a corridor can come out one element thick, with
+    every element in that stretch held between the elastic soil on either side.
+    RS2-P4-VP69 at 8 ft is that case: the corridor narrows to about 8 ft on the
+    downstream face, and the strength reduction found no failure there until 3.01,
+    against 1.94 at 4 ft. The check is geometry only and runs before the first
+    trial, so this row stops solve_ssrm right after it (the prepared-model step is
+    replaced by one that raises) and solves nothing.
+
+    Four meshes of vp069.xlsx: at 8 ft the warning fires once and names the stretch
+    that runs to the toe (x = 400 ft); at 5 ft it is silent; at 8 ft with the
+    'ssr reduce' polygon given the Size the warning itself advises it is silent, so
+    the advice is a fix; and at 8 ft with the 'ssr elastic' zones turned into
+    'ssr hold' it is silent, because without an elastic zone there is no block for
+    the band to free. Returns (0.0, None) on success, else (None, message)."""
+    import contextlib
+    import copy
+    import io
+    import warnings as _warnings
+    import xslope.fem as _fem
+    from xslope.fileio import load_slope_data
+    from xslope.mesh import (build_mesh_from_polygons, extract_constraint_line_geometry,
+                             extract_joint_options, extract_point_constraints,
+                             extract_size_regions, get_material_polygons)
+
+    path = (Path(__file__).parent / 'docs' / 'verification' / 'files' / 'rocscience'
+            / 'vp069.xlsx')
+    if not path.exists():
+        return 0.0, None                      # engine-only clone without the docs files
+    base = load_slope_data(str(path))
+
+    class _Stop(Exception):
+        pass
+
+    def _stop(*_a, **_k):
+        raise _Stop
+
+    def _warns(sd, target):
+        lines, _nr, _np = extract_constraint_line_geometry(sd)
+        mesh = build_mesh_from_polygons(
+            get_material_polygons(sd, reinf_lines=lines), target_size=target,
+            element_type='tri6', lines=lines,
+            element_size_1d=sd.get('element_size_1d'),
+            point_constraints=extract_point_constraints(sd),
+            size_regions=extract_size_regions(sd),
+            joint_lines=extract_joint_options(sd))
+        fem_data = _fem.build_fem_data(sd, mesh)
+        saved = _fem._prepare_fem_model
+        _fem._prepare_fem_model = _stop
+        try:
+            with _warnings.catch_warnings(record=True) as rec:
+                _warnings.simplefilter('always')
+                try:
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        _fem.solve_ssrm(fem_data, debug_level=0)
+                except _Stop:
+                    pass
+                else:
+                    raise RuntimeError("solve_ssrm did not reach the prepared-model "
+                                       "step; the stop is no longer in its path")
+        finally:
+            _fem._prepare_fem_model = saved
+        return [str(w.message) for w in rec if 'too thin for this mesh' in str(w.message)]
+
+    problems = []
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        at8 = _warns(copy.deepcopy(base), 8.0)
+    if len(at8) != 1:
+        problems.append(f"8 ft mesh: {len(at8)} thin-area warnings, expected 1")
+    else:
+        msg = at8[0]
+        spans = [(float(a), float(b)) for a, b in
+                 re.findall(r"x = ([-\d.]+) to ([-\d.]+)", msg)]
+        if not any(a >= 250.0 and b >= 380.0 for a, b in spans):
+            problems.append(f"8 ft mesh: no stretch on the downstream face running to "
+                            f"the toe at x = 400 ft in {spans}")
+        size = re.search(r"'ssr reduce' polygon a Size of ([\d.]+) ft", msg)
+        if size is None:
+            problems.append(f"8 ft mesh: the warning gives no Size for the "
+                            f"'ssr reduce' polygon: {msg!r}")
+        else:
+            fixed = copy.deepcopy(base)
+            for z in fixed['ssr_zones']:
+                if z['kind'] == 'reduce':
+                    z['size'] = float(size.group(1))
+            with contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                after = _warns(fixed, 8.0)
+            if after:
+                problems.append(f"8 ft mesh with the advised Size {size.group(1)} ft "
+                                f"on the 'ssr reduce' polygon still warns: {after[0]!r}")
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        at5 = _warns(copy.deepcopy(base), 5.0)
+    if at5:
+        problems.append(f"5 ft mesh warns, expected nothing: {at5[0]!r}")
+    held = copy.deepcopy(base)
+    for z in held['ssr_zones']:
+        if z['kind'] == 'hold_elastic':
+            z['kind'] = 'hold'
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        no_elastic = _warns(held, 8.0)
+    if no_elastic:
+        problems.append(f"8 ft mesh with no 'ssr elastic' zone warns: {no_elastic[0]!r}")
+
+    if problems:
+        return None, "; ".join(problems)
+    return 0.0, None
+
+
 def run_mesh_conform_test(test):
     """Guard the conforming-edge preprocessing in build_mesh_from_polygons: a vertex
     in the interior of a neighbour's shared edge (a T-junction) must be inserted so
@@ -19346,6 +19459,8 @@ def _dispatch_test(test):
         return run_pinchout_lobes_test(test)
     if test_type == 'side_roller':
         return run_side_roller_test(test)
+    if test_type == 'ssr_band':
+        return run_ssr_band_test(test)
     if test_type == 'vg_kr':
         return run_vg_kr_test(test)
     if test_type == 'kr_average':
@@ -19686,7 +19801,7 @@ def _expected_and_tol(test, default_tolerance):
                        'auto_water',
                        'sweep_gate', 'steady_seep_save',
                        'roundtrip', 'v19_roundtrip', 'xlsx_order', 'ssr_zone_roundtrip', 'v21_roundtrip', 'surface_family_roundtrip', 'editor_roundtrip', 'template_sync', 'pullout_law', 'pullout_switch', 'diagram_sync', 'deps_declared', 'v16_backcompat', 'fem_elastic_units', 'dload_direction', 'dload_sign', 'reinforcement_edits', 'k0_level_ground', 'water_table_profile', 'mesh_interpolation', 'nr_ssrm', 'beam_element', 'elastic_base', 'pile_capacity', 'one_d_compatibility', 'flow_recovery', 'stability_time', 'docs_heading_trap', 'docs_prose', 'cwd_invariant', 'mesh_elements', 'verification_pages', 'tutorial_restatements', 'corpus_index', 'tag_k0', 'lock_edges', 'dxf', 'dxf_water', 'gsz', 'gsz_trials', 'gsz_folders', 'gsz_phreatic', 'gsz_ru', 'gsz_optimized', 'gsz_parent_surface', 'gsz_rapid_drawdown', 'gsz_water', 'gsz_strength', 'slide2', 'slide2_water', 'slide2_strength', 'rs2', 'rs2_water', 'rs2_loads', 'rs2_strength', 'vg_kr', 'kr_average', 'kr_gradient',
-                       'mesh_conform', 'pinchout_lobes', 'quad_mesh', 'side_roller',
+                       'mesh_conform', 'pinchout_lobes', 'quad_mesh', 'side_roller', 'ssr_band',
                        'quad_style_dialog', 'mode_segments', 'welcome_window',
                        'thread_safety',
                        'refine_thin_zones', 'remedy_panel',
@@ -19942,6 +20057,11 @@ def main():
         # Side-roller assignment on an off-vertical truncation face.
         tests.append({'type': 'side_roller', 'file': 'off-vertical side face (fem)',
                       'method': '-', 'source': 'side_roller'})
+        # The warning before the solve when an SSR search area comes out one element
+        # thick on its mesh (vp069.xlsx at 8 ft against 5 ft): meshes and the
+        # check only, no trial. A few seconds.
+        tests.append({'type': 'ssr_band', 'file': 'SSR search area too thin for the mesh (fem)',
+                      'method': '-', 'source': 'ssr_band'})
         # The Rankine tension cutoff on a cap-free slope at F = 1: off is the
         # default path bit for bit, a cap T and the global T = 0 flag each return
         # the major principal stress to their value, tension_srf is a no-op at

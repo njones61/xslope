@@ -16107,6 +16107,248 @@ def _compose_ssr_zone_masks(fem_data, zones):
     return exclusion_mask, elastic_mask
 
 
+def _ssr_band_findings(fem_data, zones, reduce_mask, elastic_mask):
+    """Where the mesh cannot carry a slip surface through the band an SSR area leaves.
+
+    An 'ssr elastic' zone takes part of the model out of the mechanism: its elements
+    cannot yield, so they move as stiff bodies and every plastic strain has to form in
+    the reduced elements between them. Where an area leaves the sliding mass outside
+    it (a search area drawn as a corridor along the slip surface, or below a specified
+    circle), the mechanism needs a band of reduced elements that separates that
+    floating body from the ground and the fixed base, from one end of the slip to the
+    other. Membership is by element centroid and the mesh does not follow the zone
+    (as in RS2, whose decks assign by centroid on a mesh that does not follow it
+    either), so the band the mesh delivers can be thinner than the area drawn. Two
+    ways it fails, both measured here:
+
+    * ``thin``: a reduced element whose corner nodes ALL belong to elements that
+      cannot yield, or to the fixed base, and to two different bodies -- the floating
+      block on one side and the ground on the other. The band is one element thick
+      there, with no node of its own between the two bodies, and a slip surface
+      cannot shear through it freely (RS2-P4-VP69 at 8 ft: 28 such elements along
+      the corridor's narrow toe side, and a factor of 3.01 against 1.94 at 4 ft,
+      where there are none).
+    * ``pinned``: an elastic element of a floating body that shares a node with the
+      fixed base, or with the elastic ground. The block that has to slide is fastened
+      to what it slides on (RS2-P4-VP68 at 2.0 ft: two block elements reach the base
+      under the circle's lowest point, and no failure is found up to F = 6.4).
+
+    The bodies are taken from the zone geometry, not from the mesh: the domain minus
+    the reduced region, cut into its pieces. A piece that reaches a restrained
+    boundary (the fixed base or a side roller) is ground; the others float. Measuring
+    the mesh against the geometry it was meant to resolve is what lets a block that
+    the mesh happens to pin to the base be told from ground that rests on it.
+
+    Returns a list of ``{'kind', 'x', 'width', 'base', 'n'}`` dicts, one per
+    stretch: ``x`` the (x_min, x_max) of the elements involved, ``width`` the reduced
+    band's narrowest width there in the continuum (None where it cannot be
+    measured), ``base`` True where the stretch is against the fixed base rather than
+    elastic ground, ``n`` its element count. ``[]`` when nothing is wrong or there is
+    nothing to measure. Geometry only, no solve.
+    """
+    nodes = np.asarray(fem_data["nodes"], dtype=float)
+    elements = np.asarray(fem_data["elements"])
+    etypes = np.asarray(fem_data["element_types"])
+    n_el = len(elements)
+    if n_el == 0 or not zones:
+        return []
+    reduce_mask = np.asarray(reduce_mask, dtype=bool)
+    elastic_mask = np.asarray(elastic_mask, dtype=bool)
+    tri = np.isin(etypes, (3, 6))
+    quad = np.isin(etypes, (4, 8, 9))
+    solid = tri | quad
+    corners = np.full((n_el, 4), -1, dtype=np.int64)
+    corners[tri, :3] = elements[tri, :3]
+    corners[quad, :4] = elements[quad, :4]
+    valid = corners >= 0
+
+    polys = np.empty(n_el, dtype=object)
+    if tri.any():
+        polys[tri] = shapely.polygons(nodes[corners[tri, :3]])
+    if quad.any():
+        polys[quad] = shapely.polygons(nodes[corners[quad, :4]])
+    domain = shapely.union_all(polys[solid])
+    if domain.is_empty or domain.area <= 0:
+        return []
+    span = max(float(np.ptp(nodes[:, 0])), float(np.ptp(nodes[:, 1])), 1e-12)
+    tol = 1e-6 * span
+
+    # The reduced region and the bodies it separates, in the continuum.
+    reduce_u = _zone_union(zones, {"reduce"})
+    exclude_u = _zone_union(zones, {"hold", "hold_elastic"})
+    region = domain if reduce_u is None else reduce_u.intersection(domain)
+    if exclude_u is not None:
+        region = region.difference(exclude_u)
+    rest = domain.difference(region)
+    pieces = [rest] if rest.geom_type == "Polygon" else list(getattr(rest, "geoms", []))
+    parts = [p for p in pieces
+             if p.geom_type == "Polygon" and p.area > 1e-6 * domain.area]
+    if not parts:
+        return []
+
+    # Restrained boundary: mesh boundary edges whose two corner nodes are fixed or on
+    # a roller. A piece of the continuum that reaches it is ground.
+    fixed = fem_data.get("fixed_nodes")
+    if fixed is None:
+        fixed = np.where(np.asarray(fem_data.get("bc_type", []), dtype=int) == 1)[0]
+    fixed = np.asarray(sorted(fixed), dtype=np.int64)
+    restrained = np.zeros(len(nodes), dtype=bool)
+    restrained[fixed] = True
+    for key in ("roller_x_nodes", "roller_y_nodes"):
+        idx = np.asarray(sorted(fem_data.get(key) or []), dtype=np.int64)
+        restrained[idx] = True
+    nxt = np.where(tri[:, None], np.array([[1, 2, 0, 0]]), np.array([[1, 2, 3, 0]]))
+    a = corners[solid][:, :4]
+    b = np.take_along_axis(corners, nxt, axis=1)[solid]
+    keep = (a >= 0) & (b >= 0) & (a != b)
+    pairs = np.sort(np.stack([a[keep], b[keep]], axis=1), axis=1)
+    uniq, counts = np.unique(pairs, axis=0, return_counts=True)
+    bnd = uniq[(counts == 1) & restrained[uniq[:, 0]] & restrained[uniq[:, 1]]]
+    if len(bnd) == 0:
+        return []
+    support = shapely.multilinestrings(nodes[bnd])
+    anchored = [p.distance(support) <= tol for p in parts]
+    floating = [k for k in range(len(parts)) if not anchored[k]]
+    if not floating:
+        return []                       # nothing floats: no block for a band to free
+
+    # Which body each element that cannot yield belongs to, as a bit: 0 the fixed
+    # base, 1 elastic ground, 2.. a floating piece, 62 elastic soil inside the
+    # reduced region (an elastic material drawn there).
+    pts = nodes[np.where(valid, corners, 0)]
+    cen = (np.where(valid[..., None], pts, 0.0).sum(axis=1)
+           / np.maximum(valid.sum(axis=1), 1)[:, None])
+    stiff = elastic_mask & solid
+    body = np.full(n_el, -1, dtype=np.int64)
+    for k, part in enumerate(parts):
+        inside = np.asarray(shapely.contains_xy(part, cen[:, 0], cen[:, 1]), dtype=bool)
+        sel = stiff & inside & (body < 0)
+        body[sel] = 1 if anchored[k] else 2 + min(floating.index(k), 59)
+    body[stiff & (body < 0)] = 62
+    node_bits = np.zeros(len(nodes), dtype=np.int64)
+    ie = np.where(stiff)[0]
+    c = corners[ie]
+    m = c >= 0
+    np.bitwise_or.at(node_bits, c[m],
+                     np.left_shift(np.int64(1), np.repeat(body[ie], m.sum(axis=1))))
+    node_bits[fixed] |= 1
+    GROUND = np.int64(0b11)
+
+    def _n_sides(bits):
+        n = (bits & GROUND != 0).astype(int)
+        for bit in range(2, 63):
+            n += (bits >> bit) & 1
+        return n
+
+    cb = np.where(valid, node_bits[np.where(valid, corners, 0)], 0)
+    all_pinned = np.all((cb != 0) | ~valid, axis=1)
+    orb = np.bitwise_or.reduce(cb, axis=1)
+    thin = reduce_mask & ~elastic_mask & solid & all_pinned & (_n_sides(orb) >= 2)
+
+    is_float = stiff & (body >= 2) & (body < 62)
+    pinned = is_float & ((orb & GROUND) != 0)
+    pinned_base = is_float & ((orb & 1) != 0)
+
+    areas = shapely.area(polys[solid]).astype(float)
+    h = float(np.median(np.sqrt(areas[areas > 0]))) if (areas > 0).any() else 0.0
+    xmin = np.where(valid, pts[..., 0], np.inf).min(axis=1)
+    xmax = np.where(valid, pts[..., 0], -np.inf).max(axis=1)
+    ground_geom = unary_union([parts[k] for k in range(len(parts)) if anchored[k]]
+                              + [support])
+    float_geom = unary_union([parts[k] for k in floating])
+
+    def _stretches(sel):
+        idx = np.where(sel)[0]
+        if len(idx) == 0:
+            return []
+        idx = idx[np.argsort(cen[idx, 0])]
+        runs, cur = [], [idx[0]]
+        for i in idx[1:]:
+            if cen[i, 0] - cen[cur[-1], 0] > 3.0 * h:
+                runs.append(cur)
+                cur = []
+            cur.append(i)
+        runs.append(cur)
+        return [np.asarray(r) for r in runs]
+
+    out = []
+    for run in _stretches(thin):
+        p = shapely.points(cen[run])
+        both = (orb[run] & GROUND != 0) & (_n_sides(orb[run] & ~GROUND) >= 1)
+        width = (float(np.min(shapely.distance(p[both], float_geom)
+                              + shapely.distance(p[both], ground_geom)))
+                 if both.any() else None)
+        out.append({"kind": "thin", "x": (float(xmin[run].min()), float(xmax[run].max())),
+                    "width": width, "base": bool(np.any(orb[run] & 1)), "n": len(run)})
+    for run in _stretches(pinned):
+        parts_hit = sorted({int(b) - 2 for b in body[run]})
+        width = min(float(parts[floating[j]].distance(ground_geom)) for j in parts_hit)
+        out.append({"kind": "pinned", "x": (float(xmin[run].min()), float(xmax[run].max())),
+                    "width": width, "base": bool(pinned_base[run].any()), "n": len(run)})
+    return out
+
+
+def _ssr_band_warnings(findings, has_search_area, unit=""):
+    """The warning for :func:`_ssr_band_findings`, in plain words: ``[]`` when there
+    is nothing to say, else one message naming every stretch."""
+    if not findings:
+        return []
+
+    def _num(v, sig):
+        return f"{v:.0f}" if abs(v) >= 10 ** sig else f"{v:.{sig}g}"
+
+    u = f" {unit}" if unit else ""
+    spans = sorted(f["x"] for f in findings)
+    merged = [list(spans[0])]
+    for a, b in spans[1:]:
+        if a <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+    if len(merged) <= 3:
+        where = " and ".join(f"from x = {_num(a, 3)} to {_num(b, 3)}{u}"
+                             for a, b in merged)
+    else:
+        where = (f"in {len(merged)} places between x = {_num(merged[0][0], 3)} and "
+                 f"{_num(merged[-1][1], 3)}{u}")
+
+    widths = [f["width"] for f in findings if f.get("width")]
+    w = min(widths) if widths else None
+    size = None
+    if w:
+        # Half the narrowest width, rounded DOWN to two significant figures: the
+        # element size that puts two elements across it.
+        mag = 10.0 ** (np.floor(np.log10(w / 2.0)) - 1)
+        size = float(np.floor(w / 2.0 / mag) * mag)
+    across = f"At its narrowest it is about {_num(w, 2)}{u} across" if w else "It is"
+
+    thin = any(f["kind"] == "thin" for f in findings)
+    pinned = [f for f in findings if f["kind"] == "pinned"]
+    onto = ("the fixed base of the model" if any(f["base"] for f in pinned)
+            else "the elastic ground")
+    if thin and pinned:
+        state = (f"{across}, only one element thick, and in places the elastic soil "
+                 f"that has to slide is fastened to {onto}")
+    elif thin:
+        state = f"{across}, only one element thick"
+    else:
+        state = (f"{across}, less than one element, so in places the elastic soil "
+                 f"that has to slide is fastened to {onto}")
+    of = f" of {_num(size, 2)}{u} or less" if size else ""
+    if has_search_area:
+        area = "SSR search area"
+        fix = f"give the 'ssr reduce' polygon a Size{of} on the polygon sheet"
+    else:
+        area = "soil left free around the 'ssr elastic' zones"
+        fix = f"draw a 'refine' polygon over that stretch with a Size{of}"
+    return [
+        f"The {area} is too thin for this mesh {where}. {state}. The soil on "
+        f"either side cannot yield, so it holds those elements, and the factor of "
+        f"safety comes out too high, or no failure is found. Use elements small "
+        f"enough that at least two span the area: {fix}, or use a smaller element "
+        f"size when you build the mesh in Studio."]
+
+
 def _capture_publishable(solution):
     """Whether a captured at-failure field may be drawn as the failure state.
 
@@ -16734,6 +16976,18 @@ def solve_ssrm(fem_data, F_min=1.0, F_max=2.0, tolerance=0.01, debug_level=0, fo
     if _zone_elastic_mask is not None:
         elastic_mask = (_zone_elastic_mask if elastic_mask is None
                         else (np.asarray(elastic_mask, dtype=bool) | _zone_elastic_mask))
+
+    # Can the mesh carry a slip surface through the band the zones leave? Measured
+    # once per run, before the first trial (geometry only; a continuation was
+    # measured when its run began); see _ssr_band_findings.
+    if _zone_elastic_mask is not None and _resume_ctx is None:
+        _reduced = (np.ones(len(elastic_mask), dtype=bool) if ssr_exclude_mask is None
+                    else ~np.asarray(ssr_exclude_mask, dtype=bool))
+        for _msg in _ssr_band_warnings(
+                _ssr_band_findings(fem_data, _file_zones, _reduced, elastic_mask),
+                any(str(z.get("kind", "")).strip() == "reduce" for z in _file_zones),
+                _ssrm_length_unit(fem_data)):
+            warnings.warn(_msg)
 
     # Warn about volumetric locking with low-order elements
     element_types = fem_data['element_types']

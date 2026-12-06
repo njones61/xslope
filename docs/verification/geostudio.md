@@ -83,7 +83,7 @@ Full bibliographic details for the author-year citations on this page are on the
 | [2.47](#gs-2-47) | <span class="nodata">⊘</span> | Compound Strength vs Anisotropic Function | | *blocked* — needs a dip-relative strength model |
 | [T01](#seepw-t01) | 🟢 | SEEP/W – Simulating consolidation | Center excess pore pressure within 0.02 kPa of the Terzaghi closed form at 25 / 50 / 75% consolidation (t = 150 / 604 / 1460 s; 9.96 / 7.78 / 3.95 kPa) — 0.2% of the 10 kPa initial excess | saturated storage S<sub>s</sub>, where SEEP/W's ten exponential time steps lag the closed form at late time |
 | [T02](#seepw-t02) | 🟢 | SEEP/W – Infiltration into dry soil | Wetted zone behind the front within 0.02 m of SEEP/W head at t = 46,800 s (0.3% of the 8 m suction step) | unsaturated storage C(ψ) and van Genuchten–Mualem k<sub>r</sub>(ψ) — the mid-front crossing sits 0.01 m deeper than SEEP/W's (lumped- versus consistent-mass front diffusion) |
-| [T03](#seepw-t03) | 🟢 | SEEP/W – Rapid drawdown | Interior total head tracks SEEP/W within 0.004–0.077 m through the 30-day drawdown (0.05–1.0% of the 8 m drawdown); the published factor-of-safety-vs-time curve is reproduced at every saved step of both drawdown rates | both drawdown rates; the reference columns are the vendor's own solved `node.csv` field, sampled with the same probe used on XSLOPE's, and its solved minimum factor of safety per step |
+| [T03](#seepw-t03) | 🟢 | SEEP/W – Rapid drawdown | Interior total head tracks SEEP/W within 0.004–0.077 m through the 30-day drawdown (0.05–1.0% of the 8 m drawdown); the published factor-of-safety-vs-time curve is reproduced at every saved step of both drawdown rates | both drawdown rates; the reference columns are the vendor's own solved `node.csv` field, averaged over the four nodes nearest each station, and its solved minimum factor of safety per step |
 | [T04](#seepw-t04) | 🟢 | SEEP/W – Leakage from pond with clay liner | Interior head within ±0.02 m of SEEP/W at the near-steady leaking state (0.3% of the 6.5 m pond head) · 0.08–0.14 m low mid-fill (2.1% at worst) | the residual is in the filling *rate*, on a problem whose timing the saturated-only storage convention governs outright |
 | [T05](#seepw-t05) | 🟢 | SEEP/W – Mineral heap leaching | Head within 0.003 m of SEEP/W at the initial frame and 0.07 m at the high-rate near-steady, over the checked stations | specified-flux (Neumann) top boundary on a gravity-drained unsaturated column, the van Genuchten pair fitted to the vendor's conductivity table over the suctions the column reaches |
 | [T06](#seepw-t06) | <span class="nodata">⊘</span> | SEEP/W – Infiltration into multi-layered system | The 14-layer infiltration leg needs a measured, non-steady per-layer initial condition no steady solve returns, and a unit-gradient (free-drainage) base boundary that is not in the solver's boundary-condition set. The drainage leg is hysteretic, and XSLOPE carries one retention curve per material. | *blocked* |
@@ -1037,7 +1037,9 @@ is fitted to van Genuchten α = 0.338 /m, n = 1.85 over the vendor's 20 tabulate
 
 The example is compared twice, on the pore-pressure field and on the
 factor-of-safety-vs-time curve the vendor publishes from it. Each SEEP/W head below is the
-vendor's own solved `node.csv` field, read with the same probe as XSLOPE's:
+vendor's own solved `node.csv` field, averaged over the four nodes nearest the station with
+inverse-squared-distance weights. Each XSLOPE head is read inside the element that holds the
+station:
 
 | station (x, y) | state | XSLOPE h | SEEP/W h (Δ head) |
 |---|---|:---:|:---:|
@@ -1137,7 +1139,7 @@ vendor's own 0.125 m.
 ![SEEPW-T04: water-table rise vs time, XSLOPE vs SEEP/W](images/gs2_pond.png){width=800px}
 
 The published answer is a water-table-rise-vs-time graph with no closed form, so the
-comparison is SEEP/W's own solved `node.csv`, read with the same probe as on [T03](#seepw-t03):
+comparison is SEEP/W's own solved `node.csv`, with both programs' heads read as on [T03](#seepw-t03):
 
 | station (x, y) | state | XSLOPE h | SEEP/W h (Δ head) |
 |---|---|:---:|:---:|

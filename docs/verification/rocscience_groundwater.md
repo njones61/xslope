@@ -967,8 +967,9 @@ driving head. Five of those stations are checked.
 | RS2 Fig 21.9 | −0.48 (−0.01) | −1.79 (−0.02) | −2.76 (+0.01) | −3.57 (+0.03) | −4.18 (+0.03) |
 
 **The early frames.** These track less closely than the near-steady one — 0.25 / 0.10 /
-0.06 m rms at 73 / 416 / 792 min — and the residual has a consistent sign: XSLOPE's mound runs
-slightly *ahead* of RS2's, and the lead closes monotonically as the field fills.
+0.06 m rms at 73 / 416 / 792 min — and XSLOPE's mound runs slightly *ahead* of RS2's: every
+residual larger than 0.005 m is positive but one, at x = 3 m at 792 min, where XSLOPE sits
+0.018 m below RS2. The lead narrows as the field fills.
 
 The rate the mound fills at is set by the moisture capacity, which is why this model is built
 on the Gardner split: a single $(\alpha, n)$ fitted to the conductivity table would also have

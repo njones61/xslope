@@ -2894,21 +2894,13 @@ def _base_flow_between(nodes, q, x0, x1):
 
 
 def _head_in_element(seep_data, head, xq, yq):
-    """The solved head at (xq, yq), read the way the pages' figures draw the field
-    (``_sample`` in benchmarks/rocscience/make_gw_transient_figures.py): interpolated
-    inside the element that contains the point, with the shape functions the solver
-    used, and signed, so nothing is clamped at zero. Returns None for a point that
-    lies in no element; the caller fails the row naming the point.
-
-    An inverse-distance average over the four nearest nodes, which this replaces
-    (Norm 915a), blends in nodes outside the containing element near a boundary:
-    at x = 1 on GW19's top boundary, where the lagoon holds pressure head +1
-    exactly, it read +0.87."""
-    from xslope.mesh import interpolate_at_point
-    value, found = interpolate_at_point(
-        seep_data['nodes'], seep_data['elements'], seep_data['element_types'],
-        head, (float(xq), float(yq)), return_found=True, signed=True)
-    return float(value) if found else None
+    """The solved head at (xq, yq), read inside the element that contains the point
+    (signed, never clamped); None for a point in no element, and the caller fails the
+    row naming it. The read itself lives in benchmarks/_seep_head.py, shared with the
+    builders that print these rows' tags, so a tag is read the same way where it is
+    written and where it is checked."""
+    from benchmarks._seep_head import head_in_element
+    return head_in_element(seep_data, head, xq, yq)
 
 
 def run_seep_head_test(test):

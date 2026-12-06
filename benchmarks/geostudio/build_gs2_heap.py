@@ -166,51 +166,48 @@ def gs2_heap():
     return 'gs2_heap.xlsx'
 
 
-def _solve_own(save_times):
-    """Solve the built model and return (nodes, {t: head_frame})."""
+def _solve_own(times):
+    """Solve the shipped gs2_heap.xlsx the way its tseep_head rows do -- loaded from
+    disk, meshed at the tags' size -- and return (seep_data, {t: head_frame}) at
+    ``times``, so the tags printed are the runner's numbers."""
     import contextlib
     import io as _io
-    from xslope.mesh import get_material_polygons, build_mesh_from_polygons
+    from xslope.mesh import (get_material_polygons, build_mesh_from_polygons,
+                             extract_size_regions)
     from xslope.seep import (build_seep_data, build_tseep_data,
                              run_transient_seepage, transient_frame_index)
-    sd = _base_sd()
-    sd['seepage_bc'] = {
-        'specified_heads': [{'head': 0.0, 'coords': [(0.0, 0.0), (_WIDTH, 0.0)]}],
-        'specified_fluxes': [{'flux': 'leach',
-                              'coords': [(0.0, _HEIGHT), (_WIDTH, _HEIGHT)]}],
-        'exit_face': [(_WIDTH, 1.0), (_WIDTH, _HEIGHT)]}
-    sd['tseep'] = {'times': [0.0, 0.0], 'series': {'leach': [_Q_LOW, _Q_HIGH]},
-                   'duration': _DURATION * 1.0001, 'save_interval': None,
-                   'stage_1': None, 'stage_2': None, 'save_times': list(_SAVES)}
+    sd = load_slope_data(os.path.join(OUT, 'gs2_heap.xlsx'))
     polys = get_material_polygons(sd)
     with contextlib.redirect_stdout(_io.StringIO()):
-        mesh = build_mesh_from_polygons(polys, _TARGET, 'tri3')
+        mesh = build_mesh_from_polygons(polys, _TARGET, 'tri3',
+                                        size_regions=extract_size_regions(sd))
     seep = build_seep_data(mesh, sd)
     td = build_tseep_data(sd)
-    sol = run_transient_seepage(seep, td, verbose=False)
-    nodes = seep['nodes']
+    sol = run_transient_seepage(seep, td, max_head_change_frac=0.05, verbose=False)
     out = {}
-    for t in save_times:
+    for t in times:
         fi = transient_frame_index(sol, t)
         out[t] = np.asarray(sol['frames'][fi]['head'], dtype=float)
-    return nodes, out
+    return seep, out
 
 
-def _head_at(nodes, h, xq, yq):
-    d2 = (nodes[:, 0] - xq) ** 2 + (nodes[:, 1] - yq) ** 2
-    idx = np.argsort(d2)[:4]
-    w = 1.0 / np.maximum(d2[idx], 1e-12)
-    return float(np.sum(w * h[idx]) / np.sum(w))
+def _head_at(seep, h, xq, yq):
+    """The head the tseep_head row reads: inside the element that holds the point."""
+    from benchmarks._seep_head import head_in_element
+    v = head_in_element(seep, h, xq, yq)
+    if v is None:
+        raise SystemExit(f'({xq:g}, {yq:g}) lies in no element of the mesh')
+    return v
 
 
 def _print_locks():
     ys = (2.0, 4.0, 6.0)
     xc = _WIDTH / 2.0
     lock_times = [0.0, 345600.0]
-    nodes, frames = _solve_own(lock_times)
+    seep, frames = _solve_own(lock_times)
     for t in lock_times:
         h = frames[t]
-        pts = ';'.join(f'{xc:g}:{y:g}:{_head_at(nodes, h, xc, y):.4f}' for y in ys)
+        pts = ';'.join(f'{xc:g}:{y:g}:{_head_at(seep, h, xc, y):.4f}' for y in ys)
         tag = 'ic' if t == 0.0 else 'end'
         print(f'<!-- test: file=files/geostudio/gs2_heap.xlsx, type=tseep_head, '
               f'target_size={_TARGET:g}, time={t:g}, max_head_change_frac=0.05, '

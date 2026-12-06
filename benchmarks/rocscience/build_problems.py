@@ -4811,10 +4811,22 @@ def vp068_zone():
     of the model, RS2's own treatment (the importer's mapping,
     rs2_ssr_zones.ssr_overlays). A sibling of vp068.xlsx rather than a change to
     it, because vp068.xlsx also carries the unconstrained RS2-P4-VP68 rows and the
-    VP68 limit-equilibrium row."""
+    VP68 limit-equilibrium row.
+
+    The 'ssr reduce' zone carries a Size of 0.6 ft, a local element size inside the
+    search area (the global target stays the tag's 2.0 ft). Below the specified
+    circle the area is only 1.14 ft thick over the fixed base, thinner than a 2.0 ft
+    element: at 2.0 ft, 19 reduce elements have every corner on the elastic block,
+    the elastic ground or the base, and two elastic-block elements touch the base, so
+    the block cannot slide. At 0.6 ft every reduce element has a free corner and the
+    block touches the base nowhere (0.8 ft still leaves 3). RS2's own #068 mesh is
+    0.77 ft."""
     from rs2_ssr_zones import ssr_overlays
     sd = _vp068_slope_data()
     sd['ssr_zones'] = ssr_overlays(sd, [(_VP068_SSR_SEARCH, False)])
+    for z in sd['ssr_zones']:
+        if z['kind'] == 'reduce':
+            z['size'] = 0.6
     save_slope_data_to_xlsx(sd, os.path.join(OUT, 'vp068_zone.xlsx'))
     return 'vp068_zone.xlsx'
 

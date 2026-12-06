@@ -15315,7 +15315,7 @@
           ],
           "level": 3,
           "page": "verification/rs2/",
-          "resolution": "nearest-heading",
+          "resolution": "input-link",
           "source_md": "docs/verification/rs2.md",
           "title": "RS2-4: Dry Talbingo dam",
           "url": "https://xslope.org/en/latest/verification/rs2/#rs2-4"
@@ -21660,7 +21660,7 @@
           ],
           "level": 3,
           "page": "verification/rs2/",
-          "resolution": "nearest-heading",
+          "resolution": "input-link",
           "source_md": "docs/verification/rs2.md",
           "title": "RS2 Part IV VP68: Undrained φ = 0 three-layer slope, ponded (USACE E-10)",
           "url": "https://xslope.org/en/latest/verification/rs2/#p4-vp68"

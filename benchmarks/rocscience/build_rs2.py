@@ -684,8 +684,9 @@ def rs2_66e():
 #
 # The files carry no failure surface (SSRM only). Case 3 downstream (03) runs an
 # UNCONSTRAINED SSR (downstream is the weaker face); Case 3 upstream (04) confines
-# strength reduction to RS2's upstream SSR Search Area (rectangle x in [-6.96, 102.32])
-# via the tag's ssr_zone, so the mechanism is the upstream face — the two stages share the
+# strength reduction to RS2's upstream SSR Search Area (rectangle x in [-6.96, 102.32]),
+# carried in the file with the rest of the model elastic, so the mechanism is the upstream
+# face — the two stages share the
 # same snapshot field and geometry.
 # ======================================================================================
 
@@ -874,7 +875,7 @@ _RS2_67F_SSR_SEARCH = [(-5.89862, -33.6746), (102.478, -33.6746), (102.478, 70.3
 
 
 def rs2_67d():
-    """RS2 #67 Case 3 upstream — same 90 h snapshot field as rs2_67c; the tag confines
+    """RS2 #67 Case 3 upstream — same 90 h snapshot field as rs2_67c; the file confines
     the SSR to RS2's upstream Search Area (rectangle x in [-6.96, 102.32]) so the critical
     mechanism is the upstream face. Pore pressure IMPORTED from '#067_04 (90h).fea'
     (rs2_67d_mesh.json / rs2_67d_seep.csv). Published: RS2 SSR 2.04 | Slide2 Bishop 1.99 /
@@ -906,8 +907,8 @@ def rs2_67d():
 # the pool stands exactly at bench level on both sides, so it has no depth and carries no face
 # load — matching the vendor files, which declare none.
 # The downstream stage (rs2_67e) runs an unconstrained SSR; the upstream stage (rs2_67f) shares
-# the identical drained field and confines the SSR to RS2's upstream Search Area through the
-# tag's ssr_zone (as Case 3 upstream does), so its mechanism is the upstream face.
+# the identical drained field and confines the SSR to RS2's upstream Search Area, carried in
+# the file (as Case 3 upstream does), so its mechanism is the upstream face.
 #
 # A TRUE transient march to 1500 h (the Phase-5 transient solver, IC = steady full pool, step
 # 24.4 -> 7.3 at t=0) is exercised and VALIDATED separately against RS2's own imported 90 h
@@ -983,11 +984,11 @@ def rs2_67e(target_size=3.0):
 
 
 def rs2_67f(target_size=3.0):
-    """RS2 #67 Case 4 upstream — the same fully-drained 1500 h field as rs2_67e; the tag
+    """RS2 #67 Case 4 upstream — the same fully-drained 1500 h field as rs2_67e; the file
     confines the SSR to RS2's upstream Search Area (as Case 3 upstream does) so the critical
     mechanism is the upstream face ('#067_06.slw'). Field written to rs2_67f_mesh.json /
     rs2_67f_seep.csv. Published: RS2 SSR 2.76 | Slide2 Bishop 2.66 / Janbu 2.52 / Spencer 2.79 /
-    GLE-MP 2.76 | ref LEM 2.80. The own-flow SSRM lands at 2.742, -0.6% from RS2's own SSR.
+    GLE-MP 2.76 | ref LEM 2.80. The own-flow SSRM lands at 2.758, -0.1% from RS2's own SSR.
 
     The Search Area is carried as an 'ssr reduce' zone with 'ssr elastic' zones over
     the rest of the model, RS2's own treatment (rs2_ssr_zones.ssr_overlays)."""

@@ -244,9 +244,11 @@ Four keys say how the row is RUN rather than what it solves:
   releases.
 
 The `lock_edges` suite row re-checks every `check=edges` tag: both factors
-present, `f_stand < expected_fs <= f_fail`, and the pair no wider than twice the
+present, `f_stand < expected_fs <= f_fail`, the pair no wider than twice the
 tag's `tolerance` — the bisection stops inside the tolerance, so a wider pair is
-not a final bracket at all. `tools/ssrm_trial_audit.py` reads the same records
+not a final bracket at all — and the pair's midpoint printing as the lock at the
+precision the tag writes it. `tools/lock_edges.py` applies the same checks before
+it writes a pair. `tools/ssrm_trial_audit.py` reads the same records
 for the other question they answer: which locks were cut at the iteration
 ceiling rather than at a mechanism.
 

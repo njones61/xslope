@@ -17,16 +17,17 @@ underneath it. So a lock with no record stays in bracket mode and is listed here
 as needing one; it gains its edges the next time it is re-cut, not by being
 re-run for this.
 
-Four things must hold before a pair is written. Both edges must be trials the
+Five things must hold before a pair is written. Both edges must be trials the
 solve DECIDED — a trial that ran out of iteration budget (STABLE_STUCK,
 AMBIGUOUS, INCONCLUSIVE, or simply at the ceiling) has not shown the model
 standing or failing anywhere, and a bracket closed on one is a statement about
 the budget. The pair must be the bracket the run ended on, not two trials from
-the middle of it. It must straddle the lock. And it must be no wider than twice
-the tag's tolerance, since the bisection stops inside the tolerance. A record
-that fails any of these is reported with the reason and the tag is left alone —
-which is what happens to a sidecar written before its lock was re-cut, where the
-trials are a different model's.
+the middle of it. It must straddle the lock. It must be no wider than twice
+the tag's tolerance, since the bisection stops inside the tolerance. And its
+midpoint, the value an edges row reports, must print as the lock at the
+precision the tag writes it. A record that fails any of these is reported with
+the reason and the tag is left alone — which is what happens to a sidecar
+written before its lock was re-cut, where the trials are a different model's.
 
 ``run_tests.py``'s ``lock_edges`` row re-checks the last three properties on
 every ``check=edges`` tag in the docs, so a pair that stops matching its lock
@@ -84,10 +85,11 @@ def _decided(trial, ceiling):
     return audit.trial_decided(trial, ceiling)
 
 
-def edges_from_record(kv, meta):
+def edges_from_record(kv, meta, page):
     """``(f_stand, f_fail)`` for one lock, or ``(None, reason)``.
 
-    ``kv`` is the parsed test tag and ``meta`` the path to its meta sidecar."""
+    ``kv`` is the parsed test tag, ``meta`` the path to its meta sidecar and
+    ``page`` the page the tag sits on."""
     try:
         record = json.load(open(meta))
     except (OSError, ValueError):
@@ -140,6 +142,16 @@ def edges_from_record(kv, meta):
     if (f_fail - f_stand) > 2.0 * tol + 1e-12:
         return None, (f"the bracket is {f_fail - f_stand:.4g} wide, more than twice "
                       f"the tag's tolerance {tol:g}")
+
+    # An edges row reports the pair's midpoint, so the midpoint must print as the
+    # lock at the precision the tag writes it. The suite's own rounding check
+    # decides, so this tool cannot write a pair the lock_edges row rejects.
+    import run_tests as RT
+    test = dict(kv, expected_fs=expected, _as_written=dict(kv), source=page)
+    midpoint = 0.5 * (f_stand + f_fail)
+    if miss := RT._primary_as_written_miss(test, expected, midpoint):
+        return None, (f"the bracket's midpoint {midpoint:.4g} does not print as the "
+                      f"lock ({miss})")
     return (f_stand, f_fail), None
 
 
@@ -289,7 +301,7 @@ def main(argv=None):
         if not meta:
             blocked.append((name, page, "no meta sidecar beside the model"))
             continue
-        pair, why = edges_from_record(kv, meta)
+        pair, why = edges_from_record(kv, meta, page)
         if pair is None:
             blocked.append((name, page, why))
             continue

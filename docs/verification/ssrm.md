@@ -37,13 +37,13 @@ are on the shared [References](references.md) page.
   the stations that carry the argument run again on a refined quad8 mesh, printed beside the
   coarse values. Beyond that, a row mentions refinement only where a finer mesh changes its
   factor.
-- **What the dot is scored against.** Every dot is scored against the source's own published
-  result for the same problem, read with the matching failure criterion. Where a classical chart
-  solution is also quoted (Taylor, Morgenstern, Bishop & Morgenstern, Cousins) it is labeled as
-  such and kept as context, never as the basis of the dot. A source's single headline factor of
-  safety is its published answer and takes a delta whatever engine produced it — carrying a delta
-  is a separate question from governing the dot; where the same source prints a per-method table,
-  same-method entries pair and carry a delta, cross-method entries stay bare.
+- **What each problem is scored against.** Each problem is scored against the source's own
+  published result for the same problem, read with the same failure criterion. Where a classical
+  chart solution is also quoted (Taylor, Morgenstern, Bishop & Morgenstern, Cousins), it is
+  labeled as such and shown for context only. A source's single headline factor of safety is its
+  published answer, and its difference from XSLOPE is shown whatever program produced it, whether
+  or not the row is rated on it. Where the source prints a table by method, only the entries for
+  XSLOPE's own method show a difference.
 - **Figures.** Each results figure is titled with the critical factor of safety and shows the
   mechanism at failure: the deformed mesh, the viscoplastic shear-strain concentration and the
   displacement vectors.
@@ -57,13 +57,13 @@ Match dots and status terms follow the shared [definitions](index.md#status-term
 
 | # | Match | Problem | Results | Notes |
 |:---:|:-:|---|---|---|
-| [1](#verification-griffiths1) | 🟢 | Example 1 — homogeneous slope | Displacement-vs-$F$ upturn $F \approx 1.40$ vs Griffiths & Lane FE 1.4 (0.0%) · bisection FS 1.37 vs their FE 1.4 (−2.1%) | criterion-matched FE-vs-FE reading is the basis of the dot |
+| [1](#verification-griffiths1) | 🟢 | Example 1 — homogeneous slope | Displacement-vs-$F$ upturn $F \approx 1.40$ vs Griffiths & Lane FE 1.4 (0.0%) · bisection FS 1.37 vs their FE 1.4 (−2.1%) | rated on the upturn, read with the same failure test as Griffiths & Lane's |
 | [2](#verification-griffiths2) | 🟢 | Example 2 — homogeneous slope with a foundation layer | Upturn $F \approx 1.4$ vs Griffiths & Lane FE 1.4 (0.0%) · bisection FS 1.35 vs their FE 1.4 (−3.6%, within the paper's one-decimal precision: 1.35 rounds to 1.4) · Spencer toe circle 1.37 vs the paper's "correct" 1.4 (−2.1%) | the foundation leaves the factor of safety unchanged, as the paper argues |
 | [3](#verification-griffiths3) | 🟢 | Example 3 — undrained clay slope with a thin weak layer | Worst station $c_{u2}/c_{u1} = 0.2$: Janbu 0.462 vs the paper's own Janbu three-line wedge 0.45–0.50 (inside the band) · Spencer 0.462 on the same surface · circular search 1.244 vs the paper's stated ≈1.3 (−4.3%) | scored at the source's own 0.05 read-off resolution |
 | [4](#verification-griffiths4) | 🟢 | Example 4 — undrained clay slope over a weak foundation | SSRM 1.45 vs Griffiths & Lane FE 1.45 (0.0%) · SSRM 2.058 vs their FE 2.03 (+1.4%) · relative jump ×1.42 vs their ×1.40 (+1.4%) | the critical mechanism flips base → toe, as in the paper's Fig. 11 |
 | [5](#verification-griffiths5) | 🟢 | Example 5 — "slow" drawdown | Submerged plateau 1.89 vs Griffiths & Lane FE 1.85 (+2.2%) · minimum 1.31 vs their FE 1.30 at $L/H = 0.7$ (+0.8%) · drained end 1.39 vs their FE 1.40 (−0.7%) | two of the three refined quad8 values read below the printed FE values and the third lands on one |
 | [6](#verification-griffiths6) | 🟢 | Example 6 — two-sided earth dam | Full reservoir 1.87 vs Griffiths & Lane FE 1.9 (−1.6%) · before filling 2.42 vs their FE 2.4 (+0.8%) | FE against FE, both printed to 0.1 |
-| [7](#verification-torggler3a) | 🟢 | Torggler §3 — homogeneous slope with a 7.5 m plate | Unsupported 1.129 vs Torggler PLAXIS 1.111 (+1.6%) · with plate 1.195 vs his 1.175 (+1.7%) · plate shear in the lower lobe 25.8 kN/m vs his 21 kN (+22.9%) | the dot scores the two factors of safety; the plate's internal force is shown for information. The plate variant without interfaces is XSLOPE's shared-node beam |
+| [7](#verification-torggler3a) | 🟢 | Torggler §3 — homogeneous slope with a 7.5 m plate | Unsupported 1.129 vs Torggler PLAXIS 1.111 (+1.6%) · with plate 1.195 vs his 1.175 (+1.7%) · plate shear in the lower lobe 25.8 kN/m vs his 21 kN (+22.9%) | the two factors of safety are scored; the plate's internal force is shown for information. The plate variant without interfaces is XSLOPE's shared-node beam |
 | [8](#verification-torggler3b) | 🟢 | Torggler §4 — weak-layer slope with a 15 m plate | Unsupported 1.064 vs Torggler PLAXIS 1.045 (+1.8%) · with plate 1.743 vs his 1.725 (+1.0%) | both factors of safety pair closely with his; the weak band still shears where his supported mechanism leaves it |
 | [9](#hoek-brown) | 🟢 | Hammah et al. Example 1 — Hoek-Brown rock slope, GSI = 5 | SSRM 1.166 vs Hammah et al. SSR 1.15 (+1.4%) · Bishop 1.150 vs their 1.153 (−0.3%) · Spencer 1.152 vs their 1.152 (0.0%) | the generalized Hoek-Brown criterion on a strongly curved envelope, $a$ = 0.619 |
 
@@ -84,14 +84,14 @@ the firm base at toe level.
 | SSRM FS (quad8, bisection on XSLOPE's equilibrium criterion) | 1.37 | 1.4 (−2.1%) | |
 
 Two other published values for the same slope, for comparison. Neither is Griffiths & Lane's finite
-element answer, so the match dot doesn't rest on them:
+element answer, so neither is scored:
 
 | Comparison | XSLOPE | Published | Note |
 |---|---|---|---|
 | SSRM FS, against Bishop & Morgenstern's (1960) stability chart | 1.37 | Bishop & Morgenstern (1960) chart 1.380 (−0.7%) | printed on Griffiths & Lane's Fig. 2 |
 | SSRM FS, against the last trial factor at which Griffiths & Lane's analysis converged | 1.37 | their Table 2, **1.35** (+1.5%) | it fails to converge at 1.40 |
 
-The dot is scored on the first row, XSLOPE's upturn against the displacement-based reading
+The first comparison is the one scored: XSLOPE's upturn against the displacement-based reading
 Griffiths & Lane themselves report.
 
 | Property | Value |
@@ -147,7 +147,7 @@ limit-equilibrium search assuming a base circle is misled.
 
 Griffiths & Lane also show what a limit equilibrium search finds when its circles are forced tangent
 to the base of the foundation, an answer the paper shows is misleading. XSLOPE finds the same answer on
-those circles. These values are for comparison, and the match dot doesn't rest on them:
+those circles. These values are for comparison and are not scored:
 
 | Comparison | XSLOPE | Published | Note |
 |---|---|---|---|
@@ -163,7 +163,7 @@ those circles. These values are for comparison, and the match dot doesn't rest o
 | Poisson's ratio, $\nu'$ | 0.3 |
 | Foundation | $H/2$ = 25 ft of the same soil below the toe ($D = 1.5$) |
 
-The dot is scored on the first row. The SSRM factor reads below the paper's 1.4 by the
+The first comparison is the one scored. The SSRM factor reads below the paper's 1.4 by the
 failure-test difference of Example 1, while the displacement upturn, their own test, lands on it. Example 1 reads 1.37 on the same quad8 mesh
 against this model's 1.35, so the layer leaves the factor essentially unchanged. The shear band
 runs from the crest and exits at the toe, well above the foundation base. XSLOPE's unconstrained
@@ -212,7 +212,7 @@ from a circular base slide to a slide along the layer, which a circular search m
 | **Non-circular Spencer / Janbu** | **0.462 / 0.462** | **Janbu three-line wedge, 0.45–0.50 (inside the band)** | Fig. 7 at the paper's 0.05 resolution |
 | Circular search (wrong mechanism family) | 1.244 | circular mechanism ≈1.3 (−4.3%) | stated in the text, p. 396 |
 
-The dot is scored on the bolded row, the same method on the same mechanism.
+The bolded comparison is the one scored: the same method on the same mechanism.
 
 | Property | Value |
 |---|---|
@@ -307,7 +307,7 @@ at which Griffiths & Lane's factor of safety changes from a base mechanism to a 
 | Spencer circular search, $c_{u2}/c_{u1} = 1$ (base circle) | 1.47 | their base-circle limit-equilibrium curve, 1.46 (+0.7%) |
 | Spencer circular search, $c_{u2}/c_{u1} = 2$ (toe circle) | 2.02 | their toe-circle limit-equilibrium curve, 2.04 (−1.0%) |
 
-The dot is scored FE against FE, on the first two rows. The paper prints Taylor's (1937)
+The first two comparisons are the ones scored, finite element against finite element. The paper prints Taylor's (1937)
 $\phi_u = 0$ stability numbers on the same figure, 1.47 for the base circle at
 $c_{u2} = c_{u1}$ and 2.10 for the toe circle at $c_{u2} \gg c_{u1}$ (a jump of ×1.43); both
 the paper's FE points and XSLOPE's sit a few percent below them, and they are context, not the
@@ -373,7 +373,7 @@ stations are tabulated and three more run on the curve below.
 | 0.7 | 1.31 | 1.29 | 1.30 (+0.8% / −0.8%) | **minimum** |
 | 1.0 | 1.39 | 1.37 | 1.40 (−0.7% / −2.1%) | |
 
-The dot is scored FE against FE, on the coarse-tri6 sweep, which tracks Griffiths & Lane's own
+The coarse-tri6 sweep is the one scored, finite element against finite element, and it tracks Griffiths & Lane's own
 Fig. 15 curve within 2.2% at every one of its five stations. The two classical charts printed on
 the same figure, [Morgenstern (1963)](https://doi.org/10.1680/geot.1963.13.2.121) $F = 1.85$ at
 $L/H = 0$ and Bishop & Morgenstern (1960) FOS = 1.4 at $L/H = 1$, are context; the paper's own FE
@@ -444,7 +444,7 @@ An actual earth dam section (Torres & Coffman, 1997) with homogenized properties
 the reservoir full, the free surface sloping from the upstream face to the downstream toe, and
 before filling. The pore pressure is $\gamma_w$ times the depth below the free surface and the
 reservoir load is a normal pressure on the submerged upstream face, both as the paper describes.
-The dot is scored FE against FE, both printed to 0.1.
+The comparison is scored finite element against finite element, both printed to 0.1.
 
 | Case | XSLOPE | Griffiths & Lane FE | Note |
 |---|---|---|---|

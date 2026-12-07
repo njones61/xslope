@@ -309,7 +309,7 @@ Full bibliographic details for the author-year citations on this page are on the
 | [99](#vp99) | 🟢 | Embankment dam, (3) materials, rapid drawdown, water table | Spencer 1.527 vs Slide 1.534 (−0.5%) · Spencer 1.527 vs DWW 1.56 (−2.1%) | geometry re-pinned from the vendor GeoStudio model |
 | [100](#vp100) | 🟢 | Embankment dam, homogenous, rapid drawdown, water table | Bishop 1.201 vs Morgenstern chart 1.20 (+0.1%) · Bishop 1.201 vs Slide 1.212 (−0.9%) | runs single-stage |
 | [101](#vp101) | 🟢 | Embankment dam, homogenous, rapid drawdown, water table | Bishop 1.416 vs Slide 1.417 (−0.1%) · Bishop 1.416 vs Morgenstern chart 1.41 (+0.4%) |  |
-| [102](#vp102) | 🟢 | Embankment dam, homogenous, rapid drawdown | dry: Spencer 2.451 vs Slide 2.455 (−0.2%) · steady state (t = 0): Spencer 1.749 vs Slide 1.745 (+0.2%) · drawdown at 600 h: Spencer 2.266 vs Slide 2.242 (+1.1%) | the 600 h frame is the widest of the 60–1500 h transient series, which runs from −0.4% to +1.1% against the Slide2 Spencer column, and sets the dot. The unsaturated curve approximates RS2's built-in Simple silt with a van Genuchten curve fitted to Slide2's published phreatic lines for this dam. |
+| [102](#vp102) | 🟢 | Embankment dam, homogenous, rapid drawdown | dry: Spencer 2.451 vs Slide 2.455 (−0.2%) · steady state (t = 0): Spencer 1.749 vs Slide 1.745 (+0.2%) · drawdown at 600 h: Spencer 2.266 vs Slide 2.242 (+1.1%) | the 600 h frame has the largest difference in the 60–1500 h transient series, which runs from −0.4% to +1.1% against the Slide2 Spencer column. The unsaturated curve approximates RS2's built-in Simple silt with a van Genuchten curve fitted to Slide2's published phreatic lines for this dam. |
 | [103](#vp103) | 🟢 | Undrained slope, multi-model optimization (MMO) | deep, P = 1.4: Spencer 1.221 vs Slide2 1.215 (+0.5%) · P = 1.5: Spencer 1.298 vs Slide2 1.290 (+0.6%) · P = 1.6: Spencer 1.374 vs Slide2 1.366 (+0.6%) · shallow: Spencer 1.322 vs Slide2 1.324 (−0.2%) | 4 files, both mechanisms; the deep→shallow switch lands in Slide2's own interval |
 | [104](#vp104) | 🟢 | Newmark analysis, seismic analysis, multi-modal optimization (MMO) | no seismic: Spencer 1.372 vs Slide2 uni-modal 1.360 (+0.9%) · k = 0.15: Spencer 0.989 vs Slide2 uni-modal 0.980 (+0.9%) · K<sub>y</sub> 0.1433 vs Slide2 uni-modal 0.140 (+2.4%) · Newmark D 5.036 cm vs Slide2 MMO 5.042 cm (−0.1%) | all 4 scenarios; the Newmark displacement is run at Slide2's own K<sub>y</sub> 0.139 |
 | [105](#vp105) | <span class="nodata">⊘</span> | Anisotropic surface, multi-modal optimization (MMO) |  | *blocked* — needs an orientation-dependent strength model |
@@ -1074,7 +1074,7 @@ own deterministic answer, 1.30, is Bishop's method with the band's pore pressure
 measured pore-pressure ratios; the vendor's model, which the file follows, carries a piezometric
 line with roughly half that pressure in the band under the upper slope, so the paper's 1.30 is
 shown beside and is not scored. The 1.31 the manual quotes is the mean of the paper's Monte Carlo
-run on another surface. The dot scores the deterministic factor of safety alone.*
+run on another surface. Only the deterministic factor of safety is scored.*
 
 *The paper publishes two probabilities of failure: 1.6×10⁻² from its simplified analysis, one
 standard deviation per material and no averaging along the slip surface, and 1.6×10⁻³ from its
@@ -1117,7 +1117,7 @@ Monte-Carlo 3.55×10⁻³ — so at a COV of 124% the sampling treatment of the 
 estimator choice. `reliability_mc` carries the case past that boundary, truncating the negative φ
 draws at zero as the published samplers do, and lands between the two published
 probabilities. It carries no match because they are 13× apart, so
-there is no single target to hold a sampled probability to; the row's dot scores the
+there is no single target to hold a sampled probability to; the row is rated on the
 deterministic factor of safety.*
 
 ![vp034: inputs and representative solution](images/vp034.png)
@@ -2585,8 +2585,8 @@ the pile station x = 17.5 m.
 Three of the four spacings match, and the trend the paper reports — a shallower surface as
 the piles close up — comes out a little steeper: 3.488 m at six diameters to 3.094 m at
 three, against 3.50 m to 3.18 m. At S/D = 2 the two readings are two different mechanisms
-rather than a pairing, so no difference is given. The row's match dot is set by the factors
-of safety; the depths say which surface each factor belongs to.
+rather than a pairing, so no difference is given. The row is rated on the factors
+of safety; the depths show which surface each factor belongs to.
 
 ![vp106a: inputs and representative solution](images/vp106a.png)
 ![vp106b: inputs and representative solution](images/vp106b.png)

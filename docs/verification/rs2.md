@@ -114,7 +114,7 @@ tension crack.
 | [37](#rs2-37) | <span class="nodata">⊘</span> | Embankment with layered foundation (D&W Fig 6.39) | | *unconfirmed* — the two programs find different mechanisms: RS2's is the artesian downstream-toe slide, XSLOPE's a deeper surface. |
 | [38](#rs2-38) | 🟢 | Cohesionless embankment on saturated clay foundation (D&W Fig 7.12) | SSRM 1.201 vs RS2 SSRM 1.17 (+2.6%) | Part 2's own SSRM is 1.21; RS2 re-ran the problem between the two manuals. |
 | [39](#rs2-39) | <span class="nodata">⊘</span> | Homogeneous embankment dam, FE seepage (D&W Fig 7.19) | | *planned* — the FE-seepage member of the [RS2-41/43](#rs2-39) family; the LEM build is Slide2 [VP76](rocscience.md#vp76). |
-| [40](#rs2-40) | 🟡 | Dam with impermeable foundation (D&W Fig 7.24) | Piezometric, filter off: SSRM 1.109 vs closed form 1.190 (−6.8%) · Piezometric, `min_slip_depth` = 30 ft: SSRM 1.521 vs RS2 SSRM 1.53 (−0.6%) · FE seepage: SSRM 1.590 vs RS2 SSRM 1.52 (+4.6%) | (both seepage cases) The piezometric case carries two mechanisms; the deep one holds from a 30 ft cutoff to a 50 ft one and follows the element size, as the skin does. A closed form governs a dot only where XSLOPE sits within band of it, and the skin does not, so the FE-seepage case sets this row's dot. |
+| [40](#rs2-40) | 🟡 | Dam with impermeable foundation (D&W Fig 7.24) | Piezometric, filter off: SSRM 1.109 vs closed form 1.190 (−6.8%) · Piezometric, `min_slip_depth` = 30 ft: SSRM 1.521 vs RS2 SSRM 1.53 (−0.6%) · FE seepage: SSRM 1.590 vs RS2 SSRM 1.52 (+4.6%) | (both seepage cases) The piezometric case carries two mechanisms; the deep one holds from a 30 ft cutoff to a 50 ft one and follows the element size, as the skin does. A closed form is scored only where XSLOPE comes close to it, and on the skin it does not; the largest difference scored is the FE-seepage case's. |
 | [41](#rs2-39) | 🟢 | Earth embankment, infinite-slope mechanism (D&W Fig 14.4) | SSRM 1.431 vs D&W referee 1.44 (−0.6%) | (caveat) the unconstrained skin is the mechanism, and it lands inside RS2's own 1.43–1.47 band. |
 | [42](#rs2-42) | 🟢 | James Bay dike | SSRM 1.214 vs RS2 SSRM 1.19 (+2.0%) | Scored against the Part IV VP75 model this file is built from; the input-identical native twin, which differs only in its SRF tensile setting and a coarser mesh, publishes 1.26. |
 | [43](#rs2-39) | 🟢 | Earth embankment, infinite-slope mechanism (D&W Fig 14.7) | SSRM 1.247 vs RS2 Part IV VP81 case 1 SSR 1.23 (+1.4%) | (caveat) run under the vendor model's own SSR Exclusion Area; unconstrained, the failure runs through the c = 0 skin at 1.116. |
@@ -130,9 +130,9 @@ tension crack.
 | [53](#rs2-53) | 🟢 | Geotextile wall, water variant | SSRM 1.037 vs L&amp;H FDM referee 1.01 (+2.7%) | RS2 SSR 1.03 shown beside — see [RS2-48](#rs2-48). |
 | [54](#rs2-54) | 🟢 | Geotextile wall, crest-surcharge variant | SSRM 1.037 vs L&amp;H FDM referee 1.02 (+1.7%) | RS2 SSR 0.92 beside; modeled at the paper's 11.6 kN/m sheet strength, where the vendor's file carries 10; the factor depends on the mesh — see [RS2-54](#rs2-54). |
 | [55](#rs2-55) | 🟢 | Geotextile wall, tier-count variant | SSRM 1.018 vs L&amp;H FDM referee 1.00 (+1.8%) | RS2 SSR 1.04 shown beside — see [RS2-48](#rs2-48). |
-| [56](#rs2-56) | 🟢 | Homogeneous slope vs Z-Soil, PLAXIS, GEO FEM (Pruska 2003, H = 7 m, 5 cases) | Case 2 (weakest): SSRM 0.664 vs RS2 SSRM 0.67 (−0.9%) · Case 5 (strongest): SSRM 2.096 vs RS2 SSRM 2.14 (−2.1%) | The weakest and strongest cases are scored; case 5 is the wider of them and sets the dot. |
-| [57](#rs2-57) | 🟢 | Pruska H = 10.5 m, 6 cases | Case 1 (weakest): SSRM 0.439 vs RS2 SSRM 0.44 (−0.2%) · Case 6 (strongest): SSRM 1.401 vs RS2 SSRM 1.42 (−1.3%) | The weakest and strongest cases are scored; case 6 is the wider of them and sets the dot. |
-| [58](#rs2-58) | 🟢 | Pruska H = 14 m, 6 cases | Case 1: SSRM 0.339 vs RS2 SSRM 0.33 (+2.7%) · Case 5: SSRM 0.714 vs RS2 SSRM 0.72 (−0.8%) · Case 6: SSRM 1.066 vs RS2 SSRM 1.06 (+0.6%) | Three cases scored; case 1 is the widest and sets the dot. |
+| [56](#rs2-56) | 🟢 | Homogeneous slope vs Z-Soil, PLAXIS, GEO FEM (Pruska 2003, H = 7 m, 5 cases) | Case 2 (weakest): SSRM 0.664 vs RS2 SSRM 0.67 (−0.9%) · Case 5 (strongest): SSRM 2.096 vs RS2 SSRM 2.14 (−2.1%) | The weakest and strongest cases are scored; case 5 has the larger difference. |
+| [57](#rs2-57) | 🟢 | Pruska H = 10.5 m, 6 cases | Case 1 (weakest): SSRM 0.439 vs RS2 SSRM 0.44 (−0.2%) · Case 6 (strongest): SSRM 1.401 vs RS2 SSRM 1.42 (−1.3%) | The weakest and strongest cases are scored; case 6 has the larger difference. |
+| [58](#rs2-58) | 🟢 | Pruska H = 14 m, 6 cases | Case 1: SSRM 0.339 vs RS2 SSRM 0.33 (+2.7%) · Case 5: SSRM 0.714 vs RS2 SSRM 0.72 (−0.8%) · Case 6: SSRM 1.066 vs RS2 SSRM 1.06 (+0.6%) | Three cases are scored; case 1 has the largest difference. |
 
 </div>
 
@@ -149,9 +149,9 @@ tension crack.
 | [63](#rs2-63) | 🟢 | Homogeneous slope assessment | Spencer 1.398 vs Slide2 1.380 (+1.3%) · SSRM 1.391 vs RS2 SSRM 1.38 (+0.8%) | Cheng et al. (2007), 11 m homogeneous slope. The paper's own strength-reduction value, 1.47, is reproduced by no program in the comparison and is recorded, not scored. |
 | [64](#rs2-64) | 🟢 | Three homogeneous landslides | C2: SSRM 6.096 vs RS2 SSR 6.10 (−0.1%) · C12, no load: SSRM 1.222 vs RS2 SSR 1.22 (+0.2%) · C1: SSRM 5.154 vs RS2 SSR 5.14 (+0.3%) · C11, no load: SSRM 1.464 vs RS2 SSR 1.46 (+0.3%) · C5: SSRM 5.497 vs RS2 SSR 5.47 (+0.5%) · C7, no load: SSRM 1.709 vs RS2 SSR 1.70 (+0.5%) · C4: SSRM 4.914 vs RS2 SSR 4.95 (−0.7%) · C3: SSRM 4.748 vs RS2 SSR 4.69 (+1.2%) | (8 of 12 cases scored; C6 and C8–C10 are built and measured but not scored) Teoman et al. (2004) Ankara clay E90 highway, twelve cases on three sections; RS2 pinned each strength reduction to a band of its own construction, and the paper's values are minima of Bishop circle searches. C7, C11 and C12 are scored without the 0.03 g horizontal load that RS2's files carry, because RS2's published values match XSLOPE's without it; with it, XSLOPE gives 1.580, 1.352 and 1.109. |
 | [65](#rs2-65) | 🟢 | Tailings dam | SSRM 1.306 vs RS2 SSRM 1.29 (+1.2%) | Tzenkov (2008) Padina dam, 8 materials on a 225 × 77 m section, at the vendor's own mesh density. The reference FEM 1.41 and the LEM columns are shown beside it. |
-| [66](#rs2-66) | 🟢 | Embankment basal stability | Face skin, worst case (h₁ = 4, 6 and 8 m): SSRM 1.031 vs closed form 1.050 (−1.8%) · thinnest and thickest bands (h₁ = 2 and 10 m): SSRM 1.044 vs 1.050 (−0.6%) | Two mechanisms, both scored across all five soft-layer thicknesses; the deep run uses `min_slip_depth` = 4 m. The dot is the face skin's, against a closed form that does not depend on the flow rule. The deep family (1.169 at h₁ = 2 and 4 m, 1.044–1.094 at 6, 8 and 10 m) is shown beside RS2's SSR column: every published strength-reduction solution of this problem runs associated flow, ψ = φ, where XSLOPE runs ψ = 0. |
+| [66](#rs2-66) | 🟢 | Embankment basal stability | Face skin, worst case (h₁ = 4, 6 and 8 m): SSRM 1.031 vs closed form 1.050 (−1.8%) · thinnest and thickest bands (h₁ = 2 and 10 m): SSRM 1.044 vs 1.050 (−0.6%) | Two mechanisms, both scored across all five soft-layer thicknesses; the deep run uses `min_slip_depth` = 4 m. The row is rated on the face skin, against a closed form that does not depend on the flow rule. The deep family (1.169 at h₁ = 2 and 4 m, 1.044–1.094 at 6, 8 and 10 m) is shown beside RS2's SSR column: every published strength-reduction solution of this problem runs associated flow, ψ = φ, where XSLOPE runs ψ = 0. |
 | [67](#rs2-67) | 🟢 | Earth dam under steady & transient unsaturated seepage | Case 1 (dry): SSRM 2.502 vs RS2 SSR 2.48 (+0.9%) · Case 2 (steady): SSRM 1.695 vs RS2 SSR 1.70 (−0.3%) · Case 3 (90 h, downstream): SSRM 1.820 vs RS2 SSR 1.83 (−0.5%) · Case 3 (90 h, upstream): SSRM 2.023 vs RS2 SSR 2.04 (−0.8%) · Case 4 (1500 h, downstream): SSRM 2.320 vs RS2 SSR 2.34 (−0.9%) · Case 4 (1500 h, upstream): SSRM 2.758 vs RS2 SSR 2.76 (−0.1%) | (6 of 6) Three run on RS2's own imported drawdown pore-pressure fields; three reconstruct the flow by an own steady solve from the vendor's boundary conditions. |
-| [68](#rs2-68) | 🟡 | Seismically loaded slopes | Case 1 Spencer: k꜀ 0.132 vs Loukidis Spencer 0.131 (+0.8%) · Case 2 Spencer: k꜀ 0.432 vs Loukidis Spencer 0.431 (+0.2%) · Case 3 Spencer: k꜀ 0.156 vs Loukidis Spencer 0.155 (+0.6%) · Case 1 FEM: k꜀ 0.123 vs RS2 SSR 0.125 (−1.6%) · Case 2 FEM: k꜀ 0.403 vs RS2 SSR 0.413 (−2.4%) · Case 3 FEM: k꜀ 0.152 vs RS2 SSR 0.161 (−5.6%) | The target is a **critical seismic coefficient** k꜀, the seismic coefficient at which FS = 1. XSLOPE finds it two ways. By limit equilibrium, each Spencer k꜀ is the lower of a circular and a non-circular search, since the paper searched irregular surfaces; on Case 3 only a non-circular surface can follow the weak layer. By the finite element method, XSLOPE solves on RS2's own mesh, and its Case 3 comparison sets the dot. |
+| [68](#rs2-68) | 🟡 | Seismically loaded slopes | Case 1 Spencer: k꜀ 0.132 vs Loukidis Spencer 0.131 (+0.8%) · Case 2 Spencer: k꜀ 0.432 vs Loukidis Spencer 0.431 (+0.2%) · Case 3 Spencer: k꜀ 0.156 vs Loukidis Spencer 0.155 (+0.6%) · Case 1 FEM: k꜀ 0.123 vs RS2 SSR 0.125 (−1.6%) · Case 2 FEM: k꜀ 0.403 vs RS2 SSR 0.413 (−2.4%) · Case 3 FEM: k꜀ 0.152 vs RS2 SSR 0.161 (−5.6%) | The target is a **critical seismic coefficient** k꜀, the seismic coefficient at which FS = 1. XSLOPE finds it two ways. By limit equilibrium, each Spencer k꜀ is the lower of a circular and a non-circular search, since the paper searched irregular surfaces; on Case 3 only a non-circular surface can follow the weak layer. By the finite element method, XSLOPE solves on RS2's own mesh. Case 3 by this method has the largest difference, and the row is rated on it. |
 
 </div>
 
@@ -942,7 +942,7 @@ mechanism to the band below the held wedge. `rs2_30_split` carries them as polyg
 material, so the mesh follows their edges as the vendor's does, and under them the run lands at
 **0.977**, beside RS2's 0.97 on that model. The two trials that bound it both ran to the iteration
 limit without the slope either settling or running away, so that value is the midpoint of an
-undecided bracket; the row's dot rests on the unconstrained run.
+undecided bracket; the row is rated on the unconstrained run.
 
 <!-- test: file=files/rocscience/rs2_30.xlsx, type=fem_ssrm, expected_fs=0.898, element_type=tri6, target_size=2.0, tolerance=0.02, f_min=0.5, f_max=1.5, max_iter=16000, k0=1, benchmark=RS2-30, f_stand=0.890625, f_fail=0.90625, check=edges, expected_elements=2533, expected_nodes=5228 -->
 <!-- test: file=files/rocscience/rs2_30_split.xlsx, type=fem_ssrm, expected_fs=0.977, element_type=tri6, target_size=2.0, tolerance=0.02, f_min=0.5, f_max=1.5, max_iter=16000, k0=1, benchmark=RS2-30-split, expected_elements=2548, expected_nodes=5259 -->
@@ -1189,7 +1189,7 @@ surface-parallel skin, and here the piezometric line daylights on that face near
 skin is saturated; its closed form is the seepage-parallel infinite slope, **1.190**. With the
 depth filter off the SSRM finds that skin and reads 1.109 against it, −6.8%: the closed form
 prices a uniformly saturated infinite slope, where the band the model finds is finite and saturated
-only between the daylight and the toe, so it is shown beside and does not set the dot. RS2 reports
+only between the daylight and the toe, so it is shown for comparison and is not scored. RS2 reports
 the other mechanism, a surface from the crest down through the clay core and out along the
 foundation contact under the downstream shell. Excluding anything shallower than 30 ft with
 [`min_slip_depth`](../fem/solver.md#surficial-skin-failures-and-the-minimum-slip-depth-filter)
@@ -1689,7 +1689,7 @@ steep c = 5, φ = 30 face on the tallest slope, are scored.
 | 6 | 1.06 | 1.07 | 1.06 | 1.10 | 1.08 |
 
 GEO FEM reads 11.3% above PLAXIS on #58 case 3, and RS2's own column is quoted to two
-decimals, so on case 1, which sets this row's dot, one count in the last place is worth 3.0%.
+decimals, so on case 1, the row's largest difference, one count in the last place is worth 3.0%.
 
 <!-- test: file=files/rocscience/rs2_58a.xlsx, type=fem_ssrm, expected_fs=0.339, element_type=tri6, target_size=0.8, tolerance=0.02, f_min=0.1, f_max=0.78, max_iter=16000, tension_srf=false, k0=1, benchmark=RS2-58a, f_stand=0.33375, f_fail=0.344375, check=edges, expected_elements=2224, expected_nodes=4597 -->
 <!-- test: file=files/rocscience/rs2_58c5.xlsx, type=fem_ssrm, expected_fs=0.714, element_type=tri6, target_size=0.8, tolerance=0.02, f_min=0.27, f_max=1.07, max_iter=16000, tension_srf=false, k0=1, benchmark=RS2-58c5, f_stand=0.7075, f_fail=0.72, check=edges, expected_elements=2224, expected_nodes=4597 -->
@@ -2216,7 +2216,7 @@ along the base of the weak layer and comes out on the face where that base meets
 the toe. The best circle gives 0.167, because no circle can follow that path.
 
 **Results.** The table compares XSLOPE's k꜀ with the paper's value for the same method, which
-sets the match dot, and with Slide2's value from the RS2 manual.
+is the one scored, and with Slide2's value from the RS2 manual.
 
 | Case | Method | Surface | XSLOPE k꜀ | Loukidis (same method) | Slide2 |
 |---|---|---|---|---|---|
@@ -2234,7 +2234,7 @@ non-circular search ([VP63](rocscience.md#vp63)), while XSLOPE runs Bishop's met
 only. XSLOPE's Bishop k꜀ of 0.169 on circles therefore has no value to compare with.
 
 **Other published values.** The paper also finds k꜀ by methods other than limit equilibrium.
-They are listed here for comparison and do not affect the match dot.
+They are listed here for comparison and are not scored.
 
 | Case | Loukidis FEM | Loukidis log-spiral | Loukidis limit-analysis bounds |
 |:---:|:---:|:---:|:---:|
@@ -2277,7 +2277,7 @@ either side of the limit-equilibrium surface, with 4.0 m elements elsewhere.
 | 2 (dry) | 2,616 | 0.403 | 0.413 (−2.4%) | 0.372 | 4,597 |
 | 3 (three layers) | 4,193 | 0.152 | 0.161 (−5.6%) | 0.143 | 4,912 |
 
-The largest difference from RS2 is −5.6%, on Case 3, and it sets the yellow dot.
+The largest difference from RS2 is −5.6%, on Case 3, which is why the row is marked yellow.
 
 Case 3 also fails differently. On Cases 1 and 2, a trial just above k꜀ fails by running away: the
 displacements grow without bound. On Case 3 it fails by slow creep: the model is still moving,

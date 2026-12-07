@@ -29,30 +29,33 @@ Full bibliographic details for the author-year citations on this page are on the
 shared [References](references.md) page.
 
 <!-- test: file=files/rocscience_gw/gw001.xlsx, type=seep, target_size=0.2, expected_flowrate=2.500e-05, tolerance=0.02, benchmark=GW1-q -->
-<!-- test: file=files/rocscience_gw/gw001.xlsx, type=seep_head, target_size=0.2, points=2:2:4.053;4:2:4.152;6:2:4.033, tolerance=0.02, benchmark=GW1-h -->
+<!-- test: file=files/rocscience_gw/gw001.xlsx, type=seep_head, target_size=0.2, points=2:2:4.051;4:2:4.151;6:2:4.034, tolerance=0.02, benchmark=GW1-h -->
 <!-- test: file=files/rocscience_gw/gw002.xlsx, type=seep, target_size=0.10, expected_flowrate=4.534e-06, tolerance=0.02, benchmark=GW2-q -->
-<!-- test: file=files/rocscience_gw/gw002.xlsx, type=seep_head, target_size=0.10, points=4:1:0.500;4.5:0.866:0.381;5:0:0.262;6:0:0.203, tolerance=0.01, benchmark=GW2-h -->
+<!-- test: file=files/rocscience_gw/gw002.xlsx, type=seep_head, target_size=0.10, points=4:1:0.500;4.5:0.86603:0.381;5:0:0.262;6:0:0.203, tolerance=0.01, benchmark=GW2-h -->
 <!-- test: file=files/rocscience_gw/gw003.xlsx, type=seep, target_size=0.10, expected_flowrate=2.351e-07, tolerance=0.02, benchmark=GW3-q -->
 <!-- test: file=files/rocscience_gw/gw003.xlsx, type=seep_head, target_size=0.10, points=0:-4:4.47;10:-4:3.40;14:-4:2.44;20:-4:1.05;30:-4:0.19, tolerance=0.05, benchmark=GW3-h -->
 <!-- test: file=files/rocscience_gw/gw004.xlsx, type=seep, target_size=0.06, max_iter=2500, expected_flowrate=5.487e-08, tolerance=0.02, benchmark=GW4-q -->
-<!-- test: file=files/rocscience_gw/gw004.xlsx, type=seep_head, target_size=0.06, max_iter=2500, points=6:1:3.906;12:1:3.183;16:1:2.441;20:0.5:1.354, tolerance=0.01, benchmark=GW4-h -->
+<!-- test: file=files/rocscience_gw/gw004.xlsx, type=seep_head, target_size=0.06, max_iter=2500, points=6:1:3.906;12:1:3.184;16:1:2.442;20:0.5:1.355, tolerance=0.01, benchmark=GW4-h -->
 <!-- test: file=files/rocscience_gw/gw005.xlsx, type=seep, target_size=0.5, expected_flowrate=8.200e-11, tolerance=0.05, benchmark=GW5-q -->
-<!-- test: file=files/rocscience_gw/gw005.xlsx, type=seep_head, target_size=0.5, points=5:2:9.039;15:2:7.066;25:2:5.086;15:8:9.855;35:1:4.003, tolerance=0.05, benchmark=GW5-h -->
+<!-- test: file=files/rocscience_gw/gw005.xlsx, type=seep_head, target_size=0.5, points=5:2:9.027;15:2:7.070;25:2:5.079;15:8:9.855;35:1:4.003, tolerance=0.05, benchmark=GW5-h -->
 <!-- test: file=files/rocscience_gw/gw006a.xlsx, type=seep, target_size=1.0, max_iter=2000, expected_flowrate=2.808e-07, tolerance=0.05, benchmark=GW6a-q -->
-<!-- test: file=files/rocscience_gw/gw006a.xlsx, type=seep_head, target_size=1.0, max_iter=2000, points=26:0.05:7.2516;26:2:7.2571;26:4:7.3728;26:6:7.5047, tolerance=0.05, benchmark=GW6a-h -->
+<!-- test: file=files/rocscience_gw/gw006a.xlsx, type=seep_head, target_size=1.0, max_iter=2000, points=26:0.05:7.2523;26:2:7.2789;26:4:7.3546;26:6:7.4711, tolerance=0.05, benchmark=GW6a-h -->
 <!-- test: file=files/rocscience_gw/gw006b.xlsx, type=seep, target_size=1.0, max_iter=2000, expected_flowrate=1.692e-06, tolerance=0.05, benchmark=GW6b-q -->
-<!-- test: file=files/rocscience_gw/gw006b.xlsx, type=seep_head, target_size=1.0, max_iter=2000, points=26:0.05:6.5688;26:2:6.7452;26:4:7.2663;26:6:7.8577, tolerance=0.05, benchmark=GW6b-h -->
+<!-- test: file=files/rocscience_gw/gw006b.xlsx, type=seep_head, target_size=1.0, max_iter=2000, points=26:0.05:6.5714;26:2:6.7730;26:4:7.2351;26:6:7.8239, tolerance=0.05, benchmark=GW6b-h -->
 <!-- test: file=files/rocscience_gw/gw006c.xlsx, type=seep, target_size=1.0, max_iter=2000, expected_flowrate=4.880e-08, tolerance=0.05, benchmark=GW6c-q -->
-<!-- test: file=files/rocscience_gw/gw006c.xlsx, type=seep_head, target_size=1.0, max_iter=2000, points=26:0.05:5.7968;26:2:5.7863;26:4:6.3613;26:6:7.0788, tolerance=0.05, benchmark=GW6c-h -->
+<!-- test: file=files/rocscience_gw/gw006c.xlsx, type=seep_head, target_size=1.0, max_iter=2000, points=26:0.05:5.7915;26:2:5.8842;26:4:6.2479;26:6:6.9349, tolerance=0.05, benchmark=GW6c-h -->
 <!-- test: file=files/rocscience_gw/gw006d.xlsx, type=seep, target_size=1.0, max_iter=2000, expected_flowrate=4.737e-07, tolerance=0.05, benchmark=GW6d-q -->
-<!-- test: file=files/rocscience_gw/gw006d.xlsx, type=seep_head, target_size=1.0, max_iter=2000, points=26:0.05:7.8969;26:2:7.9160;26:4:8.0362;26:6:8.1847;26:8:8.4101;26:10:8.6738;26:12:9.1446, tolerance=0.05, benchmark=GW6d-h -->
+<!-- test: file=files/rocscience_gw/gw006d.xlsx, type=seep_head, target_size=1.0, max_iter=2000, points=26:0.05:7.8978;26:2:7.9319;26:4:8.0299;26:6:8.1856;26:8:8.3893;26:10:8.6491;26:12:9.1446, tolerance=0.05, benchmark=GW6d-h -->
 <!-- test: file=files/rocscience_gw/gw006e.xlsx, type=seep, target_size=1.0, max_iter=2000, expected_flowrate=1.777e-07, tolerance=0.05, benchmark=GW6e-q -->
-<!-- test: file=files/rocscience_gw/gw006e.xlsx, type=seep_head, target_size=1.0, max_iter=2000, points=26:0.05:8.3539;26:2:8.3537;26:4:8.4092;26:6:8.4682, tolerance=0.05, benchmark=GW6e-h -->
+<!-- test: file=files/rocscience_gw/gw006e.xlsx, type=seep_head, target_size=1.0, max_iter=2000, points=26:0.05:8.3542;26:2:8.3660;26:4:8.3992;26:6:8.4490, tolerance=0.05, benchmark=GW6e-h -->
 <!-- test: file=files/rocscience_gw/gw009a.xlsx, type=seep, expected_flowrate=2.3070e-05, tolerance=0.05, benchmark=GW9a-q -->
 <!-- test: file=files/rocscience_gw/gw009b.xlsx, type=seep, expected_flowrate=4.2823e-06, tolerance=0.05, benchmark=GW9b-q -->
 <!-- test: file=files/rocscience_gw/gw010.xlsx, type=seep, target_size=0.25, max_iter=1500, expected_flowrate=6.07e-05, tolerance=0.05, benchmark=GW10-q -->
 <!-- test: file=files/rocscience_gw/gw012.xlsx, type=seep, target_size=1.0, expected_flowrate=4.137e-04, tolerance=0.05, benchmark=GW12-q -->
 <!-- test: file=files/rocscience_gw/gw013.xlsx, type=seep, target_size=1.0, expected_flowrate=2.086e-02, tolerance=0.05, benchmark=GW13-q -->
+<!-- test: file=files/rocscience_gw/gw012.xlsx, type=seep, target_size=1.0, base_flow_x=0:40, expected_flowrate=4.081e-04, tolerance=0.05, benchmark=GW12-sect -->
+<!-- test: file=files/rocscience_gw/gw013.xlsx, type=seep, target_size=1.0, base_flow_x=0:24.9, expected_flowrate=2.069e-02, tolerance=0.05, benchmark=GW13-sect-RS2 -->
+<!-- test: file=files/rocscience_gw/gw013.xlsx, type=seep, target_size=1.0, base_flow_x=0:27.3, expected_flowrate=2.082e-02, tolerance=0.05, benchmark=GW13-sect-Slide2 -->
 
 Problems 1–13 are steady-state; problems 15–21 are **transient**, solved with XSLOPE's
 [transient seepage solver](../seep/transient.md). Problems 1, 7 and 8 apply a uniform
@@ -73,22 +76,22 @@ Match dots and status terms follow the shared [definitions](index.md#status-term
 | [1](#gw1) | 🟢 | Shallow unconfined flow with rainfall | Crest x_a ≈ 4.1 vs Slide2 4.06 (~0.05 m) · h_max 4.61 vs Slide2 4.49 (~0.12 m), inside the 0.16 m Slide2 and RS2 differ by · Q = P·L = 2.5×10⁻⁵, exact by construction | slightly-high free-surface family, above Haar's Dupuit closed form (SEEP2D cross-check) |
 | [2](#gw2) | 🟢 | Flow around cylinder | Solved heads within 0.0005 m of Slide2 at every printed point · closed form matched within its own idealization error | |
 | [3](#gw3) | 🟢 | Confined flow under dam foundation | Head profiles under and beyond the dam within 0.08 m of the published Rushton & Redshaw / Slide2 chart everywhere | |
-| [4](#gw4) | 🔴 | Steady unconfined flow through earth dam | Phreatic surface within 0.02–0.06 m of the Kozeny basic parabola over the dam body · y₁ above the drain toe 0.401 vs RS2's own solve of this model 0.395 (+1.5%) · drain-face entry offset x₁ 0.272 vs 0.226 (**+20.4%**, and it sets the dot) | RS2's Table 4.1 publishes both quantities and governs; x₁ turns on an unsaturated curve the vendor file does not store |
+| [4](#gw4) | 🔴 | Steady unconfined flow through earth dam | Phreatic surface within 0.02–0.06 m of the Kozeny basic parabola over the dam body · y₁ above the drain toe 0.401 vs RS2's own solve of this model 0.395 (+1.5%) · drain-face entry offset x₁ 0.272 vs 0.226 (**+20.4%**, the largest difference) | RS2's Table 4.1 publishes both quantities and governs; x₁ turns on an unsaturated curve the vendor file does not store |
 | [5](#gw5) | 🟢 | Unsaturated flow behind an embankment | Q = 8.200×10⁻¹¹ vs the one-dimensional closed form *k·b·i* = 8.0×10⁻¹¹ (+2.5%) · solved pressure head inside Fig 5-4's own 1 m color bands at all 49 grid points | chart-keyed target; the pressure-head field is read against Fig 5-4's color bands |
-| [6](#gw6) | <span class="nodata">⊘</span> | Steady-state seepage through saturated–unsaturated soils | Pressure head along line 1-1, against Slide2: cases 2 and 5 within 0.10 m, cases 1 and 4 within 0.37 m, case 3 the outlier at 0.98 m near the crest, where Slide2 and Fredlund & Rahardjo (1993) themselves differ by 0.9 m | *unconfirmed* — the targets are charts with no tabulated values, and on case 3 the two published curves themselves differ by 0.9 m; all five cases built on one conductivity curve |
-| [7](#gw7) | 🟢 | Seepage within layered slope | Total head along the manual's own query line within 0.005 m rms of RS2's Fig 22.7 steady markers over 21 stations (≈1% of the profile's head range) · water table at the toe el 0.30 vs the stated Slide2 / Rulon & Freeze 0.3 m · perched zone and slope-face spring reproduced | problem 7's own figures are chart-only, so the numeric target comes from the RS2 manual's Fig 22.7 steady frame |
+| [6](#gw6) | <span class="nodata">⊘</span> | Steady-state seepage through saturated–unsaturated soils | Pressure head along line 1-1, against Slide2: cases 2 and 5 within 0.10 m, cases 1 and 4 within 0.37 m, case 3 the outlier at 0.96 m near the crest, where Slide2 and Fredlund & Rahardjo (1993) themselves differ by 0.9 m | *unconfirmed* — the targets are charts with no tabulated values, and on case 3 the two published curves themselves differ by 0.9 m; all five cases built on one conductivity curve |
+| [7](#gw7) | 🟢 | Seepage within layered slope | Total head along the manual's own query line within 0.004 m rms of RS2's Fig 22.7 steady markers over 21 stations (≈1.5% of the profile's head range) · water table at the toe el 0.30 vs the stated Slide2 / Rulon & Freeze 0.3 m · perched zone and slope-face spring reproduced | problem 7's own figures are chart-only, so the numeric target comes from the RS2 manual's Fig 22.7 steady frame |
 | [8](#gw8) | 🟢 | Flow through ditch-drained soils | Flux boundary exact — total inflow = *q*·*L*, the confined response matching the closed form to six figures · water table within 0.004–0.006 m of the Fig 8.3/8.4 line over the whole span · Fig 8.3's labeled pressure-head contours within 0.010 m rms over 14 stations | flux rate and Soil B's Gardner *a* taken from the vendor model where it disagrees with the printed tables |
 | [9](#gw9) | 🟢 | Seepage through dam | Dam 1: Q = 1.384×10⁻³ vs Slide2 1.378×10⁻³ m³/(min·m) (+0.4%) · dam 2: Q = 4.28×10⁻⁶ vs Slide2 4.23×10⁻⁶ m³/(s·m) (+1.2%) | both dams; body k read from Bowles (1984) Fig E9-2b, not the Chapuis caption |
 | [10](#gw10) | 🟢 | Steady unconfined flow, van Genuchten permeability | Q = 6.070×10⁻⁵ vs Slide2 6.066×10⁻⁵ (+0.1%) · vs Clement 6.076×10⁻⁵ (−0.1%) · phreatic exit el. 4.87 vs Slide2 5.0 (−0.13 m) · vs Clement 4.8 (+0.07 m) | |
 | [11](#gw11) | 🔴 | Earth/rock-fill dam, Gardner permeability function | Free-surface release point el. 17.90 vs Slide2 19.397 (−1.50 m) · vs ABAQUS 19.64 (−1.74 m) · the free surface itself within 0.76 m rms of Slide2's own drawn line over 18 stations | case 1 of 2 (case 2, the zoned dam with a foundation and toe drain, is not built); unsaturated law, mesh size, element order, the *k*<sub>r</sub> floor and the exit-face extent are each measured and none moves the release point |
-| [12](#gw12) | 🟢 | Seepage from a trapezoidal ditch into a deep drainage layer | Q = 4.137×10⁻⁴ vs Slide2 4.093×10⁻⁴ (+1.1%) · vs Vedernikov theory 4.0×10⁻⁴ (+3.4%) · flow-bulb half-width ≈42 vs Slide2 41 (+1) · vs theory 40 (+2) | |
-| [13](#gw12) | 🟢 | Seepage from a triangular ditch into a deep drainage layer | Q = 2.086×10⁻² vs Slide2 2.050×10⁻² (+1.8%) · vs Vedernikov theory 2.0×10⁻² (+4.3%) | |
+| [12](#gw12) | 🟢 | Seepage from a trapezoidal ditch into a deep drainage layer | Q from the centerline to 40 m = 4.081×10⁻⁴ vs RS2 4.082×10⁻⁴ (0.0%) and Slide2 4.093×10⁻⁴ (−0.3%) · total 4.137×10⁻⁴ vs Vedernikov theory 4.0×10⁻⁴ (+3.4%) · flow-bulb half-width ≈42 vs Slide2 41 (+1) · vs theory 40 (+2) | |
+| [13](#gw12) | 🟢 | Seepage from a triangular ditch into a deep drainage layer | Q to 24.9 m = 2.069×10⁻² vs RS2 2.0175×10⁻² (+2.6%) · Q to 27.3 m = 2.082×10⁻² vs Slide2 2.050×10⁻² (+1.6%) · total 2.086×10⁻² vs Vedernikov theory 2.0×10⁻² (+4.3%) | |
 | [14](#gw14) | <span class="nodata">⊘</span> | Unsaturated soil column | | *blocked* — the closed form assumes an exponential conductivity law XSLOPE does not implement |
 | [15](#gw15) | 🟢 | 1-D consolidation, uniform initial excess pore pressure | Isochrones within ≈0.3% of u₀ of the Terzaghi Eq 17.3 closed form | both cases |
 | [16](#gw16) | 🟢 | Pore pressure dissipation of stratified soil | Within ≈0.3–0.5% of u₀ of the recomputed Pyrah 1996 two-layer eigen-series | 3 cases |
 | [17](#gw17) | <span class="nodata">⊘</span> | Transient seepage, earth fill dam with toe drain | At 15 h XSLOPE's *h* = 7 front stands 1.1–1.8 m inside the upstream face against RS2's 1.5–3.3 m · the steady field reproduces RS2's Fig 19-5 total-head contours, and the 16383 h frame is still short of it, settling to within 0.01 m of steady by ≈5.6×10⁴ h | *unconfirmed* — the targets are contour plates with no tabulated profile, and the 16383 h frame is still short of steady where RS2 has arrived; both vendor stage times and the steady field are built, and the retention transcription that closed [GW20](#gw20) is measured here and moves the 15 h front by under 0.1 m |
-| [18](#gw18) | 🟢 | Transient seepage through an earth fill dam | Toe-slope total head within 0.058 m rms of the digitized RS2 Fig 20.5 profile at t = 0.6 h and 0.204 m rms at t = 19656 h, over 11 stations · XSLOPE's steady profile within 0.127 m rms of that chart's 19656 h curve | both vendor stage times and the steady field; the elastic *S*<sub>s</sub> acts in the saturated zone only, as Slide2's *m*<sub>v</sub> does — the term that sets the drainage time-scale of every transient row here |
-| [19](#gw19) | 🟢 | Transient seepage below a lagoon | Near-steady (11340 min) pressure head along the top boundary within 0.041 m rms of the digitized RS2 Fig 21.9 markers over 20 stations — under 1% of the driving head · early frames 0.07–0.31 m rms, XSLOPE's mound running slightly *ahead* of RS2's | all four frames; both vendor curves are reproduced rather than fitted, and the near-steady frame is checked against the vendor profile |
+| [18](#gw18) | 🟢 | Transient seepage through an earth fill dam | Toe-slope total head within 0.059 m rms of the digitized RS2 Fig 20.5 profile at t = 0.6 h and 0.203 m rms at t = 19656 h, over 11 stations · XSLOPE's steady profile within 0.125 m rms of that chart's 19656 h curve | both vendor stage times and the steady field; the elastic *S*<sub>s</sub> acts in the saturated zone only, as Slide2's *m*<sub>v</sub> does — the term that sets the drainage time-scale of every transient row here |
+| [19](#gw19) | 🟢 | Transient seepage below a lagoon | Near-steady (11340 min) pressure head along the top boundary within 0.021 m rms of the digitized RS2 Fig 21.9 markers over 20 stations — under 1% of the driving head · early frames 0.06–0.25 m rms, XSLOPE's mound running slightly *ahead* of RS2's | all four frames; both vendor curves are reproduced rather than fitted, and the near-steady frame is checked against the vendor profile |
 | [20](#gw20) | 🟢 | Transient seepage in a layered slope | Total head down RS2's own Fig 22.7 query line within 0.007 / 0.003 / 0.001 m rms of RS2's markers at 4.6 / 31 / 208 s over 21 stations · closer to each published series than the two are to each other at every frame | all three frames; storage is the vendor's straight water-content line, and the conductivity fit is placed over the suctions the model reaches |
 | [21](#gw21) | 🟢 | Transient seepage through a fully confined aquifer | Within ≈0.02 ft of the Ferris erfc closed form at 600 hr | both cases |
 
@@ -204,7 +207,7 @@ Heads along those lines fall within 0.08 m of the chart everywhere.
 
 The head gradient is unbounded at (20, 0), where the impervious dam base meets the
 zero-head boundary, and the top of line 2-2 sits on that corner — which is why line 2-2
-is quoted as a band rather than a delta, and why this problem is solved at `target_size`
+is quoted as a band rather than a single difference, and why this problem is solved at `target_size`
 0.1 rather than the panel's 0.4.
 
 Flowrate 2.351×10⁻⁷ m³/s per m is held as a regression value on XSLOPE's own solve: the manual publishes head
@@ -235,7 +238,7 @@ offset from the toe to where the free surface enters the drain face.
 | Phreatic el. at x = 18 | 2.024 | — | — | 2.007 (+0.017 m) |
 | Phreatic el. at x = 20 | 1.427 | — | — | 1.444 (−0.017 m) |
 | y₁, free surface above the toe | 0.401 | 0.395 (+1.5%) | 0.442 (−9.3%) | 0.486 (−17.5%) |
-| x₁, drain-face entry offset (**sets the dot**) | 0.272 | 0.226 (+20.4%) | 0.227 (+19.8%) | 0.243 (+11.9%) |
+| x₁, drain-face entry offset (**largest difference**) | 0.272 | 0.226 (+20.4%) | 0.227 (+19.8%) | 0.243 (+11.9%) |
 | Q (m³/s per m) | 5.487×10⁻⁸ | — | — | k·y₁ = 4.86×10⁻⁸ (+12.9%) |
 
 The governing comparison is **RS2's own Table 4.1**, because the file this problem is built
@@ -243,7 +246,7 @@ from is RS2's and RS2 publishes its solve of it (y₁ 0.395, x₁ 0.226). Slide2
 publishes 0.442 / 0.227 for the same model before conversion; the two programs are 11% apart
 from each other on y₁, and both sit below the Eq 4.1 idealization.
 
-x₁ is the weaker of the two, and it is the one that sets the dot: RS2's Table 4.1 publishes
+x₁ is the weaker match of the two, and the row is rated on it: RS2's Table 4.1 publishes
 both quantities, so the worse of them governs. Both are read where the free surface turns
 nearly vertical into the drain, so both need a fine mesh — the tags run at `target_size` 0.06.
 x₁ also depends on the one input this model does not carry: the vendor material is
@@ -316,12 +319,12 @@ published curves coincide within 0.2 m along the crest centerline.
 | Elevation on the crest line | XSLOPE pressure head | Slide2 (Fig 6.6) | F&R |
 |---|---|---|---|
 | 0 | 7.20 | 7.15 (+0.05 m) | ≈7.3 (≈−0.10 m) |
-| 2 | 5.26 | 5.15 (+0.11 m) | ≈5.3 (≈−0.04 m) |
-| 4 | 3.37 | 3.25 (+0.12 m) | ≈3.4 (≈−0.03 m) |
-| 6 | 1.50 | 1.30 (+0.20 m) | ≈1.45 (≈+0.05 m) |
-| 8 | −0.36 | −0.60 (+0.24 m) | ≈−0.45 (≈+0.09 m) |
+| 2 | 5.28 | 5.15 (+0.13 m) | ≈5.3 (≈−0.02 m) |
+| 4 | 3.35 | 3.25 (+0.10 m) | ≈3.4 (≈−0.05 m) |
+| 6 | 1.47 | 1.30 (+0.17 m) | ≈1.45 (≈+0.02 m) |
+| 8 | −0.39 | −0.60 (+0.21 m) | ≈−0.45 (≈+0.06 m) |
 
-*The profile shape reproduces exactly and the curve sits 0.05–0.24 m above Slide2's, between
+*The profile shape reproduces exactly and the curve sits 0.05–0.21 m above Slide2's, between
 the two published curves over the lower half of the line. The offset does not move with mesh
 refinement, and XSLOPE's free surface daylights where SEEP2D's does on the identical mesh —
 see [the SEEP2D cross-check](#seep2d-crosscheck) below.*
@@ -338,10 +341,10 @@ Slide2's on Fig 6.9 at the scale the chart can be read to, so one column carries
 | Elevation on line 1-1 | XSLOPE pressure head | Slide2 (Fig 6.9) |
 |---|---|---|
 | 0 | 6.52 | ≈6.5 (≈+0.02 m) |
-| 2 | 4.75 | ≈4.7 (≈+0.05 m) |
-| 4 | 3.27 | ≈3.2 (≈+0.07 m) |
-| 6 | 1.86 | ≈1.85 (≈+0.01 m) |
-| 8 | 0.42 | ≈0.4 (≈+0.02 m) |
+| 2 | 4.77 | ≈4.7 (≈+0.07 m) |
+| 4 | 3.24 | ≈3.2 (≈+0.04 m) |
+| 6 | 1.82 | ≈1.85 (≈−0.03 m) |
+| 8 | 0.41 | ≈0.4 (≈+0.01 m) |
 
 Flowrate 1.692×10⁻⁶ m³/s per m (checked with the total-head field).
 
@@ -355,11 +358,11 @@ the profile shape and sits at the high end of the published scatter:
 
 | Elevation on line 1-1 | XSLOPE pressure head | Slide2 (Fig 6.14) | Fredlund & Rahardjo (1993) |
 |---|---|---|---|
-| 0 | 5.75 | ≈5.9 (≈−0.15 m) | ≈5.8 (≈−0.05 m) |
-| 2 | 3.79 | ≈3.9 (≈−0.11 m) | ≈3.9 (≈−0.11 m) |
-| 4 | 2.36 | ≈2.1 (≈+0.26 m) | ≈2.1 (≈+0.26 m) |
-| 6 | 1.08 | ≈0.4 (≈+0.68 m) | ≈0.7 (≈+0.38 m) |
-| 8 | −0.22 | ≈−1.2 (≈+0.98 m) | ≈−0.3 (≈+0.08 m) |
+| 0 | 5.74 | ≈5.9 (≈−0.16 m) | ≈5.8 (≈−0.06 m) |
+| 2 | 3.88 | ≈3.9 (≈−0.02 m) | ≈3.9 (≈−0.02 m) |
+| 4 | 2.25 | ≈2.1 (≈+0.15 m) | ≈2.1 (≈+0.15 m) |
+| 6 | 0.93 | ≈0.4 (≈+0.53 m) | ≈0.7 (≈+0.23 m) |
+| 8 | −0.24 | ≈−1.2 (≈+0.96 m) | ≈−0.3 (≈+0.06 m) |
 
 *The published Slide2 and Fredlund & Rahardjo curves themselves diverge 0.9 m at elevation 8; XSLOPE tracks
 the shape, running below both over the lower half of the line and above Slide2 near the crest.
@@ -382,11 +385,11 @@ thirteen stations are compared:
 | Elevation on line 1-1 | XSLOPE pressure head | Slide2 (Fig 6.18) | Fredlund & Rahardjo (1993) |
 |---|---|---|---|
 | 0 | 7.85 | ≈7.73 (≈+0.12 m) | ≈7.49 (≈+0.36 m) |
-| 2 | 5.92 | ≈5.77 (≈+0.15 m) | ≈5.53 (≈+0.39 m) |
-| 4 | 4.04 | ≈3.88 (≈+0.16 m) | ≈3.64 (≈+0.40 m) |
-| 6 | 2.18 | ≈2.05 (≈+0.13 m) | ≈1.79 (≈+0.39 m) |
-| 8 | 0.41 | ≈0.25 (≈+0.16 m) | ≈−0.01 (≈+0.42 m) |
-| 10 | −1.33 | ≈−1.52 (≈+0.19 m) | ≈−1.78 (≈+0.45 m) |
+| 2 | 5.93 | ≈5.77 (≈+0.16 m) | ≈5.53 (≈+0.40 m) |
+| 4 | 4.03 | ≈3.88 (≈+0.15 m) | ≈3.64 (≈+0.39 m) |
+| 6 | 2.19 | ≈2.05 (≈+0.14 m) | ≈1.79 (≈+0.40 m) |
+| 8 | 0.39 | ≈0.25 (≈+0.14 m) | ≈−0.01 (≈+0.40 m) |
+| 10 | −1.35 | ≈−1.52 (≈+0.17 m) | ≈−1.78 (≈+0.43 m) |
 | 12 (crest) | −2.86 | ≈−3.23 (≈+0.37 m) | ≈−3.36 (≈+0.50 m) |
 
 *Over all thirteen stations XSLOPE tracks Slide2 to 0.19 m rms and Fredlund & Rahardjo to 0.42 m rms, flat
@@ -414,10 +417,10 @@ Fig 6.23 within the chart's read precision, so one column carries both:
 | Elevation on line 1-1 | XSLOPE pressure head | Slide2 (Fig 6.23) |
 |---|---|---|
 | 0 | 8.30 | ≈8.4 (≈−0.10 m) |
-| 2 | 6.35 | ≈6.4 (≈−0.05 m) |
-| 4 | 4.41 | ≈4.5 (≈−0.09 m) |
-| 6 | 2.47 | ≈2.5 (≈−0.03 m) |
-| 8 | 0.52 | ≈0.55 (≈−0.03 m) |
+| 2 | 6.37 | ≈6.4 (≈−0.03 m) |
+| 4 | 4.40 | ≈4.5 (≈−0.10 m) |
+| 6 | 2.45 | ≈2.5 (≈−0.05 m) |
+| 8 | 0.51 | ≈0.55 (≈−0.04 m) |
 
 Flowrate 1.777×10⁻⁷ m³/s per m (checked with the total-head field).
 
@@ -464,25 +467,26 @@ head along a vertical query line at *x* = 1.6 with RS2's own marker values at 4.
 208 s. The 208 s frame has reached steady state, which is this problem. The chart calibrates
 itself against the model's initial total head of 0.300, so the digitization is good to
 ≈0.005 m. Along that query line XSLOPE's steady
-field matches RS2's markers to **0.005 m rms and 0.013 m at worst over 21 stations** — about
-1% of the 0.56 m head range along the profile — and puts the step across the fine lens in the
+field matches RS2's markers to **0.004 m rms and 0.006 m at worst over 21 stations** — about
+1.5% of the 0.26 m head range along the profile — and puts the step across the fine lens in the
 right place:
 
 | $y$ on the query line ($x=1.6$) | 1.00 | 0.85 | 0.70 | 0.65 | 0.60 | 0.30 | 0.00 |
 |---|---|---|---|---|---|---|---|
-| XSLOPE total head | 0.868 | 0.850 | 0.827 | 0.743 | 0.632 | 0.613 | 0.607 |
+| XSLOPE total head | 0.868 | 0.849 | 0.836 | 0.733 | 0.632 | 0.614 | 0.608 |
 | RS2 Fig 22.7 at 208 s | 0.862 | 0.845 | 0.832 | 0.730 | 0.628 | 0.610 | 0.605 |
 
 The second series on the same chart, the Fredlund & Rahardjo (1993) curve, runs a little
 above both, so XSLOPE sits between the two published sources and closer to RS2. The Slide2
 manual's Fig 20.7 is the same comparison from Slide2's solve and its markers run above RS2's
-— [GW20](#gw20) sets that spread out. Five stations of the profile are checked alongside
-the flowrate (Q = q·L, exact by construction on the flux boundary) and a three-station
-regression on the solved field.
+— [GW20](#gw20) sets that spread out. Nine stations of the profile, every XSLOPE value in the
+table among them, are checked alongside the flowrate (Q = q·L, exact by construction on the
+flux boundary) and a three-station regression on the solved field.
 
 <!-- test: file=files/rocscience_gw/gw007.xlsx, type=seep, target_size=0.04, max_iter=1000, expected_flowrate=1.680e-04, tolerance=0.02, benchmark=GW7-q -->
 <!-- test: file=files/rocscience_gw/gw007.xlsx, type=seep_head, target_size=0.04, max_iter=1000, points=1:0.1:0.519;2:0.1:0.642;2.2:0.3:0.657, tolerance=0.02, benchmark=GW7-h -->
-<!-- test: file=files/rocscience_gw/gw007.xlsx, type=seep_head, target_size=0.04, max_iter=1000, points=1.6:0.05:0.608;1.6:0.3:0.613;1.6:0.6:0.632;1.6:0.8:0.844;1.6:1:0.868, tolerance=0.02, benchmark=GW7-q22 -->
+<!-- test: file=files/rocscience_gw/gw007.xlsx, type=seep_head, target_size=0.04, max_iter=1000, points=1.6:0.05:0.608;1.6:0.3:0.614;1.6:0.6:0.632;1.6:0.8:0.844;1.6:1:0.868, tolerance=0.02, benchmark=GW7-q22 -->
+<!-- test: file=files/rocscience_gw/gw007.xlsx, type=seep_head, target_size=0.04, max_iter=1000, points=1.6:0.85:0.849;1.6:0.7:0.836;1.6:0.65:0.733;1.6:0:0.608, tolerance=0.02, benchmark=GW7-qline -->
 
 ![gw007: mesh and solved heads](images/gw007.png)
 
@@ -657,7 +661,7 @@ problem. Case 2 of the manual's problem, the zoned dam with a foundation and toe
 not built.
 
 <!-- test: file=files/rocscience_gw/gw011.xlsx, type=seep, target_size=1.0, max_iter=2000, expected_flowrate=7.820e-07, tolerance=0.05, benchmark=GW11-q -->
-<!-- test: file=files/rocscience_gw/gw011.xlsx, type=seep_head, target_size=1.0, max_iter=2000, points=60:20:39.09;95:20:33.75;120:20:27.85;140:15:21.82;155:10:15.63, tolerance=0.05, benchmark=GW11-h -->
+<!-- test: file=files/rocscience_gw/gw011.xlsx, type=seep_head, target_size=1.0, max_iter=2000, points=60:20:39.08;95:20:33.77;120:20:27.86;140:15:21.85;155:10:15.59, tolerance=0.05, benchmark=GW11-h -->
 
 ### 🟢 GW12 / GW13: Ditch seepage into a deep drainage layer (Vedernikov) {#gw12}
 
@@ -669,16 +673,21 @@ layer, modeled as half-domains by symmetry with the ditch perimeter at head 50 a
 drain at head 0 on the base. The seepage detaches below the ditch and descends as a bulb whose
 width the theory predicts.
 
-The comparison is with the discharge each **Slide2** section reads off its own discharge
-section (§12.2, §13.2). The RS2 manual runs the same two models and reads 4.082×10⁻⁴ and
-2.0175×10⁻², a little below Slide2's on both, so the two programs very nearly agree and
-XSLOPE sits above both.
+Slide2 and RS2 each report the flow through a discharge section along the drained base,
+from the centerline out to a set distance (§12.3 and §13.3 of each manual), so XSLOPE's flow
+is read on the same stretch of its base. On the trapezoidal ditch both sections end 40 m out.
+On the triangular ditch, RS2's ends at 24.9 m and Slide2's at about 27.3 m. The comparison is
+with Slide2's reading, with RS2's shown beside it. Vedernikov's solution gives the whole flow
+and is compared with XSLOPE's total.
 
-| | XSLOPE | Slide2 §12.2 / §13.2 | Vedernikov |
-|---|---|---|---|
-| Trapezoidal: Q per half | 4.137×10⁻⁴ | 4.093×10⁻⁴ (+1.1%) | 4.0×10⁻⁴ (+3.4%) |
-| Trapezoidal: bulb half-width | ≈42 | 41 (+1) | 40 (+2) |
-| Triangular: Q per half | 2.086×10⁻² | 2.050×10⁻² (+1.8%) | 2.0×10⁻² (+4.3%) |
+| | XSLOPE | RS2 | Slide2 | Vedernikov |
+|---|---|---|---|---|
+| Trapezoidal: Q per half, centerline to 40 m | 4.081×10⁻⁴ | 4.082×10⁻⁴ (0.0%) | 4.093×10⁻⁴ (−0.3%) | — |
+| Trapezoidal: Q per half, total | 4.137×10⁻⁴ | — | — | 4.0×10⁻⁴ (+3.4%) |
+| Trapezoidal: bulb half-width | ≈42 | — | 41 (+1) | 40 (+2) |
+| Triangular: Q per half, centerline to 24.9 m | 2.069×10⁻² | 2.0175×10⁻² (+2.6%) | — | — |
+| Triangular: Q per half, centerline to 27.3 m | 2.082×10⁻² | — | 2.050×10⁻² (+1.6%) | — |
+| Triangular: Q per half, total | 2.086×10⁻² | — | — | 2.0×10⁻² (+4.3%) |
 
 Both runs converge within the default limit of 400 iterations, the trapezoidal ditch in
 102 and the triangular one in 198.
@@ -839,8 +848,8 @@ ramp at **1.5 to 3.3 m**: the reservoir raise has barely entered the fill in bot
 **The late frame is a timing difference, not a field difference.** XSLOPE's steady total-head
 field reproduces Fig 19-5 as described — reservoir head 10 drawn down through the dam to the
 toe drain at 0, phreatic surface descending to the drain — but it is not yet fully there at
-16383 h, where RS2 essentially is. XSLOPE's four station heads read 6.331 / 6.535 / 3.973 / 2.909
-there against a steady 7.061 / 7.250 / 5.765 / 4.212, settling to within 0.01 m of steady by
+16383 h, where RS2 essentially is. XSLOPE's four station heads read 6.359 / 6.588 / 3.973 / 2.909
+there against a steady 7.085 / 7.292 / 5.765 / 4.212, settling to within 0.01 m of steady by
 $\approx5.6\times10^{4}$ h; the two stations furthest from steady sit between the crest and the
 drain, where the drain paces the last of the drawdown. At 238 nodes this is one of the coarsest
 transient meshes in the corpus, and a triangulation change moves those station heads by a few
@@ -852,9 +861,9 @@ read with Fig 19-5's key it places the 15 h front at the wrong end of the dam.*
 
 ![gw017: steady total-head field vs Fig 19-5](images/gw017.png)
 
-<!-- test: file=files/rocscience_gw/gw017.xlsx, type=tseep_head, target_size=1.5, time=15, max_head_change_frac=0.25, points=26:4:2.105;26:8:2.131;32:10:1.537;36:8:0.994, tolerance=0.15, benchmark=GW17-t15 -->
-<!-- test: file=files/rocscience_gw/gw017.xlsx, type=tseep_head, target_size=1.5, time=16383, max_head_change_frac=0.25, points=26:4:6.331;26:8:6.535;32:10:3.973;36:8:2.909, tolerance=0.15, benchmark=GW17-t16383 -->
-<!-- test: file=files/rocscience_gw/gw017.xlsx, type=tseep_head, target_size=1.5, time=200000, max_head_change_frac=0.25, points=26:4:7.061;26:8:7.250;32:10:5.765;36:8:4.212, tolerance=0.15, benchmark=GW17-tsteady -->
+<!-- test: file=files/rocscience_gw/gw017.xlsx, type=tseep_head, target_size=1.5, time=15, max_head_change_frac=0.25, points=26:4:2.115;26:8:2.147;32:10:1.537;36:8:0.994, tolerance=0.15, benchmark=GW17-t15 -->
+<!-- test: file=files/rocscience_gw/gw017.xlsx, type=tseep_head, target_size=1.5, time=16383, max_head_change_frac=0.25, points=26:4:6.359;26:8:6.588;32:10:3.973;36:8:2.909, tolerance=0.15, benchmark=GW17-t16383 -->
+<!-- test: file=files/rocscience_gw/gw017.xlsx, type=tseep_head, target_size=1.5, time=200000, max_head_change_frac=0.25, points=26:4:7.085;26:8:7.292;32:10:5.765;36:8:4.212, tolerance=0.15, benchmark=GW17-tsteady -->
 
 ### 🟢 GW18: Transient seepage through an earth fill dam {#gw18}
 
@@ -891,16 +900,16 @@ profile is solved and checked as a third frame.
 | $x$ (m) | 28 | 30 | 32 | 34 | 36 | 38 | 40 | 42 | 44 | 46 | 48 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | RS2 Fig 20.5, $t=0.6$ h | 2.887 | 2.775 | 2.687 | 2.560 | 2.448 | 2.323 | 2.177 | 2.047 | 1.882 | 1.680 | 1.406 |
-| XSLOPE, $t=0.6$ h | 2.862 | 2.756 | 2.637 | 2.510 | 2.380 | 2.253 | 2.107 | 1.960 | 1.810 | 1.636 | 1.368 |
+| XSLOPE, $t=0.6$ h | 2.862 | 2.757 | 2.637 | 2.510 | 2.380 | 2.245 | 2.107 | 1.962 | 1.810 | 1.623 | 1.368 |
 | RS2 Fig 20.5, $t=19656$ h | 8.330 | 8.001 | 7.639 | 7.238 | 6.794 | 6.286 | 5.683 | 4.970 | 4.019 | 3.014 | 2.009 |
-| XSLOPE, $t=19656$ h | 8.043 | 7.709 | 7.350 | 6.969 | 6.560 | 6.103 | 5.532 | 4.833 | 4.000 | 3.083 | 2.000 |
-| XSLOPE, steady | 8.128 | 7.805 | 7.456 | 7.079 | 6.668 | 6.201 | 5.613 | 4.886 | 4.000 | 3.086 | 2.000 |
+| XSLOPE, $t=19656$ h | 8.043 | 7.711 | 7.350 | 6.970 | 6.560 | 6.083 | 5.532 | 4.858 | 4.000 | 3.000 | 2.000 |
+| XSLOPE, steady | 8.128 | 7.807 | 7.456 | 7.080 | 6.668 | 6.180 | 5.613 | 4.911 | 4.000 | 3.000 | 2.000 |
 
 | frame | rms | worst |
 |---|---|---|
-| $t=0.6$ h vs RS2 Fig 20.5 at 0.6 h | 0.058 m | 0.087 m |
-| $t=19656$ h vs RS2 Fig 20.5 at 19656 h | 0.204 m | **0.292 m** |
-| XSLOPE steady vs RS2 Fig 20.5 at 19656 h | 0.127 m | 0.202 m |
+| $t=0.6$ h vs RS2 Fig 20.5 at 0.6 h | 0.059 m | 0.085 m |
+| $t=19656$ h vs RS2 Fig 20.5 at 19656 h | 0.203 m | **0.290 m** |
+| XSLOPE steady vs RS2 Fig 20.5 at 19656 h | 0.125 m | 0.202 m |
 
 **The two solutions agree on the shape of the steady profile and on the timing of the
 approach to it, and differ by about 0.2 m of head along it** — at the ≈0.2 m the chart can be
@@ -919,9 +928,9 @@ acts above the water table governs the drainage time-scale outright.
 
 ![gw018: toe-slope total head, XSLOPE against the digitized RS2 Fig 20.5](images/gw018.png){width=800px}
 
-<!-- test: file=files/rocscience_gw/gw018.xlsx, type=tseep_head, target_size=1.5, time=0.6, max_head_change_frac=0.25, points=30:11:2.756;35:8.5:2.460;40:6:2.107;45:3.5:1.707, tolerance=0.15, benchmark=GW18-t0.6 -->
-<!-- test: file=files/rocscience_gw/gw018.xlsx, type=tseep_head, target_size=1.5, time=19656, max_head_change_frac=0.25, points=30:11:7.709;35:8.5:6.813;40:6:5.532;45:3.5:3.422, tolerance=0.15, benchmark=GW18-t19656 -->
-<!-- test: file=files/rocscience_gw/gw018.xlsx, type=tseep_head, target_size=1.5, time=60000, max_head_change_frac=0.25, points=30:11:7.805;35:8.5:6.923;40:6:5.613;45:3.5:3.424, tolerance=0.15, benchmark=GW18-tsteady -->
+<!-- test: file=files/rocscience_gw/gw018.xlsx, type=tseep_head, target_size=1.5, time=0.6, max_head_change_frac=0.25, points=30:11:2.757;35:8.5:2.446;40:6:2.107;45:3.5:1.723, tolerance=0.15, benchmark=GW18-t0.6 -->
+<!-- test: file=files/rocscience_gw/gw018.xlsx, type=tseep_head, target_size=1.5, time=19656, max_head_change_frac=0.25, points=30:11:7.711;35:8.5:6.771;40:6:5.532;45:3.5:3.500, tolerance=0.15, benchmark=GW18-t19656 -->
+<!-- test: file=files/rocscience_gw/gw018.xlsx, type=tseep_head, target_size=1.5, time=60000, max_head_change_frac=0.25, points=30:11:7.807;35:8.5:6.881;40:6:5.613;45:3.5:3.500, tolerance=0.15, benchmark=GW18-tsteady -->
 
 ### 🟢 GW19: Transient seepage below a lagoon {#gw19}
 
@@ -950,17 +959,18 @@ markers sit at the initial water table and its lagoon markers at the 1 m of pond
 digitized against those it resolves to ≈0.005 m.
 
 **The near-steady frame.** Against RS2's own markers at 20 stations along the top boundary,
-XSLOPE's 11340 min profile agrees to **0.041 m rms and 0.128 m at worst** — under 1% of the
+XSLOPE's 11340 min profile agrees to **0.021 m rms and 0.038 m at worst** — under 1% of the
 driving head. Five of those stations are checked.
 
 | $x$ (m) | 3 | 6 | 10 | 14 | 19 |
 |---|---|---|---|---|---|
-| XSLOPE pressure head | −0.44 | −1.78 | −2.73 | −3.56 | −4.15 |
-| RS2 Fig 21.9 | −0.48 (+0.04) | −1.79 (+0.01) | −2.76 (+0.03) | −3.57 (+0.02) | −4.18 (+0.03) |
+| XSLOPE pressure head | −0.49 | −1.81 | −2.75 | −3.55 | −4.15 |
+| RS2 Fig 21.9 | −0.48 (−0.01) | −1.79 (−0.02) | −2.76 (+0.01) | −3.57 (+0.03) | −4.18 (+0.03) |
 
-**The early frames.** These track less closely than the near-steady one — 0.31 / 0.09 /
-0.07 m rms at 73 / 416 / 792 min — and the residual has a consistent sign: XSLOPE's mound runs
-slightly *ahead* of RS2's, and the lead closes monotonically as the field fills.
+**The early frames.** These track less closely than the near-steady one — 0.25 / 0.10 /
+0.06 m rms at 73 / 416 / 792 min — and XSLOPE's mound runs slightly *ahead* of RS2's: every
+residual larger than 0.005 m is positive but one, at x = 3 m at 792 min, where XSLOPE sits
+0.018 m below RS2. The lead narrows as the field fills.
 
 The rate the mound fills at is set by the moisture capacity, which is why this model is built
 on the Gardner split: a single $(\alpha, n)$ fitted to the conductivity table would also have
@@ -969,11 +979,11 @@ lead is what remains once both curves are the vendor's own.
 
 ![gw019: pressure head along the top boundary, XSLOPE against the digitized RS2 Fig 21.9](images/gw019.png){width=800px}
 
-<!-- test: file=files/rocscience_gw/gw019.xlsx, type=tseep_head, target_size=0.8, time=73, max_head_change_frac=0.25, points=1:8:6.174;3:8:5.349;1:5:5.019, tolerance=0.15, benchmark=GW19-t73 -->
-<!-- test: file=files/rocscience_gw/gw019.xlsx, type=tseep_head, target_size=0.8, time=416, max_head_change_frac=0.25, points=1:8:7.759;3:8:6.871;1:5:5.903, tolerance=0.15, benchmark=GW19-t416 -->
-<!-- test: file=files/rocscience_gw/gw019.xlsx, type=tseep_head, target_size=0.8, time=792, max_head_change_frac=0.25, points=1:8:8.153;3:8:7.330;1:5:6.437, tolerance=0.15, benchmark=GW19-t792 -->
-<!-- test: file=files/rocscience_gw/gw019.xlsx, type=tseep_head, target_size=0.8, time=11340, max_head_change_frac=0.25, points=1:8:9.487;3:8:8.980;1:5:8.603, tolerance=0.15, benchmark=GW19-t11340 -->
-<!-- test: file=files/rocscience_gw/gw019.xlsx, type=tseep_head, target_size=0.8, time=11340, max_head_change_frac=0.25, points=3:10:9.558;6:10:8.221;10:10:7.268;14:10:6.443;19:10:5.854, tolerance=0.15, benchmark=GW19-top-t11340 -->
+<!-- test: file=files/rocscience_gw/gw019.xlsx, type=tseep_head, target_size=0.8, time=73, max_head_change_frac=0.25, points=1:8:6.106;3:8:5.386;1:5:5.019, tolerance=0.15, benchmark=GW19-t73 -->
+<!-- test: file=files/rocscience_gw/gw019.xlsx, type=tseep_head, target_size=0.8, time=416, max_head_change_frac=0.25, points=1:8:7.708;3:8:6.910;1:5:5.911, tolerance=0.15, benchmark=GW19-t416 -->
+<!-- test: file=files/rocscience_gw/gw019.xlsx, type=tseep_head, target_size=0.8, time=792, max_head_change_frac=0.25, points=1:8:8.107;3:8:7.364;1:5:6.446, tolerance=0.15, benchmark=GW19-t792 -->
+<!-- test: file=files/rocscience_gw/gw019.xlsx, type=tseep_head, target_size=0.8, time=11340, max_head_change_frac=0.25, points=1:8:9.462;3:8:8.998;1:5:8.609, tolerance=0.15, benchmark=GW19-t11340 -->
+<!-- test: file=files/rocscience_gw/gw019.xlsx, type=tseep_head, target_size=0.8, time=11340, max_head_change_frac=0.25, points=3:10:9.509;6:10:8.194;10:10:7.246;14:10:6.453;19:10:5.854, tolerance=0.15, benchmark=GW19-top-t11340 -->
 
 ### 🟢 GW20: Transient seepage in a layered slope {#gw20}
 
@@ -1008,7 +1018,7 @@ over $\psi\le0.700$ m, against 0.30 for the Mualem–van Genuchten pair [GW7](#g
 same curves in the manual's Fig 7.2. Across all three tabulated points the same pairs read
 0.33 and 0.35 decades, the excess sitting at suctions the model never sees. The two
 transcriptions reach the same steady field: GW7's van Genuchten solve matches the 208 s
-markers to 0.005 m rms, and this model's 208 s frame matches them to 0.001 m.
+markers to 0.004 m rms, and this model's 208 s frame matches them to 0.001 m.
 
 The published target is **total head along a query line**, vertical at $x=1.6$ m and running
 the full 1 m from the base to the crest. The **RS2** manual's Fig 22.7 plots it at the three

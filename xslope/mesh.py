@@ -5284,7 +5284,7 @@ def add_seep_bc_points_to_polygons(polygons, slope_data):
     element there. See :func:`_place_bc_points`. Every other line is pinned exactly
     as above.
     """
-    from .seep import BC_NODE_TOL_FRAC
+    from .seep import BC_NODE_TOL_FRAC, exit_faces
     rings = [p.get("coords", []) if isinstance(p, dict) else p for p in polygons]
     xs = [c[0] for ring in rings for c in ring]
     ys = [c[1] for ring in rings for c in ring]
@@ -5297,7 +5297,7 @@ def add_seep_bc_points_to_polygons(polygons, slope_data):
         lines = [block.get('coords') or []
                  for block in ((bc.get('specified_heads') or [])
                                + (bc.get('specified_fluxes') or []))]
-        lines.append(bc.get('exit_face') or [])
+        lines.extend(exit_faces(bc))
         for coords in lines:
             coords = [tuple(c) for c in coords]
             if not coords:

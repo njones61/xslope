@@ -218,6 +218,10 @@ specified head (blue squares), exit face (red circles), specified flux (green tr
 pointing up for inflow and down for outflow). The sample carries the two head boundaries and
 the exit face; the crest flux is added here so all three appear together.*
 
+Each boundary is its own table on the **seep bc** sheet, so a model may have **several exit
+faces** where water can leave in more than one place, such as the downstream slope and the
+outlet of a drain.
+
 ### Specified head (Dirichlet)
 
 A specified-head boundary prescribes $h = h_0$ along a polyline. Its nodes are eliminated from
@@ -233,9 +237,8 @@ mesher puts a node at the point, as a vertex where it lies on a zone edge or as 
 in the zone where it lies inside one, and the solve holds that node alone. A toe drain, a pipe
 drain, or a well point is entered this way. Points closer together than 1/10,000 of the model's
 width or height, whichever is larger, count as one point, so two rows typed a hair apart are a
-single point too, and the mesh is not forced to carry an edge that short. A flux boundary and
-the exit face need at least two points: a single point has no length to carry a flux, and
-water leaves an exit face through its edges.
+single point too, and the mesh is not forced to carry an edge that short. A flux boundary
+needs at least two points: a single point has no length to carry a flux.
 
 For a level at or above the whole polyline the two are identical, which is the usual steady
 case. They differ only where part of the boundary stands above the water. A `head` holds those
@@ -277,6 +280,10 @@ own elevation, or the boundary reaction would have to push water *into* the doma
 which releases it to no-flow. An inactive node is taken back into the face when its pressure
 climbs back to zero and the iteration is no longer pushing water in. The iteration repeats until
 the set stops changing, which is also one of the convergence conditions below.
+
+An exit face may be a **single point**, such as the outlet of a lysimeter pan. Its
+node takes the test above on every mesh: it is held at zero pressure while water flows out
+through it, and is no-flow otherwise.
 
 On quadratic meshes (`tri6`, `quad8`, `quad9`) the active set is tracked **per boundary
 edge** rather than per node: a quadratic side is active only when both corners and the midside
@@ -571,13 +578,13 @@ defaults.
 
 ### Boundary conditions
 
-The **seep bc** sheet carries the boundary geometry: up to five head or flux blocks, each with
-a type cell (`head`, `reservoir` or `flux`), a value, and a coordinate sequence; plus one
-exit-face polyline. A second sheet, **seep bc (2)**, carries the drawn-down
+The **seep bc** sheet carries the boundary geometry: up to ten boundaries, each a table with
+a type cell (`head`, `flux`, `reservoir` or `exit face`), a value (none for an exit face), and a
+coordinate sequence. A second sheet, **seep bc (2)**, carries the drawn-down
 boundary set for a [rapid drawdown](seep_slope.md#workflow) analysis. Values on
 the first sheet may name a [tseep series](transient.md#time-series) instead of a number, which is
-what makes the run transient; the second is a steady state and takes numbers only. A block drawn
-with points and a blank value is kept when the file opens, and the
+what makes the run transient; the second is a steady state and takes numbers only. A boundary
+drawn with points and a blank value is kept when the file opens, and the
 [model checks](../usage/preflight.md) refuse it for any run that reads it.
 
 !!! note "The boundary conditions also place the water load"

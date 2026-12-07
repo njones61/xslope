@@ -71,8 +71,8 @@ def _widget(bc, constant_only=False):
 def _type_flux(w, flux_no, text):
     """Select flux ``flux_no`` (1-based), type ``text`` into "Flux value:", and read
     the set back the way the dialog's OK does."""
-    w.list.setCurrentRow(len(w._heads) + flux_no - 1)
-    w.flux_edit.setText(text)
+    w.list.setCurrentRow(sum(1 for b in w._bcs if b["type"] in ("head", "reservoir")) + flux_no - 1)
+    w.value_edit.setText(text)
     return w.result()
 
 
@@ -102,7 +102,7 @@ def check_flux_keeps_series_name():
     # The head field's behavior is the one being mirrored — assert it still holds.
     wh = _widget(d["seepage_bc"])
     wh.list.setCurrentRow(0)
-    wh.head_edit.setText(SERIES)
+    wh.value_edit.setText(SERIES)
     got_h = wh.result()["specified_heads"][0]["head"]
     failures += _fail(got_h == SERIES,
                       f"a series name typed into Head value came back as {got_h!r}")
@@ -161,13 +161,13 @@ def check_set2_coerces_to_zero():
     # The head field's Set-2 rule is unchanged.
     wh = _widget(d["seepage_bc"], constant_only=True)
     wh.list.setCurrentRow(0)
-    wh.head_edit.setText(SERIES)
+    wh.value_edit.setText(SERIES)
     got_h = wh.result()["specified_heads"][0]["head"]
     failures += _fail(got_h == 0.0,
                       f"Set 2 kept a series name in a head value ({got_h!r})")
     # And the field says why, so a coerced value is not the user's first hint.
     w2 = _widget(d["seepage_bc"], constant_only=True)
-    tip = w2.flux_edit.toolTip()
+    tip = w2.value_edit.toolTip()
     failures += _fail("Set 2" in tip and "tseep" in tip,
                       f"Set 2's flux field carries no explanation (tooltip {tip!r})")
     return failures
@@ -193,7 +193,7 @@ def check_numbers_still_parse():
     # must survive, not the six digits the widget showed.
     stored = d["seepage_bc"]["specified_fluxes"][0]["flux"]
     w = _widget(d["seepage_bc"])
-    w.list.setCurrentRow(len(w._heads))          # select it, type nothing
+    w.list.setCurrentRow(sum(1 for b in w._bcs if b["type"] in ("head", "reservoir")))          # select it, type nothing
     got = w.result()["specified_fluxes"][0]["flux"]
     failures += _fail(got == stored,
                       f"an untouched flux moved from {stored!r} to {got!r}")

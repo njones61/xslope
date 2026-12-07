@@ -25,12 +25,15 @@ def _xy(p):
 
 
 def _line_dist(pt, points):
-    """Distance from `pt` to the polyline through `points`, or inf if degenerate."""
+    """Distance from `pt` to the polyline through `points`; to the point itself for
+    a boundary given as one point (a head or an exit face); inf if empty."""
     coords = [_xy(p) for p in points]
     coords = [c for c in coords if c[0] is not None and c[1] is not None]
-    if len(coords) < 2:
+    if not coords:
         return float("inf")
     try:
+        if len(coords) == 1:
+            return Point(coords[0]).distance(pt)
         return LineString(coords).distance(pt)
     except Exception:
         return float("inf")
@@ -89,7 +92,8 @@ def pick_category(slope_data, x, y, tol, mode=None):
                 cands.append((_line_dist(pt, line), "dloads", (s, i)))
     if mode is None or mode == "seep":
         # index is (set, row), matching the editor's list order: heads (0…), then
-        # fluxes, then the exit face as the trailing row.
+        # fluxes, then the exit faces as the trailing rows.
+        from xslope.seep import exit_faces
         for s, key in enumerate(("seepage_bc", "seepage_bc2")):
             bc = d.get(key) or {}
             heads = bc.get("specified_heads") or []
@@ -99,8 +103,9 @@ def pick_category(slope_data, x, y, tol, mode=None):
             for j, sf in enumerate(fluxes):
                 cands.append((_line_dist(pt, sf.get("coords") or []),
                               "seep_bc", (s, len(heads) + j)))
-            cands.append((_line_dist(pt, bc.get("exit_face") or []),
-                          "seep_bc", (s, len(heads) + len(fluxes))))
+            for k, piece in enumerate(exit_faces(bc)):
+                cands.append((_line_dist(pt, piece),
+                              "seep_bc", (s, len(heads) + len(fluxes) + k)))
     for key in ("piezo_line", "piezo_line2"):
         cands.append((_line_dist(pt, d.get(key) or []), "piezo", None))
     for i, c in enumerate(d.get("circles") or []):

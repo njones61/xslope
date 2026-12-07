@@ -84,7 +84,9 @@ def walk(w):
         def act(dlg):
             s1 = seep_bc_set(dlg, 0)
             for r in bcs[1:]:
-                press(s1, "Add head")
+                press(s1, "Add boundary")
+                w.require(value(field(s1, "Type")) == "head",
+                          "a new boundary's Type is %r, not head" % value(field(s1, "Type")))
                 set_field(s1, "Head value (m)", r[2])
                 for _ in range(n):
                     press(s1, "Add row")

@@ -882,8 +882,8 @@ the nearest mesh node ([Loads](../fem/overview.md#distributed-loads)).
 
 The **seep bc** and **seep bc (2)** worksheets define boundary conditions for finite element seepage analysis. 
 Boundary conditions 
-specify where water enters or exits the domain and the magnitude of hydraulic head on the boundary. There are three 
-types of boundary conditions: specified head, specified flux, and exit face. **Specified head** boundaries correspond to free water on 
+specify where water enters or exits the domain and the magnitude of hydraulic head on the boundary. There are four 
+types of boundary conditions: specified head, reservoir, specified flux, and exit face. **Specified head** boundaries correspond to free water on 
 the face of the slope and the magnitude of the head is the height of water above the datum defined for the problem. 
 **Exit face** boundaries are applied to the "downstream" side of the slope 
 where water exits the slope. In the seepage solution, the phreatic surface intersects the exit face at 
@@ -891,9 +891,12 @@ some point (exit point) that is determined as part of an iterative solution proc
 the exit point, a head = elevation (zero pressure) condition is applied. For points on the exit face above the exit 
 point, the head is determined by the pore pressure equation. 
 
-Each of the five **Head/Flux BC** tables carries a **type** cell (a dropdown reading
-`head`, `reservoir`, or `flux`) above its value cell. The type determines how the value
-directly to its right is interpreted:
+The sheet holds ten tables, **Seep BC #1** to **Seep BC #10**, and each table is one
+boundary. Its **type** cell in row 3 is a dropdown reading `head`, `flux`, `reservoir`, or
+`exit face`; its value cell is directly to the right; and its points go in the **x** and
+**y** columns below, from row 5 down to the first blank row. A table with no value and no
+points is skipped, so the unused tables can be left as they are. The type determines how
+the value is interpreted:
 
 <div class="cell-table" markdown>
 
@@ -902,10 +905,11 @@ directly to its right is interpreted:
 | `head` | [L] | Specified head: a total head held at every node of the line at all times, even where that holds a node in suction |
 | `reservoir` | [L] | A reservoir or tailwater **level**: nodes at or below the level are held at it; a node the water has covered and then uncovered by falling becomes a seepage (exit) face; a node the water has not reached is no-flow |
 | `flux` | [L/t] | Specified flux: the **normal Darcy velocity**, **positive into the domain** |
+| `exit face` | — | None: leave the value cell blank. Water may leave through the face at atmospheric pressure |
 
 </div>
 
-A block with points but a blank value cell still opens. The [model checks](preflight.md) refuse it for any run
+A `head`, `reservoir`, or `flux` table with points but a blank value cell still opens. The [model checks](preflight.md) refuse it for any run
 that reads it: a seepage run, or a stability run with **Water loads** set to `auto`, which takes the pool from the
 head boundaries.
 
@@ -936,32 +940,37 @@ cannot be entered as a head. Two points to be careful about:
 - The sign matters and is easy to get backwards. **Positive is inflow** (infiltration,
   recharge). A negative value withdraws water.
 
-A flux is carried by the **edges** of its line, so a flux block needs at least two points, and
+A flux is carried by the **edges** of its line, so a flux table needs at least two points, and
 the line must run along the boundary of the mesh. Zero flux is the default condition on any boundary that is not
 otherwise specified, so a flux boundary only needs to be defined where the flux is non-zero. A
 model with no specified-head boundary and no exit face anywhere is singular — head would be
 determined only up to an additive constant — and xslope does not solve it.
 
-**A head held at a single point.** A `head` or `reservoir` block may have just one row of
+**A head held at a single point.** A `head` or `reservoir` table may have just one row of
 coordinates. The head is then held at that one point: the mesher puts a node there, on a zone
 edge or inside a zone, and the seepage analysis holds that node alone. This is how a toe drain,
 a pipe drain, or a well point is entered. Points closer together than 1/10,000 of the model's
 width or height, whichever is larger, count as one point, so two rows typed a hair apart are
-also a single point rather than a very short line. A flux block and the exit face need at least
-two points: a single point has no length to carry a flux, and water leaves an exit face through
-its edges. If the point is added after the mesh was built, rebuild the mesh. The
-[model checks](preflight.md) refuse a single point that has no node under it.
+also a single point rather than a very short line. A flux table needs at least two points: a
+single point has no length to carry a flux. If the point is added after the mesh was built,
+rebuild the mesh. The [model checks](preflight.md) refuse a single point that has no node under
+it.
+
+**Exit faces.** An exit face is optional, and a sheet may have several, each in its own
+table, such as the seepage face on the downstream slope and the outlet of a drain. An exit face
+may be a single point, such as the outlet of a lysimeter pan. The seepage analysis holds that
+node at zero pressure while water flows out through it, and leaves it no-flow otherwise.
 
 **Time-varying boundaries (transient).** A head or flux **value** cell may hold the *name* of a
 time series defined on the [**tseep** sheet](#worksheet-tseep) instead of a number. The boundary
 then follows that series through the run. A series is just a curve of numbers against time; the
-block's own **type** cell decides whether they are heads or fluxes, so one series can drive several
+table's own **type** cell decides whether they are heads or fluxes, so one series can drive several
 boundaries. The name must match a series header on the tseep sheet exactly (if it does not, the
 error lists the series names available), and a name is valid only when the file has a tseep
 sheet. A constant boundary takes a plain number.
 
-On a `head` block, the series is a head $h(t)$ held at every node of the line at all times. On a
-`reservoir` block it is the rising and falling water level. Draw a series-driven `reservoir` line
+On a `head` table, the series is a head $h(t)$ held at every node of the line at all times. On a
+`reservoir` table it is the rising and falling water level. Draw a series-driven `reservoir` line
 over the *full* face the water can ever cover. At each time step:
 
 - nodes under the water are held at the series level;
@@ -976,10 +985,8 @@ level rises above the top of the line onto such ground.
 For a typical dam or levee, there is one upstream specified head boundary condition and a single downstream 
 exit face. For flow beneath a sheet pile or a concrete dam, there is typically one upstream and one downstream
 specified head boundary condition. Additional boundary conditions can be defined to represent the water level in an 
-excavation, infiltration on the ground surface, etc. The sheet is formatted for one exit face and up to 5 head or flux boundaries. Additional 
-boundary 
-conditions can be added by copying and pasting more tables to the right. Each table is formatted for up to 20 rows, 
-but additional rows can be added below the end of table if necessary.
+excavation, infiltration on the ground surface, etc. A sheet holds up to ten boundaries, in any mix of the four types. 
+Each table is formatted for 20 points, but additional rows can be added below the end of the table if necessary.
 
 For most analyses, only the main **seep bc** sheet is used. However, the **seep bc (2)** sheet is used for rapid drawdown 
 analysis where a second seepage solution is used to calculate the pore pressures corresponding to the drawdown 
@@ -1023,8 +1030,8 @@ increasing order, in the model's declared [time unit](#worksheet-main). Each rem
 `t1`…`t5`, but any short name works — in the image above two have been renamed `reservoir` and
 `rain`), and the cells beneath hold that series' values at the listed times. A
 [seep bc](#worksheet-seep-bc) value cell references a series by this name, and the referencing
-block's **type** decides whether the numbers are read as heads **[L]** or as fluxes **[L/t]** (matching
-the head/flux BC convention above) — so one series can drive several boundaries.
+table's **type** decides whether the numbers are read as heads **[L]** or as fluxes **[L/t]** (matching
+the seep bc type convention above) — so one series can drive several boundaries.
 
 Each series is interpolated **linearly** between its values, and held constant before its first
 time and after its last. A **blank cell** inside a series means "no breakpoint here" — the series

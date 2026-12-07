@@ -177,8 +177,8 @@ a material: as a slit in the flow region that water cannot cross.
 
 | Block | Type | Value (m) | From | To |
 | --- | --- | :---: | :---: | :---: |
-| Head/Flux BC #1 | `head` | 13 | (0, 10) | (20, 10) |
-| Head/Flux BC #2 | `head` | 10 | (30.1, 10) | (50, 10) |
+| Seep BC #1 | `head` | 13 | (0, 10) | (20, 10) |
+| Seep BC #2 | `head` | 10 | (30.1, 10) | (50, 10) |
 
 The upstream head of 13 m is the ground at elevation 10 with 3 m of water on it.
 It stops at x = 20, not at the wall, and the 10 m of ground surface between x = 20
@@ -360,17 +360,17 @@ as though it were not there.
 
 ### 4. The `seep bc` worksheet
 
-This sheet holds an exit-face polyline and up to five head or flux blocks. This
-problem uses two of the head blocks and no exit face.
+This sheet holds ten boundary tables, each a head, flux, reservoir, or exit face
+as its type cell says. This problem uses two, both heads, and no exit face.
 
-1. Head/Flux BC #1 — the type cell `E3` = `head`, the value cell `F3` = `13`, and
+1. Seep BC #1 — the type cell `B3` = `head`, the value cell `C3` = `13`, and
    the two points `(0, 10)` and `(20, 10)` in the `x` / `y` columns beneath.
-2. Head/Flux BC #2 — the type cell `H3` = `head`, the value cell `I3` = `10`, and
+2. Seep BC #2 — the type cell `E3` = `head`, the value cell `F3` = `10`, and
    the two points `(30.1, 10)` and `(50, 10)`.
 
 ![The finished seep bc worksheet](images/seep01_sheet_seep_bc.png)
 
-Leave the **Exit Face** columns empty. With no exit face, and the soil's
+Leave the other eight tables empty. With no exit face, and the soil's
 unsaturated columns blank, the problem is confined;
 an exit face here would send the solver looking for a phreatic surface in a domain
 that is saturated throughout.
@@ -456,28 +456,28 @@ Click **OK**.
 ### 4. Boundary conditions
 
 Click **Seep BC**. The editor opens on **Set 1**, with a list on the left holding
-every boundary in the set — each specified-head block, each flux block, and the
-exit face — and the selected one's value and points beside it. The preview on the
+every boundary in the set, and the selected one's type, value, and points beside
+it. The preview on the
 right draws every boundary over the section with the selected one highlighted;
 clicking a boundary in the preview selects it in the list. (**Set 2** is the
 second boundary set a rapid drawdown analysis uses; it stays empty here.)
 
-Press **Add head**, and fill the upstream boundary:
+Press **Add boundary**, and fill the upstream boundary:
 
-1. Leave **Type:** at `head`. The alternative, `reservoir`, holds a node at the
+1. Leave **Type:** at `head`. Of the other types, `reservoir` holds a node at the
    level only while that node is submerged and releases it to seep when the water
    line drops below it — which matters when the pool falls or the boundary is drawn
    up a slope, and changes nothing on a level boundary that is under water at all
-   times.
+   times. The `flux` and `exit face` types come up in later tutorials.
 2. **Head value (m):** = `13`.
 3. **Add row** twice, and enter `0, 10` and `20, 10`.
 
 ![The seepage boundary conditions on the upstream head](images/seep01_studio_seep_bc.png)
 
-Press **Add head** again for the downstream boundary — **Type:** `head`,
+Press **Add boundary** again for the downstream boundary — **Type:** `head`,
 **Head value (m):** `10`, points `30.1, 10` and `50, 10`.
 
-Leave the **Exit face** entry in the list with no points. With no exit face, and
+Do not add an exit face. With no exit face, and
 the soil's unsaturated settings blank, the problem is confined.
 
 Leave the ground between x = 20 and x = 29.9 out of both blocks. The no-flow

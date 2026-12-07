@@ -1953,7 +1953,8 @@ def plot_seepage_bc_lines(ax, slope_data, style=None):
         """
         specified_heads = seepage_bc.get("specified_heads") or []
         specified_fluxes = seepage_bc.get("specified_fluxes") or []
-        exit_face = seepage_bc.get("exit_face") or []
+        from .seep import exit_faces
+        exit_pieces = exit_faces(seepage_bc)
 
         # Each distinct legend label is emitted once (robust to block ordering:
         # a reservoir block ahead of a head block must not suppress the head label).
@@ -2098,12 +2099,16 @@ def plot_seepage_bc_lines(ax, slope_data, style=None):
                 color=flux_color, fontsize=8,
             )
 
-        if len(exit_face) >= 2:
-            ex_xs, ex_ys = zip(*exit_face)
+        # Each piece of the exit face; a one-point piece (a seepage face one node
+        # long) is a dot, as a one-point head is.
+        for k, piece in enumerate(exit_pieces):
+            ex_xs, ex_ys = zip(*piece)
             ax.plot(
                 ex_xs, ex_ys,
                 color=exit_face_color, linewidth=exit_lw, linestyle=exit_ls,
-                label=f"Exit Face{label_suffix}",
+                marker="o" if len(piece) == 1 else None,
+                markersize=2.5 * exit_lw,
+                label=f"Exit Face{label_suffix}" if k == 0 else "",
             )
 
     # Geometry x-extent (used for vertical-head-line derived segment length / side)

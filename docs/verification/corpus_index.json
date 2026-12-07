@@ -3082,7 +3082,7 @@
         "sigmas": [],
         "ssr_zones": 0,
         "suction_strength": false,
-        "template_version": 27,
+        "template_version": 29,
         "tensile_cutoff": true,
         "tension_crack": false,
         "tension_crack_water": false,
@@ -4429,7 +4429,7 @@
         "sigmas": [],
         "ssr_zones": 0,
         "suction_strength": false,
-        "template_version": 26,
+        "template_version": 29,
         "tensile_cutoff": false,
         "tension_crack": false,
         "tension_crack_water": false,
@@ -4756,7 +4756,7 @@
         "sigmas": [],
         "ssr_zones": 0,
         "suction_strength": false,
-        "template_version": 23,
+        "template_version": 29,
         "tensile_cutoff": false,
         "tension_crack": false,
         "tension_crack_water": false,
@@ -4823,7 +4823,7 @@
         "sigmas": [],
         "ssr_zones": 0,
         "suction_strength": false,
-        "template_version": 27,
+        "template_version": 29,
         "tensile_cutoff": true,
         "tension_crack": false,
         "tension_crack_water": false,
@@ -6115,7 +6115,7 @@
         "sigmas": [],
         "ssr_zones": 0,
         "suction_strength": false,
-        "template_version": 26,
+        "template_version": 29,
         "tensile_cutoff": false,
         "tension_crack": false,
         "tension_crack_water": false,
@@ -6183,7 +6183,7 @@
         "sigmas": [],
         "ssr_zones": 0,
         "suction_strength": false,
-        "template_version": 26,
+        "template_version": 29,
         "tensile_cutoff": false,
         "tension_crack": false,
         "tension_crack_water": false,
@@ -6250,7 +6250,7 @@
         "sigmas": [],
         "ssr_zones": 0,
         "suction_strength": false,
-        "template_version": 26,
+        "template_version": 29,
         "tensile_cutoff": false,
         "tension_crack": false,
         "tension_crack_water": false,
@@ -6318,7 +6318,7 @@
         "sigmas": [],
         "ssr_zones": 0,
         "suction_strength": false,
-        "template_version": 26,
+        "template_version": 29,
         "tensile_cutoff": false,
         "tension_crack": false,
         "tension_crack_water": false,
@@ -6386,7 +6386,7 @@
         "sigmas": [],
         "ssr_zones": 0,
         "suction_strength": false,
-        "template_version": 27,
+        "template_version": 29,
         "tensile_cutoff": true,
         "tension_crack": false,
         "tension_crack_water": false,
@@ -6456,7 +6456,7 @@
         "sigmas": [],
         "ssr_zones": 0,
         "suction_strength": false,
-        "template_version": 27,
+        "template_version": 29,
         "tensile_cutoff": true,
         "tension_crack": false,
         "tension_crack_water": false,
@@ -6529,7 +6529,7 @@
         "sigmas": [],
         "ssr_zones": 0,
         "suction_strength": false,
-        "template_version": 27,
+        "template_version": 29,
         "tensile_cutoff": true,
         "tension_crack": false,
         "tension_crack_water": false,
@@ -6597,7 +6597,7 @@
         "sigmas": [],
         "ssr_zones": 0,
         "suction_strength": false,
-        "template_version": 27,
+        "template_version": 29,
         "tensile_cutoff": true,
         "tension_crack": false,
         "tension_crack_water": false,
@@ -6679,7 +6679,7 @@
         "sigmas": [],
         "ssr_zones": 0,
         "suction_strength": false,
-        "template_version": 27,
+        "template_version": 29,
         "tensile_cutoff": true,
         "tension_crack": false,
         "tension_crack_water": false,
@@ -8722,7 +8722,8 @@
           "anchor": "seepw-t04",
           "checks": [
             "SEEPW-POND-end",
-            "SEEPW-POND-ic"
+            "SEEPW-POND-ic",
+            "SEEPW-POND-mid"
           ],
           "level": 3,
           "page": "verification/geostudio/",
@@ -28652,7 +28653,8 @@
           "checks": [
             "GW7-h",
             "GW7-q",
-            "GW7-q22"
+            "GW7-q22",
+            "GW7-qline"
           ],
           "level": 3,
           "page": "verification/rocscience_groundwater/",
@@ -29058,7 +29060,8 @@
         {
           "anchor": "gw12",
           "checks": [
-            "GW12-q"
+            "GW12-q",
+            "GW12-sect"
           ],
           "level": 3,
           "page": "verification/rocscience_groundwater/",
@@ -29125,7 +29128,9 @@
         {
           "anchor": "gw12",
           "checks": [
-            "GW13-q"
+            "GW13-q",
+            "GW13-sect-RS2",
+            "GW13-sect-Slide2"
           ],
           "level": 3,
           "page": "verification/rocscience_groundwater/",
@@ -30378,7 +30383,7 @@
       "verification/ssrm/",
       "videos/"
     ],
-    "tags": 779,
+    "tags": 784,
     "topics": {
       "anchors-tiebacks": 5,
       "cutoff-walls": 3,

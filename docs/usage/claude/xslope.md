@@ -1295,9 +1295,17 @@ level.
 A head may be a single point: give its `coords` one point, such as `[(80, 0)]`. The mesher
 puts a node there, on a zone edge or inside a zone, and the solve holds that node alone. That
 is how a toe drain, a pipe drain, or a well point is posed. Points closer together than 1/10,000
-of the model's width or height, whichever is larger, count as one point. A flux segment and the
-exit face need at least two points. Build the mesh after adding the point: preflight
+of the model's width or height, whichever is larger, count as one point. A flux segment needs
+at least two points. Build the mesh after adding the point: preflight
 (`seep.bc_polyline_too_short`) refuses a one-point head with no mesh node under it.
+
+Several exit faces (a downstream slope and a drain's outlet, say) are a list of them:
+`'exit_face': [[(x, y), ...], [(x, y)]]`. An exit face may be one point: that node is held at
+zero pressure while water flows out through it and is no-flow otherwise. The seep bc sheet
+holds ten tables per set, each one boundary: a type cell (`head`, `flux`, `reservoir` or
+`exit face`), its value to the right (none for an exit face), and points from row 5 to the
+first blank row. A set with more than ten boundaries cannot be saved; join lines that hold the
+same value and meet end to end.
 
 ```python
 slope_data['seepage_bc'] = {
@@ -1365,30 +1373,57 @@ for c in caveats:
   pore-pressure function, does not fit in a spreadsheet and is written beside the .xlsx as
   `{base}_mesh.json` + `{base}_seep.csv` —
   **keep all three files together or the model silently reverts to dry.**
+- **A `.gsz` SEEP/W analysis** (picked directly, or the parent of the picked SLOPE/W analysis)
+  also arrives as XSLOPE's seepage model: head boundaries (SEEP/W's pressure head on a point or
+  a level line as a total head; a head reviewed for seepage as `reservoir`), the potential
+  seepage face as the exit face, unit fluxes, k1/k2/alpha, the K function fitted to an XSLOPE
+  law, Ss = γw·mv, Sy, and a transient run's times and functions on the tseep sheet (Time unit
+  `sec`; a run from a steady parent holds the parent's values until t = 0; one from a level
+  water table holds the fluxes off until t = 0). Solved file: SEEP/W's field stays the
+  stability analysis's pore pressure until the user re-runs the seepage. Unsolved file: mesh,
+  run the seepage, then the stability analysis. A SEEP/W analysis brings no failure surface and
+  no strength. Every piece of SEEP/W's seepage face comes across, a single point included.
+  Impervious barriers and interface materials become thin zones: their own mat rows,
+  named `<soil> (barrier)` or `<soil> (<interface material>)`, with the soil's strength
+  and γ and the interface's k (a millionth of the model's lowest for a barrier or a
+  material with no seepage model).
+  The caveats name what does not convert (a pressure head on a sloping line,
+  unit-gradient
+  and land-climate boundaries, a material-set starting pressure); on an unsolved
+  file they begin THE FACTOR OF SAFETY MAY BE WRONG.
 - `import_slmd(..., scenario=None)` picks the scenario. `import_dxf(..., material_map=...)`
   brings in geometry only — the mat sheet gets layer names as placeholders and you fill in the
   properties.
-- **An RS2 model whose pore pressure comes from RS2's finite element groundwater analysis**
-  (steady or transient) arrives as an XSLOPE seepage model that has not been run: the
-  materials have `u = 'seep'` and their conductivity, anisotropy, storage and unsaturated
-  curve; RS2's total heads and seepage faces are on the seep bc sheet (a head RS2 holds at one
-  node is a one-point head there); a transient model
+- **An RS2 or Slide2 model whose pore pressure comes from the program's finite element
+  groundwater analysis** (steady or transient) arrives as an XSLOPE seepage model that has not
+  been run: the materials have `u = 'seep'` and their conductivity, anisotropy, storage and
+  unsaturated curve; the total heads (Slide2's zero-pressure nodes as heads at their own
+  elevation) and seepage faces are on the seep bc sheet (a head held at one node is a
+  one-point head there); a transient model
   carries its time functions, stage times and `stability_time` on the tseep sheet. The file
   holds no solved field, so mesh (tri6) and run the seepage before any stability run:
   `build_seep_data` + `run_seepage_analysis` + `apply_steady_stability_field`, or for a
   transient model `run_transient_seepage` + `apply_transient_stability_frame` (Transient
   seepage, below). Until then preflight refuses the stability run with `seep_field.missing`.
-  RS2's built-in "Simple" unsaturated curve stores no parameters, so XSLOPE cannot reproduce
-  it and it arrives as a named stand-in that approximates it: General and Silt as van
-  Genuchten curves fitted to Rocscience's published seepage results (General a = 0.07 /m, n =
-  1.3; Silt a = 1 /m, n = 2), Sand, Clay and Loam as the linear front (kr0 = 0.1 at h0 = −1
-  m); tell the user, since flow above the water table and a transient drainage rate depend on
-  it. A model with no RS2 seepage face is solved confined by XSLOPE (the caveat says so),
-  where RS2 solves it saturated-unsaturated.
+  The built-in "Simple" unsaturated curve of both programs stores no parameters, so XSLOPE
+  cannot reproduce it and it arrives as a named stand-in that approximates it: General and
+  Silt as van Genuchten curves fitted to Rocscience's published seepage results (General a =
+  0.07 /m, n = 1.3; Silt a = 1 /m, n = 2), Sand, Clay and Loam as the linear front (kr0 = 0.1
+  at h0 = −1 m), each with Sy = the saturated less the residual water content; tell the user,
+  since flow above the water table and a transient drainage rate depend on it. A model with
+  no seepage face is solved confined by XSLOPE (the caveat says so), where RS2 solves it
+  saturated-unsaturated.
+  `slide2_to_slope_data(d, scenario, stage=k)` sets `stability_time` to Slide2's stage k
+  (0 = the first stage after the start).
 - **Water-load mode is decided by what the vendor file states**, and the caveats name it: `.gsz`
-  with a piezometric surface and Slide2 arrive `auto` (both carry water as a surface); `.gsz` fed
-  by a SEEP/W field or a spatial pore-pressure function, and RS2, arrive `manual` (the reservoir is an explicit load object there, or
-  recovered from a field nothing downstream can re-derive). Do not "tidy" an imported model by
+  with a piezometric surface and Slide2 arrive `auto` (both carry water as a surface), and so
+  does an RS2 or Slide2 finite element groundwater model with head boundaries (the engine
+  derives the reservoir from those boundaries at the stability time, so it follows a transient
+  drawdown), as does a `.gsz` fed by a SEEP/W analysis whose head boundaries come along,
+  solved or not, or a SEEP/W analysis picked directly; `.gsz` fed by a SEEP/W field with no
+  head boundary that comes along or by a spatial pore-pressure function, and any other
+  RS2 model, arrive `manual` (the reservoir is an explicit load object there, or recovered
+  from a field nothing downstream can re-derive). Do not "tidy" an imported model by
   moving its water between the two — that is how a reservoir gets counted twice or lost.
 - The GeoStudio path also goes outward: `export_gsz(slope_data, "out.gsz")`. It writes `gamma`
   and `gamma_sat` as SLOPE/W's unit weights above and below the water table, a phreatic line as

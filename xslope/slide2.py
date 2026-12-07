@@ -39,15 +39,16 @@ What comes across: the material zones with Slide2's material names (and, through
 table), Mohr-Coulomb, Undrained (constant, or growing with depth below the top of its
 layer, as ``cp``) and generalized Hoek-Brown strengths, a Shear/Normal function as a
 fitted power curve, SHANSEP as the undrained strength ratio, the tensile strength,
-the unsaturated phi_b, the water table (plain or Hu Auto) and ru, a rapid drawdown's
-drawdown line and undrained envelopes, the horizontal and vertical seismic
+the unsaturated phi_b, the water table (plain or Hu Auto) and ru, a finite element
+groundwater analysis (steady or transient) as XSLOPE's own seepage model, a rapid
+drawdown's drawdown line and undrained envelopes, the horizontal and vertical seismic
 coefficients, tiebacks, geosynthetics and end-anchored supports, RSPile piles (in
 part), distributed loads, weak layers as thin zones, a specified circle or
 non-circular surface, a search's slope limits and slip-center grid as the search
 window, the methods to run, a tension crack and its water, the number of slices, and
 the standard deviations of Normal random variables. Everything else in the file is
 named in a caveat rather than silently dropped, among them anisotropic strengths,
-water grids and finite-element seepage, the search itself (Slide2 defines a search,
+water grids, the search itself (Slide2 defines a search,
 not a surface), other supports and loads, B-bar excess pore pressure, Sarma's method,
 design-standard partial factors, and the rest of the probabilistic, sensitivity and
 spatial-variability settings.
@@ -68,6 +69,7 @@ from shapely.ops import split, unary_union
 from .fileio import (build_ground_surface_from_polygons, cp_from_layer_top,
                      main_sheet_cell)
 from .units import GAMMA_W, units_check, normalize_unit_system
+from . import seep_import as _seep_import
 from .water import derive_water_loads
 
 
@@ -224,6 +226,7 @@ _RV_NORMAL = 2
 _RV_OTHER = {4: "second-orientation cohesion", 5: "second-orientation friction angle"}
 
 _GAMMA_W_METRIC = GAMMA_W["si"]
+_FT_M = 0.3048
 
 
 # --------------------------------------------------------------------------------------
@@ -526,17 +529,33 @@ def _model_from_text(text, name):
     }
 
 
+def _is_slw_deck(text):
+    """Whether a ``.slw`` is a groundwater solver deck: it lists the mesh nodes."""
+    return any(ln.startswith("nodes:") for ln in (text or "").splitlines())
+
+
 def read_sli(path):
     """Parse a Slide2 ``.sli`` (or the ``.sli`` text) into its raw sections.
 
     Returns a dict with a single scenario. Material strengths are inline in this
-    generation, so the scenario's own materials are also the shared ones.
+    generation, so the scenario's own materials are also the shared ones. A
+    finite element groundwater analysis's solver deck saved beside the file, by the
+    same name (``.slw``), is attached as the scenario's ``slw``.
 
     Raises ValueError if the file is not readable Slide2 text.
     """
     with open(path, "rb") as fh:
         text = fh.read().decode("latin-1")
-    return _from_sli_text(text, os.path.splitext(os.path.basename(path))[0], str(path))
+    d = _from_sli_text(text, os.path.splitext(os.path.basename(path))[0], str(path))
+    stem = os.path.splitext(str(path))[0]
+    for ext in (".slw", ".SLW"):
+        if os.path.isfile(stem + ext):
+            with open(stem + ext, "rb") as fh:
+                deck = fh.read().decode("latin-1")
+            if _is_slw_deck(deck):
+                d["scenarios"][0]["slw"] = deck
+            break
+    return d
 
 
 def _from_sli_text(text, name, path):
@@ -558,7 +577,9 @@ def _from_sli_text(text, name, path):
 def read_slim(path):
     """Parse a Slide2 ``.slim`` — a ZIP wrapping one ``.sli`` — into its sections.
 
-    Same shape as :func:`read_sli`; the ZIP's view/theme sidecars are ignored.
+    Same shape as :func:`read_sli`; the ZIP's view/theme sidecars are ignored, and
+    a finite element groundwater analysis's solver deck in it (``.slw``, by the
+    model's name) is attached as the scenario's ``slw``.
     """
     if not zipfile.is_zipfile(path):
         raise ValueError(f"{os.path.basename(path)} is not a Slide2 .slim "
@@ -570,6 +591,13 @@ def read_slim(path):
     text = zf.read(sli).decode("latin-1")
     d = _from_sli_text(text, os.path.splitext(os.path.basename(path))[0], str(path))
     d["kind"] = "slim"
+    # A finite element groundwater analysis's solver deck, by the model's name.
+    slw = sli[:-len(".sli")] + ".slw"
+    hit = next((n for n in zf.namelist() if n.lower() == slw.lower()), None)
+    if hit is not None:
+        deck = zf.read(hit).decode("latin-1")
+        if _is_slw_deck(deck):
+            d["scenarios"][0]["slw"] = deck
     return d
 
 
@@ -580,7 +608,9 @@ def read_slmd(path):
     (``.slsc``) carries its own geometry and settings and references those
     materials by name. The ``.slmm`` index names the scenarios and gives their
     order; the reader merges each scenario's material flags over the shared
-    strengths so downstream code sees one complete material set per scenario.
+    strengths so downstream code sees one complete material set per scenario. A
+    scenario with a finite element groundwater analysis also carries its solver deck
+    (``.slw``, the mesh nodes and boundary conditions) as ``slw``.
 
     Returns a dict with a ``scenarios`` list. Raises ValueError if the archive is
     not a readable Slide2 multi-scenario file.
@@ -645,6 +675,13 @@ def read_slmd(path):
         scen = _model_from_text(text, sc_names.get(base, os.path.splitext(base)[0]))
         scen["file"] = base
         scen["model"] = sc_models.get(base)
+        # A finite element groundwater analysis keeps its solver deck beside the
+        # scenario, by the same name: the mesh nodes and boundary conditions.
+        slw = full[:-len(".slsc")] + ".slw"
+        if slw in names:
+            deck = zf.read(slw).decode("latin-1")
+            if _is_slw_deck(deck):
+                scen["slw"] = deck
         scenarios.append(scen)
 
     if not scenarios:
@@ -1413,7 +1450,8 @@ def _transient_tables(sections, verts, md):
 
     Each record is ``stage: k valid: 1 vertices: [...]``; stage k (0-based) is the
     model description's Stage_number{k+1} at Stage_time{k+1} (Tutorial 19: five
-    stages at 2, 4, 6, 10 and 50 days)."""
+    stages at 2, 4, 6, 10 and 50 days). Read where the file carries no groundwater
+    solver deck to set the seepage up from."""
     out = []
     for ln in sections.get("transient water tables", []):
         kv = _kv(ln)
@@ -1688,6 +1726,290 @@ def _used_materials(scen):
     return sorted(used, key=_soil_num)
 
 
+# --------------------------------------------------------------------------------------
+# Finite element groundwater: Slide2's own solver deck
+# --------------------------------------------------------------------------------------
+
+# Slide2's nodal boundary condition types, as its groundwater solver deck (the
+# scenario's ``.slw``) writes them. "undefined" is the dialog's "Unknown (P=0 or
+# Q=0)", the seepage face, which Slide2 puts on the slope surface by default; "elev
+# head" is "Zero Pressure", a total head equal to the node's own elevation; "total
+# head time" follows a time function, which RS2 calls "time total head". The bottom
+# and sides default to zero nodal flow and write no condition.
+_S2_SEEPAGE_FACE = "undefined"
+_S2_ZERO_PRESSURE = "elev head"
+_S2_HEAD_TIME = "total head time"
+_S2_FACE_WORD = "Slide2's seepage face, 'Unknown (P=0 or Q=0)'"
+
+# Slide2's conductivity models this import reads (a material's gw_mode), which are
+# RS2's codes for the same models: 0, Simple, and 4, a user-defined table (Tutorial
+# 18). The public tutorials use no other.
+_S2_GW_READ = {"0": "0", "4": "4"}
+
+
+def _slw_functions(lines, names):
+    """``{id: {"name", "type", "elevcheck", "points"}}`` from the solver deck's ``User
+    Boundary Conditions:`` block: ``id: 1 bctype: total_head elev_flag: 1``, ``nump:
+    4``, then ``k time: t scale: value`` rows. ``names`` maps an id to the name the
+    scenario gives the function."""
+    out, cur = {}, None
+    try:
+        i = lines.index("User Boundary Conditions:")
+    except ValueError:
+        return out
+    for ln in lines[i + 1:]:
+        st = ln.strip()
+        if not st:
+            continue
+        m = re.match(r"id:\s*(\d+)\s+bctype:\s*(\S+)(?:\s+elev_flag:\s*(\d+))?", st)
+        if m:
+            cur = int(m.group(1))
+            out[cur] = {"name": names.get(cur, ""), "type": m.group(2),
+                        "elevcheck": bool(int(m.group(3) or 0)), "points": []}
+            continue
+        m = re.match(r"\d+\s+time:\s*(\S+)\s+scale:\s*(\S+)", st)
+        if m and cur is not None:
+            out[cur]["points"].append((_fnum(m.group(1)), _fnum(m.group(2))))
+            continue
+        if st.startswith("nump:"):
+            continue
+        break
+    return out
+
+
+def _slw_user_tables(lines, uw):
+    """``{index: {"name", "k", "wc"}}`` from the shared model's ``user defined water
+    method:`` section, in the form RS2's tables take: ``k`` as (suction, conductivity)
+    and ``wc`` as (suction, water content), suction in stress units. Slide2 writes
+    each point as a pressure head (negative, in length) and the table's number from
+    1; a material's gw_user_index counts from 0."""
+    out, cur = {}, None
+    for ln in lines:
+        m = re.match(r"\s*(\d+)\s+type:\s*\S+.*?name:\s*(.*)$", ln)
+        if m:
+            cur = int(m.group(1)) - 1
+            out[cur] = {"name": m.group(2).strip(), "k": [], "wc": []}
+            continue
+        if cur is None:
+            continue
+        m = re.match(r"\s*head:\s*(\S+)\s+permeability:\s*(\S+)", ln)
+        if m:
+            out[cur]["k"].append((-_fnum(m.group(1)) * uw, _fnum(m.group(2))))
+            continue
+        m = re.match(r"\s*head_wc:\s*(\S+)\s+permeability_wc:\s*(\S+)", ln)
+        if m:
+            out[cur]["wc"].append((-_fnum(m.group(1)) * uw, _fnum(m.group(2))))
+    return out
+
+
+def _fe_groundwater_inputs(d, scen, materials, polygons, domain_polygon, uw):
+    """Slide2's finite element groundwater analysis, stated in the terms of RS2's,
+    which is the same solver deck: ``(d_rs2, notes, loud)``, ``d_rs2`` the dict
+    :func:`xslope.rs2._fe_groundwater` reads (``groundwater`` and ``gw_type``).
+
+    The scenario's ``.slw`` holds the mesh nodes and the boundary conditions per
+    stage; the model description holds the stage times, the time unit and the
+    permeability unit; the materials' gw_ keys hold the conductivity and storage.
+    Slide2 writes its seepage face as a condition on nodes ("undefined"), where RS2
+    writes it on edges, so each mesh edge of the boundary with that condition at both
+    its nodes becomes one, stage by stage. A zero-pressure node is held at a total
+    head equal to its own elevation. A time function that checks node elevation
+    already makes its boundary a reservoir, so Slide2's ``seep: yes`` on those nodes
+    (the node turns into seepage face when the water drops below it) is that same
+    rule, not a setting left unread.
+    """
+    from .rs2 import (_GW_FE_STEADY, _GW_FE_TRANSIENT, _internal_lines, _parse_gw_bcs,
+                      _parse_mesh_nodes)
+    from .seep_import import boundary_line, boundary_tolerance, station
+    md = scen["model_description"]
+    lines = scen["slw"].splitlines()
+    notes, loud = [], []
+    transient = md.get("transient", "no").strip().lower() == "yes"
+    n_start = next((k for k, ln in enumerate(lines) if ln.startswith("nodes:")), -1)
+    nodes = _parse_mesh_nodes(lines, n_start) if n_start >= 0 else {}
+    nodal, _edge = _parse_gw_bcs(lines)
+    names = {}
+    for ln in scen["sections"].get("user defined bc", []):
+        m = re.search(r"\bid:\s*(\d+).*?\bname:\s*(.*)$", ln)
+        if m:
+            names[int(m.group(1))] = m.group(2).strip()
+    functions = _slw_functions(lines, names)
+
+    stage_times = [0.0]
+    if transient:
+        if str(md.get("use_date_for_stages", "0")).strip() not in ("0", ""):
+            loud.append("Slide2 states this model's stages by date, which this import "
+                        "does not read; the stage times were read from Stage_time")
+        k = 1
+        while md.get(f"Stage_time{k}") not in (None, ""):
+            stage_times.append(_fnum(md.get(f"Stage_time{k}")))
+            k += 1
+    n_stages = max([len(stage_times)] + list(nodal))
+
+    # Each node's condition at every stage, carried forward as Slide2 carries it.
+    cur, hist = {}, {}
+    for k in range(1, n_stages + 1):
+        for c in nodal.get(k, []):
+            cur[c["id"]] = c
+        for nid, c in cur.items():
+            hist.setdefault(nid, [None] * n_stages)[k - 1] = c
+
+    def kind(c):
+        return None if c is None else c["type"]
+
+    # The seepage face, edge by edge: neighboring boundary nodes both on it, or one on
+    # it and the other held at a head. Slide2 holds its conditions at its own nodes,
+    # so the boundary between a seepage-face node and a held one is part of neither
+    # on its mesh; on XSLOPE's finer mesh it is seepage face, which Slide2 puts on
+    # the slope surface wherever nothing else is stated, and the head takes
+    # precedence at the held node. Neighbors along a zone edge inside the model (a
+    # drain's top) are paired the same way; the shared builder names such an edge,
+    # which one exit face on the boundary cannot hold.
+    ring = boundary_line(domain_polygon)
+    tol = boundary_tolerance(domain_polygon)
+    on = sorted(((station(ring, *xy), nid) for nid, xy in nodes.items()
+                 if ring.distance(Point(*xy)) <= tol))
+    on_ring = {nid for _s, nid in on}
+    pairs = [(a, b) for (_sa, a), (_sb, b) in zip(on, on[1:] + on[:1]) if a != b]
+    on_inner = set()
+    for ln in _internal_lines(polygons, ring, tol):
+        st = sorted((ln.project(Point(*xy)), nid) for nid, xy in nodes.items()
+                    if ln.distance(Point(*xy)) <= tol)
+        on_inner.update(nid for _s, nid in st)
+        pairs += [(a, b) for (_sa, a), (_sb, b) in zip(st, st[1:])
+                  if not (a in on_ring and b in on_ring)]
+    held = ("total head", _S2_HEAD_TIME, _S2_ZERO_PRESSURE)
+    edge, prev = {}, set()
+    lone, off = set(), set()
+    for k in range(n_stages):
+        def at(nid):
+            return kind((hist.get(nid) or [None] * n_stages)[k])
+        face = {(a, b) for a, b in pairs
+                if (at(a) == _S2_SEEPAGE_FACE and at(b) in held + (_S2_SEEPAGE_FACE,))
+                or (at(b) == _S2_SEEPAGE_FACE and at(a) in held)}
+        changes = [{"head": a, "tail": b, "type": "unknown seepage", "val": 0.0,
+                    "fn": -1, "flags": {}} for a, b in sorted(face - prev)]
+        changes += [{"head": a, "tail": b, "type": "none", "val": 0.0, "fn": -1,
+                     "flags": {}} for a, b in sorted(prev - face)]
+        if changes:
+            edge[k + 1] = changes
+        prev = face
+        # Seepage-face nodes no face edge takes up, in a stage the import reads (a
+        # steady model is read at its last).
+        if transient or k == n_stages - 1:
+            faced = {n for e in face for n in e}
+            for nid in hist:
+                if at(nid) == _S2_SEEPAGE_FACE and nid not in faced:
+                    (lone if nid in on_ring or nid in on_inner else off).add(nid)
+    if lone:
+        notes.append(
+            f"{len(lone)} Slide2 seepage-face node(s) ('Unknown (P=0 or Q=0)') have no "
+            f"neighbor along the boundary that is a seepage face or held at a head; each "
+            f"came across as an exit face one point long, a seepage face at "
+            f"that one node")
+    if off:
+        loud.append(
+            f"{len(off)} Slide2 seepage-face node(s) ('Unknown (P=0 or Q=0)') lie on "
+            f"neither the model's boundary nor a zone edge inside it (inside a zone, or "
+            f"on a region the import leaves out) and were NOT imported")
+
+    # The nodal conditions in RS2's words; the seepage face leaves them (a node that
+    # turns into one in a later stage has its condition removed there).
+    zero, rs2_nodal = [], {}
+    for k in range(1, n_stages + 1):
+        out = []
+        for c in nodal.get(k, []):
+            c = dict(c, flags=dict(c.get("flags") or {}))
+            t = c["type"]
+            if t == _S2_SEEPAGE_FACE:
+                before = (hist.get(c["id"]) or [None] * n_stages)[k - 2] if k > 1 else None
+                if before is not None and kind(before) != _S2_SEEPAGE_FACE:
+                    out.append(dict(c, type="none"))
+                continue
+            if t == _S2_ZERO_PRESSURE:
+                xy = nodes.get(c["id"])
+                if xy is None:
+                    continue
+                c.update(type="total head", val=xy[1])
+                zero.append(c["id"])
+            elif t == _S2_HEAD_TIME:
+                c["type"] = "time total head"
+            fn = functions.get(c.get("fn"))
+            if fn and fn["elevcheck"]:
+                c["flags"].pop("seep", None)
+            out.append(c)
+        if out:
+            rs2_nodal[k] = out
+
+    # A zero-pressure stretch that is not level holds each node at its own
+    # elevation, which one XSLOPE head boundary cannot state.
+    zset = set(zero)
+    runs, run = [], []
+    for _s, nid in on:
+        if nid in zset:
+            run.append(nid)
+        elif run:
+            runs.append(run)
+            run = []
+    if run:
+        runs.append(run)
+    sloped = sum(len(r) for r in runs
+                 if max(nodes[n][1] for n in r) - min(nodes[n][1] for n in r) > tol)
+    if sloped:
+        loud.append(
+            f"{sloped} Slide2 zero-pressure node(s) lie on a stretch of boundary that "
+            f"is not level. Each is held at a total head equal to its own elevation, "
+            f"which one XSLOPE head boundary cannot state along a slope, so each came "
+            f"across as a head at that one point, with no-flow between them")
+    if zero:
+        notes.append(
+            f"Slide2's zero-pressure boundary (P = 0) came across as a head boundary "
+            f"at its own elevation, where the pressure is zero")
+
+    # The materials, in RS2's keys.
+    rows = []
+    for mat in materials:
+        soil, props = mat["_soil"], mat["_props"]
+        num = _soil_num(soil)
+        while len(rows) < num:
+            rows.append(None)
+        mode = str(props.get("gw_mode", "")).strip()
+        use_mv = str(props.get("gw_usemv", "")).strip() == "1"
+        row = {"gw_mode": _S2_GW_READ.get(mode, "-1"),
+               "SK": props.get("gw_ks", props.get("SK", "0")),
+               "condy": props.get("gw_k_ratio", "1"),
+               "kangle": props.get("gw_k_angle", "0"),
+               "wc": props.get("gw_wc", "0"), "res_wc": props.get("gw_wcr", "0"),
+               "mv": props.get("gw_mv", "0") if use_mv else "0",
+               "use_mv": "3" if use_mv else None,
+               "stype": props.get("STYPE") or props.get("stype"),
+               "gw_user_index": props.get("gw_user_index", "-1")}
+        if mode not in _S2_GW_READ:
+            row["_code"] = mode or "none"
+            row["_reads"] = "Simple and user-defined tables"
+        if transient and not use_mv:
+            loud.append(
+                f"material '{mat['name']}' takes its storage from its water-content "
+                f"curve in "
+                f"Slide2 (m_v unchecked), which this import does not read, so its "
+                f"specific storage Ss was left blank. Set it before running the "
+                f"transient seepage")
+        rows[num - 1] = row
+    user = _slw_user_tables(d.get("shared_sections", {}).get(
+        "user defined water method", []), uw)
+
+    gw = {"setup": {"pore_fluid_uw": str(uw), "init": {}},
+          "time_units": md.get("time_units", ""),
+          "k_metric": md.get("permeability_units_metric", ""),
+          "k_imperial": md.get("permeability_units_imperial", ""),
+          "stage_times": stage_times, "nodal": rs2_nodal, "edge": edge,
+          "functions": functions, "materials": rows, "user": user, "nodes": nodes,
+          "exit_points": [tuple(nodes[nid]) for nid in sorted(lone)]}
+    d_rs2 = {"groundwater": gw,
+             "gw_type": _GW_FE_TRANSIENT if transient else _GW_FE_STEADY}
+    return d_rs2, notes, loud
+
+
 def slide2_to_slope_data(d, scenario=None, stage=None):
     """Build an xslope ``slope_data`` for one scenario of a parsed Slide2 file.
 
@@ -1700,8 +2022,9 @@ def slide2_to_slope_data(d, scenario=None, stage=None):
         scenario name. Defaults to the first. A ``.slmd``'s scenarios can differ
         in geometry, water and search, so this choice is not cosmetic.
     stage : int, optional
-        For a transient groundwater scenario, which stage's water table (0-based) to
-        import as the piezo line. Defaults to the last.
+        For a transient finite element groundwater scenario, the stage (0-based,
+        0 = Slide2's first stage after the start) whose time becomes the seepage
+        model's ``stability_time``. Defaults to the last.
 
     Returns
     -------
@@ -1853,6 +2176,7 @@ def slide2_to_slope_data(d, scenario=None, stage=None):
 
     # --- water -------------------------------------------------------------------
     piezo_line = []
+    fe = None
     water_mode = md.get("water", "none")
     wt_ids = []
     for ln in sections.get("water table", []):
@@ -1904,10 +2228,37 @@ def slide2_to_slope_data(d, scenario=None, stage=None):
                 + ("higher" if all(h < 1.0 for _, h in custom) else
                    "lower" if all(h > 1.0 for _, h in custom) else "different")
                 + " than Slide2's")
+    elif water_mode == "groundwater" and scen.get("slw"):
+        # Slide2's own finite element groundwater analysis. The file holds its inputs
+        # (the solver deck) but not its solved pore pressures, so XSLOPE's seepage
+        # model is set up from them, by the same route as RS2's, and every material
+        # reads the field XSLOPE solves (u = 'seep').
+        from .rs2 import _GW_FE_TRANSIENT, _fe_groundwater
+        d_rs2, notes, loud = _fe_groundwater_inputs(d, scen, materials, polygons,
+                                                    domain_polygon, gamma_water)
+        times = d_rs2["groundwater"]["stage_times"]
+        stab, stab_name = None, None
+        if stage is not None and d_rs2["gw_type"] == _GW_FE_TRANSIENT:
+            k = int(stage)
+            if not 0 <= k < len(times) - 1:
+                raise ValueError(f"This scenario has no transient stage {stage} (it has "
+                                 f"{len(times) - 1}).")
+            stab, stab_name = k + 1, md.get(f"Stage_number{k + 1}")
+        fe = _fe_groundwater(d_rs2, [_soil_num(m["_soil"]) for m in materials],
+                             materials, polygons, domain_polygon,
+                             _FT_M if units == "imperial" else 1.0, gamma_water,
+                             prog="Slide2", face_word=_S2_FACE_WORD,
+                             stability_stage=stab, stage_name=stab_name)
+        for mat in materials:
+            mat["u"] = "seep"
+        caveats.extend(notes + fe["notes"])
+        caveats.extend(f"THE FACTOR OF SAFETY MAY BE WRONG: {msg}"
+                       for msg in loud + fe["loud"])
     elif water_mode == "groundwater" and _transient_tables(sections, verts, md):
-        # A transient groundwater analysis stores the water table Slide2 computed at
-        # each stage. The chosen stage's (the last by default) is the piezo line, read
-        # hydrostatically below it, for every material.
+        # No solver deck beside the model, but a transient analysis stores the water
+        # table Slide2 computed at each stage. The chosen stage's (the last by
+        # default) is the piezo line, read hydrostatically below it, for every
+        # material.
         tables = _transient_tables(sections, verts, md)
         k = len(tables) - 1 if stage is None else int(stage)
         if not 0 <= k < len(tables):
@@ -1919,25 +2270,26 @@ def slide2_to_slope_data(d, scenario=None, stage=None):
         units_t = md.get("time_units", "")
         caveats.append(
             f"THE FACTOR OF SAFETY MAY BE WRONG: pore pressure comes from a Slide2 "
-            f"transient finite-element groundwater analysis, whose solved pore "
-            f"pressures the file does not hold. It holds the water table Slide2 "
-            f"computed at each of its {len(tables)} stages, so the import APPROXIMATES "
-            f"the pore pressure with the water table of {name}"
+            f"transient finite element groundwater analysis, and the file holds neither "
+            f"its solved pore pressures nor its groundwater solver deck (the mesh nodes "
+            f"and boundary conditions), so its seepage could not be set up. It holds "
+            f"the water table Slide2 computed at each of its {len(tables)} stages, so "
+            f"the import APPROXIMATES the pore pressure with the water table of {name}"
             + (f" ({when:g} {units_t})" if when is not None else "")
             + ", as piezo line 1 with every material reading it (u = gamma_w times the "
             "vertical depth below it). Slide2's own pore pressures follow the "
             "transient flow, which a water table does not carry, so the factor of "
             "safety can differ substantially from Slide2's, and stages with the same "
-            "water table import the same. Run the transient seepage in XSLOPE for the "
-            "real field. In Python, pass stage= to slide2_to_slope_data to import "
-            "another stage")
+            "water table import the same. For the real field, set up the seepage in "
+            "XSLOPE on the seep bc sheet. In Python, pass stage= to "
+            "slide2_to_slope_data to import another stage")
     elif water_mode == "groundwater":
         caveats.append(
             "THE FACTOR OF SAFETY WILL BE WRONG: pore pressure comes from a Slide2 "
-            "finite-element groundwater analysis. The file holds Slide2's boundary "
-            "conditions but not its solved pore pressures, and the import does not set "
-            "up the seepage, so pore pressure was imported as zero. Run the seepage "
-            "analysis in xslope, or set a piezo line, before solving")
+            "finite-element groundwater analysis, and the file holds neither its solved "
+            "pore pressures nor its groundwater solver deck (the mesh nodes and "
+            "boundary conditions), so pore pressure was imported as zero. Set up the "
+            "seepage in XSLOPE, or set a piezo line, before solving")
     elif water_mode not in ("none", "", _WATER_HU):
         caveats.append(
             f"THE FACTOR OF SAFETY MAY BE WRONG: Slide2's water method '{water_mode}' was "
@@ -2153,7 +2505,7 @@ def slide2_to_slope_data(d, scenario=None, stage=None):
             "Slide2 — xslope applies no partial factors, so the factor of safety is an "
             "unfactored value")
 
-    if md.get("transient", "no") not in ("no", "", "0"):
+    if md.get("transient", "no") not in ("no", "", "0") and fe is None:
         caveats.append(
             "this is a transient (time-dependent) analysis in Slide2; xslope imports a "
             "single state — check the water condition")
@@ -2206,16 +2558,16 @@ def slide2_to_slope_data(d, scenario=None, stage=None):
         f"this model is in {units} units — xslope is unit-agnostic and imports the "
         f"numbers as they are, so results come back in the same system")
 
+    fe_heads = fe is not None and bool(fe["seepage_bc"]["specified_heads"])
     slope_data = {
         "template_version": None,
         # Persist Slide2's declared unit system (md["units"], "metric"/"imperial"); the
         # normalizer folds "metric" -> "si" and anything unrecognized -> None.
-        # time_unit stays None: Slide2 declares time_units and separate permeability
-        # unit strings, but xslope imports SOLVED results here (a piezometric line / water
-        # loads), not raw conductivity, so no time-bearing quantity we ingest carries a
-        # declared time base (units plan phase 2, sec 2d).
+        # time_unit is set only where the import carries a time-bearing quantity: the
+        # conductivities and stage times of a finite element groundwater analysis, in
+        # Slide2's time unit (see _fe_groundwater_inputs). Otherwise None.
         "unit_system": normalize_unit_system(units),
-        "time_unit": None,
+        "time_unit": fe["time_unit"] if fe is not None else None,
         "gamma_water": gamma_water,
         "tcrack_depth": tcrack_depth,
         "tcrack_water": tcrack_water,
@@ -2246,14 +2598,19 @@ def slide2_to_slope_data(d, scenario=None, stage=None):
         "pile_lines": pile_lines,
         "line_loads": [],
         "lem_method": lem_method,
-        "seepage_bc": {"specified_heads": [], "specified_fluxes": [], "exit_face": []},
+        "seepage_bc": (fe["seepage_bc"] if fe is not None else
+                       {"specified_heads": [], "specified_fluxes": [], "exit_face": []}),
         "seepage_bc2": {"specified_heads": [], "specified_fluxes": [], "exit_face": []},
         "has_seepage_bc2": False,
         "mesh": None,
-        # The water table is the water definition; the engine measures the reservoir
-        # off it at solve time (see the ponded-water note above).
-        "water_loads": "auto",
+        # The water table, or the seepage head boundaries, are the water definition;
+        # the engine measures the reservoir off them at solve time (see the ponded-water
+        # note below). With head boundaries the mode is the shared switch, read here at
+        # call time (seep_import.FE_WATER_LOADS).
+        "water_loads": (_seep_import.FE_WATER_LOADS if fe_heads else "auto"),
     }
+    if fe is not None and fe["tseep"] is not None:
+        slope_data["tseep"] = fe["tseep"]
     if search_window:
         slope_data["search_window"] = search_window
     if reinforcement_lines:
@@ -2266,7 +2623,40 @@ def slide2_to_slope_data(d, scenario=None, stage=None):
     # What the engine will derive, reported before it is run. Asking the derivation
     # itself -- rather than describing what an import once synthesised -- is what makes
     # the caveat and the solve the same calculation.
-    derived = derive_water_loads(slope_data)
+    derived = derive_water_loads(slope_data) if fe is None else {"blocks": [], "cut": []}
+    if fe_heads and slope_data["water_loads"] == "auto":
+        caveats.append(
+            "Slide2 applies the water standing over a total-head boundary on the slope "
+            "surface as ponded water, and XSLOPE derives it the same way from the "
+            "imported head boundaries")
+        caveats.extend(_seep_import.derived_water_notes(slope_data, "Slide2"))
+    elif fe_heads:
+        # Manual: Slide2 stores no ponded-water load to carry, so the water the head
+        # boundaries put on the slope at the stability time is written as loads.
+        ts = slope_data.get("tseep") or {}
+        t = float(ts.get("stability_time") or 0.0) if ts else 0.0
+        fixed = derive_water_loads(slope_data, stage=1, time=t)
+        slope_data["dloads"] = list(slope_data["dloads"]) + fixed["blocks"]
+        slope_data["dload_dirs"] = list(slope_data["dload_dirs"]) + fixed["dirs"]
+        caveats.append(
+            f"Slide2 applies the water standing over a total-head boundary on the slope "
+            f"surface as ponded water. The main sheet's Water loads cell "
+            f"({main_sheet_cell('water_loads')}) was set to manual, and that water, "
+            f"read from the imported head boundaries"
+            + (f" at t = {t:g}" if ts else "")
+            + f", was written to the dloads sheet as {len(fixed['blocks'])} load(s)"
+            + (f" up to {fixed['peak'] / (gamma_water or 1.0):.2f} deep"
+               if fixed["blocks"] else "")
+            + (". It stays as written, and does not follow the head boundaries' time "
+               "series to another stability time" if ts else ""))
+    elif fe is not None:
+        # A deck whose nodes are all seepage face or no-flow, such as a model saved
+        # before its boundary conditions were set: nothing drives the flow.
+        caveats.append(
+            "Slide2 holds no total head anywhere on this model's boundary, so nothing "
+            "drives its groundwater flow and there is no ponded water. XSLOPE's seepage "
+            "checks stop the seepage run until a head boundary is added on the seep bc "
+            "sheet")
     if derived["blocks"]:
         deepest = derived["peak"] / (gamma_water or 1.0)
         caveats.append(
@@ -2333,9 +2723,10 @@ def import_slmd(path, template, out_path, scenario=None):
     the Slide2 model, convert one scenario to ``slope_data``, and write it through
     a copy of an input template. Works for ``.slmd``, ``.slim`` and ``.sli``.
     Pass ``template=None`` for the current one: a Slide2 model states its water as
-    a water table rather than as a load, so the imported model carries the mode
-    cell that says so, and only a v22-or-later template has it (the writer refuses
-    an older one rather than dropping the reservoir).
+    a water table, or as the head boundaries of its groundwater analysis, rather
+    than as a load, so the imported model carries the mode cell that says so, and
+    only a v22-or-later template has it (the writer refuses an older one rather than
+    dropping the reservoir).
 
     Returns the caveat list from :func:`slide2_to_slope_data`. Read it — a clean
     return does not mean a complete model (a search-only scenario imports no

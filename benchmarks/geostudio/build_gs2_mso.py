@@ -211,12 +211,18 @@ BUILDERS = [gs2_mso]
 
 
 def _solve():
-    """Mesh + march the T07 model; return (seep_data, solution)."""
-    from xslope.mesh import get_material_polygons, build_mesh_from_polygons
+    """Mesh + march the shipped gs2_mso.xlsx the way its tseep_head rows do (loaded
+    from disk, meshed at the tags' size); return (seep_data, solution), so the tags
+    printed are the runner's numbers. (The in-memory model _mso_sd() returns, which
+    still carries the donor section's ground surface and mesh, lands 0.0001 m off
+    them at 219,600 s.)"""
+    from xslope.mesh import (get_material_polygons, build_mesh_from_polygons,
+                             extract_size_regions)
     from xslope.seep import build_seep_data, build_tseep_data, run_transient_seepage
-    sd = _mso_sd()
+    sd = load_slope_data(os.path.join(OUT, 'gs2_mso.xlsx'))
     polygons = get_material_polygons(sd)
-    mesh = build_mesh_from_polygons(polygons, _TARGET_SIZE, 'tri3')
+    mesh = build_mesh_from_polygons(polygons, _TARGET_SIZE, 'tri3',
+                                    size_regions=extract_size_regions(sd))
     seep_data = build_seep_data(mesh, sd)
     solution = run_transient_seepage(seep_data, build_tseep_data(sd), verbose=False)
     return seep_data, solution
@@ -229,16 +235,17 @@ def _print_locks():
     compare to; the lock is a regression guard on XSLOPE's own field)."""
     import numpy as np
     from xslope.seep import transient_frame_index
+    from benchmarks._seep_head import head_in_element
     seep_data, solution = _solve()
-    nodes = seep_data['nodes']
     xq = _WIDTH / 2.0
     ys = [0.02, 0.06, 0.10]                 # three elevations up the column
 
     def head_at(h, yq):
-        d2 = (nodes[:, 0] - xq) ** 2 + (nodes[:, 1] - yq) ** 2
-        idx = np.argsort(d2)[:4]
-        w = 1.0 / np.maximum(d2[idx], 1e-12)
-        return float(np.sum(w * h[idx]) / np.sum(w))
+        """The head the tseep_head row reads: inside the element that holds it."""
+        v = head_in_element(seep_data, h, xq, yq)
+        if v is None:
+            raise SystemExit(f'({xq:g}, {yq:g}) lies in no element of the mesh')
+        return v
 
     lines = []
     for t in _SAVES:

@@ -104,17 +104,14 @@ def _solve(stem, target_size, frac, refine=None):
 
 def _sample(nodes, h, xq, yq):
     """The finite-element field at (xq, yq): interpolated inside the element that
-    contains the point, with the shape functions the solver used. A point that
-    sits on the mesh boundary and misses every element by round-off takes the
-    nearest node's value, which on a boundary is exact."""
-    from xslope.mesh import interpolate_at_point
-    mesh = _sample.mesh
-    val, found = interpolate_at_point(mesh['nodes'], mesh['elements'],
-                                      mesh['element_types'], np.asarray(h),
-                                      (float(xq), float(yq)),
-                                      return_found=True, signed=True)
-    if found:
-        return float(val)
+    contains the point, with the shape functions the solver used -- the read the
+    runner's tseep_head rows use (benchmarks/_seep_head.py). A point that sits on
+    the mesh boundary and misses every element by round-off takes the nearest
+    node's value, which on a boundary is exact."""
+    from benchmarks._seep_head import head_in_element
+    val = head_in_element(_sample.mesh, np.asarray(h), xq, yq)
+    if val is not None:
+        return val
     d2 = (nodes[:, 0] - xq) ** 2 + (nodes[:, 1] - yq) ** 2
     return float(np.asarray(h)[int(np.argmin(d2))])
 
@@ -180,10 +177,16 @@ _RDD_T = [0, 21600, 54259, 103638, 178298, 291181, 461858, 719916, 1110093,
           1700031, 2592000]
 _RDD_STATIONS = [(20, 5), (25, 5), (30, 3), (35, 2)]
 # Derived from the vendor .gsz exactly as the page's reference column states: total
-# head h = y + u/gamma_w built from each step's node.csv on mesh_1.ply, sampled at the
-# station by inverse-squared distance over the four nearest nodes -- the same probe the
-# runner reads XSLOPE's field with. Mapping check: the 19 upstream-face nodes read
-# h = 8.000000 and the 11 drain nodes h = 0.000000, the vendor's own Dirichlet values.
+# head h = y + u/gamma_w (gamma_w = 9.807, the file's) built from each step's node.csv
+# on SEEP/W's mesh, averaged at the station by inverse-squared distance over the four
+# nearest nodes. That is NOT how XSLOPE's field is read: the runner's tseep_head rows
+# and the XSLOPE curves here read it inside the element that holds the station
+# (benchmarks/_seep_head.py). Read inside SEEP/W's own element instead, these values
+# move by up to 0.029 m at (30, 3) and (35, 2) and 0.010 m at (20, 5) and (25, 5)
+# (measured 2026-12-06 with xslope.geostudio.read_gsz_seep on the vendor file, which
+# reproduces every value below to the third decimal under the four-node average).
+# Mapping check: the 19 upstream-face nodes read h = 8.000000 and the 11 drain nodes
+# h = 0.000000, the vendor's own Dirichlet values.
 _SW_RDD = {
     'inst': {
         (20, 5): [7.280, 6.766, 6.355, 6.051, 5.785, 5.520, 5.235, 4.923, 4.581, 4.210, 3.808],
@@ -350,8 +353,10 @@ _POND_T = [0.0, 291469.0, 700647.0, 1275073.0, 2081483.0, 3213564.0, 4802838.0,
            7033946.0, 10166092.0, 14563164.0, 20736000.0]
 _POND_STATIONS = [(5, 2), (10, 3), (15, 4), (3, 5)]
 # Re-derived from the vendor .gsz the same way as _SW_RDD above: h = y + u/gamma_w
-# from each saved step's node.csv on mesh_1.ply, sampled by inverse-squared distance
-# over the four nearest nodes.
+# from each saved step's node.csv on SEEP/W's mesh, averaged by inverse-squared
+# distance over the four nearest nodes (not XSLOPE's in-element read). Read inside
+# SEEP/W's own element instead, no value here moves by more than 0.0007 m (measured
+# 2026-12-06, as for _SW_RDD).
 _SW_POND = {
     (5, 2): [4.000, 4.000, 4.000, 4.003, 4.133, 4.568, 5.073, 5.546, 5.953, 6.266, 6.463],
     (10, 3): [4.000, 4.000, 4.000, 4.001, 4.042, 4.262, 4.630, 5.039, 5.416, 5.712, 5.900],

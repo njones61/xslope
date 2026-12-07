@@ -36,6 +36,8 @@ from xslope.fileio import (POLYGON_TYPE_WORDS, REINFORCE_TYPE_PRESETS,
 # groups by the library's own rule, so it can never disagree with sets_in or with
 # the network dialog's refusal of a name already in use.
 from xslope.joints import set_name
+# The exit face as pieces, and back: the seep bc editor lists one row per piece.
+from xslope.seep import exit_faces, exit_face_value
 
 # Header colors: which analysis reads a column, in the input template's own colors,
 # so a column is the same color on the sheet and in the editor. Black (no tag) is
@@ -2052,9 +2054,10 @@ def _draw_seep_bc_preview(ax, entries, selected, slope_data, style, set_no=1):
                     marker="o", markersize=5, markerfacecolor=_PREVIEW_EMPH,
                     markeredgecolor="white", zorder=20)
         else:
-            # A head given as one point has no line to draw: a dot marks it, as
-            # plot.py draws it on the canvas (marker 'o', 2.5 x the line width).
-            dot = len(coords) == 1 and kind in ("head", "reservoir")
+            # A boundary given as one point (a head, or an exit face one node long)
+            # has no line to draw: a dot marks it, as plot.py draws it on the canvas
+            # (marker 'o', 2.5 x the line width).
+            dot = len(coords) == 1
             lw = 2.0
             ax.plot(xs, ys, color=colors.get(kind, "darkblue"),
                     linestyle=styles.get(kind, "--"), linewidth=lw,
@@ -6599,14 +6602,33 @@ def _bc_value_label(v):
     return _display_number(v) if not _is_blank_value(v) else "blank"
 
 
-class _SeepBcSetWidget(QWidget):
-    """One seepage BC set as a single master/detail: the left list holds each
-    specified-head boundary, each specified-flux boundary, AND the exit face; the
-    middle column shows one full-height point table plus a value field — "Head
-    value:" for heads, "Flux value:" for fluxes, both hidden for the exit face.
+# A boundary's type, as the seep bc sheet's type cell names it, and the order the
+# sheet is written in: heads and reservoirs, then fluxes, then exit faces.
+_SEEP_BC_GROUP = {"head": 0, "reservoir": 0, "flux": 1, "exit face": 2}
+_SEEP_BC_NAME = {"head": "Head", "reservoir": "Reservoir", "flux": "Flux",
+                 "exit face": "Exit face"}
+_SEEP_BC_TYPE_TIPS = {
+    "head": "held at the value or series at every node, at all times",
+    "reservoir": "a free-water level: draw the full face the water can reach; nodes "
+                 "are held while submerged, no-flow until the water reaches them, and "
+                 "seepage faces once it falls back below them",
+    "flux": "a normal Darcy velocity across the boundary, positive into the model",
+    "exit face": "where water may leave at atmospheric pressure; no value. Optional, "
+                 "and a set may have several; one may be a single point",
+}
 
-    List order is heads … fluxes … exit face; picking.py mirrors this so a canvas
-    double-click jumps to the right row.
+
+class _SeepBcSetWidget(QWidget):
+    """One seepage boundary set as a single list, as the seep bc sheet is: each
+    boundary is a head, a reservoir, a flux or an exit face, chosen by its **Type**,
+    with a value (none for an exit face) and its points. **Add boundary** and
+    **Remove boundary** are the only list buttons; a set holds as many boundaries as
+    the sheet has tables.
+
+    The list is kept in the order the sheet is written in: heads and reservoirs, then
+    fluxes, then exit faces. A boundary whose Type changes moves to its group, so a
+    row's place is its table's place once saved, and picking.py's (set, row) index
+    for a canvas double-click stays right.
 
     With ``slope_data`` the right side is a live section preview (the shared
     ``PreviewPane``) with the selected boundary emphasized; a click on a boundary in
@@ -6616,22 +6638,32 @@ class _SeepBcSetWidget(QWidget):
     def __init__(self, bc, parent=None, unit_labels=None, constant_only=False,
                  slope_data=None, style=None, set_no=1):
         super().__init__(parent)
+        from xslope.fileio import _SEEP_BC_TABLES
         bc = bc or {}
         self._unit_labels = unit_labels
+        self._max = _SEEP_BC_TABLES
         # Set 2 is the constant-steady rapid-drawdown boundary set: it can carry
         # neither a reservoir (level-history, time-varying) type nor a time-series
-        # value (preflight refuses both before a run — there is one transient timeline and
-        # it belongs to set 1). When True the Type selector is hidden (every head is a
-        # plain Dirichlet) and a non-numeric value entered here is coerced to 0.
+        # value (preflight refuses both before a run — there is one transient
+        # timeline and it belongs to set 1). Its Type list has no reservoir, and a
+        # non-numeric value entered here is coerced to 0.
         self._constant_only = bool(constant_only)
-        self._heads = [{"head": h.get("head", 0.0),
-                        "kind": str(h.get("kind", "head")).strip().lower() or "head",
-                        "coords": [tuple(c) for c in h.get("coords", [])]}
-                       for h in (bc.get("specified_heads") or [])]
-        self._fluxes = [{"flux": f.get("flux", 0.0),
-                         "coords": [tuple(c) for c in f.get("coords", [])]}
-                        for f in (bc.get("specified_fluxes") or [])]
-        self._exit = [tuple(c) for c in (bc.get("exit_face") or [])]
+        # The seep bc sheet's dropdown, in its order.
+        self._types = (["head", "flux", "exit face"] if self._constant_only
+                       else ["head", "flux", "reservoir", "exit face"])
+        self._bcs = []
+        for h in bc.get("specified_heads") or []:
+            kind = str(h.get("kind", "head")).strip().lower()
+            self._bcs.append({
+                "type": ("reservoir" if kind == "reservoir" and not self._constant_only
+                         else "head"),
+                "value": h.get("head", 0.0),
+                "coords": [tuple(c) for c in h.get("coords", [])]})
+        for f in bc.get("specified_fluxes") or []:
+            self._bcs.append({"type": "flux", "value": f.get("flux", 0.0),
+                              "coords": [tuple(c) for c in f.get("coords", [])]})
+        for face in exit_faces(bc):
+            self._bcs.append({"type": "exit face", "value": None, "coords": list(face)})
         self._cur = -1
         self.table = None
         # Context-sensitive help: set by the owning dialog AFTER construction (it
@@ -6648,82 +6680,51 @@ class _SeepBcSetWidget(QWidget):
         self.list.currentRowChanged.connect(self._on_select)
         left.addWidget(self.list)
         lb = QHBoxLayout()
-        b_add = QPushButton("Add head")
-        b_add.clicked.connect(self._add_head)
-        b_rem = QPushButton("Remove head")
-        b_rem.clicked.connect(self._remove_head)
-        lb.addWidget(b_add)
+        self._b_add = QPushButton("Add boundary")
+        self._b_add.clicked.connect(self._add_boundary)
+        b_rem = QPushButton("Remove boundary")
+        b_rem.clicked.connect(self._remove_boundary)
+        lb.addWidget(self._b_add)
         lb.addWidget(b_rem)
         left.addLayout(lb)
-        lb2 = QHBoxLayout()
-        b_addf = QPushButton("Add flux")
-        b_addf.clicked.connect(self._add_flux)
-        b_remf = QPushButton("Remove flux")
-        b_remf.clicked.connect(self._remove_flux)
-        lb2.addWidget(b_addf)
-        lb2.addWidget(b_remf)
-        left.addLayout(lb2)
 
         # Head is a length; specified flux is a Darcy velocity (length/time), i.e. the
-        # same dimension as k. Append the declared unit to each value label; undeclared
-        # leaves the exact "Head value:" / "Flux value:" strings unchanged.
-        head_text = "Head value:"
-        flux_text = "Flux value:"
+        # same dimension as k. Append the declared unit to the value label; undeclared
+        # leaves the exact "Head value:" / "Flux value:" strings.
+        self._head_text = "Head value:"
+        self._flux_text = "Flux value:"
         if unit_labels:
             if unit_labels.get("length"):
-                head_text = f"Head value ({unit_labels['length']}):"
+                self._head_text = f"Head value ({unit_labels['length']}):"
             if unit_labels.get("k"):
-                flux_text = f"Flux value ({unit_labels['k']}):"
+                self._flux_text = f"Flux value ({unit_labels['k']}):"
 
         mid_pane = QWidget()
         right = QVBoxLayout(mid_pane)
         right.setContentsMargins(0, 0, 0, 0)
-        # Head TYPE selector (plain Dirichlet head vs reservoir).
-        # Shown only for head rows; fluxes and the exit face hide it.
         trow = QHBoxLayout()
         self.type_label = QLabel("Type:")
         trow.addWidget(self.type_label)
         self.type_combo = QComboBox()
-        self.type_combo.addItem("head")
-        self.type_combo.addItem("reservoir")
-        self.type_combo.setItemData(
-            0, "held at the value/series at all nodes, all times", Qt.ToolTipRole)
-        self.type_combo.setItemData(
-            1, "draw the full face the water can reach; nodes are held while "
-               "submerged, no-flow until the water reaches them, and seepage "
-               "faces once it falls back below them", Qt.ToolTipRole)
+        for i, t in enumerate(self._types):
+            self.type_combo.addItem(t)
+            self.type_combo.setItemData(i, _SEEP_BC_TYPE_TIPS[t], Qt.ToolTipRole)
+        self.type_combo.currentTextChanged.connect(self._on_type_changed)
         trow.addWidget(self.type_combo, 1)
         right.addLayout(trow)
-        # Set 2 has only plain heads — hide the whole Type row so reservoir can't be
-        # picked (mirrors the fileio rule; keeps the two-solve rapid-drawdown set clean).
+        vrow = QHBoxLayout()
+        self.value_label = QLabel(self._head_text)
+        vrow.addWidget(self.value_label)
+        self.value_edit = QLineEdit()
+        self.value_edit.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         if self._constant_only:
-            self.type_label.setVisible(False)
-            self.type_combo.setVisible(False)
-        hrow = QHBoxLayout()
-        self.head_label = QLabel(head_text)
-        hrow.addWidget(self.head_label)
-        self.head_edit = QLineEdit()
-        self.head_edit.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        if self._constant_only:
-            self.head_edit.setToolTip(
+            self.value_edit.setToolTip(
                 "Set 2 is the constant, steady rapid-drawdown boundary set — enter a "
                 "number. Time-varying (tseep series) values and reservoir boundaries "
                 "belong on Set 1.")
-        hrow.addWidget(self.head_edit, 1)
-        self.head_edit.textChanged.connect(self._relabel_current)
-        right.addLayout(hrow)
-        frow = QHBoxLayout()
-        self.flux_label = QLabel(flux_text)
-        frow.addWidget(self.flux_label)
-        self.flux_edit = QLineEdit()
-        self.flux_edit.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        if self._constant_only:
-            self.flux_edit.setToolTip(
-                "Set 2 is the constant, steady rapid-drawdown boundary set — enter a "
-                "number. Time-varying (tseep series) values belong on Set 1.")
-        frow.addWidget(self.flux_edit, 1)
-        self.flux_edit.textChanged.connect(self._relabel_current)
-        right.addLayout(frow)
+        vrow.addWidget(self.value_edit, 1)
+        self.value_edit.textChanged.connect(self._relabel_current)
+        right.addLayout(vrow)
         self._holder = QVBoxLayout()
         right.addLayout(self._holder, 1)
 
@@ -6740,8 +6741,6 @@ class _SeepBcSetWidget(QWidget):
                         "(selected boundary bold; others dimmed). Click a boundary "
                         "to select it.")
             self._preview.clicked.connect(self._on_preview_click)
-            # A type change recolors the selected boundary's family in the preview.
-            self.type_combo.currentIndexChanged.connect(self._schedule_preview)
             splitter = QSplitter(Qt.Horizontal)
             splitter.addWidget(left_pane)
             splitter.addWidget(mid_pane)
@@ -6759,47 +6758,60 @@ class _SeepBcSetWidget(QWidget):
 
         self._refresh()
         self.list.setCurrentRow(0)
+        if self.list.count() == 0:
+            self._load(-1)
         if self._preview is not None:
             self._preview.refresh_now()
 
-    # Index scheme: heads occupy [0, n_heads); fluxes [n_heads, n_heads+n_flux);
-    # the exit face is the single trailing row.
-    def _is_head(self, idx):
-        return 0 <= idx < len(self._heads)
+    # --- the list ---------------------------------------------------------
+    _STORED = object()
 
-    def _is_flux(self, idx):
-        return len(self._heads) <= idx < len(self._heads) + len(self._fluxes)
-
-    def _flux_idx(self, idx):
-        return idx - len(self._heads)
-
-    def _is_exit(self, idx):
-        return idx == len(self._heads) + len(self._fluxes)
-
-    @staticmethod
-    def _head_label(i, value):
-        return f"Head {i + 1}  (h = {_bc_value_label(value)})"
-
-    @staticmethod
-    def _flux_label(j, value):
-        return f"Flux {j + 1}  (q = {_bc_value_label(value)})"
+    def _label(self, i, value=_STORED):
+        """Row ``i``'s name: its type and its number among that type, with its
+        value for a head, reservoir or flux (``value`` stands in for the stored
+        one while it is being typed; blank is a value too)."""
+        b = self._bcs[i]
+        t = b["type"]
+        n = sum(1 for c in self._bcs[:i + 1] if c["type"] == t)
+        name = f"{_SEEP_BC_NAME[t]} {n}"
+        v = b["value"] if value is self._STORED else value
+        if t == "flux":
+            return f"{name}  (q = {_bc_value_label(v)})"
+        if t == "exit face":
+            return name
+        return f"{name}  (h = {_bc_value_label(v)})"
 
     def _refresh(self):
         self.list.blockSignals(True)
         self.list.clear()
-        for i, h in enumerate(self._heads):
-            self.list.addItem(self._head_label(i, h["head"]))
-        for i, f in enumerate(self._fluxes):
-            self.list.addItem(self._flux_label(i, f["flux"]))
-        self.list.addItem("Exit face")
+        for i in range(len(self._bcs)):
+            self.list.addItem(self._label(i))
         self.list.blockSignals(False)
+        full = len(self._bcs) >= self._max
+        self._b_add.setEnabled(not full)
+        self._b_add.setToolTip(
+            f"The seep bc sheet holds {self._max} boundaries per set; remove one "
+            f"first." if full else
+            "A new boundary, a head to start with; pick its Type, then its value "
+            "and points.")
+
+    def _place(self, b):
+        """Put boundary ``b`` last in its type's group, the rest in the sheet's
+        order as they were (heads and reservoirs, fluxes, exit faces), and return
+        its row: a boundary added, or given another type, joins the end of its
+        group, so boundaries entered one after another list in that order."""
+        group = lambda c: _SEEP_BC_GROUP[c["type"]]
+        rest = sorted((c for c in self._bcs if c is not b), key=group)
+        row = sum(1 for c in rest if group(c) <= group(b))
+        self._bcs = rest[:row] + [b] + rest[row:]
+        return row
 
     def _value_for_text(self, text, stored):
-        """The value a head or flux field's text stands for, exactly as OK stores
-        it: blank is blank (never 0), a number left as it was displayed keeps the
-        stored value, a typed number is that number, and any other text is a tseep
-        series name (time-varying BC) -- allowed on set 1 only; set 2 is constant,
-        so it is coerced to 0."""
+        """The value a value field's text stands for, exactly as OK stores it:
+        blank is blank (never 0), a number left as it was displayed keeps the stored
+        value, a typed number is that number, and any other text is a tseep series
+        name (time-varying BC) -- allowed on set 1 only; set 2 is constant, so it is
+        coerced to 0."""
         txt = (text or "").strip()
         if not txt:
             return _bc_blank(stored)
@@ -6812,78 +6824,92 @@ class _SeepBcSetWidget(QWidget):
 
     def _relabel_current(self, *_):
         """Keep the selected boundary's list row naming the value in its field as
-        it is typed, as the row reads once the editor is reopened; the list used to
-        catch up only when a row was added or removed."""
+        it is typed, as the row reads once the editor is reopened."""
         idx = self._cur
         item = self.list.item(idx) if idx >= 0 else None
-        if item is None:
+        if item is None or self._bcs[idx]["type"] == "exit face":
             return
-        if self._is_head(idx):
-            stored = self._heads[idx].get("head")
-            item.setText(self._head_label(
-                idx, self._value_for_text(self.head_edit.text(), stored)))
-        elif self._is_flux(idx):
-            j = self._flux_idx(idx)
-            stored = self._fluxes[j].get("flux")
-            item.setText(self._flux_label(
-                j, self._value_for_text(self.flux_edit.text(), stored)))
+        stored = self._bcs[idx].get("value")
+        item.setText(self._label(
+            idx, self._value_for_text(self.value_edit.text(), stored)))
 
     def _commit(self):
-        if self._cur < 0:
+        if not 0 <= self._cur < len(self._bcs):
             return
-        coords = [(r["x"], r["y"]) for r in self.table.result_rows()] if self.table else []
-        if self._is_exit(self._cur):
-            self._exit = coords
-        elif self._is_flux(self._cur):
-            f = self._fluxes[self._flux_idx(self._cur)]
-            f["flux"] = self._value_for_text(self.flux_edit.text(), f.get("flux"))
-            f["coords"] = coords
-        elif self._is_head(self._cur):
-            h = self._heads[self._cur]
-            h["head"] = self._value_for_text(self.head_edit.text(), h.get("head"))
-            # Set 2 is plain-head only; its Type selector is hidden, so force "head".
-            self._heads[self._cur]["kind"] = (
-                "head" if self._constant_only else self.type_combo.currentText())
-            self._heads[self._cur]["coords"] = coords
+        b = self._bcs[self._cur]
+        b["coords"] = ([(r["x"], r["y"]) for r in self.table.result_rows()]
+                       if self.table else [])
+        if b["type"] != "exit face":
+            b["value"] = self._value_for_text(self.value_edit.text(), b.get("value"))
 
     def _load(self, idx):
         if self.table is not None:
             self.table.setParent(None)
             self.table = None
-        if idx < 0:
+        has = 0 <= idx < len(self._bcs)
+        for w in (self.type_label, self.type_combo):
+            w.setVisible(has)
+        if not has:
+            self.value_label.setVisible(False)
+            self.value_edit.setVisible(False)
             return
-        is_head = self._is_head(idx)
-        is_flux = self._is_flux(idx)
-        # Set 2 never shows the Type selector (constant plain heads only).
-        self.type_label.setVisible(is_head and not self._constant_only)
-        self.type_combo.setVisible(is_head and not self._constant_only)
-        self.head_label.setVisible(is_head)
-        self.head_edit.setVisible(is_head)
-        self.flux_label.setVisible(is_flux)
-        self.flux_edit.setVisible(is_flux)
-        if is_head:
-            kind = self._heads[idx].get("kind", "head")
-            self.type_combo.setCurrentText("reservoir" if kind == "reservoir" else "head")
-            self.head_edit.setText(_display_number(self._heads[idx]["head"]))
-            rows = [{"x": x, "y": y} for (x, y) in self._heads[idx]["coords"]]
-        elif is_flux:
-            f = self._fluxes[self._flux_idx(idx)]
-            self.flux_edit.setText(_display_number(f["flux"]))
-            rows = [{"x": x, "y": y} for (x, y) in f["coords"]]
-        else:  # exit face
-            rows = [{"x": x, "y": y} for (x, y) in self._exit]
+        b = self._bcs[idx]
+        t = b["type"]
+        self.type_combo.blockSignals(True)
+        self.type_combo.setCurrentText(t)
+        self.type_combo.blockSignals(False)
+        valued = t != "exit face"
+        self.value_label.setVisible(valued)
+        self.value_edit.setVisible(valued)
+        self.value_label.setText(self._flux_text if t == "flux" else self._head_text)
+        self.value_edit.blockSignals(True)
+        self.value_edit.setText(_display_number(b["value"]) if valued else "")
+        self.value_edit.blockSignals(False)
+        rows = [{"x": x, "y": y} for (x, y) in b["coords"]]
         self.table = _EditableTable(XY_FIELDS, rows, _new_pt,
                                     on_change=self._schedule_preview)
         self._holder.addWidget(self.table)
         self._wire_help()
 
+    def _on_type_changed(self, new):
+        """A boundary given another type: a head and a reservoir keep the value
+        (both are a total head), and its place in the list; a flux's value is a
+        velocity, not a head, so a change to or from flux leaves it blank to be
+        entered; an exit face has none. A boundary given a type of another group
+        moves to the end of that group. It stays selected."""
+        idx = self._cur
+        if not 0 <= idx < len(self._bcs):
+            return
+        self._commit()
+        b = self._bcs[idx]
+        old = b["type"]
+        if new == old or new not in _SEEP_BC_GROUP:
+            return
+        heads = ("head", "reservoir")
+        if new == "exit face":
+            b["value"] = None
+        elif not (old in heads and new in heads):
+            b["value"] = None
+        b["type"] = new
+        # Head and reservoir are one group: the boundary keeps its place.
+        row = (idx if _SEEP_BC_GROUP[new] == _SEEP_BC_GROUP[old]
+               else self._place(b))
+        self._cur = -1                     # rows moved; avoid a stale commit
+        self._refresh()
+        if self.list.currentRow() == row:
+            self._on_select(row)
+        else:
+            self.list.setCurrentRow(row)
+
     def help_key_for_widget(self, widget):
-        """The field key ``widget`` edits: 'head'/'flux' for the value edits, else
-        the point table's column key (x/y), or None."""
-        if widget is self.head_edit:
-            return "head"
-        if widget is self.flux_edit:
-            return "flux"
+        """The field key ``widget`` edits: 'type', 'head' or 'flux' (the value
+        field, by the selected boundary's type), else the point table's column key
+        (x/y), or None."""
+        if widget is self.type_combo:
+            return "type"
+        if widget is self.value_edit:
+            t = self._bcs[self._cur]["type"] if 0 <= self._cur < len(self._bcs) else ""
+            return "flux" if t == "flux" else "head"
         if self.table is not None:
             col = self.table.column_at(widget)
             if 0 <= col < len(XY_FIELDS):
@@ -6905,13 +6931,11 @@ class _SeepBcSetWidget(QWidget):
             self._preview.schedule()
 
     def _pending_entries(self):
-        """The set's boundaries in list order (heads … fluxes … exit face) with the
-        current selection's pending edits committed — what the preview draws."""
+        """The set's boundaries in list order with the current selection's pending
+        edits committed — what the preview draws."""
         self._commit()
-        return ([{"kind": h.get("kind", "head"), "coords": h["coords"]}
-                 for h in self._heads]
-                + [{"kind": "flux", "coords": f["coords"]} for f in self._fluxes]
-                + [{"kind": "exit", "coords": self._exit}])
+        return [{"kind": "exit" if b["type"] == "exit face" else b["type"],
+                 "coords": b["coords"]} for b in self._bcs]
 
     def _on_preview_click(self, x, y, tol):
         """Select the boundary nearest the preview click (within tolerance)."""
@@ -6931,58 +6955,62 @@ class _SeepBcSetWidget(QWidget):
         if best is not None and best_d <= tol:
             self.list.setCurrentRow(best)
 
-    def _add_head(self):
+    # --- add / remove -------------------------------------------------------
+    def _add_boundary(self):
+        if len(self._bcs) >= self._max:
+            return
         self._commit()
-        # Blank, not 0: a head of 0 is a real head, and one nobody entered is what
-        # the model checks (seep.bc_value_missing) ask for before a run.
-        self._heads.append({"head": None, "kind": "head", "coords": []})
+        # A head to start with, as the sheet's type cell is preset. Blank, not 0: a
+        # head of 0 is a real head, and one nobody entered is what the model checks
+        # (seep.bc_value_missing) ask for before a run.
+        b = {"type": "head", "value": None, "coords": []}
+        row = self._place(b)
         self._cur = -1                     # rows below shifted; avoid a stale commit
         self._refresh()
-        self.list.setCurrentRow(len(self._heads) - 1)
+        if self.list.currentRow() == row:
+            self._on_select(row)
+        else:
+            self.list.setCurrentRow(row)
 
-    def _remove_head(self):
+    def _remove_boundary(self):
         idx = self.list.currentRow()
-        if not self._is_head(idx):         # only a head row is removable here
+        if not 0 <= idx < len(self._bcs):
             return
-        self._heads.pop(idx)
+        self._bcs.pop(idx)
         self._cur = -1
         self._refresh()
-        self.list.setCurrentRow(min(idx, self.list.count() - 1))
-
-    def _add_flux(self):
-        self._commit()
-        self._fluxes.append({"flux": None, "coords": []})      # blank, as a new head
-        self._cur = -1
-        self._refresh()
-        self.list.setCurrentRow(len(self._heads) + len(self._fluxes) - 1)
-
-    def _remove_flux(self):
-        idx = self.list.currentRow()
-        if not self._is_flux(idx):
-            return
-        self._fluxes.pop(self._flux_idx(idx))
-        self._cur = -1
-        self._refresh()
-        self.list.setCurrentRow(min(idx, self.list.count() - 1))
+        row = min(idx, self.list.count() - 1)
+        if row < 0:
+            self._load(-1)
+            self._schedule_preview()
+        elif self.list.currentRow() == row:
+            self._on_select(row)
+        else:
+            self.list.setCurrentRow(row)
 
     def result(self):
         self._commit()
-        return {"specified_heads": [{"head": h["head"],
-                                     "kind": h.get("kind", "head"),
-                                     "coords": list(h["coords"])}
-                                    for h in self._heads],
-                "specified_fluxes": [{"flux": f["flux"], "coords": list(f["coords"])}
-                                     for f in self._fluxes],
-                "exit_face": list(self._exit)}
+        return {"specified_heads": [{"head": b["value"], "kind": b["type"],
+                                     "coords": list(b["coords"])}
+                                    for b in self._bcs
+                                    if b["type"] in ("head", "reservoir")],
+                "specified_fluxes": [{"flux": b["value"], "coords": list(b["coords"])}
+                                     for b in self._bcs if b["type"] == "flux"],
+                "exit_face": exit_face_value([b["coords"] for b in self._bcs
+                                              if b["type"] == "exit face"])}
 
 
 SEEPBC_HELP = {
+    "type": "What this boundary is: a head (a total head held at every node, at all "
+            "times), a reservoir (a free-water level: held where the water stands, a "
+            "seepage face once it falls away), a flux (a normal Darcy velocity) or an "
+            "exit face (where water may leave; no value). Set 2 has no reservoir.",
     "head": "Total head at this boundary — the height of water above the datum "
            "(length units).",
     "flux": "Specified flux — the normal Darcy velocity across the boundary "
            "(length/time); positive = inflow (infiltration/recharge).",
-    "x": "X-coordinate of a point on this boundary (or the exit face).",
-    "y": "Y-coordinate of a point on this boundary (or the exit face).",
+    "x": "X-coordinate of a point on this boundary.",
+    "y": "Y-coordinate of a point on this boundary.",
 }
 
 
@@ -6995,11 +7023,12 @@ class SeepBcEditor(CategoryEditor):
         dlg.resize(1080, 560)
         layout = QVBoxLayout(dlg)
         layout.addWidget(_help_label(
-            "Seepage boundary conditions: specified-head boundaries (each a head value + "
-            "its points), specified-flux boundaries (each a flux value + its points), and "
-            "an exit face (where water leaves the slope). Set 2 is the constant, steady "
-            "rapid-drawdown set (the second seepage solution): it takes plain heads only "
-            "— reservoir and time-varying (tseep series) boundaries belong on Set 1."))
+            "Seepage boundary conditions. Each boundary is a head, a reservoir, a flux "
+            "or an exit face (its Type), with a value (none for an exit face) and its "
+            "points; an exit face is optional and may be a single point. A set holds up "
+            "to ten, one per table on the seep bc sheet. Set 2 is the constant, steady "
+            "rapid-drawdown set (the second seepage solution): reservoir and "
+            "time-varying (tseep series) boundaries belong on Set 1."))
         tabs = QTabWidget()
         _ul = _unit_labels_for(slope_data)
         _style = _doc_style(parent)

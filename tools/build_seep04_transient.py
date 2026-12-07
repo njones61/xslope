@@ -98,9 +98,9 @@ ELEMENT_TYPE = "tri3"
 #: The page's lock: total head at three interior stations in the peak frame, day
 #: 200. Literals, matched to the tag in seep04_dam_infiltration.md.
 LOCK_TIME_DAYS = 200.0
-LOCK_POINTS = [(26.0, 8.0, 8.4252),      # crest centerline, just above the water table
-               (26.0, 4.0, 8.0578),      # crest centerline, deep in the saturated zone
-               (34.0, 2.0, 5.3155)]      # downstream, between the crest and the drain
+LOCK_POINTS = [(26.0, 8.0, 8.4071),      # crest centerline, just above the water table
+               (26.0, 4.0, 8.0408),      # crest centerline, deep in the saturated zone
+               (34.0, 2.0, 5.3351)]      # downstream, between the crest and the drain
 LOCK_TOL = 0.05
 
 
@@ -154,15 +154,15 @@ def march(path):
 
 
 def head_sampler(seep_data, head):
-    """Total head at an (x, y) station — inverse-distance over the four nearest
-    nodes, the same sampling run_tests' tseep_head rows use."""
-    nodes = seep_data["nodes"]
+    """Total head at an (x, y) station, read inside the element that holds it: the
+    read run_tests' tseep_head rows use (benchmarks/_seep_head.py)."""
+    from benchmarks._seep_head import head_in_element
 
     def at(xq, yq):
-        d2 = (nodes[:, 0] - xq) ** 2 + (nodes[:, 1] - yq) ** 2
-        idx = np.argsort(d2)[:4]
-        w = 1.0 / np.maximum(d2[idx], 1e-12)
-        return float(np.sum(w * head[idx]) / np.sum(w))
+        v = head_in_element(seep_data, head, xq, yq)
+        if v is None:
+            raise SystemExit(f"({xq:g}, {yq:g}) lies in no element of the mesh")
+        return v
     return at
 
 

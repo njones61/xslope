@@ -285,39 +285,54 @@ def test_blank_bottom_stays_blank():
 # --------------------------------------------------------------------------- #
 # 4. The seepage boundary list
 # --------------------------------------------------------------------------- #
+def _n_type(w, *types):
+    return sum(1 for b in w._bcs if b["type"] in types)
+
+
+def _add_typed(w, t):
+    """Add boundary, then pick its Type, as a user does; returns its row."""
+    w._add_boundary()
+    w.type_combo.setCurrentText(t)
+    return w.list.currentRow()
+
+
 def test_boundary_list_names_the_value():
     from studio.editors import SeepBcEditor
     out = []
     model = _load(SEEP04)
     dlg = SeepBcEditor().build(model, None)
     w = dlg._sets[0]
-    n_heads, n_flux = len(w._heads), len(w._fluxes)
-    w._add_flux()
-    row = n_heads + n_flux
-    w.flux_edit.setText("1e-08")
+    n_heads, n_flux = _n_type(w, "head", "reservoir"), _n_type(w, "flux")
+    row = _add_typed(w, "flux")
+    out += _fail(row == n_heads + n_flux,
+                 f"a new boundary typed flux sits at row {row}, not after the "
+                 f"{n_flux} flux(es) at {n_heads + n_flux}")
+    w.value_edit.setText("1e-08")
     label = w.list.item(row).text()
     out += _fail(label == f"Flux {n_flux + 1}  (q = 1e-08)",
-                 f"a new flux block's row reads {label!r} while 1e-08 is typed")
+                 f"a new flux's row reads {label!r} while 1e-08 is typed")
     w.list.setCurrentRow(w.list.count() - 1)            # Exit face
     label = w.list.item(row).text()
     out += _fail(label == f"Flux {n_flux + 1}  (q = 1e-08)",
-                 f"after moving to the exit face the new block's row reads {label!r}")
+                 f"after moving to the exit face the new flux's row reads {label!r}")
+    out += _fail(not w.value_edit.isVisibleTo(w),
+                 "an exit face shows a value field")
     # SEEP-4's binding step: a rate replaced by a series name.
     w.list.setCurrentRow(n_heads)
-    w.flux_edit.setText("storm_face")
+    w.value_edit.setText("storm_face")
     label = w.list.item(n_heads).text()
     out += _fail(label == "Flux 1  (q = storm_face)",
                  f"Flux 1 bound to storm_face reads {label!r}")
     # A head on set 1 and a cleared value.
     w.list.setCurrentRow(0)
-    w.head_edit.setText("12.5")
+    w.value_edit.setText("12.5")
     out += _fail(w.list.item(0).text() == "Head 1  (h = 12.5)",
                  f"Head 1 typed 12.5 reads {w.list.item(0).text()!r}")
-    w.head_edit.setText("")
+    w.value_edit.setText("")
     out += _fail(w.list.item(0).text() == "Head 1  (h = blank)",
                  f"Head 1 cleared reads {w.list.item(0).text()!r}")
     # What OK stores is what the list said.
-    w.head_edit.setText("10")
+    w.value_edit.setText("10")
     res = w.result()
     out += _fail(res["specified_fluxes"][0]["flux"] == "storm_face"
                  and res["specified_fluxes"][-1]["flux"] == 1e-08
@@ -326,11 +341,131 @@ def test_boundary_list_names_the_value():
                  f"{[f['flux'] for f in res['specified_fluxes']]}")
     # Set 2 is constant: a word typed there is 0, and the list says so.
     w2 = dlg._sets[1]
-    w2._add_head()
-    w2.head_edit.setText("pool")
+    w2._add_boundary()
+    w2.value_edit.setText("pool")
     out += _fail(w2.list.item(0).text() == "Head 1  (h = 0)",
                  f"a word typed on set 2 reads {w2.list.item(0).text()!r}; it saves 0")
     dlg.deleteLater()
+    return out
+
+
+def test_boundary_type():
+    """One list, one Type per boundary (template v29, Norm 902): the Type list is
+    the sheet's dropdown, head, flux, reservoir and exit face on set 1, and has no
+    reservoir on set 2. A
+    head made a reservoir keeps its value; made a flux it is blank (a velocity, not a
+    head) and moves among the fluxes; made an exit face it has no value field and
+    moves to the end. The list stays in the order the sheet is written in, and Add
+    boundary is off once the set holds ten."""
+    import copy
+    from studio.editors import SeepBcEditor
+    out = []
+    model = copy.deepcopy(_load(SEEP04))
+    dlg = SeepBcEditor().build(model, None)
+    w, w2 = dlg._sets
+    items = [w.type_combo.itemText(i) for i in range(w.type_combo.count())]
+    out += _fail(items == ["head", "flux", "reservoir", "exit face"],
+                 f"set 1's Type list is {items}")
+    items2 = [w2.type_combo.itemText(i) for i in range(w2.type_combo.count())]
+    out += _fail(items2 == ["head", "flux", "exit face"],
+                 f"set 2's Type list is {items2}")
+
+    w.list.setCurrentRow(0)
+    first = w._bcs[0]
+    w.type_combo.setCurrentText("reservoir")
+    out += _fail(w._bcs[0] is first and w.list.currentRow() == 0,
+                 "Head 1 made a reservoir left row 0")
+    w.type_combo.setCurrentText("head")
+    row = _add_typed(w, "head")
+    w.value_edit.setText("33")
+    w.type_combo.setCurrentText("reservoir")
+    row = w.list.currentRow()
+    b = w._bcs[row]
+    out += _fail(b["type"] == "reservoir" and w.value_edit.text() == "33"
+                 and w.list.item(row).text().startswith("Reservoir ")
+                 and w.list.item(row).text().endswith("(h = 33)"),
+                 f"a head of 33 made a reservoir reads {w.list.item(row).text()!r}, "
+                 f"field {w.value_edit.text()!r}")
+    w.type_combo.setCurrentText("flux")
+    row = w.list.currentRow()
+    n_heads = _n_type(w, "head", "reservoir")
+    out += _fail(w._bcs[row]["type"] == "flux" and w.value_edit.text() == ""
+                 and row == n_heads + _n_type(w, "flux") - 1
+                 and w.value_label.text().startswith("Flux value"),
+                 f"made a flux it sits at row {row}, field "
+                 f"{w.value_edit.text()!r}, label {w.value_label.text()!r}")
+    w.type_combo.setCurrentText("exit face")
+    row = w.list.currentRow()
+    out += _fail(row == w.list.count() - 1 and w._bcs[row]["type"] == "exit face"
+                 and not w.value_edit.isVisibleTo(w)
+                 and w.list.item(row).text().startswith("Exit face "),
+                 f"made an exit face it sits at row {row} of {w.list.count()}, "
+                 f"reading {w.list.item(row).text()!r}")
+    order = [b["type"] for b in w._bcs]
+    groups = [{"head": 0, "reservoir": 0, "flux": 1, "exit face": 2}[t] for t in order]
+    out += _fail(groups == sorted(groups), f"the list's order is {order}")
+
+    while w.list.count() < 10:
+        w._add_boundary()
+    out += _fail(not w._b_add.isEnabled(), "Add boundary is still on at ten")
+    w._add_boundary()
+    out += _fail(w.list.count() == 10, f"Add boundary at ten made {w.list.count()}")
+    w.list.setCurrentRow(0)
+    w._remove_boundary()
+    out += _fail(w._b_add.isEnabled() and w.list.count() == 9,
+                 "Add boundary stays off after one is removed")
+    dlg.deleteLater()
+    return out
+
+
+def test_exit_faces_independent():
+    """Each exit face is its own boundary, as each head is: its own list row and its
+    own table on the seep bc sheet. Two list as Exit face 1 and 2; one added and
+    given a point saves as a third; removing them one at a time goes down to none,
+    which saves no exit face and lists no exit row. A set with no exit face opens
+    with no exit row: an exit face is optional."""
+    import copy
+    from studio.editors import SeepBcEditor
+    out = []
+    model = copy.deepcopy(_load(SEEP04))
+    first = [tuple(c) for c in model["seepage_bc"]["exit_face"]]
+    model["seepage_bc"]["exit_face"] = [first, [(5.0, 2.0)]]
+    dlg = SeepBcEditor().build(model, None)
+    w = dlg._sets[0]
+    base = _n_type(w, "head", "reservoir", "flux")
+
+    def rows():
+        return [w.list.item(i).text() for i in range(base, w.list.count())]
+    out += _fail(rows() == ["Exit face 1", "Exit face 2"],
+                 f"two exit faces list as {rows()}")
+    _add_typed(w, "exit face")
+    w._bcs[-1]["coords"] = [(7.0, 3.0)]
+    w._cur = -1
+    res = w.result()["exit_face"]
+    out += _fail(res == [first, [(5.0, 2.0)], [(7.0, 3.0)]],
+                 f"three exit faces saved as {res}")
+    for _ in range(2):
+        w.list.setCurrentRow(base + 1)
+        w._remove_boundary()
+    res = w.result()["exit_face"]
+    out += _fail(res == first and rows() == ["Exit face 1"],
+                 f"down to one exit face, the set saved {res} and lists {rows()}")
+    w.list.setCurrentRow(base)
+    w._remove_boundary()
+    res = w.result()["exit_face"]
+    out += _fail(res == [] and rows() == [],
+                 f"with the last exit face removed, the set saved {res} and lists "
+                 f"{rows()}")
+    dlg.deleteLater()
+
+    model2 = copy.deepcopy(_load(SEEP04))
+    model2["seepage_bc"]["exit_face"] = []
+    dlg2 = SeepBcEditor().build(model2, None)
+    w2 = dlg2._sets[0]
+    extra = [b["type"] for b in w2._bcs if b["type"] == "exit face"]
+    out += _fail(extra == [] and w2.result()["exit_face"] == [],
+                 f"a set with no exit face opens listing {extra}")
+    dlg2.deleteLater()
     return out
 
 
@@ -354,6 +489,8 @@ CHECKS = [
     ("the model checks name a turned-back line", test_turned_back_line_in_the_model_checks),
     ("a blank bottom elevation stays blank", test_blank_bottom_stays_blank),
     ("the boundary list names the typed value", test_boundary_list_names_the_value),
+    ("each boundary's Type, and ten at most", test_boundary_type),
+    ("each exit face is its own row, and optional", test_exit_faces_independent),
     ("the Materials table heads Poisson's ratio", test_poissons_ratio_header),
 ]
 

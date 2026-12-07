@@ -332,13 +332,20 @@ you need; the table is there for the exceptions:
 ![Piles editor (table view)](images/editing_piles_table.png)
 
 **Seep BC** is a master/detail editor over the two BC sets (Set 2 drives rapid
-drawdown): specified-**head** lines (a head value plus its points),
-specified-**flux** lines (**Add flux**, a **Flux value** plus its points), and
-the **exit face**. The preview draws every boundary in the set over the section
-with the selected one highlighted, and clicking a boundary there selects it. A new
-head or flux line starts with its value blank, and the list names it *blank* until
-a value is entered; a value cleared from its field stays blank rather than becoming
-0, which is a real head. The model checks name a blank value before any run that
+drawdown). Each set is one list of boundaries: **Add boundary** adds one and
+**Remove boundary** takes the selected one out, up to ten per set, as many as the
+`seep bc` sheet has tables. Each boundary has a **Type**: a **head** or a
+**reservoir** (a head value plus its points), a **flux** (a **Flux value** plus its
+points), or an **exit face** (its points only). Set 2 has no reservoir type. The
+list keeps heads and reservoirs first, then fluxes, then exit faces, the order the
+sheet is written in, and a boundary given another type moves to its group. An exit
+face is optional, and a set may have several, such as a downstream slope and a
+drain's outlet. An exit face may be a single point, which the preview draws as a
+dot. The preview draws every boundary in the set over the section with the selected
+one highlighted, and clicking a boundary there selects it. A new boundary starts as
+a head with its value blank, and the list names it *blank* until a value is
+entered; a value cleared from its field stays blank rather than becoming 0, which is
+a real head. The model checks name a blank value before any run that
 reads it:
 
 ![Seep BC editor](images/editing_seep_bc_editor.png)
@@ -399,8 +406,10 @@ steady-vs-transient *run* choice lives on the Run Seepage dialog). It gathers:
 
 - the **run controls** — **Duration**, **Save interval**, the rapid-drawdown
   **Stage 1** / **Stage 2** times (set both or neither; Stage 1 earlier than Stage 2),
-  and the **Stability time**, which names the instant a single-time LEM or FEM run
-  reads its pore pressures from (blank means the last saved frame). The stage times
+  the **Stability time**, which names the instant a single-time LEM or FEM run
+  reads its pore pressures from (blank means the last saved frame), and the **Max
+  suction**, the most suction the [starting state](../seep/transient.md#initial-conditions)
+  may hold (blank means no cap). The stage times
   and the stability time can also be set at their point of use, in the
   [Run LEM and Run FEM dialogs](analysis.md#seepage-time) — both places write the same
   values;

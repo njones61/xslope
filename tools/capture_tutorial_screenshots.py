@@ -1891,7 +1891,7 @@ def seep02_materials_unsat():
 
 def seep02_seep_bc():
     """The boundary set with the **exit face** selected — the entry that makes this
-    problem unconfined, and the one SEEP-1's confined model left empty."""
+    problem unconfined, and the one SEEP-1's confined model does without."""
     from studio.editors import SeepBcEditor
 
     dlg = SeepBcEditor().build(_load(SEEP02), None, select=(0, 2))
@@ -3225,10 +3225,10 @@ def combo02_seep_bc2():
     """The boundary editor on its **Set 2 (rapid drawdown)** tab, with the
     upstream entry selected.
 
-    Set 2 is the drawn-down steady problem: two heads at the elevation-100
-    tailwater datum and nothing else. It takes plain heads only — a reservoir
-    boundary and a series-bound value both belong on Set 1 — which is what the
-    help line above the tabs says.
+    Set 2 is the drawn-down steady problem: the residual pool, the tailwater and the
+    exit face. Its Type list has no reservoir — a reservoir boundary and a
+    series-bound value both belong on Set 1 — which is what the help line above the
+    tabs says.
     """
     from studio.editors import SeepBcEditor
 

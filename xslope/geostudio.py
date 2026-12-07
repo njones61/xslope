@@ -68,7 +68,8 @@ import zipfile
 import xml.etree.ElementTree as ET
 
 import numpy as np
-from shapely.geometry import LineString, Polygon
+from shapely.geometry import LineString, MultiLineString, Point, Polygon
+from shapely.ops import unary_union
 
 from .fileio import (build_ground_surface_from_polygons, cp_from_layer_top,
                      main_sheet_cell)
@@ -254,9 +255,22 @@ def read_gsz(path):
         # solves the slope at every one of them, so an imported model has to say WHICH.
         # Step 0 is the initial condition (inherited, t = 0); the listed steps follow it.
         times = [0.0]
-        for ts in a.findall("./TimeIncrements/TimeSteps/TimeStep"):
+        # Every time step by its number, saved or not: a result folder is named by
+        # the step's number (003, 006, ... where only every third is saved), and so
+        # is the step a SLOPE/W analysis on a transient run reads. Step 0 is the
+        # start. A transient analysis that carries on from a transient parent starts
+        # at <Start>, and its times (and its boundary functions) are on the clock of
+        # the whole chain of analyses.
+        start = _num(a.find("TimeIncrements"), "Start", None) or 0.0
+        step_times = {0: start}
+        for k, ts in enumerate(a.findall("./TimeIncrements/TimeSteps/TimeStep"), 1):
+            if ts.get("ElapsedTime"):
+                step_times[k] = float(ts.get("ElapsedTime"))
             if ts.get("Save") == "true" and ts.get("ElapsedTime"):
                 times.append(float(ts.get("ElapsedTime")))
+        # A transient run's length (seconds, GeoStudio's own time unit), which a
+        # SEEP/W analysis brought across as XSLOPE's seepage model runs for.
+        duration = _num(a.find("TimeIncrements"), "Duration", None)
         # An analysis names its geometry by <GeometryId>. GeoStudio puts no <ID> on the
         # <Geometry> element itself — the reference is POSITIONAL, 1-based, in document
         # order. A single-geometry file (the vast majority) always says GeometryId 1.
@@ -275,6 +289,14 @@ def read_gsz(path):
             "parent": int(parent) if parent else None,
             "geometry_id": int(gid) if gid else None,
             "times": times,
+            "duration": duration,
+            "start": start,
+            "step_times": step_times,
+            "has_time_increments": a.find("TimeIncrements") is not None,
+            # What a SEEP/W analysis solves for: WaterTransfer, and HeatTransfer or
+            # AirTransfer where the run is coupled.
+            "physics": dict(a.find("ComputedPhysics").attrib)
+                       if a.find("ComputedPhysics") is not None else {},
             "sampling": _text(ss_node, "Type", "") or "",
             "trials": _num(ss_node, "NumMonteCarloTrials", None),
             "modifiers": _prob_modifiers(ss_node),
@@ -303,17 +325,37 @@ def read_gsz(path):
             if p.get("X") is None or p.get("Y") is None:
                 continue
             gpoints[int(p.get("ID"))] = (float(p.get("X")), float(p.get("Y")))
+        gfloating = {}
         for r in g.findall("./Regions/Region"):
             ids = _text(r, "PointIDs")
             if ids:
                 gregions[int(_text(r, "ID"))] = [int(i) for i in ids.split(",")]
+                # A floating region lies inside another region, which is not cut
+                # around it: a lens, or a circular opening drawn by its center and
+                # one point on the circle.
+                if (_text(r, "IsFloating", "") or "").lower() == "true":
+                    gfloating[int(_text(r, "ID"))] = _text(r, "Kind", "") or "Floating"
+        gthick = {}
         for ln in g.findall("./Lines/Line"):
             p1, p2 = _text(ln, "PointID1"), _text(ln, "PointID2")
             if p1 and p2:
                 gglines[int(_text(ln, "ID"))] = (int(p1), int(p2))
+                # The thickness SEEP/W meshes an interface on each side of the line
+                # (<CWSide MeshThickness>, <CCWSide ...>), where it meshes one.
+                sides = []
+                for tag in ("CWSide", "CCWSide"):
+                    el = ln.find(tag)
+                    try:
+                        sides.append(float(el.get("MeshThickness"))
+                                     if el is not None else None)
+                    except (TypeError, ValueError):
+                        sides.append(None)
+                if any(t is not None for t in sides):
+                    gthick[int(_text(ln, "ID"))] = tuple(sides)
         # <Settings><Kind> is '3D' (or Axisymmetric, Plan, ...) for anything but the
         # plane-strain section a 2D analysis uses, which writes no Kind.
         geometries[gidx] = {"points": gpoints, "regions": gregions, "lines": gglines,
+                            "floating": gfloating, "line_thickness": gthick,
                             "kind": _text(g, "Settings/Kind", "") or ""}
 
     # Flat, merged views for any caller that reads gsz["points"]/["regions"]/["lines"]
@@ -348,6 +390,11 @@ def read_gsz(path):
             "seep_model": _text(m, "SeepModel", ""),
             "kfn": int(hyd.get("KFnNum")) if (hyd is not None and hyd.get("KFnNum"))
                    else None,
+            # Every attribute of <Hydraulic> as written: KSat, VolWC and Beta (m_v) on
+            # a saturated-only material, KFnNum and VolWCFnNum on a saturated-
+            # unsaturated one, KYXRatio and DipAngle/DipDirection for anisotropy,
+            # InitPWP/UseInitPWP for an initial pore-water pressure.
+            "hydraulic": dict(hyd.attrib) if hyd is not None else {},
         }
 
     # Conductivity functions: a shared library keyed by ID, each a table of
@@ -359,8 +406,38 @@ def read_gsz(path):
             continue
         pts = [(float(p.get("X")), float(p.get("Y")))
                for p in kfn.findall("./Points/Point")]
-        if pts:
-            kfns[int(kid)] = {"name": _text(kfn, "Name", ""), "points": pts}
+        if pts or _text(kfn, "Function"):
+            kfns[int(kid)] = {"name": _text(kfn, "Name", ""), "points": pts,
+                              "function": _text(kfn, "Function", "") or "",
+                              "estimate": _text(kfn, "Estimate", "") or ""}
+
+    # Water-content functions, the same way: (matric suction, volumetric water
+    # content) points, or a closed form (Van_Genuchten, Fredlund_Xing) whose
+    # parameters are in <Function>. Either carries Beta, the soil's compressibility
+    # m_v, in its <Function> string.
+    vwcfns = {}
+    for fn in root.findall("./Functions/Material/Hydraulic/VolWCFns/VolWCFn"):
+        fid = _text(fn, "ID")
+        if fid is None:
+            continue
+        vwcfns[int(fid)] = {
+            "name": _text(fn, "Name", ""), "function": _text(fn, "Function", "") or "",
+            "estimate": _text(fn, "Estimate", "") or "",
+            "points": [(float(p.get("X")), float(p.get("Y")))
+                       for p in fn.findall("./Points/Point")]}
+
+    # Hydraulic boundary functions: a total head, pressure head or flux against time
+    # (seconds), as Spline(...) or Step(...) through (time, value) points. A boundary
+    # condition names one by number (HydHeadvsTimeFnNum=1, HydUnitFluxFnNum=2, ...).
+    boundfns = {}
+    for fn in root.findall("./Functions/Boundary/Hydraulic/BoundFns/BoundFn"):
+        fid = _text(fn, "ID")
+        if fid is None:
+            continue
+        boundfns[int(fid)] = {
+            "name": _text(fn, "Name", ""), "function": _text(fn, "Function", "") or "",
+            "points": [(float(p.get("X")), float(p.get("Y")))
+                       for p in fn.findall("./Points/Point")]}
 
     # Material functions: a shared library of (x, y) tables keyed by ID, which a
     # material names by number -- SHANSEP's OCR against elevation (OCRFnNum) and its
@@ -430,15 +507,33 @@ def read_gsz(path):
     # Region -> material is defined PER ANALYSIS, in <Contexts>, not on the region.
     # The same geometry can therefore carry different soils in different analyses.
     # Hydraulic BCs are attached the same way, keyed by geometry item.
-    contexts, hyd_bcs = {}, {}
+    contexts, hyd_bcs, context_tags, line_sides, barriers = {}, {}, {}, {}, {}
     for c in root.findall("./Contexts/Context"):
         aid = int(_text(c, "AnalysisID"))
+        # What else the analysis hangs on its geometry, by tag, with how many items:
+        # impervious barriers (GeometryUsesWaterIBs), interface materials on a line's
+        # sides (CW/CCWLineSideUsesMaterials), thermal and gas boundaries.
+        context_tags[aid] = {ch.tag: len(list(ch)) for ch in c
+                             if ch.tag not in ("AnalysisID", "IsDefined")}
         assign = {}
         for gum in c.findall("./GeometryUsesMaterials/GeometryUsesMaterial"):
             m = re.match(r"Regions-(\d+)$", gum.get("ID", ""))
             if m and gum.get("Entry"):
                 assign[int(m.group(1))] = int(gum.get("Entry"))
         contexts[aid] = assign
+        # The material SEEP/W puts on each side of a line, as an interface: line ID ->
+        # material ID, for its clockwise side (the right-hand side going from the
+        # line's first point to its second) and its counterclockwise side.
+        line_sides[aid] = {
+            side: {int(e.get("ID")): int(e.get("UsesID"))
+                   for e in c.findall(f"./{tag}s/{tag}")
+                   if (e.get("ID") or "").isdigit() and (e.get("UsesID") or "").isdigit()}
+            for side, tag in (("cw", "CWLineSideUsesMaterial"),
+                              ("ccw", "CCWLineSideUsesMaterial"))}
+        # The lines that hold an impervious barrier.
+        barriers[aid] = sorted(
+            int(m.group(1)) for e in c.findall("./GeometryUsesWaterIBs/GeometryUsesWaterIB")
+            for m in [re.match(r"Lines-(\d+)$", e.get("ID", ""))] if m)
         applied = []
         for g in c.findall("./GeometryUsesHydraulicBCs/GeometryUsesHydraulicBC"):
             gid, entry = g.get("ID", ""), g.get("Entry")
@@ -449,11 +544,33 @@ def read_gsz(path):
     water = {}
     for w in root.findall("./WaterItems/WaterItem"):
         entry = w.find("Entry")
+        rinfo, iinfo = entry.find("ResultInputInfo"), entry.find("InitialInputInfo")
+        path_el = rinfo.find("Path") if rinfo is not None else None
+        ipath_el = iinfo.find("Path") if iinfo is not None else None
         water[int(_text(w, "AnalysisID"))] = {
             "gamma_water": _num(entry, "UnitWaterWeight", _GAMMA_W_METRIC),
-            "option": _text(entry.find("ResultInputInfo"), "Option", "None"),
+            "option": _text(rinfo, "Option", "None"),
             # The function a 3DFunction option reads, e.g. "3DFns-1" for Fn3D ID 1.
-            "data": _text(entry.find("ResultInputInfo"), "DataGGID", ""),
+            "data": _text(rinfo, "DataGGID", ""),
+            # Which of the parent's saved steps a Parent option reads: the path's
+            # last field, a step number, '(last)' or '(all)'.
+            "path": path_el.get("path", "") if path_el is not None else "",
+            # A transient SEEP/W analysis's initial condition: 'Parent' (its parent's
+            # result), 'InitialPiezoSurface' (a water table), or none.
+            "initial": _text(iinfo, "Option", "") or "",
+            "initial_path": ipath_el.get("path", "") if ipath_el is not None else "",
+            "initial_piezo": [[(float(p.get("X")), float(p.get("Y")))
+                               for p in ps.findall("./Points/Pt")
+                               if p.get("X") is not None and p.get("Y") is not None]
+                              for ps in entry.findall(
+                                  "./InitialPiezometricSurfaces/InitialPiezometricSurface")],
+            # The suction cap above each starting water table (<CapSuction>true and
+            # <MaxSuction>), or None where suction rises hydrostatically.
+            "initial_caps": [(_num(ps, "MaxSuction", None)
+                              if (_text(ps, "CapSuction", "") or "").lower() == "true"
+                              else None)
+                             for ps in entry.findall(
+                                 "./InitialPiezometricSurfaces/InitialPiezometricSurface")],
         }
 
     # Reinforcement product library (top level, shared across analyses).
@@ -698,8 +815,10 @@ def read_gsz(path):
         "materials": materials,
         "contexts": contexts, "water": water,
         "stability": stability, "kfns": kfns, "mfns": mfns, "sfns": sfns,
-        "fn3ds": fn3ds, "bcs": bcs,
-        "hyd_bcs": hyd_bcs, "reinforcements": reinforcements,
+        "fn3ds": fn3ds, "bcs": bcs, "vwcfns": vwcfns, "boundfns": boundfns,
+        "hyd_bcs": hyd_bcs, "context_tags": context_tags,
+        "line_sides": line_sides, "barriers": barriers,
+        "reinforcements": reinforcements,
         "unit_system": unit_system, "design_factors": design_factors,
     }
 
@@ -2387,12 +2506,32 @@ def _apply_prob_modifiers(analysis, mat_index, materials, bedrock, caveats):
             f"probabilistic parameter(s) not imported: {', '.join(dropped)}")
 
 
-def _import_seep(gsz, analysis, step, caveats, polygons):
-    """Pick a time step and read its SEEP/W field. Returns (mesh, u, step) or None."""
+def _import_seep(gsz, analysis, step, caveats, polygons, own=False):
+    """Pick a time step and read its SEEP/W field. Returns (mesh, u, step) or None.
+
+    ``own`` reads a SEEP/W analysis's own result folder (an import of the SEEP/W
+    analysis itself), where the default step is the last one saved: there is no
+    factor of safety to pick a governing step by."""
     name = analysis["name"]
     steps = gsz_seep_steps(gsz, name)
     if not steps:
         return None
+    if own:
+        got = read_gsz_seep(gsz, name, step, polygons)
+        if got is None:
+            return None
+        mesh, u, chosen = got
+        t = next((s["time"] for s in steps if s["step"] == chosen), None)
+        transient = (analysis.get("method") or "") == "Transient"
+        caveats.append(
+            f"SEEP/W's own solved pore pressures came across as a finite element field "
+            f"({len(mesh['nodes'])} nodes"
+            + (f", step {chosen}, t = {t:g} sec" if transient and t is not None else "")
+            + "), on the mesh SEEP/W solved on, with every material set to the 'seep' "
+              "option"
+            + (f". It is the last of the {len(steps) - 1} steps SEEP/W saved; re-import "
+               f"with step='NNN' for another" if transient and step is None else ""))
+        return mesh, u, chosen
 
     if step is None and len(steps) > 1:
         # An xslope model is ONE state in time; SLOPE/W solved every step, and the
@@ -3109,9 +3248,14 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
     if kind and kind.upper() != "2D":
         what = "three-dimensional (3D)" if kind.upper() == "3D" else f"'{kind}'"
         raise ValueError(
-            f"'{analysis['name']}' is a {what} SLOPE/W analysis. XSLOPE is "
-            f"two-dimensional, so it cannot import it; choose a 2D analysis of the "
-            f"file instead.")
+            f"'{analysis['name']}' is a {what} {analysis.get('kind') or 'SLOPE/W'} "
+            f"analysis. XSLOPE is two-dimensional, so it cannot import it; choose a 2D "
+            f"analysis of the file instead.")
+
+    # The SEEP/W analysis whose seepage model comes across: this analysis itself
+    # when it is one, or the one a stability analysis takes its water from.
+    direct_seep = (analysis.get("kind") or "") == "SEEP/W"
+    seepw = seepw_source(gsz, analysis)
 
     assign = gsz["contexts"].get(analysis_id, {})
     if not assign:
@@ -3150,6 +3294,7 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
     spatial_cp = []         # (index, (y, c)): a cp cohesion SLOPE/W holds below y
     suction_fn_mats = []    # (index, model): suction strength from a water-content fn
     pore_air = []           # (name, u_a): a material with a pore-air pressure
+    no_strength = []        # a SEEP/W analysis's materials that have no strength model
     for mid in used:
         src = gsz["materials"].get(mid)
         if src is None:
@@ -3184,6 +3329,12 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
             continue
         fields, notes, from_top = _strength(src, gsz.get("mfns"), gsz.get("sfns"),
                                            gsz.get("fn3ds"))
+        # A SEEP/W analysis's material often has no strength model at all: it is a
+        # seepage material, and one note says so for all of them.
+        seep_only = direct_seep and (src.get("model") or "None") == "None"
+        if seep_only:
+            no_strength.append(src["name"])
+            notes = []
         caveats.extend(notes)
         cp_floor = fields.pop("_cp_floor", None)
         mat.update(gamma=src["gamma"])
@@ -3233,17 +3384,32 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
         if u_air:
             pore_air.append((src["name"], u_air))
 
-        if not mat["gamma"]:
+        if not mat["gamma"] and not seep_only:
             caveats.append(f"material '{src['name']}' has no unit weight in the "
                            f"file — set gamma before solving")
         # A ratio or cp material with c = 0 still has strength through c/p.
-        if not mat["c"] and not mat["phi"] and not (
+        if not seep_only and not mat["c"] and not mat["phi"] and not (
                 mat["option"] in ("cp", "ratio") and mat["cp"]):
             caveats.append(
                 f"material '{src['name']}' came across with NO STRENGTH (c = 0, "
                 f"phi = 0) — it will behave as a liquid; set its strength before "
                 f"solving or the factor of safety will be meaningless")
         materials.append(mat)
+
+    if no_strength:
+        weightless = [m["name"] for m in materials
+                      if m["name"] in no_strength and not m.get("gamma")]
+        caveats.append(
+            f"'{analysis['name']}' is a SEEP/W analysis, and its material(s) "
+            f"{', '.join(repr(n) for n in no_strength)} have no strength model in "
+            f"GeoStudio. They came across with c = 0 and phi = 0"
+            + ((", and " + ("with no unit weight" if len(weightless) == len(no_strength)
+                            else f"{', '.join(repr(n) for n in weightless)} with no unit "
+                                 f"weight"))
+               if weightless else "")
+            + ", which is all the seepage needs; set their strength"
+            + (" and unit weight" if weightless else "")
+            + " before a stability analysis")
 
     # Standard deviations, if this analysis is probabilistic. Applied after the loop
     # because a modifier names its material by ID, not by position in `used`.
@@ -3256,14 +3422,34 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
             "before solving or no slip surface is possible")
 
     polygons = []
+    floats = _floating_polygons(geom)
     for region_id, mid in sorted(assign.items()):
         ring = geom["regions"].get(region_id)
         if not ring:
             continue
-        polygons.append({"polygon": Polygon([pts[i] for i in ring]),
-                         "mat_id": mat_index[mid]})
+        if region_id in floats:
+            poly = floats[region_id]
+        else:
+            poly = Polygon([pts[i] for i in ring])
+            # A floating region is not cut out of the region it lies in; GeoStudio
+            # gives the overlap to the floating one, and leaves it empty (an opening)
+            # where the analysis puts no material there.
+            for fp in floats.values():
+                if poly.intersection(fp).area > 1e-9 * poly.area:
+                    poly = poly.difference(fp)
+        from .rs2 import _hole_free_parts
+        for part in _hole_free_parts(poly):
+            polygons.append({"polygon": Polygon(part.exterior.coords),
+                             "mat_id": mat_index[mid]})
     if not polygons:
         raise ValueError("This analysis has no material regions to import.")
+    # SEEP/W's impervious barriers and interface materials, as thin zones of their
+    # own seepage properties in the soil they cross (Norm 898b). Cut here, before
+    # anything reads the zones, so SEEP/W's own mesh and XSLOPE's both see them.
+    thin_notes = []
+    if seepw is not None:
+        thin_notes = _seepw_thin_zones(gsz, seepw, geom, polygons, materials)
+        caveats.extend(thin_notes)
 
     # S=f(depth) measures depth from the top of the material's own layer, column by
     # column; cp measures it from one elevation. They agree when that top is level.
@@ -3434,6 +3620,11 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
         if seep:
             for mat in materials:
                 mat["u"] = "seep"
+        elif seepw is not None:
+            # Unsolved, but the SEEP/W analysis it takes its water from comes across
+            # as XSLOPE's seepage model (below): XSLOPE solves the pore pressure.
+            for mat in materials:
+                mat["u"] = "seep"
         else:
             caveats.append(
                 "THE FACTOR OF SAFETY WILL BE WRONG: this analysis takes its water from "
@@ -3483,6 +3674,13 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
                 + (". SLOPE/W's interpolation is "
                    f"'{finfo['model']}', not linear, so it differs more"
                    if finfo["model"] and finfo["model"] != "LinearInterpolation" else ""))
+    elif direct_seep:
+        # A SEEP/W analysis imported for itself: its own solved field, where the
+        # file holds one, alongside the model (below) that XSLOPE can re-solve.
+        seep = _import_seep(gsz, analysis, step, caveats, polygons, own=True)
+        if seep:
+            for mat in materials:
+                mat["u"] = "seep"
     elif option not in ("None", "", None, "PiezoSurface"):
         caveats.append(
             f"THE FACTOR OF SAFETY WILL BE WRONG: pore pressure comes from SLOPE/W's "
@@ -3598,7 +3796,8 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
     lem_method, num_slices, notes = _method_and_slices(analysis, stab)
     slope_data["lem_method"] = lem_method
     slope_data["num_slices"] = num_slices
-    caveats.extend(notes)
+    if not direct_seep:             # a seepage analysis has no LEM method to report
+        caveats.extend(notes)
 
     # The SEEP/W head field, and the reservoir it implies. Both need the ground surface,
     # so they land here rather than up in the pore-pressure section.
@@ -3620,6 +3819,20 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
                 f"the whole slope model ({dx0:g}..{dx1:g}, {dy0:g}..{dy1:g}) — a slice "
                 f"base outside the mesh gets NO pore pressure, which is not the same as "
                 f"zero pore pressure being correct there. Check the uncovered ground")
+
+    # SEEP/W's seepage model, for XSLOPE to solve. Where the file holds SEEP/W's
+    # solved field (imported above), that stays the pore pressure the stability
+    # analysis reads until the seepage is run, which replaces it with XSLOPE's own.
+    # Where it does not, the model is what makes the import runnable: XSLOPE solves
+    # the pore pressure. Either way the reservoir derives from the model's head
+    # boundaries (Water loads = auto, below).
+    seepw_built = None
+    if seepw is not None:
+        seepw_built, seepw_attach = _seepw_import(
+            gsz, analysis, seepw, geom, assign, mat_index, materials, domain_polygon,
+            gamma_water, seep, step, caveats, thin_zones=bool(thin_notes))
+        if seepw_attach is not None:
+            seepw_attach(slope_data)
 
     # Failure surface. A solved file records every trial surface SLOPE/W evaluated,
     # with its factor of safety: take the critical one, so the model arrives complete
@@ -3790,6 +4003,10 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
                "an impenetrable boundary")
             + (f". The critical one's saved slices could not be imported either, "
                f"because {slip_why}" if slip_why and rejected is crit else ""))
+    elif not trials and direct_seep:
+        caveats.append(
+            "no failure surface was imported, since a SEEP/W analysis has none; define "
+            "circles or a non-circular surface before a stability analysis")
     elif not trials:
         caveats.append(
             "no failure surface was imported — this file carries no solved surfaces to "
@@ -3876,14 +4093,24 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
     # is simpler and more faithful at the same time. What used to be synthesised here
     # was only ever a reconstruction of what SLOPE/W's solver already implied.
     #
-    # The exception is a SEEP/W-coupled analysis. It records no water surface anywhere
-    # — only a solved head field — and the engine's derivation reads a piezometric line
-    # or seepage head boundaries, neither of which an imported field is. That case
-    # keeps the synthesis (seep_ponded_dload recovers the surface from the field) and
-    # is imported as MANUAL, because a load nothing downstream can re-derive has to be
-    # carried explicitly or it is lost.
+    # A SEEP/W-coupled analysis records no water surface anywhere, only a solved head
+    # field. Where SEEP/W's seepage model comes along with its head boundaries, the
+    # reservoir derives from them (Norm 894b), as for RS2 and Slide2 (871a), read at
+    # the instant SLOPE/W reads, and the loads then follow the model when it is
+    # changed and solved again. On SLOPE/W's levee example that lands within 0.11% of
+    # SLOPE/W, where the reservoir recovered from the field read the pore pressure on
+    # the landside seepage face and in the ditch as water standing there (+5.9% and
+    # +1.1%). Where no model comes along (SEEP/W's analysis on another geometry), or
+    # it has no head boundary, the field is all there is: seep_ponded_dload recovers
+    # the surface from it, and the import is MANUAL, because a load nothing
+    # downstream can re-derive has to be carried explicitly or it is lost.
     water_mode = "auto"
-    derived = derive_water_loads(slope_data)
+    # A transient seepage model's water is read at the instant the stability analysis
+    # reads (the end of the run when no instant is set).
+    _ts = slope_data.get("tseep") or {}
+    _when = _ts.get("stability_time") if _ts.get("stability_time") is not None else \
+        _ts.get("duration")
+    derived = derive_water_loads(slope_data, time=_when)
     if derived["blocks"]:
         deepest = derived["peak"] / (gamma_water or 1.0)
         caveats.append(
@@ -3905,9 +4132,13 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
                 f"it against the GeoStudio model, and if the water goes on past that "
                 f"point, set the main sheet's {_water_loads_cell()} to manual with "
                 f"the load typed in")
-    elif seep:
+    elif seep and not (seepw_built is not None
+                       and (slope_data.get("seepage_bc") or {}).get("specified_heads")):
+        # Read a millionth of the ground's width below the ground: a thousandth reads
+        # the field 1.09 m down on the levee, where the upward gradient under the
+        # landside face stands for water that is not there.
         ponded = seep_ponded_dload(ground_surface, seep[0], seep[1], gamma_water,
-                                   offset=None if seep_source == "parent" else 1e-6)
+                                   offset=1e-6)
         if ponded:
             deepest = max(p["Normal"] for b in ponded for p in b) / (gamma_water or 1.0)
             dloads.extend(ponded)
@@ -4321,6 +4552,8 @@ def gsz_to_slope_data(gsz, analysis_id=None, critical_surface=True, step=None):
     # Unit sanity cross-checks (gamma_water vs the declared system, material gammas,
     # E magnitude) as caveats -- warnings, never errors (units plan phase 2, sec 2e).
     caveats.extend(units_check(slope_data))
+    for m in materials:
+        m.pop("_thin", None)
     return slope_data, caveats
 
 
@@ -4846,6 +5079,1454 @@ def _result_folder(gsz, analysis_name):
 
 
 # --------------------------------------------------------------------------------------
+# SEEP/W: the seepage model itself, which XSLOPE solves.
+#
+# A SEEP/W analysis is a finite element groundwater problem: hydraulic boundary
+# conditions hung on the geometry's points, lines and regions, a conductivity and a
+# water-content function per material, and, for a transient run, time functions and
+# a time schedule. XSLOPE's seepage model holds the same problem: head and flux
+# polylines and one exit face on the seep bc sheet, k1, k2, alpha, an unsaturated
+# law, Ss and Sy on the mat sheet, and time series on the tseep sheet. GeoStudio
+# keeps time in seconds and conductivity in length per second, so the model's Time
+# unit is 'sec' and nothing is converted.
+# --------------------------------------------------------------------------------------
+
+#: The Time unit of an imported SEEP/W model: GeoStudio stores every time in seconds
+#: and every conductivity in length per second, whatever its display units.
+SEEPW_TIME_UNIT = "sec"
+
+#: The tseep sheet's named series run across columns C to H; column I holds the
+#: controls' labels and column J their values: six at most.
+_TSEEP_MAX_SERIES = 6
+
+_HYD_EXPR = re.compile(r"^\s*(\w+)\s*\((.*)\)\s*$", re.S)
+
+
+def _hyd_expr(expr):
+    """A GeoStudio boundary expression split into its kind and parameters:
+    ``HydHeadvsTime(Variability=Constant,Value=8,Review=false)`` gives
+    ``('HydHeadvsTime', {'Variability': 'Constant', 'Value': '8', 'Review': 'false'})``."""
+    m = _HYD_EXPR.match(expr or "")
+    if not m:
+        return (expr or "").strip(), {}
+    params = {}
+    for part in m.group(2).split(","):
+        if "=" in part:
+            k, v = part.split("=", 1)
+            params[k.strip()] = v.strip()
+    return m.group(1), params
+
+
+def seepw_source(gsz, analysis):
+    """The SEEP/W analysis whose seepage model an import of ``analysis`` brings
+    across, or None.
+
+    That is the analysis itself when it is a SEEP/W analysis, and, for a stability
+    analysis whose water option is Parent, the SEEP/W analysis it takes its pore
+    pressure from: up its chain of parents, through any stability analysis that
+    takes its water from its own parent in turn."""
+    by_id = {a["id"]: a for a in gsz["analyses"]}
+    a, seen = analysis, set()
+    while a is not None and a["id"] not in seen:
+        seen.add(a["id"])
+        if (a.get("kind") or "") == "SEEP/W":
+            return a
+        if (gsz["water"].get(a["id"], {}).get("option") or "") != "Parent":
+            return None
+        a = by_id.get(a.get("parent"))
+    return None
+
+
+def _floating_polygons(geom):
+    """The floating regions of a geometry as polygons: ``{region ID: Polygon}``. A
+    floating circular opening is two points, its center and a point on the circle,
+    and becomes a 72-sided polygon on that circle."""
+    pts = geom.get("points") or {}
+    out = {}
+    for rid, kind in (geom.get("floating") or {}).items():
+        ring = geom["regions"].get(rid) or []
+        if not all(i in pts for i in ring):
+            continue
+        if "circular" in kind.lower() and len(ring) == 2:
+            out[rid] = Polygon(_circle_ring(pts[ring[0]], pts[ring[1]])[:-1])
+        elif len(ring) >= 3:
+            out[rid] = Polygon([pts[i] for i in ring])
+    return out
+
+
+def _circle_ring(center, on, n=72):
+    """A closed ring of ``n`` sides on the circle about ``center`` through ``on``,
+    starting at ``on``."""
+    (cx, cy), (px, py) = center, on
+    r = math.hypot(px - cx, py - cy)
+    a0 = math.atan2(py - cy, px - cx)
+    ring = [(cx + r * math.cos(a0 + 2 * math.pi * k / n),
+             cy + r * math.sin(a0 + 2 * math.pi * k / n)) for k in range(n)]
+    return ring + [ring[0]]
+
+
+def _seepw_geometry(gsz, geom, gid):
+    """``(shape, coords)`` of the geometry item a boundary hangs on ('Points-6',
+    'Lines-8', 'Regions-4'): a point, a two-point line, or a region's closed ring.
+    ``coords`` is None for an item the section does not hold (a 3D face)."""
+    kind, _, num = (gid or "").partition("-")
+    try:
+        num = int(num)
+    except ValueError:
+        return kind, None
+    pts = geom["points"]
+    if kind == "Points":
+        return "point", ([pts[num]] if num in pts else None)
+    if kind == "Lines":
+        ln = (geom.get("lines") or gsz.get("lines") or {}).get(num)
+        if ln and ln[0] in pts and ln[1] in pts:
+            # A line from a circular opening's center to its circle stands for the
+            # opening's edge, which is where SEEP/W applies the boundary.
+            for rid, kd in (geom.get("floating") or {}).items():
+                ring = geom["regions"].get(rid) or []
+                if "circular" in kd.lower() and sorted(ring) == sorted(ln):
+                    return "opening", _circle_ring(pts[ring[0]], pts[ring[1]])
+            return "line", [pts[ln[0]], pts[ln[1]]]
+        return "line", None
+    if kind == "Regions":
+        ring = geom["regions"].get(num)
+        if ring and all(i in pts for i in ring):
+            coords = [pts[i] for i in ring]
+            return "region", coords + [coords[0]]
+        return "region", None
+    return kind, None
+
+
+def _seepw_where(shape, coords, gid):
+    """Where a boundary is, in words a reader can find on the GeoStudio model."""
+    if not coords:
+        return gid
+    if shape == "point":
+        return f"the point ({coords[0][0]:.4g}, {coords[0][1]:.4g})"
+    if shape == "line":
+        (x1, y1), (x2, y2) = coords
+        return f"the line ({x1:.4g}, {y1:.4g}) to ({x2:.4g}, {y2:.4g})"
+    if shape == "opening":
+        xs, ys = [x for x, _ in coords[:-1]], [y for _, y in coords[:-1]]
+        return (f"the edge of the circular opening at "
+                f"({sum(xs) / len(xs):.4g}, {sum(ys) / len(ys):.4g})")
+    return f"region {gid.partition('-')[2]}"
+
+
+def _seepw_series(fn, offset=0.0):
+    """A SEEP/W boundary function as ``(anchors, approximate)``: the (time, value)
+    anchors the tseep sheet holds, which XSLOPE reads straight between, and whether
+    that departs from SEEP/W's own curve.
+
+    A Step function holds each point's value up to the next point (SEEP/W, chapter 7
+    of its manual), which the sheet states with each time listed twice: the value
+    before the step, then the value from it on. A Spline through two points is the
+    straight line between them; through more it is SEEP/W's smoothed curve, which
+    the straight pieces between its points approximate. ``offset`` is added to
+    every value (a pressure head held at one elevation is a total head)."""
+    pts = sorted(fn.get("points") or [], key=lambda p: p[0])
+    if not pts:
+        return None, False
+    form = (fn.get("function") or "").split("(")[0].strip()
+    if form == "Step":
+        anchors = []
+        for i, (t, v) in enumerate(pts):
+            if i:
+                anchors.append((t, pts[i - 1][1] + offset))
+            anchors.append((t, v + offset))
+        return anchors, False
+    return [(t, v + offset) for t, v in pts], len(pts) > 2
+
+
+def _seepw_condition(gsz, expr, shape, coords, tol):
+    """One SEEP/W hydraulic boundary as XSLOPE states it, a dict with ``type``:
+
+    ``head``   ``value`` (a number, or ``{'anchors', 'fn'}`` for a time function) and
+               ``kind`` ('head', or 'reservoir' where SEEP/W reviews the nodes above
+               the water as a potential seepage face);
+    ``flux``   a unit flux (per unit length of boundary, positive in), ``value`` as
+               for a head, and ``review`` where SEEP/W also lets the water out where
+               it would pond;
+    ``exit``   a potential seepage face (a zero total flux, reviewed);
+    ``none``   no-flow, which is what the boundary is without a condition;
+    ``skip``   not stated: ``why`` says what it is, and ``sloping`` marks a pressure
+               head on a sloping line or a region, whose total head varies along it.
+
+    Every one also carries ``approx`` (a function XSLOPE reads straight between its
+    points where SEEP/W draws a spline)."""
+    kind, prm = _hyd_expr(expr)
+    var = (prm.get("Variability") or "Constant").strip()
+    review = (prm.get("Review") or "").strip().lower() == "true"
+    out = {"approx": None}
+
+    def value(fn_key, offset=0.0):
+        if var == "Constant":
+            try:
+                return float(prm.get("Value")) + offset, None
+            except (TypeError, ValueError):
+                return None, "has no value"
+        if var == "Function":
+            try:
+                fid = int(prm.get(fn_key) or 0)
+            except ValueError:
+                fid = 0
+            fn = (gsz.get("boundfns") or {}).get(fid)
+            if fn is None:
+                return None, "names a boundary function the file does not hold"
+            anchors, approx = _seepw_series(fn, offset)
+            if anchors is None:
+                return None, f"follows the function '{fn.get('name')}', which has no points"
+            if approx:
+                out["approx"] = fn
+            return {"anchors": anchors, "fn": fid, "name": fn.get("name") or f"fn {fid}"}, None
+        return None, f"varies by '{var}'"
+
+    ys = [y for _x, y in coords]
+    level = shape == "point" or (shape == "line" and max(ys) - min(ys) <= tol)
+    if kind == "HydHeadvsTime":
+        v, why = value("HydHeadvsTimeFnNum")
+        if v is None:
+            return dict(out, type="skip", why=f"a total head that {why}")
+        high = max(ys) > (v if isinstance(v, float) else
+                          max(a[1] for a in v["anchors"])) + tol
+        res = review and (not isinstance(v, float) or high)
+        return dict(out, type="head", value=v, kind="reservoir" if res else "head")
+    if kind == "HydPressureHead":
+        if not level:
+            what = ("a region" if shape == "region" else
+                    "the edge of an opening" if shape == "opening" else
+                    "a vertical line" if shape == "line" and
+                    abs(coords[0][0] - coords[1][0]) <= tol else "a sloping line")
+            return dict(out, type="skip", sloping=True,
+                        why=f"a pressure head held on {what}, so its total head "
+                            f"changes with elevation along it")
+        v, why = value("HydPressureHeadFnNum", offset=ys[0])
+        if v is None:
+            return dict(out, type="skip", why=f"a pressure head that {why}")
+        return dict(out, type="head", value=v, kind="reservoir" if review else "head")
+    if kind == "HydTotalFlux":
+        try:
+            q = float(prm.get("Value")) if var == "Constant" else None
+        except (TypeError, ValueError):
+            q = None
+        if q == 0.0 and review:
+            return dict(out, type="exit")
+        if q == 0.0:
+            return dict(out, type="none")
+        return dict(out, type="skip",
+                    why=(f"a total flux (a flow rate at the nodes) of "
+                         f"{prm.get('Value')}" if q is not None else
+                         f"a total flux that varies by '{var}'"))
+    if kind == "HydUnitFlux":
+        if shape != "line":
+            return dict(out, type="skip",
+                        why=f"a unit flux on a {shape}, where XSLOPE's flux boundary "
+                            f"is a line")
+        v, why = value("HydUnitFluxFnNum")
+        if v is None:
+            return dict(out, type="skip", why=f"a unit flux that {why}")
+        return dict(out, type="flux", value=v, review=review)
+    words = {"HydUnitGradient": "a unit-gradient (free drainage) boundary",
+             "HydHeadvsVolume": "a head that follows the volume of water stored",
+             "LandClimateInteraction": "a land-climate boundary (rainfall, "
+                                       "evaporation and transpiration from weather)"}
+    return dict(out, type="skip", why=words.get(kind, f"a '{kind}' boundary"))
+
+
+def _value_at_zero(v):
+    """A head or flux at t = 0: the number, or a series read where XSLOPE's starting
+    steady solve reads it (the value before a step at t = 0)."""
+    if isinstance(v, float):
+        return v
+    a = v["anchors"]
+    return float(np.interp(0.0, [t for t, _ in a], [x for _, x in a]))
+
+
+def _seepw_after_parent(before, after):
+    """A head or flux that is ``before`` (the parent's steady value) until t = 0 and
+    follows ``after`` from then on, as tseep anchors with a step at t = 0."""
+    if isinstance(after, float):
+        rest = [(0.0, after)]
+    else:
+        a = after["anchors"]
+        rest = [(0.0, _value_at_zero(after))] + [(t, x) for t, x in a if t > 0.0]
+    return {"anchors": [(0.0, before)] + rest, "fn": None, "name": None}
+
+
+def _seepw_shift(v, start):
+    """A head or flux on the clock of a chain of transient analyses, counted instead
+    from ``start``, where this analysis begins: XSLOPE's run starts at t = 0. A
+    series is cut at ``start`` (its value there, read straight between its points,
+    begins it), and a number is left as it is."""
+    if isinstance(v, float) or not start:
+        return v
+    a = v["anchors"]
+    before = [(t, x) for t, x in a if t < start]
+    after = [(t - start, x) for t, x in a if t >= start]
+    if not after:
+        head = [(0.0, a[-1][1])]
+    elif after[0][0] > 0.0:
+        head = [(0.0, float(np.interp(start, [before[-1][0], after[0][0] + start],
+                                      [before[-1][1], after[0][1]])))
+                if before else (0.0, after[0][1])]
+    else:
+        head = []
+    return dict(v, anchors=head + after)
+
+
+def _seepw_covers(cover, coords, tol):
+    """Whether every point of ``coords`` lies on the polyline (or point) ``cover``."""
+    if not cover:
+        return False
+    geom = Point(cover[0]) if len(cover) == 1 else LineString(cover)
+    return all(geom.distance(Point(c)) <= tol for c in coords)
+
+
+def _loglog_table(psi, kr, per=20):
+    """A (suction, kr) table filled in between its points along straight lines in
+    log suction and log kr. GeoStudio splines a conductivity function in log-log
+    space (``LogInput=true,LogOutput=true`` on the function), so a table of a few
+    points falls between them as a power law, not linearly in suction; the fill gives
+    the fit that shape. Points at zero suction are kept as they are."""
+    P, K = [], []
+    for (p0, k0), (p1, k1) in zip(zip(psi, kr), list(zip(psi, kr))[1:]):
+        P.append(p0)
+        K.append(k0)
+        if p0 > 0 and p1 > p0 and k0 > 0 and k1 > 0:
+            for f in np.linspace(0.0, 1.0, per + 1)[1:-1]:
+                P.append(10 ** (math.log10(p0) + f * (math.log10(p1) - math.log10(p0))))
+                K.append(10 ** (math.log10(k0) + f * (math.log10(k1) - math.log10(k0))))
+    P.append(psi[-1])
+    K.append(kr[-1])
+    return P, K
+
+
+def _seepw_hydraulics(src, gsz, gamma_w, height, prog="SEEP/W"):
+    """One material's seepage properties from its SEEP/W hydraulics:
+    ``(fields, how, notes)``, or None for a material with none (an interface
+    material, say).
+
+    A saturated-only material is a conductivity and a compressibility. A
+    saturated-unsaturated one names a conductivity function, (suction, k) points,
+    whose first point (the smallest suction) is the saturated conductivity and
+    which is read between its points in log-log space, as GeoStudio splines it,
+    and fitted to one of XSLOPE's unsaturated laws
+    (:func:`xslope.seep_import.fit_kr_table`) up to the model's height, the largest
+    suction head a steady field in it reaches; and a water-content function, whose
+    Beta is the compressibility m_v (Ss = gamma_w x m_v) and whose fall from
+    saturated to residual water content is the specific yield Sy. ``notes`` are
+    ``(text, affects_field)`` pairs."""
+    from .seep_import import fit_kr_table
+    h = src.get("hydraulic") or {}
+    model = (src.get("seep_model") or "").strip()
+    if not h and not model:
+        return None
+
+    def num(key, default=None):
+        try:
+            return float(h[key]) if h.get(key) not in (None, "") else default
+        except ValueError:
+            return default
+
+    notes = []
+    ratio = num("KYXRatio", 1.0)
+    dip = num("DipAngle", 0.0)
+    # GeoStudio states anisotropy as a dip and a dip direction: 90, the default, dips
+    # toward +x, so the major axis turns clockwise from x (a negative angle in
+    # XSLOPE's counterclockwise alpha); 270 dips toward -x, a positive angle.
+    ddir = num("DipDirection", 90.0)
+    alpha = -dip * math.sin(math.radians(ddir)) if dip else 0.0
+    fields = {"alpha": alpha}
+    vwc = (gsz.get("vwcfns") or {}).get(int(h["VolWCFnNum"])) if h.get("VolWCFnNum") \
+        else None
+    beta = num("Beta")
+    if vwc is not None:
+        m = re.search(r"Beta=([-+0-9.eE]+)", vwc.get("function") or "")
+        if m:
+            beta = float(m.group(1))
+    fields["Ss"] = gamma_w * beta if beta and beta > 0 else None
+
+    if model == "SatOnly" or (not model and h.get("KSat")):
+        ks = num("KSat")
+        if not ks or ks <= 0:
+            notes.append((f"material '{src['name']}' has no saturated conductivity in "
+                          f"{prog}, so it has none here. Set k1 before running the "
+                          f"seepage", True))
+            ks = None
+        fields.update(k1=ks, k2=(ks * ratio if ks else None), unsat=None, Sy=None)
+        how = "saturated only"
+        return fields, how, notes
+
+    kfn = (gsz.get("kfns") or {}).get(int(h["KFnNum"])) if h.get("KFnNum") else None
+    pts = sorted(p for p in (kfn or {}).get("points") or [] if p[1] > 0)
+    if not pts:
+        what = ("names no conductivity function" if kfn is None else
+                f"has a conductivity function '{kfn.get('name')}' with no points "
+                f"(an add-in or closed-form function this import does not read)")
+        notes.append((f"material '{src['name']}' {what}, so it has no conductivity "
+                      f"here. Set k1 and its unsaturated law before running the "
+                      f"seepage", True))
+        fields.update(k1=None, k2=None)
+        return fields, "no conductivity", notes
+    ks = pts[0][1]
+    psi = [x / gamma_w for x, _k in pts]
+    kr = [k / ks for _x, k in pts]
+    if "LogInput=false" not in ((kfn or {}).get("function") or ""):
+        psi, kr = _loglog_table(psi, kr)
+    top = psi[-1] if not height else min(psi[-1], height)
+    fit = fit_kr_table(psi, kr, psi_max=top if top > 0 else None)
+    fields.update(k1=ks, k2=ks * ratio, unsat=fit["unsat"], vg_a=fit["vg_a"],
+                  vg_n=fit["vg_n"], kr0=fit["kr0"], h0=fit["h0"])
+    law = {"vg": "van Genuchten", "gard": "Gardner", "lf": "linear front"}[fit["unsat"]]
+    params = (f"kr0 = {fit['kr0']:.3g}, h0 = {fit['h0']:.3g}" if fit["unsat"] == "lf"
+              else f"a = {fit['vg_a']:.4g}, n = {fit['vg_n']:.4g}")
+    how = (f"k = {ks:.4g}; its conductivity function '{kfn.get('name') or 'K'}', fitted "
+           f"as {law} ({params}) to {fit['rms']:.2f} decades rms over suction heads up "
+           f"to {fit['psi_max']:.3g}")
+
+    # Specific yield: saturated less residual water content.
+    sy, band = None, None
+    if vwc is not None:
+        f = vwc.get("function") or ""
+        sat = re.search(r"SatWC=([-+0-9.eE]+)", f)
+        res = re.search(r"ResWC=([-+0-9.eE]+)", f)
+        wpts = sorted(vwc.get("points") or [])
+        if wpts:
+            ws = [w for _x, w in wpts]
+            theta_s = wpts[0][1]
+            # The residual the conductivity function was estimated with, where it was
+            # estimated from this water-content function; else the table's lowest.
+            est = (kfn or {}).get("estimate") or ""
+            r_est = re.search(r"ResWC=([-+0-9.eE]+)", est)
+            v_est = re.search(r"VolWCFnNum=(\d+)", est)
+            theta_r = (float(r_est.group(1))
+                       if r_est and v_est and int(v_est.group(1)) == int(h["VolWCFnNum"])
+                       else min(ws))
+            sy = theta_s - theta_r
+            low = min(ws)
+            band = next(x for x, w in wpts if w == low) / gamma_w
+        elif sat:
+            sy = float(sat.group(1)) - (float(res.group(1)) if res else 0.0)
+    fields["Sy"] = sy if sy and sy > 0 else None
+    if fit["unsat"] == "gard":
+        if band and band > 0:
+            fields["h0"] = -band
+            how += f"; its drainage band h0 = {-band:.3g}, where its water content stops falling"
+        else:
+            from .rs2 import _gardner_band, _GARDNER_BAND_KR
+            b = _gardner_band(fields.get("vg_a"), fields.get("vg_n"))
+            if b:
+                fields["h0"] = -b
+                how += (f"; its drainage band h0 = {-b:.3g}, a STAND-IN: the suction "
+                        f"where the curve falls to kr = {_GARDNER_BAND_KR:g}")
+    return fields, how, notes
+
+
+def _seepw_half_drained(src, gsz, gamma_w, fields):
+    """The suction heads at which a material has given up half its specific yield,
+    ``(XSLOPE's, SEEP/W's)``, or None. XSLOPE's storage above the water table
+    follows the unsaturated law fitted to the conductivity function (van Genuchten's
+    retention curve, or a uniform band over h0) and takes only Sy from SEEP/W's
+    water-content function; SEEP/W's follows that function itself, a table read
+    between its points in log suction or a closed-form van Genuchten curve."""
+    h = src.get("hydraulic") or {}
+    sy = fields.get("Sy")
+    if not h.get("VolWCFnNum") or not sy:
+        return None
+    vwc = (gsz.get("vwcfns") or {}).get(int(h["VolWCFnNum"]))
+    if vwc is None:
+        return None
+    seep = None
+    wpts = sorted(vwc.get("points") or [])
+    if wpts:
+        half = wpts[0][1] - 0.5 * sy
+        for (x0, w0), (x1, w1) in zip(wpts, wpts[1:]):
+            if w0 > w1 and w0 >= half >= w1:
+                f = (w0 - half) / (w0 - w1)
+                x = (10 ** (math.log10(x0) + f * (math.log10(x1) - math.log10(x0)))
+                     if x0 > 0 and x1 > 0 else x0 + f * (x1 - x0))
+                seep = x / gamma_w
+                break
+    else:
+        fn = vwc.get("function") or ""
+        a = re.search(r"\bA=([-+0-9.eE]+)", fn)
+        n = re.search(r"\bN=([-+0-9.eE]+)", fn)
+        if fn.startswith("Van_Genuchten") and a and n and float(n.group(1)) > 1:
+            nn = float(n.group(1))
+            m = 1.0 - 1.0 / nn
+            seep = float(a.group(1)) * (2 ** (1 / m) - 1) ** (1 / nn) / gamma_w
+    if fields.get("unsat") == "vg" and fields.get("vg_a") and (fields.get("vg_n") or 0) > 1:
+        nn = fields["vg_n"]
+        m = 1.0 - 1.0 / nn
+        ours = (2 ** (1 / m) - 1) ** (1 / nn) / fields["vg_a"]
+    elif fields.get("unsat") in ("gard", "lf") and fields.get("h0"):
+        ours = 0.5 * abs(fields["h0"])
+    else:
+        return None
+    return (ours, seep) if seep else None
+
+
+def _seepw_prims(gsz, analysis, geom, tol):
+    """Every hydraulic boundary of a SEEP/W analysis, each as
+    :func:`_seepw_condition` states it, with ``gid``, ``shape``, ``coords``,
+    ``name`` (the boundary's name in GeoStudio) and ``where``."""
+    out = []
+    for gid, entry in gsz["hyd_bcs"].get(analysis["id"], []):
+        bc = (gsz.get("bcs") or {}).get(entry)
+        shape, coords = _seepw_geometry(gsz, geom, gid)
+        where = _seepw_where(shape, coords, gid)
+        name = (bc or {}).get("name") or f"boundary {entry}"
+        base = {"gid": gid, "shape": shape, "coords": coords, "name": name,
+                "where": where}
+        if bc is None:
+            out.append(dict(base, type="skip", approx=None,
+                            why="a boundary the file does not define"))
+            continue
+        if coords is None:
+            out.append(dict(base, type="skip", approx=None,
+                            why=f"a boundary on a {shape} item, which a section has not"))
+            continue
+        out.append(dict(base, **_seepw_condition(gsz, bc["expr"], shape, coords, tol)))
+    return out
+
+
+def _seepw_same(p, c):
+    return (p["type"] == c["type"] and p.get("kind") == c.get("kind")
+            and p.get("value") == c.get("value"))
+
+
+def seepw_model(gsz, seep_analysis, geom, assign, mat_index, materials,
+                domain_polygon, gamma_water, stability_time=None):
+    """XSLOPE's seepage model from a SEEP/W analysis.
+
+    ``assign`` is the importing analysis's region -> GeoStudio material map and
+    ``mat_index`` its GeoStudio material -> XSLOPE material index; each XSLOPE
+    material takes the hydraulics of the material SEEP/W puts on the same region.
+    ``materials`` is changed in place. ``stability_time`` is the instant a stability
+    analysis reads from a transient run (None: the end of it).
+
+    Returns ``{'seepage_bc', 'tseep', 'time_unit', 'notes', 'sloping', 'summary',
+    'transient'}``: ``notes`` are ``(text, affects_field)`` pairs, the second True
+    where XSLOPE's solved field departs from SEEP/W's because of it; ``sloping``
+    lists the pressure heads on sloping lines that were not imported; ``summary``
+    is the one-line account of what came across."""
+    from .seep_import import boundary_tolerance, series_table
+    notes = []
+    tol = boundary_tolerance(domain_polygon)
+    transient = (seep_analysis.get("method") or "") == "Transient"
+    name = seep_analysis["name"]
+    x0, y0, x1, y1 = domain_polygon.bounds
+    height = (y1 - y0) if y1 > y0 else None
+
+    # --- the boundary conditions ------------------------------------------------
+    prims = _seepw_prims(gsz, seep_analysis, geom, tol)
+    # A transient analysis that carries on from another starts at <Start> on the
+    # chain's clock, which its saved times and its boundary functions are read on.
+    start = (seep_analysis.get("start") or 0.0) if transient else 0.0
+    if start:
+        for c in prims:
+            if isinstance(c.get("value"), dict):
+                c["value"] = _seepw_shift(c["value"], start)
+    by_id = {a["id"]: a for a in gsz["analyses"]}
+    parent = by_id.get(seep_analysis.get("parent")) if transient else None
+    initial = (gsz["water"].get(seep_analysis["id"], {}).get("initial") or "")
+    ic_words = []           # how SEEP/W's starting state departs from XSLOPE's
+    if transient and parent is not None and initial in ("Parent", ""):
+        if (parent.get("kind") or "") != "SEEP/W" or \
+                (parent.get("method") or "") != "SteadyState":
+            ic_words.append(
+                f"SEEP/W starts this transient analysis from the end of its parent "
+                f"'{parent['name']}' ({parent.get('method') or parent.get('kind')}), "
+                f"which XSLOPE cannot start from")
+            parent = None
+    elif transient:
+        parent = None
+    if parent is not None:
+        p_prims = [p for p in _seepw_prims(gsz, parent, geom, tol)
+                   if p["type"] in ("head", "flux", "exit")]
+        # The parent's water table where it is one level (every head the same level
+        # at t = 0, where a steady analysis reads a head that follows a function; no
+        # flux; no seepage face below it): its steady field is that hydrostatic one,
+        # unsaturated above the level.
+        p_heads = [_value_at_zero(p["value"]) for p in p_prims if p["type"] == "head"]
+        parent_level = (p_heads[0] if p_heads and max(p_heads) - min(p_heads) <= tol
+                        else None)
+        if parent_level is not None and any(
+                p["type"] == "flux" or (p["type"] == "exit" and min(
+                    y for _x, y in p["coords"]) < parent_level - tol) for p in p_prims):
+            parent_level = None
+        p_skips = [p for p in _seepw_prims(gsz, parent, geom, tol) if p["type"] == "skip"]
+        for p in p_skips:
+            ic_words.append(f"the parent's '{p['name']}' on {p['where']} is not in "
+                            f"XSLOPE's starting state (it is {p['why']})")
+        used = set()
+        for c in prims:
+            if c["type"] not in ("head", "flux", "exit", "none"):
+                continue
+            p = next((q for q in p_prims if q["gid"] == c["gid"]), None)
+            if p is None:
+                # A condition on an item the parent does not use (a point at the
+                # foot of a line, say) reads the parent's condition on the line or
+                # point that holds it.
+                fam = "flux" if c["type"] == "flux" else "head"
+                p = next((q for q in p_prims if q["type"] == fam
+                          and _seepw_covers(q["coords"], c["coords"], tol)), None)
+            if p is not None:
+                used.add(id(p))
+            if c["type"] == "none":
+                if p is not None and p["type"] != "flux":
+                    ic_words.append(f"'{p['name']}' on {p['where']} holds the parent's "
+                                    f"starting state, and this analysis takes it away")
+                elif p is not None:
+                    c.update(type="flux", value=_seepw_after_parent(
+                        _value_at_zero(p["value"]), 0.0), review=False)
+                continue
+            if p is not None and _seepw_same(p, c):
+                continue
+            if c["type"] == "head" and p is not None and p["type"] == "head":
+                if not (isinstance(c["value"], float)
+                        and _value_at_zero(p["value"]) == c["value"]):
+                    c["value"] = _seepw_after_parent(_value_at_zero(p["value"]),
+                                                     c["value"])
+            elif c["type"] == "exit" and p is not None and p["type"] == "head":
+                # The water held on this line until t = 0 leaves it: a reservoir that
+                # drops to the line's foot, whose nodes become a seepage face as the
+                # water uncovers them -- SEEP/W's seepage face from t = 0 on.
+                foot = min(y for _x, y in c["coords"])
+                c.update(type="head", kind="reservoir",
+                         value=_seepw_after_parent(_value_at_zero(p["value"]), foot))
+            elif c["type"] == "flux" and p is not None and p["type"] != "flux":
+                # The parent holds a head or a seepage face on this line, and this
+                # analysis a flux from t = 0: one XSLOPE boundary is one or the other,
+                # so the flux holds from the start and the start is not the parent's.
+                ic_words.append(
+                    f"'{c['name']}' on {c['where']} is a flux from t = 0, where the "
+                    f"parent's '{p['name']}' holds "
+                    + ("a head" if p["type"] == "head" else "a seepage face")
+                    + " until then, which one XSLOPE boundary cannot state")
+            elif c["type"] == "flux":
+                before = _value_at_zero(p["value"]) if p is not None else 0.0
+                if before != _value_at_zero(c["value"]) or not isinstance(c["value"], float):
+                    c["value"] = _seepw_after_parent(before, c["value"])
+            elif p is None and c["type"] in ("head", "exit"):
+                # A head or seepage face the parent does not have: before t = 0 the
+                # line was no-flow. Where the parent's water table is one level, the
+                # steady solve at t = 0 is still that hydrostatic field when the line
+                # holds that level at t = 0, or when it lies above the water table and
+                # is no-flow until t = 0: a seepage face (no-flow while the ground is
+                # unsaturated), or a head held as a reservoir below the line until
+                # t = 0, which is the same head from then on if the water never falls
+                # below the line's top. Otherwise said.
+                foot = min(y for _x, y in c["coords"])
+                top = max(y for _x, y in c["coords"])
+                after = c.get("value")
+                lows = ([after] if isinstance(after, float) else
+                        [v for _t, v in (after or {}).get("anchors", [])])
+                exact = False
+                if parent_level is not None and c["type"] == "head" and \
+                        abs(_value_at_zero(after) - parent_level) <= tol:
+                    exact = True
+                elif parent_level is not None and foot >= parent_level - tol:
+                    if c["type"] == "exit":
+                        exact = True
+                    elif c.get("kind") != "reservoir" and lows and \
+                            min(lows) >= top - tol:
+                        c.update(kind="reservoir", value=_seepw_after_parent(
+                            foot - max(10 * tol, 1e-3 * (height or 1.0)), after))
+                        exact = True
+                if not exact:
+                    ic_words.append(f"'{c['name']}' on {c['where']} starts at t = 0, and "
+                                    f"the parent '{parent['name']}' has no condition there")
+            else:
+                ic_words.append(f"'{c['name']}' on {c['where']} changes at t = 0 from the "
+                                f"parent's {p['type']} condition in a way one XSLOPE "
+                                f"boundary cannot state")
+        for p in p_prims:
+            if id(p) in used:
+                continue
+            if p["type"] == "flux":
+                prims.append(dict(p, value=_seepw_after_parent(
+                    _value_at_zero(p["value"]), 0.0), review=False))
+            else:
+                ic_words.append(f"the parent's '{p['name']}' on {p['where']} ends at t = 0, "
+                                f"and XSLOPE's starting state does not have it")
+
+    # A starting water table XSLOPE's starting state can be: a level one, at the head
+    # every head boundary holds at t = 0, above no seepage face. With each flux held at
+    # zero until t = 0, the steady solve at t = 0 is then that hydrostatic field.
+    water_table = None
+    if transient and parent is None and initial == "InitialPiezoSurface":
+        water_table = _seepw_water_table_start(gsz, seep_analysis, prims, tol)
+        if water_table is not None:
+            for c in prims:
+                if c["type"] == "flux" and _value_at_zero(c["value"]) != 0.0:
+                    c["value"] = _seepw_after_parent(0.0, c["value"])
+
+    # Heads, fluxes and the seepage-face pieces.
+    heads, fluxes, exits = [], [], []
+    series, approx, sloping = {}, {}, []
+    skipped = []
+    names_by_anchors = {}
+
+    def bind(v, label):
+        if isinstance(v, float):
+            return v
+        key = tuple(v["anchors"])
+        if key in names_by_anchors:
+            return names_by_anchors[key]
+        base = v["name"] or label
+        nm, k = base, 2
+        while nm in series:
+            nm, k = f"{base} ({k})", k + 1
+        series[nm] = list(v["anchors"])
+        names_by_anchors[key] = nm
+        return nm
+
+    for c in prims:
+        if c.get("approx") is not None:
+            approx[c["approx"].get("name") or "function"] = len(c["approx"]["points"])
+        if c["type"] == "skip":
+            if c.get("sloping"):
+                sloping.append(c)
+            else:
+                skipped.append(c)
+            continue
+        if c["type"] == "head":
+            heads.append({"head": bind(c["value"], c["name"]), "coords": c["coords"],
+                          "kind": c["kind"], "_src": c})
+        elif c["type"] == "flux":
+            if len(c["coords"]) >= 2:
+                fluxes.append({"flux": bind(c["value"], c["name"]),
+                               "coords": c["coords"], "_src": c})
+            if c.get("review"):
+                exits.append(c)
+        elif c["type"] == "exit":
+            exits.append(c)
+
+    # The exit face: the seepage-face lines merged end to end, joined across a
+    # stretch every node of which a constant head holds (a head wins over the exit
+    # face at a shared node, so that changes nothing), every piece kept.
+    exit_pieces = _seepw_exit_face(exits, heads, domain_polygon, tol)
+    exit_coords = [pt for piece in exit_pieces for pt in piece]
+
+    # The series, at most six on the tseep sheet.
+    dropped_series = []
+    if len(series) > _TSEEP_MAX_SERIES:
+        keep = list(series)[:_TSEEP_MAX_SERIES]
+        dropped_series = list(series)[_TSEEP_MAX_SERIES:]
+        heads = [h for h in heads if not isinstance(h["head"], str) or h["head"] in keep]
+        fluxes = [f for f in fluxes if not isinstance(f["flux"], str) or f["flux"] in keep]
+        series = {k: series[k] for k in keep}
+
+    for h in heads + fluxes:
+        h.pop("_src", None)
+    # SEEP/W states a condition line by line (often edge by edge): same-value lines
+    # that meet end to end become one, the same condition in one seep bc table.
+    from .seep_import import join_boundaries
+    heads = join_boundaries(heads, "head", tol)
+    fluxes = join_boundaries(fluxes, "flux", tol)
+    from .seep import exit_face_value
+    seepage_bc = {"specified_heads": heads, "specified_fluxes": fluxes,
+                  "exit_face": exit_face_value(exit_pieces)}
+
+    # --- materials ------------------------------------------------------------------
+    seep_assign = gsz["contexts"].get(seep_analysis["id"], {})
+    unconfined = bool(exit_coords) or any(h["kind"] == "reservoir" for h in heads)
+    by_mat = {}
+    for region, mid in assign.items():
+        sm = seep_assign.get(region)
+        if sm is None or mid not in mat_index:
+            continue
+        by_mat.setdefault(mat_index[mid], []).append(sm)
+    # A thin zone standing for an interface takes the interface material's seepage
+    # properties; one standing for a barrier, or for an interface with no seepage
+    # model, those of the soil it lies in with a near-zero conductivity, set below.
+    thin = {i: m["_thin"] for i, m in enumerate(materials) if m.get("_thin")}
+    for i, th in thin.items():
+        if th["src"] is not None:
+            by_mat[i] = [th["src"]]
+    curves, held, shapes = [], [], []
+    for i, mat in enumerate(materials):
+        if i in thin and thin[i]["src"] is None:
+            continue
+        sms = by_mat.get(i) or []
+        if not sms:
+            notes.append((f"material '{mat['name']}' lies on no region of SEEP/W's "
+                          f"analysis '{name}', so it has no seepage properties. Set "
+                          f"them before running the seepage", True))
+            continue
+        if len(set(sms)) > 1:
+            names = ", ".join(f"'{gsz['materials'][m]['name']}'" for m in sorted(set(sms))
+                              if m in gsz["materials"])
+            notes.append((f"material '{mat['name']}' covers regions SEEP/W gives "
+                          f"different seepage materials ({names}); XSLOPE gives a "
+                          f"material one set of seepage properties, and it took the "
+                          f"first", True))
+        src = gsz["materials"].get(sms[0])
+        got = _seepw_hydraulics(src, gsz, gamma_water, height) if src else None
+        if got is None:
+            notes.append((f"material '{mat['name']}' has no seepage properties in "
+                          f"SEEP/W's analysis '{name}'. Set them before running the "
+                          f"seepage", True))
+            continue
+        fields, how, mnotes = got
+        if fields.get("unsat") is None:
+            fields.pop("unsat", None)
+            if unconfined and height:
+                # Saturated only: k is k_sat at every suction, and the only storage
+                # is the soil's compressibility. XSLOPE needs an unsaturated law on
+                # every material once water can leave through a seepage face, and
+                # its linear front with kr0 = 1 is k_sat throughout; over a band the
+                # model's height, with Sy = Ss x that height, its storage above the
+                # water table is Ss too.
+                fields.update(unsat="lf", kr0=1.0, h0=-height,
+                              Sy=(fields["Ss"] * height if fields.get("Ss") else None))
+                held.append(f"'{mat['name']}'")
+            else:
+                held.append(f"'{mat['name']}'")
+        else:
+            curves.append(f"'{mat['name']}' ({how})")
+            halves = _seepw_half_drained(src, gsz, gamma_water, fields) if transient \
+                else None
+            if halves:
+                shapes.append((mat["name"], *halves))
+        mat.update({k: v for k, v in fields.items()})
+        notes.extend(mnotes)
+        if transient and not fields.get("Ss"):
+            notes.append((f"material '{mat['name']}' has no compressibility (m_v) in "
+                          f"SEEP/W, so it has no specific storage Ss here, and a "
+                          f"transient run needs one. Set Ss before running the "
+                          f"seepage", True))
+
+    ks = [k for i, m in enumerate(materials) if i not in thin
+          for k in (m.get("k1"), m.get("k2")) if k is not None and k > 0]
+    for i, th in thin.items():
+        mat = materials[i]
+        if th["src"] is None:
+            base = materials[th["base"]]
+            mat.update({k: base.get(k) for k in _HYD_KEYS})
+            k_null = THIN_ZONE_K_FRAC * min(ks) if ks else None
+            mat.update(k1=k_null, k2=k_null)
+        mat.pop("_thin", None)
+
+    # --- the time schedule ---------------------------------------------------------
+    tseep = None
+    if transient:
+        times, cols = series_table(series)
+        duration = seep_analysis.get("duration")
+        saved = [t - start for t in seep_analysis.get("times") or [] if t - start > 0.0]
+        if not duration:
+            duration = saved[-1] if saved else None
+        tseep = {"times": times, "series": cols, "duration": duration,
+                 "save_interval": None,
+                 "save_times": sorted({float(t) for t in saved
+                                       if duration is None or t <= duration + 1e-9}),
+                 "stage_1": None, "stage_2": None,
+                 "stability_time": stability_time}
+    elif series:
+        # A steady analysis reads a function at t = 0: so does XSLOPE's steady solve.
+        times, cols = series_table(series)
+        tseep = None
+        for h in heads:
+            if isinstance(h["head"], str):
+                h["head"] = _value_at_zero({"anchors": series[h["head"]]})
+        for f in fluxes:
+            if isinstance(f["flux"], str):
+                f["flux"] = _value_at_zero({"anchors": series[f["flux"]]})
+
+    # --- notes ------------------------------------------------------------------
+    n_series = sum(isinstance(h["head"], str) for h in heads)
+    n_fseries = sum(isinstance(f["flux"], str) for f in fluxes)
+    what = []
+    if heads:
+        what.append(f"{len(heads)} head boundar{'y' if len(heads) == 1 else 'ies'}"
+                    + (f" ({n_series} following a time series)" if n_series else ""))
+    if fluxes:
+        what.append(f"{len(fluxes)} flux boundar{'y' if len(fluxes) == 1 else 'ies'}"
+                    + (f" ({n_fseries} following a time series)" if n_fseries else ""))
+    if exit_coords:
+        what.append((f"{len(exit_pieces)} exit faces" if len(exit_pieces) > 1
+                     else "an exit face") + " (SEEP/W's potential seepage face)")
+    summary = (f"SEEP/W's {'transient' if transient else 'steady-state'} analysis "
+               f"'{name}' came across as an XSLOPE seepage model: "
+               + (", ".join(what[:-1]) + " and " + what[-1] if len(what) > 1 else
+                  (what[0] if what else "no boundary conditions"))
+               + ", on the lines, points and regions SEEP/W holds them on, and each "
+                 "material's conductivity"
+               + (" and storage" if transient else "")
+               + ". The rest of the boundary is no-flow, as in SEEP/W. Conductivity is "
+                 "in length per second, as GeoStudio stores it, so the model's Time "
+                 "unit is sec")
+    if curves:
+        notes.append((f"unsaturated curves: {'; '.join(curves)}", False))
+    if shapes:
+        notes.append(("XSLOPE's storage above the water table follows each material's "
+                      "unsaturated curve, fitted to its conductivity function, and takes "
+                      "only the specific yield Sy from SEEP/W's water-content function, "
+                      "whose shape does not come across: "
+                      + "; ".join(f"'{nm}' gives up half its Sy by a suction head of "
+                                  f"{ours:.3g} here and {theirs:.3g} in SEEP/W's function"
+                                  for nm, ours, theirs in shapes),
+                      any(max(o / t, t / o) > 1.25 for _nm, o, t in shapes)))
+    if held:
+        notes.append((f"material(s) {', '.join(held)} are saturated-only in SEEP/W: k is "
+                      f"the saturated conductivity at every suction"
+                      + (", which XSLOPE states as a linear front with kr0 = 1, and the "
+                         "only storage is the soil's compressibility" if unconfined else
+                         ", which XSLOPE does by leaving the unsaturated cells blank")
+                      , False))
+    if any(h["kind"] == "reservoir" for h in heads):
+        notes.append(("SEEP/W reviews the nodes above the water on a head boundary as a "
+                      "potential seepage face. Such a boundary imported as a reservoir: "
+                      "held where submerged, a seepage face once the water has left it, "
+                      "and no-flow where the water never reached", False))
+    if any(f.get("review") for f in prims if f["type"] == "flux"):
+        notes.append(("SEEP/W reviews its infiltration boundary as a potential seepage "
+                      "face, so water that cannot soak in runs off. That line is also "
+                      "XSLOPE's exit face, which lets water out where the pressure "
+                      "would rise above zero, the same review", False))
+    if approx:
+        notes.append(("SEEP/W draws "
+                      + ", ".join(f"'{k}' ({v} points)" for k, v in approx.items())
+                      + " as a smooth spline through its points; XSLOPE's tseep series "
+                        "runs straight between the same points", False))
+    for c in skipped:
+        notes.append((f"'{c['name']}' on {c['where']} is {c['why']}. XSLOPE's seepage "
+                      f"has no such boundary, so it was NOT imported and that part of "
+                      f"the boundary is no-flow", True))
+    for c in sloping:
+        notes.append((f"'{c['name']}' on {c['where']} is {c['why']}. One XSLOPE head "
+                      f"boundary holds one total head, so it was NOT imported and that "
+                      f"part of the boundary is no-flow; where SEEP/W holds the water "
+                      f"pressure there, XSLOPE's pore pressure is different", True))
+    if dropped_series:
+        notes.append((f"SEEP/W's analysis uses {len(series) + len(dropped_series)} time "
+                      f"functions, and the tseep sheet holds {_TSEEP_MAX_SERIES} series; "
+                      f"the boundaries following {', '.join(repr(d) for d in dropped_series)} "
+                      f"were NOT imported", True))
+    tags = gsz.get("context_tags", {}).get(seep_analysis["id"], {})
+    if tags.get("GeometryUsesWaterIBs") and not thin:
+        notes.append((f"SEEP/W's analysis has {tags['GeometryUsesWaterIBs']} impervious "
+                      f"barrier(s) inside the model. XSLOPE's seepage has no internal "
+                      f"barrier, so water passes there; they were NOT imported", True))
+    if (tags.get("CWLineSideUsesMaterials") or tags.get("CCWLineSideUsesMaterials")) \
+            and not thin:
+        n = (tags.get("CWLineSideUsesMaterials", 0)
+             + tags.get("CCWLineSideUsesMaterials", 0))
+        notes.append((f"SEEP/W puts interface materials on {n} side(s) of lines (thin "
+                      f"layers of their own conductivity along them). XSLOPE has no "
+                      f"interface material in its seepage, so they were NOT imported", True))
+    phys = seep_analysis.get("physics") or {}
+    coupled = [k[:-len("Transfer")].lower() for k, v in phys.items()
+               if k != "WaterTransfer" and str(v).lower() == "true"]
+    if coupled:
+        notes.append((f"SEEP/W solves this analysis coupled with {' and '.join(coupled)} "
+                      f"transfer. XSLOPE's seepage is water flow alone", True))
+    if transient:
+        ic_words.extend(_seepw_initial_words(gsz, seep_analysis, materials_used=by_mat,
+                                             gamma_water=gamma_water,
+                                             water_table=water_table))
+        if water_table is not None:
+            notes.append((f"SEEP/W starts this transient analysis from a water table at "
+                          f"elevation {water_table:g}, hydrostatic below it and above it. "
+                          f"XSLOPE starts a transient run from the steady solve of its "
+                          f"boundary conditions at t = 0; each flux is held at zero until "
+                          f"then, so that steady state is the same water table", False))
+        if parent is not None and not ic_words:
+            notes.append((f"SEEP/W starts this transient analysis from its steady-state "
+                          f"parent '{parent['name']}'. Each boundary that changes at "
+                          f"t = 0 follows a series that holds the parent's value until "
+                          f"then, so XSLOPE's starting steady solve is the parent's", False))
+        elif parent is not None or ic_words:
+            notes.append(("SEEP/W's starting pore pressures are not XSLOPE's: XSLOPE "
+                          "starts a transient run from the steady solve of its boundary "
+                          "conditions at t = 0"
+                          + (f", which holds the parent '{parent['name']}' boundaries "
+                             f"until then" if parent is not None else "")
+                          + ", and " + "; ".join(ic_words), True))
+        dur = tseep["duration"]
+        chain = by_id.get(seep_analysis.get("parent"))
+        if chain is not None and (chain.get("method") or "") != "Transient":
+            chain = None
+        notes.append(("SEEP/W's time schedule came across on the tseep sheet: the run "
+                      + (f"lasts {dur:g} sec" if dur else "has no duration in the file")
+                      + f" and saves a frame at each of SEEP/W's "
+                        f"{len(tseep['save_times'])} saved times"
+                      + (f"; the stability analysis reads t = {stability_time:g}"
+                         if stability_time is not None else "")
+                      + ". XSLOPE chooses its own time steps"
+                      + (f". SEEP/W starts this analysis at t = {start:g} on its clock"
+                         + (f", where its parent '{chain['name']}' ends"
+                            if chain is not None else "")
+                         + f"; XSLOPE's run starts at t = 0, so every time here, and in "
+                           f"the boundary functions, is counted from {start:g}"
+                         if start else ""), False))
+        if stability_time is not None and dur and stability_time > dur * (1 + 1e-9):
+            notes.append((f"the stability analysis reads t = {stability_time:g}, past the "
+                          f"end of the run at {dur:g}, which XSLOPE's run never reaches. "
+                          f"Set the tseep sheet's stability time to an instant of the run",
+                          True))
+    if not heads and not exit_coords:
+        notes.append(("no boundary condition of SEEP/W's analysis could be stated as an "
+                      "XSLOPE head or exit face, so the seepage model has no fixed head. "
+                      "Add one on the seep bc sheet before running the seepage", True))
+    return {"seepage_bc": seepage_bc, "tseep": tseep, "time_unit": SEEPW_TIME_UNIT,
+            "notes": notes, "sloping": sloping, "summary": summary,
+            "transient": transient}
+
+
+def _seepw_water_table_start(gsz, seep_analysis, prims, tol):
+    """The elevation of SEEP/W's starting water table where XSLOPE's steady start,
+    with the fluxes held off, is the same hydrostatic field; else None. That needs one
+    level water table, at least one head boundary, every head boundary holding the
+    table's elevation at t = 0, and every seepage face (and reviewed infiltration
+    line) at or above it, so that no water leaves before the run starts."""
+    w = gsz["water"].get(seep_analysis["id"], {})
+    lines = [ln for ln in w.get("initial_piezo") or [] if ln]
+    if len(lines) != 1:
+        return None
+    ys = [y for _x, y in lines[0]]
+    level = ys[0]
+    if max(ys) - min(ys) > tol:
+        return None
+    heads = [c for c in prims if c["type"] == "head"]
+    if not heads:
+        return None
+    for c in heads:
+        v = _value_at_zero(c["value"])
+        if v is None or abs(v - level) > tol:
+            return None
+    for c in prims:
+        if c["type"] == "exit" or (c["type"] == "flux" and c.get("review")):
+            if min(y for _x, y in c["coords"]) < level - tol:
+                return None
+    return level
+
+
+def _seepw_initial_words(gsz, seep_analysis, materials_used, gamma_water,
+                         water_table=None):
+    """How SEEP/W sets the starting pore pressures of a transient analysis with no
+    steady parent to start from, in words, where XSLOPE's starting state differs: a
+    water table (with ``water_table``, the one XSLOPE starts from too, only a cap on
+    the suction above it differs), or initial pressures on its materials."""
+    words = []
+    w = gsz["water"].get(seep_analysis["id"], {})
+    caps = [c for c in w.get("initial_caps") or [] if c]
+    if water_table is not None:
+        if caps:
+            words.append(f"SEEP/W caps the suction above its starting water table at "
+                         f"{caps[0]:g}, which XSLOPE's hydrostatic start does not, so "
+                         f"XSLOPE's slope starts drier wherever it is more than "
+                         f"{caps[0] / gamma_water:.3g} above the water table. Water "
+                         f"entering at the surface wets a drier slope more slowly, so "
+                         f"while it wets XSLOPE's factor of safety can come out higher "
+                         f"than SEEP/W's. A small inflow on the ground surface at "
+                         f"t = 0, such as the long-term average infiltration, gives a "
+                         f"wetter start, as SEEP/W's own documentation recommends")
+    elif (w.get("initial") or "") == "InitialPiezoSurface":
+        lines = [ln for ln in w.get("initial_piezo") or [] if ln]
+        where = ("; ".join(" to ".join(f"({x:.4g}, {y:.4g})" for x, y in (ln[0], ln[-1]))
+                           for ln in lines) if lines else "")
+        words.append(f"SEEP/W starts it from a water table"
+                     + (f" ({where})" if where else "")
+                     + ", hydrostatic below it with suction above")
+    mids = {m for ms in materials_used.values() for m in ms}
+    init = []
+    for mid in sorted(mids):
+        h = (gsz["materials"].get(mid) or {}).get("hydraulic") or {}
+        if (h.get("UseInitPWP") or "").lower() == "true" and h.get("InitPWP"):
+            init.append(f"'{gsz['materials'][mid]['name']}' at {float(h['InitPWP']):g}")
+    if init:
+        words.append(f"SEEP/W starts material(s) {', '.join(init)} at a set pore-water "
+                     f"pressure")
+    return words
+
+
+def _seepw_step_time(seepw, step):
+    """Time step ``step`` (its number, as a result folder or SLOPE/W's water option
+    names it) of a transient SEEP/W run, counted from the start of the run, where
+    XSLOPE's run starts; None where the run has no such step."""
+    st = seepw.get("step_times") or {}
+    try:
+        k = int(str(step).strip())
+    except ValueError:
+        return None
+    if k not in st:
+        return None
+    return float(st[k] - (seepw.get("start") or 0.0))
+
+
+def _seepw_stability_time(gsz, analysis, seepw, seep, caveats):
+    """The instant of a transient SEEP/W run a stability analysis reads, counted from
+    the start of the run.
+
+    Solved, it is the step whose field was imported. A result folder is named by the
+    number of a time step of the analysis that holds it: its own time step's elapsed
+    time where it has one; else the SEEP/W step its water option names (SLOPE/W's
+    'initial' factor of safety on a transient run keeps a single step with no time,
+    on SEEP/W's step 0); else, for an analysis that keeps no time steps of its own,
+    SEEP/W's step of that number. Unsolved, it is the step the water option names
+    (its path's last field: a step number, '(last)' or '(all)')."""
+    if (seepw.get("method") or "") != "Transient":
+        return None
+    path = gsz["water"].get(analysis["id"], {}).get("path") or ""
+    last = path.rsplit(";", 1)[-1].strip()
+    if seep:
+        chosen = str(seep[2]).strip()
+        k = int(chosen) if chosen.isdigit() else None
+        own = analysis.get("step_times") or {}
+        if k is not None and k > 0 and k in own and analysis.get("has_time_increments"):
+            return float(own[k] - (seepw.get("start") or 0.0))
+        if analysis["id"] != seepw["id"] and last.isdigit():
+            return _seepw_step_time(seepw, last)
+        return 0.0 if k == 0 else _seepw_step_time(seepw, k) if k is not None else None
+    if analysis["id"] == seepw["id"]:
+        return None
+    if last.isdigit() and _seepw_step_time(seepw, last) is not None:
+        return _seepw_step_time(seepw, last)
+    if last == "(last)":
+        st = seepw.get("step_times") or {}
+        return seepw.get("duration") or (_seepw_step_time(seepw, max(st)) if st else None)
+    caveats.append(
+        f"SLOPE/W solves this stability analysis at every saved time of SEEP/W's "
+        f"transient analysis '{seepw['name']}'. An XSLOPE stability analysis reads one "
+        f"instant, the tseep sheet's stability time, which was left blank: it reads "
+        f"the end of the run. Set the instant you want to compare")
+    return None
+
+
+#: The conductivity of a thin zone that stands for an impervious barrier, or for an
+#: interface SEEP/W gives a material with no seepage model (SEEP/W leaves those
+#: elements out, so no water crosses them), as a fraction of the lowest conductivity
+#: in the model.
+THIN_ZONE_K_FRAC = 1e-6
+#: The thickness of a barrier's thin zone, which SEEP/W draws with none, as a fraction
+#: of the larger dimension of the model.
+THIN_ZONE_BARRIER_FRAC = 2e-3
+#: An XSLOPE material's seepage fields. A thin zone takes these from its interface
+#: material (or a near-zero conductivity), and every other field from the soil it lies in.
+_HYD_KEYS = ("k1", "k2", "alpha", "unsat", "kr0", "h0", "vg_a", "vg_n", "vg_l", "Ss",
+             "Sy")
+
+
+def _seepw_null(src):
+    """True for a SEEP/W material with no seepage model, whose elements SEEP/W leaves
+    out of the solve, so that no water crosses them."""
+    if src is None:
+        return True
+    model = (src.get("seep_model") or "").strip().lower()
+    return model in ("", "none") and not (src.get("hydraulic") or {})
+
+
+def _seepw_thin_zones(gsz, seepw, geom, polygons, materials):
+    """SEEP/W's impervious barriers and interface materials as thin zones (Norm 898b).
+
+    An interface material on a side of a line becomes a strip along that side, as
+    thick as SEEP/W meshes it there (the line's MeshThickness on that side), with the
+    interface material's seepage properties; one with no seepage model, whose
+    elements SEEP/W leaves out, has a conductivity THIN_ZONE_K_FRAC of the lowest in
+    the model. A barrier, which SEEP/W draws with no thickness, becomes a strip
+    centered on its line, THIN_ZONE_BARRIER_FRAC of the model's larger dimension
+    thick, of that same near-zero conductivity. A strip is cut out of each zone it
+    crosses, and its part in that zone takes a material of its own: the zone's
+    material, strength and unit weight unchanged, with the strip's seepage properties.
+    Where an interface carries the same SEEP/W material as the region beside it, it
+    changes nothing and is not cut. A strip reaching into an earlier one leaves it as
+    it is.
+
+    The SEEP/W side convention: the clockwise side of a line is on the right going
+    from its first point to its second (SEEP/W's own mesh puts the elements of a
+    clockwise interface there). ``polygons`` and ``materials`` are changed in place;
+    each new material carries ``_thin = {'base': index, 'src': SEEP/W material ID or
+    None}`` until :func:`seepw_model` gives it its seepage properties. Returns the
+    notes, plain strings."""
+    from .rs2 import _hole_free_parts
+    aid = seepw["id"]
+    sides = (gsz.get("line_sides") or {}).get(aid) or {}
+    bars = (gsz.get("barriers") or {}).get(aid) or []
+    if not (sides.get("cw") or sides.get("ccw") or bars):
+        return []
+    pts, lines = geom["points"], geom["lines"]
+    thick = geom.get("line_thickness") or {}
+    seep_assign = gsz["contexts"].get(aid, {})
+    region_polys = {}
+    for rid in seep_assign:
+        ring = geom["regions"].get(rid)
+        if ring and all(i in pts for i in ring):
+            poly = Polygon([pts[i] for i in ring])
+            region_polys[rid] = poly if poly.is_valid else poly.buffer(0)
+    whole = unary_union([p["polygon"] for p in polygons])
+    x0, y0, x1, y1 = whole.bounds
+    t_bar = THIN_ZONE_BARRIER_FRAC * max(x1 - x0, y1 - y0)
+    tiny = 1e-9 * whole.area
+
+    def ends(lid):
+        ab = lines.get(lid)
+        if ab is None or ab[0] not in pts or ab[1] not in pts:
+            return None
+        (ax, ay), (bx, by) = pts[ab[0]], pts[ab[1]]
+        length = math.hypot(bx - ax, by - ay)
+        if length <= 0.0:
+            return None
+        # The unit normal toward the line's clockwise (right-hand) side.
+        return (ax, ay), (bx, by), ((by - ay) / length, -(bx - ax) / length)
+
+    strips = []   # (strip, seepage source or None, what, line ID, SEEP/W material, t)
+    for lid in bars:
+        e = ends(lid)
+        if e is None:
+            continue
+        (ax, ay), (bx, by), (nx, ny) = e
+        h = 0.5 * t_bar
+        strips.append((Polygon([(ax - nx * h, ay - ny * h), (bx - nx * h, by - ny * h),
+                                (bx + nx * h, by + ny * h), (ax + nx * h, ay + ny * h)]),
+                       None, "barrier", lid, None, t_bar))
+    for k, side in enumerate(("cw", "ccw")):
+        for lid, mid in sorted((sides.get(side) or {}).items()):
+            e = ends(lid)
+            t = (thick.get(lid) or (None, None))[k]
+            if e is None or not t or t <= 0.0:
+                continue
+            (ax, ay), (bx, by), (nx, ny) = e
+            sgn = 1.0 if side == "cw" else -1.0
+            src = gsz["materials"].get(mid)
+            null = _seepw_null(src)
+            strips.append((Polygon([(ax, ay), (bx, by), (bx + sgn * nx * t, by + sgn * ny * t),
+                                    (ax + sgn * nx * t, ay + sgn * ny * t)]),
+                           None if null else mid, "null" if null else "interface", lid,
+                           mid, t))
+
+    new_mats, made = {}, {}
+    for strip, src, what, lid, mid, t in strips:
+        out, hit = [], False
+        for entry in polygons:
+            poly = entry["polygon"]
+            inter = poly.intersection(strip) if poly.intersects(strip) else None
+            if inter is None or inter.area <= tiny or \
+                    materials[entry["mat_id"]].get("_thin") is not None:
+                out.append(entry)
+                continue
+            if src is not None:
+                rp = inter.representative_point()
+                rid = next((r for r, rpoly in region_polys.items() if rpoly.covers(rp)),
+                           None)
+                if rid is not None and seep_assign.get(rid) == src:
+                    out.append(entry)
+                    continue
+            base = entry["mat_id"]
+            key = (base, src, what == "barrier")
+            if key not in new_mats:
+                m = dict(materials[base])
+                label = ("barrier" if what == "barrier" else
+                         (gsz["materials"].get(mid) or {}).get("name") or "interface")
+                m["name"] = f"{materials[base]['name']} ({label})"
+                m["_thin"] = {"base": base, "src": src}
+                materials.append(m)
+                new_mats[key] = len(materials) - 1
+            for part in _hole_free_parts(poly.difference(strip)):
+                if part.area > tiny:
+                    out.append(dict(entry, polygon=Polygon(part.exterior.coords)))
+            for part in _hole_free_parts(inter):
+                if part.area > tiny:
+                    out.append(dict(entry, polygon=Polygon(part.exterior.coords),
+                                    mat_id=new_mats[key]))
+            hit = True
+        polygons[:] = out
+        if hit:
+            entry = made.setdefault((what, mid), {"lines": set(), "sides": 0, "t": set()})
+            entry["lines"].add(lid)
+            entry["sides"] += 1
+            entry["t"].add(float(f"{t:.6g}"))
+
+    notes = []
+    for (what, mid), e in sorted(made.items(), key=lambda kv: (kv[0][0], kv[0][1] or 0)):
+        n = len(e["lines"])
+        if what == "barrier":
+            notes.append(
+                f"SEEP/W's impervious barrier on {n} line(s) came across as a thin zone "
+                f"{t_bar:.3g} thick centered on each line, with a conductivity a "
+                f"millionth of the lowest in the model. Each part of it keeps the "
+                f"strength and unit weight of the soil it lies in, under a material of "
+                f"its own named '(barrier)'")
+            continue
+        name = (gsz["materials"].get(mid) or {}).get("name") or f"material {mid}"
+        ts = ", ".join(f"{t:g}" for t in sorted(e["t"]))
+        if what == "null":
+            notes.append(
+                f"SEEP/W's interface material '{name}' on {e['sides']} side(s) of {n} "
+                f"line(s) has no seepage model, so SEEP/W leaves its elements out and no "
+                f"water crosses them. It came across as thin zones as thick as SEEP/W "
+                f"meshes it ({ts}), with a conductivity a millionth of the lowest in the "
+                f"model, each keeping the strength and unit weight of the soil beside it")
+        else:
+            notes.append(
+                f"SEEP/W's interface material '{name}' on {e['sides']} side(s) of {n} "
+                f"line(s) came across as thin zones as thick as SEEP/W meshes it ({ts}), "
+                f"with its own seepage properties, each keeping the strength and unit "
+                f"weight of the soil beside it")
+    return notes
+
+
+def _seepw_import(gsz, analysis, seepw, geom, assign, mat_index, materials,
+                  domain_polygon, gamma_water, seep, step, caveats, thin_zones=False):
+    """SEEP/W's seepage model for an import, and what the import says about it:
+    ``(model, attach)``, or ``(None, None)`` where it cannot be built.
+
+    ``attach(slope_data)`` puts the model on (seep bc, tseep, Time unit); the
+    reservoir then derives from its head boundaries, also where the file holds
+    SEEP/W's solved field (``seep``), which stays the pore pressure until the
+    seepage is re-run (Norm 894b). Each note
+    the model raises is loud where XSLOPE's own solve is the pore pressure the
+    stability analysis reads (no solved field), plain where it is not."""
+    direct = analysis["id"] == seepw["id"]
+    solved = bool(seep)
+    if not direct and seepw.get("geometry_id") != analysis.get("geometry_id"):
+        caveats.append(
+            f"SEEP/W's analysis '{seepw['name']}' is drawn on another geometry than "
+            f"this one, so its seepage model was not brought across")
+        model = None
+    else:
+        st = _seepw_stability_time(gsz, analysis, seepw, seep, caveats)
+        try:
+            model = seepw_model(gsz, seepw, geom, assign, mat_index, materials,
+                                domain_polygon, gamma_water, stability_time=st)
+        except Exception as exc:          # a malformed boundary or function
+            caveats.append(f"SEEP/W's seepage model could not be brought across ({exc})")
+            model = None
+    if model is None:
+        if not solved and not direct:
+            for mat in materials:
+                mat["u"] = "none"
+            caveats.append(
+                "THE FACTOR OF SAFETY WILL BE WRONG: this analysis takes its water from "
+                "a parent SEEP/W analysis, but the file was saved UNSOLVED, so it holds "
+                "no pore-pressure field to import. The soil and geometry are right; the "
+                "water is simply absent. Solve the file in GeoStudio and re-import, or "
+                "set a piezo line, before you trust any number this model produces")
+        return None, None
+    if not solved:
+        for mat in materials:
+            mat["u"] = "seep"
+    transient = model["transient"]
+    if solved and not direct:
+        tail = (" SLOPE/W's stability analysis reads SEEP/W's solved pore pressures, "
+                "imported above, and so does XSLOPE's until you run the seepage "
+                "analysis, which replaces them with XSLOPE's own solution of this model")
+    elif solved:
+        tail = (" SEEP/W's own solved pore pressures came across too (above); running "
+                "the seepage analysis replaces them with XSLOPE's own solution")
+    else:
+        tail = (" The file was saved unsolved, so it holds no pore pressures: build a "
+                "mesh and run the " + ("transient " if transient else "")
+                + "seepage analysis, and " + ("a" if direct else "the")
+                + " stability analysis reads XSLOPE's pore pressures (u = 'seep')")
+    caveats.append(model["summary"] + "." + tail)
+    for text, affects in model["notes"]:
+        caveats.append(f"THE FACTOR OF SAFETY MAY BE WRONG: {text}"
+                       if affects and not solved and not direct else text)
+    tags = gsz.get("context_tags", {}).get(seepw["id"], {})
+    if solved and (tags.get("GeometryUsesWaterIBs") or tags.get("CWLineSideUsesMaterials")
+                   or tags.get("CCWLineSideUsesMaterials")):
+        from .seep_import import boundary_tolerance
+        cuts = _mesh_cuts(seep[0], domain_polygon, boundary_tolerance(domain_polygon))
+        if cuts:
+            caveats.append(
+                f"the mesh SEEP/W solved on, which came across with its field, is cut "
+                f"inside the model along {cuts} element edge(s), where SEEP/W splits it "
+                f"at an impervious barrier or an interface with no material. A seepage "
+                f"run on that mesh keeps those cuts"
+                + ("; a mesh XSLOPE builds carries the thin zones that stand for them"
+                   if thin_zones else "; a mesh XSLOPE builds does not"))
+
+    def attach(slope_data):
+        slope_data["seepage_bc"] = model["seepage_bc"]
+        slope_data["time_unit"] = model["time_unit"]
+        if model["tseep"]:
+            slope_data["tseep"] = model["tseep"]
+            # SEEP/W's field is the pore pressure at one instant of its run; the
+            # water standing against the slope is read off the head boundaries at
+            # that same instant, as for a frame of XSLOPE's own transient run.
+            st = model["tseep"].get("stability_time")
+            if solved and st is not None and slope_data.get("seep_u") is not None:
+                slope_data["seep_u_time"] = float(st)
+
+    return model, attach
+
+
+def _mesh_cuts(mesh, domain_polygon, tol):
+    """The number of element edges inside the model that only one element uses: a
+    cut in the mesh, such as GeoStudio makes along an impervious barrier by giving
+    each side its own nodes. Edges on the model's boundary (its outline, and the
+    edges of any opening in it) are not counted."""
+    count = {}
+    for e, k in zip(mesh["elements"], mesh["element_types"]):
+        corners = [int(i) for i in e[:3 if int(k) in (3, 6) else 4]]
+        for a, b in zip(corners, corners[1:] + corners[:1]):
+            key = (min(a, b), max(a, b))
+            count[key] = count.get(key, 0) + 1
+    edge = domain_polygon.boundary
+    nodes = mesh["nodes"]
+    n = 0
+    for (a, b), c in count.items():
+        if c != 1:
+            continue
+        mid = Point((nodes[a][0] + nodes[b][0]) / 2.0, (nodes[a][1] + nodes[b][1]) / 2.0)
+        if edge.distance(mid) > tol:
+            n += 1
+    return n
+
+
+def _seepw_exit_face(exits, heads, domain_polygon, tol):
+    """SEEP/W's seepage-face lines and points as XSLOPE's exit faces.
+
+    Lines that meet end to end are one exit face. Exit faces on the model's outer
+    boundary are joined across a stretch of boundary that constant heads hold
+    throughout (the head takes precedence at a shared node, so the join changes
+    nothing), using :func:`xslope.seep_import.exit_faces_from_runs`. A seepage face
+    at a single point (a lysimeter's outlet) is an exit face of one point. Every one
+    comes across, each its own table on the seep bc sheet."""
+    from shapely.ops import linemerge as _linemerge
+    from .seep_import import boundary_line, edge_runs, exit_faces_from_runs
+    segs = [tuple(map(tuple, c["coords"])) for c in exits
+            if c.get("coords") and len(c["coords"]) >= 2]
+    points = [tuple(c["coords"][0]) for c in exits
+              if c.get("coords") and len(c["coords"]) == 1]
+    if not segs and not points:
+        return []
+    ring = boundary_line(domain_polygon)
+    pieces = []
+    if segs and all(ring.distance(Point(p)) <= tol for s in segs for p in s):
+        held = [h["coords"] for h in heads
+                if not isinstance(h["head"], str) and h["kind"] == "head"
+                and len(h["coords"]) >= 2]
+        held_geom = (unary_union([LineString(c) for c in held]).buffer(tol)
+                     if held else None)
+        runs = edge_runs(ring, [(a, b, "exit") for a, b in
+                                ((s[0], s[-1]) for s in segs)])
+
+        def gap_is_held(s0, s1):
+            from .seep_import import _along
+            length = ring.length
+            if (s1 - s0) % length <= tol:
+                return True
+            if held_geom is None:
+                return False
+            stretch = LineString(_along(ring, s0, s1))
+            return held_geom.contains(stretch)
+
+        pieces = [[tuple(p) for p in c]
+                  for c in exit_faces_from_runs(ring, runs, gap_is_held)]
+    elif segs:
+        merged = _linemerge(MultiLineString([list(s) for s in segs]))
+        pieces = [[tuple(p) for p in g.coords] for g in getattr(merged, "geoms", [merged])]
+    lines = [LineString(c) for c in pieces if len(c) >= 2]
+    for pt in points:
+        if not any(ln.distance(Point(pt)) <= tol for ln in lines):
+            pieces.append([pt])
+    return sorted(pieces, key=lambda c: ring.project(Point(c[0])))
+
+
+# --------------------------------------------------------------------------------------
 # SEEP/W: the pore-pressure field a parent seepage analysis computed.
 #
 # A stability analysis whose water option is "Parent" takes its pore pressure from a
@@ -4932,7 +6613,7 @@ def _read_ply(raw):
     return out
 
 
-def gsz_mesh(gsz, analysis_name, polygons=None):
+def gsz_mesh(gsz, analysis_name, polygons=None, regions=None):
     """The finite element mesh an analysis was solved on, in xslope's mesh form.
 
     Returns ``{'nodes': (N,2), 'elements': (M,8), 'element_types': (M,),
@@ -4947,6 +6628,12 @@ def gsz_mesh(gsz, analysis_name, polygons=None):
     A GeoStudio mesh block also holds the *line* and *point* entities that mark region
     edges and vertices. Those are not domain elements and are dropped; taking them for
     elements would leave degenerate zero-area cells that no point ever falls inside.
+
+    ``regions``, where given, are the geometry's regions that hold a material in the
+    analysis. Each element records the region it meshes (its PLY ``owner``), and the
+    elements of a region the analysis leaves empty (a void, such as the wall of
+    SEEP/W's lysimeter pan) are dropped, since they hold no soil; their nodes stay, for
+    :func:`read_gsz_seep` to cut with the field.
     """
     zf = gsz["zip"]
     folder = _result_folder(gsz, analysis_name)
@@ -4967,14 +6654,22 @@ def gsz_mesh(gsz, analysis_name, polygons=None):
 
     nodes = np.array([[r["x"], r["y"]] for r in ply["node"]], dtype=float)
 
+    domain = [r for r in ply["element"]
+              if r.get("shape_kind") not in (0, 1) and len(r.get("id") or []) >= 3]
+    an = next((a for a in gsz.get("analyses") or [] if a["name"] == analysis_name), {})
+    geom = (gsz.get("geometries") or {}).get(an.get("geometry_id")) or \
+        {"regions": gsz.get("regions") or {}}
+    known = set(geom.get("regions") or {})
+    if regions is not None and known and \
+            all(r.get("owner") in known for r in domain):
+        domain = [r for r in domain if r.get("owner") in regions]
+
     rows, sizes, odd = [], [], set()
-    for r in ply["element"]:
+    for r in domain:
         ids = r.get("id") or []
         # shape_kind is 0 for a point, 1 for a line, 2 for a triangle and 3 for a
         # quadrilateral. A quadratic mesh's lines have three nodes, so the node count
-        # alone would take them for triangles of zero area.
-        if r.get("shape_kind") in (0, 1) or len(ids) < 3:
-            continue                       # a line or point entity, not a domain element
+        # alone would take them for triangles of zero area; they were left out above.
         if len(ids) not in _MESH_ELEMENT_SIZES:
             odd.add(len(ids))
             continue
@@ -5000,6 +6695,13 @@ def gsz_mesh(gsz, analysis_name, polygons=None):
 def _element_materials(nodes, elements, element_types, polygons):
     """Each element's material, 1-based, from the zone its centroid falls in.
 
+    A centroid on a zone's edge counts as in it (``covers``, not ``contains``): the
+    imported zones can share an edge where no material changes, and a centroid lying
+    exactly on it belongs to the zones on both sides. On SEEP/W's layered embankment
+    example, seams at x = 28.5, 35.5 and 54.5 pass through the centroids of 92 of its
+    elements in its interface strips; ``contains`` left them in no zone, so they took
+    clay rather than the layer material.
+
     element_materials is 1-based, and every element must have one: fem.py and seep.py
     index straight into it. An element whose centroid lands in no zone (the mesh edge
     rounding outside a polygon) falls back to the first material rather than 0, which
@@ -5012,7 +6714,7 @@ def _element_materials(nodes, elements, element_types, polygons):
             cy = float(np.mean(nodes[elem[:k], 1]))
             c = Point(cx, cy)
             for p in polygons:
-                if p["polygon"].contains(c):
+                if p["polygon"].covers(c):
                     mats[i] = p["mat_id"] + 1
                     break
     return mats
@@ -5031,13 +6733,26 @@ def gsz_seep_steps(gsz, analysis_name):
     if folder is None:
         return []
     prefix = (folder + "/").lower()
+    # A folder is named by its step's number, zero-padded to three digits and longer
+    # past 999, so the steps are put in order by number, not by name ('1000' after
+    # '995').
     steps = sorted({n[len(prefix):].split("/")[0]
                     for n in zf.namelist()
-                    if n.lower().startswith(prefix) and n.lower().endswith("/node.csv")})
-    times = next((a["times"] for a in gsz["analyses"] if a["name"] == analysis_name), [])
+                    if n.lower().startswith(prefix) and n.lower().endswith("/node.csv")},
+                   key=lambda s: (0, int(s), s) if s.isdigit() else (1, 0, s))
+    an = next((a for a in gsz["analyses"] if a["name"] == analysis_name), None) or {}
+    # A SLOPE/W analysis on a transient run that keeps no time steps of its own reads
+    # its parent's.
+    if not an.get("has_time_increments", True) and an.get("parent") is not None:
+        an = next((a for a in gsz["analyses"] if a["id"] == an["parent"]), None) or an
+    times = an.get("times") or []
+    by_num = an.get("step_times") or {}
     out = []
     for i, s in enumerate(steps):
-        out.append({"step": s, "time": times[i] if i < len(times) else None})
+        t = by_num.get(int(s)) if s.isdigit() and int(s) > 0 else None
+        if t is None:
+            t = times[i] if i < len(times) else None
+        out.append({"step": s, "time": t})
     return out
 
 
@@ -5061,7 +6776,9 @@ def read_gsz_seep(gsz, analysis_name, step=None, polygons=None):
         raise ValueError(f"'{analysis_name}' has no time step '{chosen}' "
                          f"(it has {', '.join(s['step'] for s in steps)})")
 
-    mesh = gsz_mesh(gsz, analysis_name, polygons)
+    an = next((a for a in gsz["analyses"] if a["name"] == analysis_name), None)
+    filled = set((gsz.get("contexts") or {}).get(an["id"], {})) if an else set()
+    mesh = gsz_mesh(gsz, analysis_name, polygons, regions=filled or None)
     if mesh is None:
         return None
 
@@ -5074,22 +6791,65 @@ def read_gsz_seep(gsz, analysis_name, step=None, polygons=None):
     text = zf.read(name).decode("utf-8-sig")
     rows = list(csv.DictReader(io.StringIO(text)))
     n = len(mesh["nodes"])
+    if len(rows) <= n:
+        mesh = _trim_to_field(mesh, rows)
+        n = len(mesh["nodes"])
+    renum = mesh.get("_renumber")
+    n_rows = len(rows) if renum is None else sum(
+        1 for row in rows if str(row.get("Node", "")).strip().isdigit()
+        and int(row["Node"]) - 1 in renum)
     # Guard the count BEFORE indexing: a field on a different mesh must fail with a clear
     # message, not an IndexError from u[i] when a stray row's node number runs past n.
-    if len(rows) != n:
+    if n_rows != n:
         raise ValueError(
             f"the pore-pressure field for '{analysis_name}' step {chosen} has "
             f"{len(rows)} values but the mesh has {n} nodes — they do not describe the "
             f"same problem, and interpolating one onto the other would invent pressures")
+    renum = mesh.pop("_renumber", None)
     u = np.zeros(n, dtype=float)
     for row in rows:
         try:
             i = int(row["Node"]) - 1                       # 1-based, as in the mesh
+            if renum is not None:
+                i = renum.get(i, -1)
             if 0 <= i < n:
                 u[i] = float(row["PoreWaterPressure"])
         except (KeyError, TypeError, ValueError):
             continue
     return mesh, u, chosen
+
+
+def _trim_to_field(mesh, rows):
+    """The mesh cut down to the elements a field covers.
+
+    A GeoStudio file keeps one mesh over every region of its geometry, and a SEEP/W
+    analysis that leaves a region out (a toe drain one of its analyses does not use,
+    say) solves, and writes rows for, the nodes of the regions it uses only. Each
+    element with a node the field has no row for belongs to a region the analysis
+    left out, and is dropped with any node no remaining element uses (also the nodes
+    inside a void, whose elements :func:`gsz_mesh` dropped). The mesh comes back with
+    a ``_renumber`` map from the file's node numbers (0-based) to the cut mesh's, or
+    unchanged when nothing is cut or a remaining element has a node with no row."""
+    have = set()
+    for row in rows:
+        try:
+            have.add(int(row["Node"]) - 1)
+        except (KeyError, TypeError, ValueError):
+            pass
+    elems, types = mesh["elements"], mesh["element_types"]
+    keep_e = [j for j, k in enumerate(types) if all(int(i) in have for i in elems[j, :k])]
+    used = sorted({int(i) for j in keep_e for i in elems[j, :types[j]]})
+    if not keep_e or not set(used) <= have or \
+            (len(keep_e) == len(types) and len(used) == len(mesh["nodes"])):
+        return mesh
+    new_of = {old: k for k, old in enumerate(used)}
+    elements = elems[keep_e].copy()
+    for j, k in enumerate(types[keep_e]):
+        elements[j, :k] = [new_of[int(i)] for i in elements[j, :k]]
+    return {"nodes": mesh["nodes"][used], "elements": elements,
+            "element_types": types[keep_e].copy(),
+            "element_materials": mesh["element_materials"][keep_e].copy(),
+            "_renumber": new_of}
 
 
 def seep_ponded_dload(ground_surface, mesh, u, gamma_water, n=200, offset=None):

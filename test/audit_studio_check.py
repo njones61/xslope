@@ -745,7 +745,7 @@ def test_seep_bc_blank_value_stays_blank():
         for row in range(n):              # visit every boundary: each one commits
             w.list.setCurrentRow(row)
         w.list.setCurrentRow(1)           # empty the filled head by hand
-        w.head_edit.setText("")
+        w.value_edit.setText("")
         w.list.setCurrentRow(n - 1)
         got = w.result()
         heads = [h["head"] for h in got["specified_heads"]]
@@ -756,8 +756,9 @@ def test_seep_bc_blank_value_stays_blank():
         out += _fail(_blank(heads[1]),
                      f"set {set_no}: a head emptied by hand saved as {heads[1]!r}, "
                      f"not blank")
-        w._add_head()
-        w._add_flux()
+        w._add_boundary()                 # a head to start with
+        w._add_boundary()
+        w.type_combo.setCurrentText("flux")
         w.list.setCurrentRow(w.list.count() - 1)
         got = w.result()
         out += _fail(_blank(got["specified_heads"][-1]["head"])

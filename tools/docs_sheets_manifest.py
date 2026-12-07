@@ -13,7 +13,7 @@ spare row/column of margin, and auto-extends the right edge so Excel-style overf
 (the option/help legends) renders complete. So ``rows`` is only needed where the row
 window must be pinned (the three ``mat`` views, kept row-aligned), and ``cols`` only
 where a horizontal *selection* is required — the multi-table sheets (show N tables,
-not all 15/6 slots), the ``seep bc`` split (skip the empty M:S slots), and the sheets
+not all 15/6 slots), the ``seep bc`` tables (the used ones and one empty), and the sheets
 whose real content stops before a block of hidden dropdown-list data (reinforce, piles).
 
 Each entry:
@@ -111,12 +111,13 @@ SHEETS = [
      "sheet": "piles", "cols": "A:T"},
     {"out": "sheet_lloads.png", "src": "docs/inputs/slope/xslope_nail_axial.xlsx",
      "sheet": "lloads", "rows": (1, 6)},
-    # exit face + three BC blocks (one flux, two head) + the BC-option legend;
-    # the two empty BC slots (M:S) are skipped so the legend is not pushed off-image.
+    # Template v29: ten typed boundary tables. Set 1 shows its four (two heads, a
+    # flux, an exit face) and the next, empty one; set 2 its three and the next. The
+    # rest of the ten are the same empty table repeated, so they are left off.
     {"out": "sheet_seepbc.png", "src": SEEPBC, "sheet": "seep bc",
-     "cols": "A:L,T:Z", "rows": (1, 9)},
+     "cols": "A:O", "rows": (1, 9)},
     {"out": "sheet_seepbc2.png", "src": SEEPBC, "sheet": "seep bc (2)",
-     "cols": "A:L,T:Z", "rows": (1, 9)},
+     "cols": "A:L", "rows": (1, 9)},
     # tseep (v18) — the transient-seepage time-series table (time axis in column B,
     # named series across C..) plus the run-controls block in columns I/J. Rendered
     # from a filled sample so the layout and an example drawdown series both read. The

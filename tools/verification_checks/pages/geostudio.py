@@ -35,7 +35,7 @@ CONFIG = PageConfig(
         ('−0.3', 'Clay fill, reinforced (imported'),
         ('−0.6', 'Sand fill, reinforced (imported'),
         # T04's worst mid-fill offset, a share of the 6.5 m pond head
-        ('+2.1', '2.1% at worst'),
+        ('+1.8', '1.8% at worst'),
     ],
 
     whitelist=[
@@ -99,11 +99,16 @@ CONFIG = PageConfig(
         ('benchmark=SEEPW-RDD-inst-ic', 3),
         # two of the instantaneous end state, (20, 5) and (35, 2),
         ('benchmark=SEEPW-RDD-inst-end', 2),
-        # two of the slow mid-drawdown frame, (20, 5) and (30, 3),
-        ('benchmark=SEEPW-RDD-slow-mid', 2),
+        # two of the slow mid-drawdown frame, (20, 5) and (30, 3); the counter
+        # also sees the other two, by coincidence: (25, 5) read as pressure
+        # head is 1.021, the instantaneous factor of safety at step 3, and
+        # (35, 2) at two decimals is 3.37, step 5's time in days,
+        ('benchmark=SEEPW-RDD-slow-mid', 4),
         # and none of the slow end state, which the section reports as the
-        # same drained state the instantaneous case ends at.
-        ('benchmark=SEEPW-RDD-slow-end', 0),
+        # same drained state the instantaneous case ends at; the counter sees
+        # one, by coincidence: (25, 5) is 3.808, SEEP/W's printed head at
+        # (20, 5) on the instantaneous end-state row.
+        ('benchmark=SEEPW-RDD-slow-end', 1),
     ],
 
     locked_value_re=None,

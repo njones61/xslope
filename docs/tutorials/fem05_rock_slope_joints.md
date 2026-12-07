@@ -405,7 +405,7 @@ Part 1: SSRM, the bracket from 1.0 to 2.0, tolerance 0.01, **Max iterations per
 trial** at 100,000, and the failure criterion on Hybrid. Press **Run**. It takes
 about two minutes and reports
 
-<!-- test: file=files/xslope_rock_toppling.xlsx, type=fem_ssrm, expected_fs=1.105, element_type=tri6, target_size=1.5, tolerance=0.01, f_min=1.0, f_max=2.0, criterion=hybrid, max_iter=100000, benchmark=FEM-5-topple-ssrm, expected_elements=402, expected_nodes=947 -->
+<!-- test: file=files/xslope_rock_toppling.xlsx, type=fem_ssrm, expected_fs=1.105, element_type=tri6, target_size=1.5, tolerance=0.01, f_min=1.0, f_max=2.0, criterion=hybrid, max_iter=100000, benchmark=FEM-5-topple-ssrm, expected_elements=402, expected_nodes=947, f_stand=1.1015625, f_fail=1.109375, check=edges -->
 
 >>**FS = 1.105**
 

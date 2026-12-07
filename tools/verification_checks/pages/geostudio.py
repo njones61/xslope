@@ -105,10 +105,8 @@ CONFIG = PageConfig(
         # (35, 2) at two decimals is 3.37, step 5's time in days,
         ('benchmark=SEEPW-RDD-slow-mid', 4),
         # and none of the slow end state, which the section reports as the
-        # same drained state the instantaneous case ends at; the counter sees
-        # one, by coincidence: (25, 5) is 3.808, SEEP/W's printed head at
-        # (20, 5) on the instantaneous end-state row.
-        ('benchmark=SEEPW-RDD-slow-end', 1),
+        # same drained state the instantaneous case ends at.
+        ('benchmark=SEEPW-RDD-slow-end', 0),
     ],
 
     locked_value_re=None,

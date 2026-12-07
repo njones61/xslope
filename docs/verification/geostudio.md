@@ -83,7 +83,7 @@ Full bibliographic details for the author-year citations on this page are on the
 | [2.47](#gs-2-47) | <span class="nodata">⊘</span> | Compound Strength vs Anisotropic Function | | *blocked* — needs a dip-relative strength model |
 | [T01](#seepw-t01) | 🟢 | SEEP/W – Simulating consolidation | Center excess pore pressure within 0.02 kPa of the Terzaghi closed form at 25 / 50 / 75% consolidation (t = 150 / 604 / 1460 s; 9.96 / 7.78 / 3.95 kPa) — 0.2% of the 10 kPa initial excess | saturated storage S<sub>s</sub>, where SEEP/W's ten exponential time steps lag the closed form at late time |
 | [T02](#seepw-t02) | 🟢 | SEEP/W – Infiltration into dry soil | Wetted zone behind the front within 0.02 m of SEEP/W head at t = 46,800 s (0.3% of the 8 m suction step) | unsaturated storage C(ψ) and van Genuchten–Mualem k<sub>r</sub>(ψ) — the mid-front crossing sits 0.01 m deeper than SEEP/W's (lumped- versus consistent-mass front diffusion) |
-| [T03](#seepw-t03) | 🟢 | SEEP/W – Rapid drawdown | Interior total head tracks SEEP/W within 0.004–0.077 m through the 30-day drawdown (0.05–1.0% of the 8 m drawdown); the published factor-of-safety-vs-time curve is reproduced at every saved step of both drawdown rates | both drawdown rates; the reference columns are the vendor's own solved `node.csv` field, averaged over the four nodes nearest each station, and its solved minimum factor of safety per step |
+| [T03](#seepw-t03) | 🟢 | SEEP/W – Rapid drawdown | Interior total head tracks SEEP/W within 0.001–0.079 m through the 30-day drawdown (0.01–1.0% of the 8 m drawdown); the published factor-of-safety-vs-time curve is reproduced at every saved step of both drawdown rates | both drawdown rates; the reference columns are the vendor's own solved `node.csv` field, read inside the element of SEEP/W's mesh that holds each station, and its solved minimum factor of safety per step |
 | [T04](#seepw-t04) | 🟢 | SEEP/W – Leakage from pond with clay liner | Interior head within ±0.02 m of SEEP/W at the near-steady leaking state (0.3% of the 6.5 m pond head) · 0.07–0.12 m low mid-fill (1.8% at worst) | the residual is in the filling *rate*, on a problem whose timing the saturated-only storage convention governs outright |
 | [T05](#seepw-t05) | 🟢 | SEEP/W – Mineral heap leaching | Head within 0.003 m of SEEP/W at the initial frame and 0.07 m at the high-rate near-steady, over the checked stations | specified-flux (Neumann) top boundary on a gravity-drained unsaturated column, the van Genuchten pair fitted to the vendor's conductivity table over the suctions the column reaches |
 | [T06](#seepw-t06) | <span class="nodata">⊘</span> | SEEP/W – Infiltration into multi-layered system | The 14-layer infiltration leg needs a measured, non-steady per-layer initial condition no steady solve returns, and a unit-gradient (free-drainage) base boundary that is not in the solver's boundary-condition set. The drainage leg is hysteretic, and XSLOPE carries one retention curve per material. | *blocked* |
@@ -1037,24 +1037,23 @@ is fitted to van Genuchten α = 0.338 /m, n = 1.85 over the vendor's 20 tabulate
 
 The example is compared twice, on the pore-pressure field and on the
 factor-of-safety-vs-time curve the vendor publishes from it. Each SEEP/W head below is the
-vendor's own solved `node.csv` field, averaged over the four nodes nearest the station with
-inverse-squared-distance weights. Each XSLOPE head is read inside the element that holds the
-station:
+vendor's own solved `node.csv` field. Both programs' heads are read inside the element of
+their own mesh that holds the station:
 
 | station (x, y) | state | XSLOPE h | SEEP/W h (Δ head) |
 |---|---|:---:|:---:|
-| (20, 5) | IC (full reservoir) | 7.287 m | 7.280 m (+0.007 m) |
-| (25, 5) | IC (full reservoir) | 6.249 m | 6.258 m (−0.009 m) |
-| (30, 3) | IC (full reservoir) | 4.978 m | 5.008 m (−0.030 m) |
-| (20, 5) | slow, t = 1.2 d | 6.505 m | 6.509 m (−0.004 m) |
-| (30, 3) | slow, t = 1.2 d | 4.894 m | 4.914 m (−0.020 m) |
-| (20, 5) | instantaneous, t = 30 d | 3.731 m | 3.808 m (−0.077 m) |
-| (35, 2) | instantaneous, t = 30 d | 2.272 m | 2.331 m (−0.059 m) |
+| (20, 5) | IC (full reservoir) | 7.287 m | 7.288 m (−0.001 m) |
+| (25, 5) | IC (full reservoir) | 6.249 m | 6.253 m (−0.004 m) |
+| (30, 3) | IC (full reservoir) | 4.978 m | 4.981 m (−0.003 m) |
+| (20, 5) | slow, t = 1.2 d | 6.505 m | 6.511 m (−0.006 m) |
+| (30, 3) | slow, t = 1.2 d | 4.894 m | 4.891 m (+0.003 m) |
+| (20, 5) | instantaneous, t = 30 d | 3.731 m | 3.810 m (−0.079 m) |
+| (35, 2) | instantaneous, t = 30 d | 2.272 m | 2.314 m (−0.042 m) |
 
-The interior field tracks SEEP/W to within 0.004–0.077 m of head, 0.05–1.0% of the 8 m
-drawdown. The steady initial condition and the slow drawdown agree to 0.030 m or better at every
+The interior field tracks SEEP/W to within 0.001–0.079 m of head, 0.01–1.0% of the 8 m
+drawdown. The steady initial condition and the slow drawdown agree to 0.006 m or better at every
 station. The largest gap is the drained state at the end of the instantaneous run, where XSLOPE
-sits 0.06–0.08 m below SEEP/W. Two setup differences remain untranscribed, the vendor's finer
+sits 0.04–0.08 m below SEEP/W. Two setup differences remain untranscribed, the vendor's finer
 quad-dominant core mesh and its saturated-only toe drain, and neither has been tested as the
 cause of that gap.
 
@@ -1146,7 +1145,7 @@ comparison is SEEP/W's own solved `node.csv`, with both programs' heads read as 
 | (5, 2) | IC (pre-fill) | 4.000 m | 4.000 m (0.00 m) |
 | (5, 2) | t = 24 d (filling) | 4.064 m | 4.133 m (−0.07 m) |
 | (3, 5) | t = 24 d (filling) | 4.133 m | 4.251 m (−0.12 m) |
-| (5, 2) | t = 240 d (near-steady) | 6.467 m | 6.463 m (+0.00 m) |
+| (5, 2) | t = 240 d (near-steady) | 6.467 m | 6.464 m (+0.00 m) |
 | (10, 3) | t = 240 d (near-steady) | 5.903 m | 5.900 m (+0.00 m) |
 | (15, 4) | t = 240 d (near-steady) | 5.241 m | 5.238 m (+0.00 m) |
 

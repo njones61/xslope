@@ -151,7 +151,7 @@ Full bibliographic details for the author-year citations on this page are on the
 <!-- test: file=files/rocscience/vp076a.xlsx, type=circular_search, num_slices=40, fs_bishop=1.066, fs_spencer=1.073, benchmark=VP76-seep -->
 <!-- test: file=files/rocscience/vp076b.xlsx, type=circular_search, num_slices=40, fs_bishop=1.071, fs_spencer=1.078, benchmark=VP76-piezo -->
 <!-- test: file=files/rocscience/vp072a.xlsx, type=single_circle, num_slices=60, fs_oms=1.071, fs_bishop=1.339, fs_spencer=1.341, fs_mprice=1.343, benchmark=VP72-seep-tan197 -->
-<!-- test: file=files/rocscience/vp072b.xlsx, type=single_circle, num_slices=60, fs_oms=1.349, fs_bishop=1.572, fs_spencer=1.563, fs_mprice=1.564, benchmark=VP72-piezo-tan197 -->
+<!-- test: file=files/rocscience/vp072b.xlsx, type=single_circle, num_slices=60, fs_oms=1.313, fs_bishop=1.545, fs_spencer=1.536, fs_mprice=1.538, benchmark=VP72-piezo-tan197 -->
 <!-- test: file=files/rocscience/vp073.xlsx, type=circular_search, num_slices=40, fs_bishop=1.766, fs_spencer=1.766, fs_janbu=1.733, benchmark=VP73 -->
 <!-- test: file=files/rocscience/vp102a.xlsx, type=circular_search, num_slices=40, fs_bishop=2.453, fs_spencer=2.451, benchmark=VP102-dry -->
 <!-- test: file=files/rocscience/vp102b.xlsx, type=circular_search, num_slices=40, fs_bishop=1.741, fs_spencer=1.749, benchmark=VP102-steady -->
@@ -279,7 +279,7 @@ Full bibliographic details for the author-year citations on this page are on the
 | [69](#vp69) | 🟢 | Embankment, (2) materials, water table, ponded water | Spencer 2.013 vs Slide 2.026 (−0.6%) · Bishop 1.999 vs USACE 2.01 (−0.5%) |  |
 | [70](#vp70) | 🟢 | Submerged slope, homogenous, water table, ponded water | pool +30 ft: Spencer 1.594 vs Slide 1.599 (−0.3%) · pool +60 ft: Spencer 1.593 vs Slide 1.599 (−0.4%) | FS at both pools to within 0.001 — the depth-independence reproduces |
 | [71](#vp71) | 🟢 | Slope, homogenous, finite element groundwater seepage analysis, water table | FE seepage: Spencer 1.135 vs Slide 1.141 (−0.5%) · piezometric line: Spencer 1.133 vs Slide 1.142 (−0.8%) | the two pore-pressure models agree with each other |
-| [72](#vp72) | 🟢 | Embankment dam, (4) materials, finite element groundwater seepage analysis, ponded water | FE seepage, tangent 197: Spencer 1.341 vs Slide 1.312 (+2.2%) · piezometric line: Spencer 1.563 vs Slide 1.557 (+0.4%) |  |
+| [72](#vp72) | 🟢 | Embankment dam, (4) materials, finite element groundwater seepage analysis, ponded water | FE seepage, tangent 197: Spencer 1.341 vs Slide 1.312 (+2.2%) · piezometric line: Spencer 1.536 vs Slide 1.557 (−1.3%) |  |
 | [73](#vp73) | 🟢 | Excavated slope, (4) materials, tension crack | Spencer 1.766 vs Slide 1.758 (+0.5%) · Spencer 1.766 vs D&W 1.76 (+0.3%) |  |
 | [74](#vp74) | 🟢 | Embankment, (2) materials | Spencer 1.195 vs Slide 1.201 (−0.5%) · Spencer 1.195 vs D&W 1.19 (+0.4%) |  |
 | [75](#vp75) | 🟢 | Dike, (4) materials | free search: Bishop 1.424 vs D&W 1.45 (−1.8%) | D&W report Bishop, so Bishop governs like-for-like |
@@ -1927,7 +1927,7 @@ Case 1 runs XSLOPE's own FE seepage solver (specified heads of 40 and 75 on the 
 Slide #72 / Duncan & Wright (2005) Figs. 6.39–6.40: a symmetric embankment dam (3:1 shell faces, 90 ft high, narrow 0.5H:1V clay core) on a **layered foundation** — 30 ft of clay over 15 ft of much more permeable sand — with pond at el. 302 and tailwater at the downstream ground. Elevations, slopes and properties come from D&W's figure, x-coordinates from vertex extraction of Slide's Figure 72.1. The example exists for the underseepage: flow through the sand pushes upward beneath the downstream shell, which a single piezometric line cannot represent, and D&W's FS with FE pore pressures is 14–19% lower than with the piezo line. One modeling detail matters enormously — Slide's boundary-condition markers show no-flow vertical edges, so the heads sit on the ground surface only and all underseepage is forced up through the clay. Giving the sand a fixed-head exit at the model edge instead guts the artesian pressures and reads ~13% high; with the correct conditions XSLOPE's field puts u at the toe 40% above hydrostatic, and 65% at 5 ft depth.
 
 Pore pressures are modeled both ways, as in the manual: FE seepage from XSLOPE's own solver, and
-Slide's piezometric line vertex-extracted from Figure 72.2. This dam is also
+Slide2's own piezometric line, read from its model file. This dam is also
 [LEM sample problem 4](../lem/samples.md#4-earth-dam-duncan-wright-and-brandon), built independently from Duncan & Wright's example; the
 corpus file follows Slide's slightly different crest and core-top dimensions rather than
 Duncan & Wright's, since Slide's published numbers are the benchmark here.
@@ -1938,14 +1938,14 @@ Duncan & Wright's, since Slide's published numbers are the benchmark here.
 |---|---|---|---|---|
 | FE seepage | Bishop | 1.339 | 1.312 (+2.1%) | 1.37 (−2.3%) |
 | FE seepage | Spencer | 1.341 | 1.312 (+2.2%) | 1.37 (−2.1%) |
-| Piezometric line | Bishop | 1.572 | 1.563 (+0.6%) | 1.57 (+0.1%) |
-| Piezometric line | Spencer | 1.563 | 1.557 (+0.4%) | 1.57 (−0.4%) |
+| Piezometric line | Bishop | 1.545 | 1.563 (−1.2%) | 1.57 (−1.6%) |
+| Piezometric line | Spencer | 1.536 | 1.557 (−1.3%) | 1.57 (−2.2%) |
 
 *The tagged benchmarks are the circles tangent to el. 197, the bottom of the foundation clay — D&W's own reported case, well-posed and reproducible. The global critical is deliberately not tagged: it is a shallow toe slough driven by the artesian exit gradient, so its factor of safety depends on the minimum admissible surface size, and Slide does not print its critical surface.*
 
 ![vp072a: inputs and representative solution](images/vp072a.png)
 
-The piezometric-line case for comparison (Slide's line from Figure 72.2, with its tangent-197 critical):
+The piezometric-line case for comparison (Slide2's own line, with the critical circle tangent to el. 197):
 
 ![vp072b: inputs and representative solution](images/vp072b.png)
 

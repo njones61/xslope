@@ -22327,7 +22327,7 @@
         "element_type": null,
         "hoek_brown": false,
         "homogeneous": false,
-        "k0": null,
+        "k0": 1.0,
         "line_loads": 0,
         "material_options": [
           "mc"
@@ -22358,7 +22358,7 @@
         "ssr_zones": 0,
         "suction_strength": false,
         "template_version": 28,
-        "tensile_cutoff": false,
+        "tensile_cutoff": true,
         "tension_crack": false,
         "tension_crack_water": false,
         "transient_seepage": false,
@@ -22380,6 +22380,87 @@
           "source_md": "docs/verification/rocscience.md",
           "title": "VP72: Dam on a layered foundation — underseepage and artesian uplift (D&W Fig. 6.39)",
           "url": "https://xslope.org/en/latest/verification/rocscience/#vp72"
+        },
+        {
+          "anchor": "rs2-37",
+          "checks": [
+            "RS2-37-m4",
+            "RS2-37-m8"
+          ],
+          "level": 3,
+          "page": "verification/rs2/",
+          "resolution": "input-link",
+          "source_md": "docs/verification/rs2.md",
+          "title": "RS2-37: Embankment with layered foundation (D&W Fig 6.39)",
+          "url": "https://xslope.org/en/latest/verification/rs2/#rs2-37"
+        }
+      ],
+      "topics": [
+        "seepage-coupled",
+        "zoned-dams"
+      ]
+    },
+    {
+      "features": {
+        "circular": true,
+        "cutoff_walls": 0,
+        "dloads": 0,
+        "element_type": null,
+        "hoek_brown": false,
+        "homogeneous": false,
+        "k0": 1.0,
+        "line_loads": 0,
+        "material_options": [
+          "mc"
+        ],
+        "n_materials": 4,
+        "non_circular": false,
+        "piezo_line": false,
+        "pile_fixities": [],
+        "piles": 0,
+        "polygon_geometry": true,
+        "probabilistic": false,
+        "rapid_drawdown": false,
+        "reinforcement": {
+          "appls": [],
+          "count": 0,
+          "dirs": [],
+          "discrete_spacing": false,
+          "end_anchorage": false,
+          "pullout": false,
+          "residual_drop": false,
+          "types": []
+        },
+        "ru": false,
+        "seepage_coupled": true,
+        "seepage_problem": true,
+        "seismic_k": 0.0,
+        "sigmas": [],
+        "ssr_zones": 1,
+        "suction_strength": false,
+        "template_version": 28,
+        "tensile_cutoff": true,
+        "tension_crack": false,
+        "tension_crack_water": false,
+        "transient_seepage": false,
+        "unit_system": "imperial",
+        "unsaturated_models": [
+          "lf"
+        ]
+      },
+      "model": "docs/verification/files/rocscience/vp072a_zone.xlsx",
+      "references": [
+        {
+          "anchor": "rs2-37",
+          "checks": [
+            "RS2-37-zone"
+          ],
+          "level": 3,
+          "page": "verification/rs2/",
+          "resolution": "input-link",
+          "source_md": "docs/verification/rs2.md",
+          "title": "RS2-37: Embankment with layered foundation (D&W Fig 6.39)",
+          "url": "https://xslope.org/en/latest/verification/rs2/#rs2-37"
         }
       ],
       "topics": [
@@ -30245,7 +30326,7 @@
   ],
   "schema": 1,
   "stats": {
-    "models": 426,
+    "models": 427,
     "pages": [
       "fem/overview/",
       "fem/samples/",
@@ -30297,7 +30378,7 @@
       "verification/ssrm/",
       "videos/"
     ],
-    "tags": 776,
+    "tags": 779,
     "topics": {
       "anchors-tiebacks": 5,
       "cutoff-walls": 3,
@@ -30307,12 +30388,12 @@
       "probabilistic": 16,
       "rapid-drawdown": 12,
       "reinforcement": 40,
-      "seepage-coupled": 76,
+      "seepage-coupled": 77,
       "seismic": 14,
       "soil-nails": 5,
       "tension-cracks": 23,
       "transient-seepage": 25,
-      "zoned-dams": 55
+      "zoned-dams": 56
     },
     "unloadable": 0
   },
@@ -30723,6 +30804,7 @@
       "docs/verification/files/rocscience/vp046b.xlsx",
       "docs/verification/files/rocscience/vp071a.xlsx",
       "docs/verification/files/rocscience/vp072a.xlsx",
+      "docs/verification/files/rocscience/vp072a_zone.xlsx",
       "docs/verification/files/rocscience/vp076a.xlsx",
       "docs/verification/files/rocscience/vp077a.xlsx",
       "docs/verification/files/rocscience/vp102b.xlsx",
@@ -30881,6 +30963,7 @@
       "docs/verification/files/rocscience/vp065.xlsx",
       "docs/verification/files/rocscience/vp066.xlsx",
       "docs/verification/files/rocscience/vp072a.xlsx",
+      "docs/verification/files/rocscience/vp072a_zone.xlsx",
       "docs/verification/files/rocscience/vp072b.xlsx",
       "docs/verification/files/rocscience/vp092.xlsx",
       "docs/verification/files/rocscience/vp092_fem.xlsx",

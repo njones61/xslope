@@ -111,7 +111,7 @@ tension crack.
 |:---:|:-:|---|---|---|
 | [35](#p4-vp70) | 🟢 | Submerged slope (D&W Fig 6.27) | SSRM 1.594 vs D&W referee 1.60 (−0.4%) | *covered* by the Part IV build [P4-VP70](#p4-vp70) on the Slide2 [VP70](rocscience.md#vp70) file; Part II's RS2 SSRM 1.64 and Part IV's 1.58 lie either side of it. |
 | [36](#rs2-36) | 🟢 | Seepage analysis, homogeneous slope (D&W Fig 6.37) | FE seepage: SSRM 1.111 vs RS2 SSRM 1.12 (−0.8%) · piezo approximation: SSRM 1.111 vs RS2 SSRM 1.12 (−0.8%) | (both cases) |
-| [37](#rs2-37) | <span class="nodata">⊘</span> | Embankment with layered foundation (D&W Fig 6.39) | | *unconfirmed* — the two programs find different mechanisms: RS2's is the artesian downstream-toe slide, XSLOPE's a deeper surface. |
+| [37](#rs2-37) | 🟢 | Embankment with layered foundation (D&W Fig 6.39) | SSR Exclusion Area: SSRM 1.272 vs RS2 Part IV VP72 SSR 1.25 (+1.8%) | Rated against RS2's Part IV case 2a model, which keeps a box of soil at the downstream toe elastic so the toe cannot fail; the input file holds the same box. Without the box the slope fails at the toe, and XSLOPE's factor depends on the mesh (SSRM 1.128 on an 8 ft mesh, 1.016 on 4 ft); Part II's own 0.95 is that toe slide. D&W referee 1.11 (global surface) / 1.37 (deep surface). |
 | [38](#rs2-38) | 🟢 | Cohesionless embankment on saturated clay foundation (D&W Fig 7.12) | SSRM 1.201 vs RS2 SSRM 1.17 (+2.6%) | Part 2's own SSRM is 1.21; RS2 re-ran the problem between the two manuals. |
 | [39](#rs2-39) | <span class="nodata">⊘</span> | Homogeneous embankment dam, FE seepage (D&W Fig 7.19) | | *planned* — the FE-seepage member of the [RS2-41/43](#rs2-39) family; the LEM build is Slide2 [VP76](rocscience.md#vp76). |
 | [40](#rs2-40) | 🟡 | Dam with impermeable foundation (D&W Fig 7.24) | Piezometric, filter off: SSRM 1.109 vs closed form 1.190 (−6.8%) · Piezometric, `min_slip_depth` = 30 ft: SSRM 1.521 vs RS2 SSRM 1.53 (−0.6%) · FE seepage: SSRM 1.590 vs RS2 SSRM 1.52 (+4.6%) | (both seepage cases) The piezometric case carries two mechanisms; the deep one holds from a 30 ft cutoff to a 50 ft one and follows the element size, as the skin does. A closed form is scored only where XSLOPE comes close to it, and on the skin it does not; the largest difference scored is the FE-seepage case's. |
@@ -203,7 +203,7 @@ tension crack.
 | [69](#p4-vp69) | 🟢 | Embankment, 2 materials, steady seepage (USACE 2003 F-6) | SSR Search Area: SSRM 1.894 vs RS2 SSRM 1.94 (−2.4%) | (caveat) RS2's published factor is constrained by the 38-vertex Search Area in `#069.fez`, which the file carries verbatim. Both zones are c = 0, so the factor falls as the whole mesh is refined (3.011 / 2.181 / 1.981 / 1.944 at 8 / 6.5 / 5 / 4 ft); the row reports the 4 ft mesh with 2 ft elements inside the search area. Unconstrained, 1.508. USACE 2.01, Slide2 Spencer 2.026. |
 | [70](#p4-vp70) | 🟢 | Submerged homogeneous slope (Duncan & Wright Fig 6.27) | SSRM 1.594 vs RS2 SSRM 1.58 (+0.9%) | Own SSRM build; Spencer 1.60, ref 1.60. |
 | [71](#rs2-36) | 🟢 | Homogeneous, FE seepage (Duncan & Wright Fig 6.37) | FE seepage: SSRM 1.111 vs RS2 SSRM 1.12 (−0.8%) · piezo approximation: SSRM 1.111 vs RS2 SSRM 1.12 (−0.8%) | Same build as [RS2-36](#rs2-36); Spencer 1.13 / 1.14. |
-| [72](#rs2-37) | <span class="nodata">⊘</span> | Embankment dam, 4 materials, FE seepage (D&W Fig 6.39) |  | *unconfirmed* — the two programs find different mechanisms. RS2 SSRM 1.00–1.49 vs Spencer 1.16–1.63. |
+| [72](#rs2-37) | 🟢 | Embankment dam, 4 materials, FE seepage (D&W Fig 6.39) | SSR Exclusion Area: SSRM 1.272 vs RS2 SSRM 1.25 (+1.8%) | Same build as [RS2-37](#rs2-37), with case 2a's elastic box at the downstream toe. Without the box (case 1a, RS2 SSRM 1.00) the slope fails at the toe, and the factor depends on the mesh. Slide2 Spencer 1.31 / 1.38, ref 1.37 [Duncan and Wright]. |
 | [74](#rs2-38) | 🟢 | Cohesionless embankment on clay (D&W Fig 7.12) | SSRM 1.201 vs RS2 SSRM 1.17 (+2.6%) | Same build as [RS2-38](#rs2-38); Spencer 1.20. |
 | [75](#rs2-42) | 🟢 | James Bay dike, 4 materials (D&W Fig 7.16) | SSRM 1.214 vs RS2 SSRM 1.19 (+2.0%) | Same build as [RS2-42](#rs2-42). Parts I–III publish RS2 SSRM 1.26 on the input-identical native twin; circular 1.45 / non-circular 1.17. |
 | [76](#rs2-39) | <span class="nodata">⊘</span> | Homogeneous embankment dam, FE seepage (D&W Fig 7.19) |  | *planned* — the SSRM sibling of [RS2-41/43](#rs2-39); the LEM build is Slide2 [VP76](rocscience.md#vp76). RS2 SSRM 0.97 / 0.98 vs Slide2 Spencer 1.08 / 1.10, D&W 1.08–1.19. Part 4 does not cover Slide2 VP77, the dam of [RS2-40](#rs2-40). |
@@ -1099,19 +1099,55 @@ The seepage case runs on a tri6 mesh.
 
 ![RS2-36b: piezometric-line case (vp071b) — FEM inputs, mesh, max shear strain and displacement vectors at the critical SRF](images/RS2-36b.png)
 
-### ⊘ RS2-37: Embankment with layered foundation (D&W Fig 6.39) {#rs2-37}
+### 🟢 RS2-37: Embankment with layered foundation (D&W Fig 6.39) {#rs2-37}
 
 Slide2 counterpart: [VP72](rocscience.md#vp72).
 
-| Published | RS2 SSRM (table) | RS2 SSRM (convergence graph) | Slide2 | Referee |
-|---|---|---|---|---|
-| D&W Fig 6.39 | 0.95 | 1.1 | 1.15 / 1.16 | 1.11 |
+**Input files:** [vp072a.xlsx](files/rocscience/vp072a.xlsx) (unconstrained) ·
+[vp072a_zone.xlsx](files/rocscience/vp072a_zone.xlsx) (SSR Exclusion Area)
 
-*Unconfirmed*: the two programs do not find the same mechanism — RS2's is the artesian
-downstream-toe slide, where XSLOPE's strength reduction finds a deeper surface — so no
-difference is derived. The vendor's SSR polygon on this problem is a ~12.5 m band traced along the
-slip surface it wants, 0.7% of the domain, thinner than this model's mesh, so it is not carried;
-the artesian toe is discussed in the Slide2 [VP72](rocscience.md#vp72) section.
+| Case | XSLOPE SSRM | RS2 SSRM | Limit-equilibrium references |
+|---|---|---|---|
+| RS2's own model: SSR Exclusion Area over the toe (Part IV case 2a) | **1.272** | **1.25** (+1.8%) | Duncan & Wright 1.37 (tangent to el. 197) · Slide2 Spencer 1.31 circular / 1.38 non-circular |
+| Unconstrained (Part IV case 1a; Part II), for comparison | 1.128 (8 ft mesh) · 1.016 (4 ft mesh) | 1.00 (Part IV) · 0.95 table / 1.1 convergence graph (Part II) | Duncan & Wright referee 1.11 · Part II Bishop 1.15 / Spencer 1.16 (circular) |
+
+**Two mechanisms.** Water in the foundation sand rises under artesian pressure beneath the
+downstream toe, into a cohesionless shell, and with nothing to prevent it the slope fails at the
+toe. RS2's Part IV case 1a has no constraint and fails there, at SSR 1.00. Its case 2a looks for
+the deeper slide instead. It keeps a 19 ft by 37 ft box at the downstream toe linear elastic, as
+an SSR Exclusion Area (x = 727.5 to 746.5 ft, el. 204.4 to 241.0 ft), so the toe cannot fail,
+and it gives SSR 1.25.
+
+The input file vp072a_zone holds the same box as an `ssr elastic` zone, and XSLOPE then finds
+the deep slide too. The slide starts at the upstream edge of the crest, passes down through the
+clay core to the base of the foundation clay, runs along that base under the box, and comes up
+beyond the toe. Its factor is **1.272**, +1.8% on RS2's 1.25. The factor drops as the elements
+along this surface get smaller, so this case uses a 4 ft mesh with 2 ft elements in a
+[`refine` region](../usage/input_template.md#refine-regions) over the base of the foundation clay
+and the exit.
+
+Without the box, XSLOPE also fails at the toe, and its factor depends on the mesh. On an 8 ft mesh
+the slide passes through the foundation clay and exits at the toe, at 1.128. On a 4 ft mesh it is
+a shallow wedge of the shell at the toe, at 1.016. RS2 gives 1.00 for case 1a. These values are
+shown for comparison and are not scored. Part II's 0.95 (its table) and 1.1 (its convergence
+graph) are also toe slides without the box.
+
+The limit-equilibrium values belong to two different surfaces. Duncan & Wright's 1.37 and
+Slide2's 1.31 / 1.38 are for the deep surface along the base of the foundation clay. Duncan &
+Wright's 1.11 and Part II's Bishop 1.15 / Spencer 1.16 are for the global critical surface. The
+artesian toe is discussed in the Slide2 [VP72](rocscience.md#vp72) section.
+
+<!-- test: file=files/rocscience/vp072a_zone.xlsx, type=fem_ssrm, expected_fs=1.272, element_type=tri6, target_size=4.0, tolerance=0.02, f_min=1.0, f_max=1.6, max_iter=100000, max_iter_ceiling=200000, tension_srf=true, k0=1, seep=steady, benchmark=RS2-37-zone, f_stand=1.2625, f_fail=1.28125, check=edges, expected_elements=13646, expected_nodes=27805 -->
+<!-- test: file=files/rocscience/vp072a.xlsx, type=fem_ssrm, expected_fs=1.128, element_type=tri6, target_size=8.0, tolerance=0.02, f_min=0.8, f_max=1.4, max_iter=100000, max_iter_ceiling=200000, tension_srf=true, k0=1, seep=steady, benchmark=RS2-37-m8, f_stand=1.11875, f_fail=1.1375, check=edges, expected_elements=2480, expected_nodes=5205 -->
+<!-- test: file=files/rocscience/vp072a.xlsx, type=fem_ssrm, expected_fs=1.016, element_type=tri6, target_size=4.0, tolerance=0.02, f_min=0.8, f_max=1.4, max_iter=100000, max_iter_ceiling=200000, tension_srf=true, k0=1, seep=steady, benchmark=RS2-37-m4, f_stand=1.00625, f_fail=1.025, check=edges, expected_elements=10199, expected_nodes=20886 -->
+
+**Under Part IV's SSR Exclusion Area — the slide along the base of the foundation clay (vp072a_zone)**
+
+![RS2-37 under Part IV case 2a's SSR Exclusion Area, the box over the downstream toe kept elastic, SSRM 1.272 against RS2's SSR 1.25 — FEM inputs, mesh, max shear strain and displacement vectors at the critical SRF, the band running from the upstream edge of the crest down through the clay core to the base of the foundation clay, along it beneath the box and up to an exit beyond the toe](images/RS2-37-zone.png)
+
+**Unconstrained — the toe slide (vp072a, 4 ft mesh)**
+
+![RS2-37 solved unconstrained on the 4 ft mesh, SSRM 1.016, shown for comparison — FEM inputs, mesh, max shear strain and displacement vectors at the critical SRF, the strain confined to a shallow wedge of the shell at the downstream toe](images/RS2-37-m4.png)
 
 ### 🟢 RS2-38: Cohesionless embankment on saturated clay foundation (D&W Fig 7.12) {#rs2-38}
 

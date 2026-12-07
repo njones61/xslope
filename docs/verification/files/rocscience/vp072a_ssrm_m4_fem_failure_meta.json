@@ -1,0 +1,15 @@
+{
+  "F": 1.16796875,
+  "converged": false,
+  "iterations": 100000,
+  "max_displacement": 2.5898003537290633,
+  "algorithm": "Griffiths & Lane (1999) Viscoplastic",
+  "residual": 9.408802020867857e-06,
+  "unbalanced_force_ratio": 0.07158518873189791,
+  "plastic_fraction": 0.3085596627120306,
+  "capture_truncated": false,
+  "capture_truncated_at": null,
+  "capture_truncated_reason": null,
+  "capture_truncated_kind": null,
+  "capture_truncated_max_u": null
+}

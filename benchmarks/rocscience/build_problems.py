@@ -5297,13 +5297,9 @@ def _vp072_slope_data():
     return sd
 
 
-def vp072a():
-    """Slide #72 case 1(a)+2(a): FE seepage pore pressures (u='seep'). Head 302
-    on the left edge, reservoir floor and submerged face; head 227 on the right
-    edge and downstream ground (tailwater at ground level); exit face on the
-    downstream shell. Slide global critical (free search): Bishop 1.149 /
-    Spencer 1.158 / GLE 1.161 vs D&W 1.11. Tangent to el. 197 (case 2a): Slide
-    Bishop 1.312 / Spencer 1.312 / GLE 1.319 vs D&W 1.37."""
+def _vp072a_slope_data():
+    """vp072a's model: _vp072_slope_data with FE seepage pore pressures and the
+    seepage boundary conditions below (see vp072a)."""
     sd = _vp072_slope_data()
     for m in sd['materials']:
         m['u'] = 'seep'
@@ -5320,23 +5316,84 @@ def vp072a():
         ],
         'exit_face': [(475.0, 317.0), (745.0, 227.0)],
     }
+    return sd
+
+
+def vp072a():
+    """Slide #72 case 1(a)+2(a): FE seepage pore pressures (u='seep'). Head 302
+    on the left edge, reservoir floor and submerged face; head 227 on the right
+    edge and downstream ground (tailwater at ground level); exit face on the
+    downstream shell. Slide global critical (free search): Bishop 1.149 /
+    Spencer 1.158 / GLE 1.161 vs D&W 1.11. Tangent to el. 197 (case 2a): Slide
+    Bishop 1.312 / Spencer 1.312 / GLE 1.319 vs D&W 1.37."""
+    sd = _vp072a_slope_data()
     save_slope_data_to_xlsx(sd, os.path.join(OUT, 'vp072a.xlsx'))
     return 'vp072a.xlsx'
 
 
+# RS2 Part IV #072 case 2a's own SSR Exclusion Area, read verbatim from the
+# SSR_polygonal_zones block of 'slope stability #072_-_duncan_page101_fig_6-39_tan-to-e197.fez'
+# (rs2_ssr_zones.py): a 19.0 ft by 36.6 ft box over the downstream toe, 7.4 ft above
+# the base of the foundation clay.
+_VP072_SSR_EXCLUSION = [
+    (727.508, 204.388), (746.47, 204.388), (746.47, 240.988), (727.508, 240.988)]
+# Where case 2a's slip runs: the base of the foundation clay under the downstream
+# shell (el. 193 to 211, x = 590 to 830) and the full clay depth beyond the toe
+# (x = 740 to 830), where it exits.
+_VP072_SLIP_REGION = [
+    (590.0, 193.0), (830.0, 193.0), (830.0, 227.0), (740.0, 227.0), (740.0, 211.0),
+    (590.0, 211.0)]
+
+
+def vp072a_zone():
+    """RS2-37 under RS2 Part IV #072 case 2a's SSR Exclusion Area: vp072a's model with
+    the box of '#072_..._tan-to-e197.fez' over the downstream toe carried as an
+    'ssr elastic' zone, RS2's own treatment of an exclusion area (the importer's
+    mapping, rs2_ssr_zones.ssr_overlays). Held elastic, the toe cannot fail, and the
+    slope slides along the base of the foundation clay to an exit beyond the toe. A
+    sibling of vp072a.xlsx rather than a change to it, because vp072a.xlsx also
+    carries the unconstrained RS2-37 rows and the VP72 limit-equilibrium row.
+
+    The file also carries a mesh refinement overlay with a Size of 2.0 ft over the
+    slip region (the global target stays the tag's 4.0 ft). The factor falls as the
+    elements along the slip shrink: 1.291 at a uniform 4.0 ft, 1.272 with 2.0 ft
+    inside the overlay; with 1.0 ft inside it the model still stands at 1.2625, the
+    2.0 ft row's standing edge. RS2's own #072 mesh is about 4 ft (9,580 tri6)."""
+    from rs2_ssr_zones import ssr_overlays
+    sd = _vp072a_slope_data()
+    sd['ssr_zones'] = ssr_overlays(sd, [(_VP072_SSR_EXCLUSION, True)])
+    sd['refine_zones'] = [{'polygon': list(_VP072_SLIP_REGION), 'size': 2.0}]
+    save_slope_data_to_xlsx(sd, os.path.join(OUT, 'vp072a_zone.xlsx'))
+    return 'vp072a_zone.xlsx'
+
+
 def vp072b():
-    """Slide #72 case 1(b)+2(b): the piezometric-line approximation, Slide's own
-    line from Figure 72.2 (axis-calibrated vertex extraction; the pond/face
-    point measures (385.8, 301.3) against the geometric (385, 302)): flat at the
-    pond into the dam to x=436, down past the core top, steeply through the core
-    face to (497, 235), a gentle run across the downstream shell, tailwater 227
-    from the toe. Slide global critical: Bishop 1.306 / Spencer 1.301 vs D&W
-    1.30. Tangent 197: Bishop 1.563 / Spencer 1.557 vs D&W 1.57."""
+    """Slide #72 case 1(b)+2(b): the piezometric-line approximation. The line runs
+    flat at the pond into the dam to the core, drops through the core to
+    (502.831, 236.338) at its downstream face, runs gently across the downstream
+    shell to (725.668, 231.148), meets the toe at (745, 227) and follows the
+    tailwater at 227 beyond it. Slide global critical: Bishop 1.306 / Spencer 1.301
+    vs D&W 1.30. Tangent 197: Bishop 1.563 / Spencer 1.557 vs D&W 1.57.
+
+    The ten vertices are Slide2's OWN, read from `slope stability
+    #072_-_duncan_page101_fig_6-39_tan-to-e197_wt.fez` (xslope.rs2.read_fez,
+    `piezos[1]`); the `#072_..._overall_wt.fez` sibling stores the same line. They
+    replace a line digitized off the manual's raster Figure 72.2. That line ran up
+    to 6.2 ft below Slide2's inside the core near its downstream face (x = 497),
+    where it cut the corner of the drop, and 1-3 ft below it across the downstream
+    shell (3.0 ft at x = 726).
+    """
     sd = _vp072_slope_data()
-    sd['piezo_line'] = [(0.0, 302.0), (385.0, 302.0), (436.3, 301.3), (471.6, 273.7),
-                        (497.0, 235.2), (636.6, 233.1), (746.3, 227.0), (905.0, 227.0)]
+    sd['piezo_line'] = [(0.0, 302.0), (385.0, 302.0), (434.878068769, 301.756137539),
+                        (470.248575883, 273.687016709), (492.127306749, 245.587079099),
+                        (502.830949117, 236.338101766), (635.85496508, 234.010962396),
+                        (725.668, 231.148), (745.0, 227.0), (905.0, 227.0)]
     sd['piezo_phreatic'] = False
-    sd['circles'] = [{'Xo': 695.0, 'Yo': 390.0, 'Depth': 197.0, 'R': 193.0}]
+    # circles[0] = xslope's Spencer-critical circle tangent to el. 197 under this
+    # line (constrained center sweep, 20-ft grid refined to 5 ft, 60 slices). The
+    # Bishop-critical circle on the same grid, (700, 370, R 173), reads Bishop 1.544 /
+    # Spencer 1.537 against this one's 1.545 / 1.536.
+    sd['circles'] = [{'Xo': 695.0, 'Yo': 380.0, 'Depth': 197.0, 'R': 183.0}]
     save_slope_data_to_xlsx(sd, os.path.join(OUT, 'vp072b.xlsx'))
     return 'vp072b.xlsx'
 
@@ -5717,7 +5774,7 @@ BUILDERS = [
     vp045b, vp046, vp047, vp048, vp049, vp050, vp051, vp052a, vp052b, vp053, vp054a, vp054b,
     vp055, vp056, vp057, vp058, vp059, vp060, vp061a, vp061b, vp062a, vp062b, vp063, vp064,
     vp065, vp066, vp067, vp067c, vp068, vp068_zone, vp069, vp069_fine, vp070a, vp070b,
-    vp071a, vp071b, vp072a,
+    vp071a, vp071b, vp072a, vp072a_zone,
     vp072b, vp073, vp074, vp075, vp076a, vp076b, vp077a, vp077b, vp078, vp078b, vp078c,
     vp079, vp080a, vp080b, vp081, vp082, vp083a, vp083b, vp084a, vp084b, vp084c, vp084d,
     vp085a, vp085b, vp086, vp087, vp087_fem, vp088, vp088_fem, vp089, vp089_fem,

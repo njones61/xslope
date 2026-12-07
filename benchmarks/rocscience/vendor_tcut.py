@@ -295,6 +295,23 @@ VENDOR_T_CUT = {
     'vp071b.xlsx': {
         'Material 1': 200.0,
     },
+    # RS2-37 (unconstrained) — '#072_-_duncan_page101_figure_6-39_overall.fez'
+    #   (tensilestrength_SRF = 1)
+    'vp072a.xlsx': {
+        'Outer shell': 0.0,
+        'Clay core': 100.0,
+        'Foundation clay': 0.0,
+        'Foundation sand': 0.0,
+    },
+    # RS2-37-zone: vp072a's model under #072 case 2a's SSR Exclusion Area
+    #   ('#072_..._fig_6-39_tan-to-e197.fez', the same four materials and caps; its
+    #   elastic twins rock5-rock8 carry no tensile field)
+    'vp072a_zone.xlsx': {
+        'Outer shell': 0.0,
+        'Clay core': 100.0,
+        'Foundation clay': 0.0,
+        'Foundation sand': 0.0,
+    },
     # RS2-38
     #   from #038.fez (tensilestrength_SRF = 0). The #038-1/#038-2 sub-models
     #   in the same section DO set the SRF switch, but this row is not built
@@ -1159,6 +1176,20 @@ VENDOR_E_NU = {
     # RS2-36b
     'vp071b.xlsx': {
         'Material 1': (0.4, 1000000.0),
+    },
+    # RS2-37 (unconstrained)
+    'vp072a.xlsx': {
+        'Outer shell': (0.4, 1000000.0),
+        'Clay core': (0.4, 1000000.0),
+        'Foundation clay': (0.4, 1000000.0),
+        'Foundation sand': (0.4, 1000000.0),
+    },
+    # RS2-37-zone
+    'vp072a_zone.xlsx': {
+        'Outer shell': (0.4, 1000000.0),
+        'Clay core': (0.4, 1000000.0),
+        'Foundation clay': (0.4, 1000000.0),
+        'Foundation sand': (0.4, 1000000.0),
     },
     # RS2-38
     'vp074.xlsx': {

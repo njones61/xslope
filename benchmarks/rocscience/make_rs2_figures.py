@@ -214,6 +214,11 @@ SIDECAR_STEM = {
     # mesh that vp077a_seep.csv is indexed on.
     'RS2-40-seep-d30': 'vp077a_ssrm_d30',
     'RS2-66a-deep': 'rs2_66a_deep',
+    # vp072a ships the seepage mesh and field its VP72 limit-equilibrium lock reads;
+    # its two unconstrained SSRM rows solve the seepage again on their own tri6 meshes,
+    # so each row's sidecars, the mesh json included, go under a stem of its own.
+    'RS2-37-m8': 'vp072a_ssrm_m8',
+    'RS2-37-m4': 'vp072a_ssrm_m4',
     'RS2-P4-VP68-zone': 'vp068_zone',
     'RS2-P4-VP102-t-300-c2': 'vp102t_300_c2',
     'RS2-P4-VP102-t-1500-c3': 'vp102t_1500_c3',

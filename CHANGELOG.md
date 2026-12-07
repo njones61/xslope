@@ -265,10 +265,9 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   groundwater analysis, steady or transient, now arrives as XSLOPE's own
   seepage model: RS2's fixed heads, seepage faces, conductivities, storage,
   and time functions, with the materials on `u = seep`. It used to import
-  with zero pore pressure and a warning. The file holds no solved pore
-  pressures, so build a mesh and run the seepage before the stability
-  analysis. On RS2's steady verification models with a seepage face, the
-  factor of safety comes within 0.1–1.6% of Slide2's published answers.
+  with zero pore pressure and a warning. On RS2's steady verification
+  models with a seepage face, the factor of safety comes within 0.1–1.6%
+  of Slide2's published answers.
   RS2's built-in Simple unsaturated curve, which the file stores no
   parameters for, is approximated: for the General and Silt soil types, by
   a van Genuchten curve fitted to Rocscience's own published seepage
@@ -279,6 +278,11 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   uses the same curve, and its drawdown series is within 1.1% of Slide2's,
   where it was up to 2.7% low. See
   [RS2](https://xslope.org/en/latest/usage/rocscience/#water-and-loads).
+- Slide2 import: a model whose pore pressure comes from Slide2's finite
+  element groundwater analysis, steady or transient, now arrives as
+  XSLOPE's own seepage model, as an RS2 model does. It used to import with
+  zero pore pressure, or, if transient, with one stage's water table. See
+  [Slide2](https://xslope.org/en/latest/usage/rocscience/#finite-element-groundwater).
 - Seepage: a specified head may be a single point, such as a toe drain, a
   pipe drain, or a well point. The mesher puts a node there and the analysis
   holds that node alone; the model checks used to refuse a head with fewer

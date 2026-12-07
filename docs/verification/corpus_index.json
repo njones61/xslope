@@ -8722,7 +8722,8 @@
           "anchor": "seepw-t04",
           "checks": [
             "SEEPW-POND-end",
-            "SEEPW-POND-ic"
+            "SEEPW-POND-ic",
+            "SEEPW-POND-mid"
           ],
           "level": 3,
           "page": "verification/geostudio/",
@@ -28177,7 +28178,8 @@
           "checks": [
             "GW7-h",
             "GW7-q",
-            "GW7-q22"
+            "GW7-q22",
+            "GW7-qline"
           ],
           "level": 3,
           "page": "verification/rocscience_groundwater/",
@@ -28583,7 +28585,8 @@
         {
           "anchor": "gw12",
           "checks": [
-            "GW12-q"
+            "GW12-q",
+            "GW12-sect"
           ],
           "level": 3,
           "page": "verification/rocscience_groundwater/",
@@ -28650,7 +28653,9 @@
         {
           "anchor": "gw12",
           "checks": [
-            "GW13-q"
+            "GW13-q",
+            "GW13-sect-RS2",
+            "GW13-sect-Slide2"
           ],
           "level": 3,
           "page": "verification/rocscience_groundwater/",
@@ -29903,7 +29908,7 @@
       "verification/ssrm/",
       "videos/"
     ],
-    "tags": 772,
+    "tags": 777,
     "topics": {
       "anchors-tiebacks": 5,
       "cutoff-walls": 3,

@@ -31,7 +31,7 @@ CONFIG = PageConfig(
         r"of the driving head",
         r"of the profile's head range",
         r"of the 0\.25 m divide mound",
-        r"of the 0\.56 m head range",
+        r"of the 0\.26 m head range",
         r"of the 45 m dam",
     ],
 

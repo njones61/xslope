@@ -3392,14 +3392,16 @@ SEEP03_FRAMES = ((0.0, "full pool — the initial condition"),
 #: three of them measure what the core is holding against what the shell has let go.
 SEEP03_STATIONS = (10.0, 20.0, 30.0, 40.0, 46.0, 50.0, 54.5, 59.0, 63.0, 70.0,
                    80.0, 90.0, 100.0)
-#: The three nodes the head history is read at, as target points the mesh is
-#: searched near. One inside the clay core and one in the upstream shell at the SAME
-#: elevation, so the two traces are a like-for-like comparison and their crossing is
-#: the lag itself; the third is in the downstream shell, which the drawdown reaches
-#: last. The producer prints the node ids and the coordinates it actually found.
-SEEP03_NODES = (("clay core", (54.5, 9.0), "#b5460f"),
-                ("upstream shell", (30.0, 9.0), "#1f6fb4"),
-                ("downstream shell", (75.0, 6.0), "#3f8f5a"))
+#: The three points the head history is read at, the points the page names and its
+#: day-47 tseep_head tag locks. One inside the clay core and one in the upstream
+#: shell at the SAME elevation, so the two traces are a like-for-like comparison and
+#: their crossing is the lag itself; the third is in the downstream shell, which the
+#: drawdown reaches last. Each is read inside the element that holds it
+#: (benchmarks/_seep_head.py), the read the tag row makes, so the producer's printed
+#: heads are the numbers the tag checks.
+SEEP03_POINTS = (("clay core", (54.5, 8.9), "#b5460f"),
+                 ("upstream shell", (30.7, 8.9), "#1f6fb4"),
+                 ("downstream shell", (75.3, 6.8), "#3f8f5a"))
 
 
 def _seep03_mesh(model, divisions=SEEP03_DIVISIONS, element_type=SEEP03_ELEMENT):
@@ -3523,27 +3525,39 @@ def _seep03_pool(model, t):
                            model["tseep"]["series"]["pool"]))
 
 
-def _seep03_pick_nodes(mesh, seep_data):
-    """The nearest mesh node to each target point, with the material it belongs to.
+def _seep03_points(seep_data):
+    """Each history point with the element that holds it and that element's material.
 
-    The targets are written as points rather than as node numbers because the node
-    numbering is the mesher's and changes with the element size; the page quotes the
-    coordinates this returns, which are a property of the dam.
+    The points are fixed coordinates rather than mesh nodes: the node numbering and
+    positions are the mesher's and change with the element size, while the page and
+    its tag name the points themselves. A point outside the mesh is an error here,
+    as it is in the tag row.
     """
     import numpy as np
 
-    nodes = np.asarray(mesh["nodes"])
-    elem_mat = np.asarray(seep_data["element_materials"])
-    node_mat = {}
-    for elem, mat in zip(np.asarray(seep_data["elements"]), elem_mat):
-        for n in elem[:3]:
-            node_mat.setdefault(int(n), set()).add(int(mat))
+    from xslope.mesh import find_element_containing_point
+
+    nodes = np.asarray(seep_data["nodes"])
     picked = []
-    for label, point, color in SEEP03_NODES:
-        i = int(np.argmin(np.linalg.norm(nodes - np.asarray(point), axis=1)))
-        picked.append((label, i, tuple(float(v) for v in nodes[i]), color,
-                       sorted(node_mat.get(i, set()))))
+    for label, point, color in SEEP03_POINTS:
+        e = find_element_containing_point(nodes, seep_data["elements"],
+                                          seep_data["element_types"], point)
+        if e < 0:
+            raise SystemExit("SEEP-3 history point %s (%g, %g) lies in no element"
+                             % ((label,) + tuple(point)))
+        picked.append((label, point, color, int(seep_data["element_materials"][e])))
     return picked
+
+
+def _seep03_head_at(seep_data, head, point):
+    """Total head at ``point``, read inside the element that holds it, as the page's
+    tseep_head tag reads it (``benchmarks/_seep_head.py``)."""
+    from benchmarks._seep_head import head_in_element
+
+    value = head_in_element(seep_data, head, *point)
+    if value is None:
+        raise SystemExit("SEEP-3 history point (%g, %g) lies in no element" % point)
+    return value
 
 
 def _seep03_schedule(model):
@@ -3613,7 +3627,7 @@ def _seep03_frame_panel(seep_data, frame, label, vmin, vmax, pool):
 
 
 def _seep03_history_figure(model, times, series, picked):
-    """Total head against time at the three nodes, with the pool schedule over them.
+    """Total head against time at the three points, with the pool schedule over them.
 
     One axes rather than three: the whole point is that the shell's trace and the
     core's trace CROSS — the shell starts above the core and ends below it — and a
@@ -3629,9 +3643,9 @@ def _seep03_history_figure(model, times, series, picked):
     # the three colored traces are the dam's response to this one dashed line.
     ax.plot(times, [_seep03_pool(model, t) for t in times], color="#3f4a55",
             lw=2.0, ls=(0, (5, 3)), zorder=2, label="pool (the reservoir schedule)")
-    for (label, _i, coords, color, _mats), values in zip(picked, series):
+    for (label, point, color, _mat), values in zip(picked, series):
         ax.plot(times, values, "-o", color=color, lw=1.8, ms=4, zorder=3,
-                label="%s  (%.1f, %.1f)" % (label, coords[0], coords[1]))
+                label="%s  (%.1f, %.1f)" % (label, point[0], point[1]))
 
     # Where the core's trace passes ABOVE the shell's, interpolated between the two
     # saved frames that straddle it rather than read off the picture.
@@ -3666,7 +3680,7 @@ def seep03_plots():
 
     Printed rather than drawn: the mesh, the steady discharge and where its phreatic
     surface sits, the saved-frame schedule, the mass-balance ledger the solver
-    reports, the boundary-flow decay, and the head at the three history nodes at
+    reports, the boundary-flow decay, and the head at the three history points at
     every saved instant. Every number the page quotes is on one of these lines.
     """
     import numpy as np
@@ -3783,21 +3797,24 @@ def seep03_plots():
                  " ".join("%6.2f" % y for y in ys)))
 
     # ---- the head histories -------------------------------------------------- #
-    picked = _seep03_pick_nodes(mesh, tseep_data)
-    for label, i, coords, _color, mats in picked:
-        print("   node        %-17s -> %d at (%.3f, %.3f), material %s"
-              % (label, i, coords[0], coords[1], mats))
-    series = [[float(np.asarray(f["head"])[i]) for f in frames]
-              for _l, i, _c, _col, _m in picked]
-    pressures = [[float(np.asarray(f["u"])[i]) / sd["gamma_water"] for f in frames]
-                 for _l, i, _c, _col, _m in picked]
+    picked = _seep03_points(tseep_data)
+    for label, point, _color, mat in picked:
+        print("   point       %-17s at (%g, %g), material %d"
+              % (label, point[0], point[1], mat))
+    series = [[_seep03_head_at(tseep_data, np.asarray(f["head"], dtype=float), point)
+               for f in frames]
+              for _l, point, _c, _m in picked]
+    # ψ = h − y at the point: on these linear elements it is the same number as
+    # u/γw interpolated there, and it is how the page computes its ψ columns.
+    pressures = [[h - point[1] for h in s]
+                 for s, (_l, point, _c, _m) in zip(series, picked)]
     print("   %-8s %-8s %s" % ("t (%s)" % _u["time"], "pool",
                                " ".join("%18s" % l for l, *_ in picked)))
     for j, t in enumerate(times):
         print("   %-8g %-8.2f %s"
               % (t, _seep03_pool(sd, t),
                  " ".join("%18.4f" % s[j] for s in series)))
-    print("   pressure head ψ = u/γw (%s) at the same nodes" % _u["length"])
+    print("   pressure head ψ = h − y (%s) at the same points" % _u["length"])
     for j, t in enumerate(times):
         print("   %-8g %-8.2f %s"
               % (t, _seep03_pool(sd, t),

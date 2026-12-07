@@ -35,7 +35,7 @@ CONFIG = PageConfig(
         ('−0.3', 'Clay fill, reinforced (imported'),
         ('−0.6', 'Sand fill, reinforced (imported'),
         # T04's worst mid-fill offset, a share of the 6.5 m pond head
-        ('+2.1', '2.1% at worst'),
+        ('+1.8', '1.8% at worst'),
     ],
 
     whitelist=[

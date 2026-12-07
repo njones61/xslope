@@ -55,8 +55,8 @@ Boundary + initial conditions:
 Oracle: SEEP/W's own solved node.csv (pore-water pressure at every node, every
 saved step).  The published external answer is a water-table-rise-vs-time graph
 (no closed form), so the seepage lock is the PWP/head field.  The locked values
-are XSLOPE's own solved total heads at interior stations at the IC and the near-
-steady leaking end state; the docs tabulate the SEEP/W comparison and report the
+are XSLOPE's own solved total heads at interior stations at the IC, the 24-day
+filling frame and the near-steady leaking end state; the docs tabulate the SEEP/W comparison and report the
 achieved deltas honestly (the recurring SWCC-mapping caveat perturbs the transient
 timing, bounded by the two near-steady end members that anchor the locks).
 
@@ -194,17 +194,28 @@ def _head_at(seep, h, xq, yq):
     return v
 
 
+def _time_text(t):
+    """The save time as the tag writes it: ``%g`` where that is exact (0,
+    2.0736e+07), the whole number of seconds where ``%g`` would round it (the
+    24-day save, 2081483, which ``%g`` prints as 2.08148e+06)."""
+    s = f'{t:g}'
+    return s if float(s) == t else f'{t:.0f}'
+
+
 def _print_locks():
-    stations = [(5.0, 2.0), (10.0, 3.0), (15.0, 4.0)]
-    lock_times = [0.0, 20736000.0]
-    seep, frames = _solve_own(lock_times)
-    for t in lock_times:
+    # (tag suffix, save time [s], stations), in the order the page lists the tags:
+    # the initial condition, the 24-day filling frame at the two stations the page
+    # tabulates for it, and the near-steady 240-day state.
+    locks = [('ic', 0.0, [(5.0, 2.0), (10.0, 3.0), (15.0, 4.0)]),
+             ('mid', _SAVES[0], [(5.0, 2.0), (3.0, 5.0)]),
+             ('end', 20736000.0, [(5.0, 2.0), (10.0, 3.0), (15.0, 4.0)])]
+    seep, frames = _solve_own([t for _tag, t, _st in locks])
+    for tag, t, stations in locks:
         h = frames[t]
         pts = ';'.join(f'{x:g}:{y:g}:{_head_at(seep, h, x, y):.4f}'
                        for x, y in stations)
-        tag = 'ic' if t == 0.0 else 'end'
         print(f'<!-- test: file=files/geostudio/gs2_pond.xlsx, type=tseep_head, '
-              f'target_size={_TARGET:g}, refine_factor={_REFINE:g}, time={t:g}, '
+              f'target_size={_TARGET:g}, refine_factor={_REFINE:g}, time={_time_text(t)}, '
               f'max_head_change_frac=0.05, '
               f'points={pts}, tolerance=0.03, benchmark=SEEPW-POND-{tag} -->')
 

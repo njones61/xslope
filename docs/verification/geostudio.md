@@ -84,7 +84,7 @@ Full bibliographic details for the author-year citations on this page are on the
 | [T01](#seepw-t01) | 🟢 | SEEP/W – Simulating consolidation | Center excess pore pressure within 0.02 kPa of the Terzaghi closed form at 25 / 50 / 75% consolidation (t = 150 / 604 / 1460 s; 9.96 / 7.78 / 3.95 kPa) — 0.2% of the 10 kPa initial excess | saturated storage S<sub>s</sub>, where SEEP/W's ten exponential time steps lag the closed form at late time |
 | [T02](#seepw-t02) | 🟢 | SEEP/W – Infiltration into dry soil | Wetted zone behind the front within 0.02 m of SEEP/W head at t = 46,800 s (0.3% of the 8 m suction step) | unsaturated storage C(ψ) and van Genuchten–Mualem k<sub>r</sub>(ψ) — the mid-front crossing sits 0.01 m deeper than SEEP/W's (lumped- versus consistent-mass front diffusion) |
 | [T03](#seepw-t03) | 🟢 | SEEP/W – Rapid drawdown | Interior total head tracks SEEP/W within 0.004–0.077 m through the 30-day drawdown (0.05–1.0% of the 8 m drawdown); the published factor-of-safety-vs-time curve is reproduced at every saved step of both drawdown rates | both drawdown rates; the reference columns are the vendor's own solved `node.csv` field, averaged over the four nodes nearest each station, and its solved minimum factor of safety per step |
-| [T04](#seepw-t04) | 🟢 | SEEP/W – Leakage from pond with clay liner | Interior head within ±0.02 m of SEEP/W at the near-steady leaking state (0.3% of the 6.5 m pond head) · 0.08–0.14 m low mid-fill (2.1% at worst) | the residual is in the filling *rate*, on a problem whose timing the saturated-only storage convention governs outright |
+| [T04](#seepw-t04) | 🟢 | SEEP/W – Leakage from pond with clay liner | Interior head within ±0.02 m of SEEP/W at the near-steady leaking state (0.3% of the 6.5 m pond head) · 0.07–0.12 m low mid-fill (1.8% at worst) | the residual is in the filling *rate*, on a problem whose timing the saturated-only storage convention governs outright |
 | [T05](#seepw-t05) | 🟢 | SEEP/W – Mineral heap leaching | Head within 0.003 m of SEEP/W at the initial frame and 0.07 m at the high-rate near-steady, over the checked stations | specified-flux (Neumann) top boundary on a gravity-drained unsaturated column, the van Genuchten pair fitted to the vendor's conductivity table over the suctions the column reaches |
 | [T06](#seepw-t06) | <span class="nodata">⊘</span> | SEEP/W – Infiltration into multi-layered system | The 14-layer infiltration leg needs a measured, non-steady per-layer initial condition no steady solve returns, and a unit-gradient (free-drainage) base boundary that is not in the solver's boundary-condition set. The drainage leg is hysteretic, and XSLOPE carries one retention curve per material. | *blocked* |
 | [T07](#seepw-t07) | 🟢 | SEEP/W – GeoStudio-PEST Multistep Outflow | Column total head within 0.0004 m of SEEP/W's `node.csv` at every station and every reported stage — 0.4% of the 0.102 m the base suction is stepped through | stepped base suction through a time-varying head (plain-Dirichlet) series, carrying the vendor's own van Genuchten α, n and Mualem l read back out of its two tabulated curves |
@@ -1144,23 +1144,25 @@ comparison is SEEP/W's own solved `node.csv`, with both programs' heads read as 
 | station (x, y) | state | XSLOPE h | SEEP/W h (Δ head) |
 |---|---|:---:|:---:|
 | (5, 2) | IC (pre-fill) | 4.000 m | 4.000 m (0.00 m) |
-| (5, 2) | t = 24 d (filling) | 4.055 m | 4.133 m (−0.08 m) |
-| (3, 5) | t = 24 d (filling) | 4.112 m | 4.251 m (−0.14 m) |
+| (5, 2) | t = 24 d (filling) | 4.064 m | 4.133 m (−0.07 m) |
+| (3, 5) | t = 24 d (filling) | 4.133 m | 4.251 m (−0.12 m) |
 | (5, 2) | t = 240 d (near-steady) | 6.467 m | 6.463 m (+0.00 m) |
 | (10, 3) | t = 240 d (near-steady) | 5.903 m | 5.900 m (+0.00 m) |
 | (15, 4) | t = 240 d (near-steady) | 5.241 m | 5.238 m (+0.00 m) |
 
 The initial condition is exact and the near-steady leaking state tracks SEEP/W to
-**±0.02 m** at every station, 0.3% of the 6.5 m pond head. The largest deltas are on the
-*filling* frame at 24 days, where XSLOPE is 0.08–0.14 m low and fills a little more slowly
+**±0.02 m** at every station, 0.3% of the 6.5 m pond head. The largest differences are on the
+*filling* frame at 24 days, where XSLOPE is 0.07–0.12 m low and fills a little more slowly
 than SEEP/W. Both programs apply the specific storage S<sub>s</sub> only below the water
 table and take the storage above it from the retention curve, and on a 240-day leak into
 unsaturated fill that convention governs the filling rate; the same term sets the timing of
-[GW18](rocscience_groundwater.md#gw18). The row is checked at the initial and 240-day states.
+[GW18](rocscience_groundwater.md#gw18). The row is rated on the initial and 240-day states,
+and the 24-day frame is shown for comparison.
 
 **Sources:** GeoStudio SEEP/W example "Leakage from Pond with Clay Liner" (Seequent).
 
 <!-- test: file=files/geostudio/gs2_pond.xlsx, type=tseep_head, target_size=0.5, refine_factor=2, time=0, max_head_change_frac=0.05, points=5:2:4.0000;10:3:4.0000;15:4:4.0000, tolerance=0.03, benchmark=SEEPW-POND-ic -->
+<!-- test: file=files/geostudio/gs2_pond.xlsx, type=tseep_head, target_size=0.5, refine_factor=2, time=2081483, max_head_change_frac=0.05, points=5:2:4.0639;3:5:4.1329, tolerance=0.03, benchmark=SEEPW-POND-mid -->
 <!-- test: file=files/geostudio/gs2_pond.xlsx, type=tseep_head, target_size=0.5, refine_factor=2, time=2.0736e+07, max_head_change_frac=0.05, points=5:2:6.4673;10:3:5.9034;15:4:5.2411, tolerance=0.03, benchmark=SEEPW-POND-end -->
 
 ### 🟢 SEEPW-T05 — Mineral heap leaching {#seepw-t05}

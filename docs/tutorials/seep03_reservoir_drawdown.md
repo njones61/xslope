@@ -656,7 +656,7 @@ surface is within **0.05 m** of the pool it stands over.
 ## The head history inside the core and the shell
 
 The frames show the lag as a shape. Following two points through every frame shows
-it as a history, and puts numbers on how far apart the two zones get. One node
+it as a history, and puts numbers on how far apart the two zones get. One point
 sits in the middle of the core, at (54.5, 8.9), and one in the upstream shell at
 the same elevation, (30.7, 8.9), so the comparison is like for like; a third at
 (75.3, 6.8) in the downstream shell gives a control — a point the reservoir never
@@ -669,40 +669,40 @@ the model, and the **assistant** can plot them: ask it
 transient frames, with the pool schedule overlaid"* and it will build the same
 kind of figure from the same data.
 
-![Total head against time at three nodes](images/seep03_history.png){width=1000}
+![Total head against time at three points](images/seep03_history.png){width=1000}
 
 The gray dashed line is the pool, the shaded band is the drawdown window, and the
-three solid traces are the nodes. The table gives the values at four instants:
+three solid traces are the points. The table gives the values at four instants:
 
 | t (day) | pool (m) | core *h* (m) | shell *h* (m) | core ψ (m) | shell ψ (m) |
 | :---: | :---: | :---: | :---: | :---: | :---: |
-| 0 | 18.00 | 13.55 | 17.98 | +4.65 | +9.06 |
-| 30 | 8.04 | 10.51 | 9.85 | +1.60 | +0.94 |
-| 47 | 2.00 | 9.33 | 6.59 | +0.43 | −2.32 |
-| 120 | 2.00 | 3.06 | 2.71 | −5.85 | −6.21 |
+| 0 | 18.00 | 13.58 | 17.98 | +4.68 | +9.08 |
+| 30 | 8.04 | 10.51 | 9.85 | +1.61 | +0.95 |
+| 47 | 2.00 | 9.33 | 6.59 | +0.43 | −2.31 |
+| 120 | 2.00 | 3.06 | 2.71 | −5.84 | −6.19 |
 
 <!-- test: file=files/xslope_earth_dam_drawdown.xlsx, type=tseep_head, element_type=tri3, size_divisions=64, time=47, points=54.5:8.9:9.329;30.7:8.9:6.591;75.3:6.8:3.150, tolerance=0.05 -->
 
-At full pool the shell node stands at **17.98 m** and the core node at
-**13.55 m** — the shell is **4.42 m higher**, which is just the steady picture
+At full pool the shell point stands at **17.98 m** and the core point at
+**13.58 m** — the shell is **4.40 m higher**, which is just the steady picture
 again: the core is what the head drops across, so a point inside it is already
 partway down.
 
-Over the 45 days of drawdown the two exchange places. The shell node loses
+Over the 45 days of drawdown the two exchange places. The shell point loses
 **11.39 m** of head, nearly three quarters of the 16 m the pool itself dropped.
-The core node loses **4.22 m**, little more than a quarter of it. The traces cross
+The core point loses **4.25 m**, little more than a quarter of it. The traces cross
 at **t ≈ 25 day**, marked on the figure, and by
-the end of the drawdown the core stands **2.74 m above** the shell it began 4.42 m
+the end of the drawdown the core stands **2.74 m above** the shell it began 4.40 m
 below. They do not come back together until about day 180.
 
 The pressure head ψ in the last two columns shows what that means for the soil.
-At day 47 the shell node has gone **unsaturated**, at ψ = −2.32 m, while
-the core node 24 m away at the same elevation is **still saturated** at
+At day 47 the shell point has gone **unsaturated**, at ψ = −2.31 m, while
+the core point 24 m away at the same elevation is **still saturated** at
 ψ = +0.43 m. The water table has passed below one and not the other.
 
-The downstream shell node changes little: its head falls just over a meter —
-from 4.22 m to 3.15 m — over the whole drawdown. The core takes most of the head
-drop, so this node was never supplied directly by the reservoir, and removing
+The downstream shell point changes little: its head falls just over a meter —
+from 4.20 m to 3.15 m — over the whole drawdown. The core takes most of the head
+drop, so this point was never supplied directly by the reservoir, and removing
 the reservoir has little effect on it.
 
 ---

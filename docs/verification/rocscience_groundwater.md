@@ -79,7 +79,7 @@ Match dots and status terms follow the shared [definitions](index.md#status-term
 | [4](#gw4) | 🔴 | Steady unconfined flow through earth dam | Phreatic surface within 0.02–0.06 m of the Kozeny basic parabola over the dam body · y₁ above the drain toe 0.401 vs RS2's own solve of this model 0.395 (+1.5%) · drain-face entry offset x₁ 0.272 vs 0.226 (**+20.4%**, the largest difference) | RS2's Table 4.1 publishes both quantities and governs; x₁ turns on an unsaturated curve the vendor file does not store |
 | [5](#gw5) | 🟢 | Unsaturated flow behind an embankment | Q = 8.165×10⁻¹¹ vs the one-dimensional closed form *k·b·i* = 8.0×10⁻¹¹ (+2.1%) · solved pressure head inside Fig 5-4's own 1 m color bands at 46 of 49 grid points | chart-keyed target; the pressure-head field is read against Fig 5-4's color bands |
 | [6](#gw6) | <span class="nodata">⊘</span> | Steady-state seepage through saturated–unsaturated soils | Pressure head along line 1-1, against Slide2: cases 2 and 5 within 0.10 m, cases 1 and 4 within 0.37 m, case 3 the outlier at 0.96 m near the crest, where Slide2 and Fredlund & Rahardjo (1993) themselves differ by 0.9 m | *unconfirmed* — the targets are charts with no tabulated values, and on case 3 the two published curves themselves differ by 0.9 m; all five cases built on one conductivity curve |
-| [7](#gw7) | 🟢 | Seepage within layered slope | Total head along the manual's own query line within 0.005 m rms of RS2's Fig 22.7 steady markers over 21 stations (≈1% of the profile's head range) · water table at the toe el 0.30 vs the stated Slide2 / Rulon & Freeze 0.3 m · perched zone and slope-face spring reproduced | problem 7's own figures are chart-only, so the numeric target comes from the RS2 manual's Fig 22.7 steady frame |
+| [7](#gw7) | 🟢 | Seepage within layered slope | Total head along the manual's own query line within 0.004 m rms of RS2's Fig 22.7 steady markers over 21 stations (≈1.5% of the profile's head range) · water table at the toe el 0.30 vs the stated Slide2 / Rulon & Freeze 0.3 m · perched zone and slope-face spring reproduced | problem 7's own figures are chart-only, so the numeric target comes from the RS2 manual's Fig 22.7 steady frame |
 | [8](#gw8) | 🟢 | Flow through ditch-drained soils | Flux boundary exact — total inflow = *q*·*L*, the confined response matching the closed form to six figures · water table within 0.004–0.006 m of the Fig 8.3/8.4 line over the whole span · Fig 8.3's labeled pressure-head contours within 0.010 m rms over 14 stations | flux rate and Soil B's Gardner *a* taken from the vendor model where it disagrees with the printed tables |
 | [9](#gw9) | 🟢 | Seepage through dam | Dam 1: Q = 1.384×10⁻³ vs Slide2 1.378×10⁻³ m³/(min·m) (+0.4%) · dam 2: Q = 4.28×10⁻⁶ vs Slide2 4.23×10⁻⁶ m³/(s·m) (+1.2%) | both dams; body k read from Bowles (1984) Fig E9-2b, not the Chapuis caption |
 | [10](#gw10) | 🟢 | Steady unconfined flow, van Genuchten permeability | Q = 6.070×10⁻⁵ vs Slide2 6.066×10⁻⁵ (+0.1%) · vs Clement 6.076×10⁻⁵ (−0.1%) · phreatic exit el. 4.87 vs Slide2 5.0 (−0.13 m) · vs Clement 4.8 (+0.07 m) | |
@@ -467,25 +467,26 @@ head along a vertical query line at *x* = 1.6 with RS2's own marker values at 4.
 208 s. The 208 s frame has reached steady state, which is this problem. The chart calibrates
 itself against the model's initial total head of 0.300, so the digitization is good to
 ≈0.005 m. Along that query line XSLOPE's steady
-field matches RS2's markers to **0.005 m rms and 0.013 m at worst over 21 stations** — about
-1% of the 0.56 m head range along the profile — and puts the step across the fine lens in the
+field matches RS2's markers to **0.004 m rms and 0.006 m at worst over 21 stations** — about
+1.5% of the 0.26 m head range along the profile — and puts the step across the fine lens in the
 right place:
 
 | $y$ on the query line ($x=1.6$) | 1.00 | 0.85 | 0.70 | 0.65 | 0.60 | 0.30 | 0.00 |
 |---|---|---|---|---|---|---|---|
-| XSLOPE total head | 0.868 | 0.850 | 0.827 | 0.743 | 0.632 | 0.614 | 0.607 |
+| XSLOPE total head | 0.868 | 0.849 | 0.836 | 0.733 | 0.632 | 0.614 | 0.608 |
 | RS2 Fig 22.7 at 208 s | 0.862 | 0.845 | 0.832 | 0.730 | 0.628 | 0.610 | 0.605 |
 
 The second series on the same chart, the Fredlund & Rahardjo (1993) curve, runs a little
 above both, so XSLOPE sits between the two published sources and closer to RS2. The Slide2
 manual's Fig 20.7 is the same comparison from Slide2's solve and its markers run above RS2's
-— [GW20](#gw20) sets that spread out. Five stations of the profile are checked alongside
-the flowrate (Q = q·L, exact by construction on the flux boundary) and a three-station
-regression on the solved field.
+— [GW20](#gw20) sets that spread out. Nine stations of the profile, every XSLOPE value in the
+table among them, are checked alongside the flowrate (Q = q·L, exact by construction on the
+flux boundary) and a three-station regression on the solved field.
 
 <!-- test: file=files/rocscience_gw/gw007.xlsx, type=seep, target_size=0.04, max_iter=1000, expected_flowrate=1.680e-04, tolerance=0.02, benchmark=GW7-q -->
 <!-- test: file=files/rocscience_gw/gw007.xlsx, type=seep_head, target_size=0.04, max_iter=1000, points=1:0.1:0.519;2:0.1:0.642;2.2:0.3:0.657, tolerance=0.02, benchmark=GW7-h -->
 <!-- test: file=files/rocscience_gw/gw007.xlsx, type=seep_head, target_size=0.04, max_iter=1000, points=1.6:0.05:0.608;1.6:0.3:0.614;1.6:0.6:0.632;1.6:0.8:0.844;1.6:1:0.868, tolerance=0.02, benchmark=GW7-q22 -->
+<!-- test: file=files/rocscience_gw/gw007.xlsx, type=seep_head, target_size=0.04, max_iter=1000, points=1.6:0.85:0.849;1.6:0.7:0.836;1.6:0.65:0.733;1.6:0:0.608, tolerance=0.02, benchmark=GW7-qline -->
 
 ![gw007: mesh and solved heads](images/gw007.png)
 
@@ -1017,7 +1018,7 @@ over $\psi\le0.700$ m, against 0.30 for the Mualem–van Genuchten pair [GW7](#g
 same curves in the manual's Fig 7.2. Across all three tabulated points the same pairs read
 0.33 and 0.35 decades, the excess sitting at suctions the model never sees. The two
 transcriptions reach the same steady field: GW7's van Genuchten solve matches the 208 s
-markers to 0.005 m rms, and this model's 208 s frame matches them to 0.001 m.
+markers to 0.004 m rms, and this model's 208 s frame matches them to 0.001 m.
 
 The published target is **total head along a query line**, vertical at $x=1.6$ m and running
 the full 1 m from the base to the crest. The **RS2** manual's Fig 22.7 plots it at the three

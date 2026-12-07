@@ -96,7 +96,7 @@ Stage 3 only ever *lowers* a slice's strength, so its factor of safety can never
 
 Most stresses in the method carry two subscripts. The first says which plane or direction the stress acts on: $f$ for the failure plane, or 1 and 3 for the major and minor principal directions. The second says when: $c$ for the end of consolidation, before drawdown, and $f$ for at failure.
 
-| Symbol | Plane or direction | Time | What it is |
+| Symbol | Plane or direction | Time | Description |
 |--------|--------------------|------|------------|
 | $\sigma'_{fc}$ | failure plane | end of consolidation | effective normal stress from Stage 1; Stage 2 starts from it |
 | $\tau_{fc}$ | failure plane | end of consolidation | shear stress from Stage 1 |

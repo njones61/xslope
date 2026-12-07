@@ -12,6 +12,7 @@ docs/parametric/ and docs/tutorials/ for test tags of the form:
     <!-- test: file=files/foo.xlsx, type=fem_kc, k_stand=0.38, k_fail=0.385, expected_kc=0.3825, kc_tol=0.005, direction=left, target_size=2.0 -->
     <!-- test: file=files/foo.xlsx, type=seep, expected_flowrate=40.062, tolerance=0.05 -->
     <!-- test: file=files/foo.xlsx, type=seep, expected_flowrate=28.6, element_type=tri6, target_size=2.0, tolerance=0.01 -->
+    <!-- test: file=files/foo.xlsx, type=seep, base_flow_x=0:40, expected_flowrate=4.081e-04, target_size=1.0 -->
     <!-- test: file=files/foo.xlsx, type=seep_head, points=2:2:4.05;4:2:4.15, tolerance=0.02 -->
     <!-- test: file=files/foo.xlsx, type=tseep_head, time=600, points=0:0:5.0;30:0:2.4, tolerance=0.05 -->
     <!-- test: file=files/foo.xlsx, type=seep_elements, expected_flowrate=40.062, target_size=1.5, tolerance=0.05 -->
@@ -35,6 +36,10 @@ sidecar shipped beside the workbook — the route of a page that meshes, solves 
 flow, and only then searches or reduces strength (see ``_stage_seep_fields``).
 ``size_divisions`` is the Build Mesh dialog's auto-size spinner: the section width
 over that number, so a page is locked at the mesh it actually built.
+
+``base_flow_x=x0:x1`` on a seep row locks the flow out through the model's base
+between x0 and x1 instead of the total: the reading a vendor takes on a discharge
+section that covers only part of the base (see _base_flow_between).
 
 ``mesh=file`` solves an FEM row on the workbook's own mesh file
 (``{base}_mesh.json``) instead of meshing afresh at ``target_size``: the route of a
@@ -2854,7 +2859,48 @@ def run_seep_test(test):
 
     if not solution.get('converged', True):
         return None, "seepage solution did not converge (flowrate unreliable)"
+    if test.get('base_flow_x'):
+        x0, x1 = (float(v) for v in str(test['base_flow_x']).split(':'))
+        return _base_flow_between(seep_data['nodes'], solution['q'], x0, x1), None
     return solution['flowrate'], None
+
+
+def _base_flow_between(nodes, q, x0, x1):
+    """Flow out through the model's base (its lowest nodes) between x = x0 and x1.
+
+    A vendor's discharge section can cover only part of the base: on Rocscience's
+    ditch problems (GW12, GW13) RS2 and Slide2 read the flow on a section from the
+    centre line to 40 m, or to about 25 m, where the model runs further. This is the
+    same reading on XSLOPE's solve. Each base node's reaction (``q``, negative for
+    outflow) is the flow through the half-edges either side of it, so a node counts
+    in the share of that span lying between x0 and x1."""
+    import numpy as np
+    nodes = np.asarray(nodes, float)
+    q = np.asarray(q, float)
+    base = np.abs(nodes[:, 1] - nodes[:, 1].min()) < 1e-6
+    xb, out = nodes[base, 0], -q[base]
+    order = np.argsort(xb)
+    xb, out = xb[order], out[order]
+    edges = np.concatenate([[xb[0]], 0.5 * (xb[1:] + xb[:-1]), [xb[-1]]])
+    total = 0.0
+    for i in range(len(xb)):
+        lo, hi = edges[i], edges[i + 1]
+        if hi <= lo:
+            continue
+        share = (min(hi, x1) - max(lo, x0)) / (hi - lo)
+        if share > 0:
+            total += out[i] * min(share, 1.0)
+    return float(total)
+
+
+def _head_in_element(seep_data, head, xq, yq):
+    """The solved head at (xq, yq), read inside the element that contains the point
+    (signed, never clamped); None for a point in no element, and the caller fails the
+    row naming it. The read itself lives in benchmarks/_seep_head.py, shared with the
+    builders that print these rows' tags, so a tag is read the same way where it is
+    written and where it is checked."""
+    from benchmarks._seep_head import head_in_element
+    return head_in_element(seep_data, head, xq, yq)
 
 
 def run_seep_head_test(test):
@@ -2862,8 +2908,9 @@ def run_seep_head_test(test):
 
     Tag keys: file, points="x:y:h;x:y:h;...", tolerance (m, absolute),
     optional target_size / element_type. Meshes and solves live like
-    run_seep_test, then interpolates head at each point by inverse-distance
-    over the four nearest nodes. Pass/fail: returns 0.0 on success."""
+    run_seep_test, then reads head at each point inside the element that
+    contains it (``_head_in_element``); a point in no element fails the row
+    with the point named. Pass/fail: returns 0.0 on success."""
     import numpy as np
     from xslope.fileio import load_slope_data
     from xslope.mesh import (get_material_polygons, build_mesh_from_polygons,
@@ -2883,20 +2930,16 @@ def run_seep_head_test(test):
     if not solution.get('converged', True):
         return None, "seepage solution did not converge"
 
-    nodes = seep_data['nodes']
-    h = np.asarray(solution['head'])
-
-    def head_at(xq, yq):
-        d2 = (nodes[:, 0] - xq) ** 2 + (nodes[:, 1] - yq) ** 2
-        idx = np.argsort(d2)[:4]
-        w = 1.0 / np.maximum(d2[idx], 1e-12)
-        return float(np.sum(w * h[idx]) / np.sum(w))
+    h = np.asarray(solution['head'], dtype=float)
 
     tol = float(test.get('tolerance', 0.01))
     errs = []
     for triplet in str(test['points']).split(';'):
         xs_, ys_, hs_ = (float(v) for v in triplet.split(':'))
-        got = head_at(xs_, ys_)
+        got = _head_in_element(seep_data, h, xs_, ys_)
+        if got is None:
+            errs.append(f"({xs_:g},{ys_:g}): the point lies in no element of the mesh")
+            continue
         miss = _as_written_miss(test, f"head at ({xs_:g},{ys_:g})", got,
                                 written=triplet.split(':')[2])
         if abs(got - hs_) > tol:
@@ -2912,10 +2955,11 @@ def run_tseep_head_test(test):
     """Check solved TRANSIENT total head at named points at a save time (the
     transient-seepage groundwater/GeoStudio corpus tags — the Pattern-B locks).
 
-    This is the transient sibling of run_seep_head_test: it meshes and samples
-    head at named (x,y) points the identical way (inverse-distance over the four
-    nearest nodes, absolute head tolerance), but the field comes from a frame of
-    a transient solve rather than a single steady solve.
+    This is the transient sibling of run_seep_head_test: it meshes and reads
+    head at named (x,y) points the identical way (inside the element that
+    contains the point, ``_head_in_element``; a point in no element fails the
+    row; absolute head tolerance), but the field comes from a frame of a
+    transient solve rather than a single steady solve.
 
     Tag keys: file (an .xlsx carrying a v18 ``tseep`` sheet), time (the save time
     t whose frame is sampled — it must land on the solver's save schedule, which
@@ -2973,19 +3017,15 @@ def run_tseep_head_test(test):
         return None, str(e)
     h = np.asarray(solution['frames'][fi]['head'], dtype=float)
 
-    nodes = seep_data['nodes']
-
-    def head_at(xq, yq):
-        d2 = (nodes[:, 0] - xq) ** 2 + (nodes[:, 1] - yq) ** 2
-        idx = np.argsort(d2)[:4]
-        w = 1.0 / np.maximum(d2[idx], 1e-12)
-        return float(np.sum(w * h[idx]) / np.sum(w))
-
     tol = float(test.get('tolerance', 0.01))
     errs = []
     for triplet in str(test['points']).split(';'):
         xs_, ys_, hs_ = (float(v) for v in triplet.split(':'))
-        got = head_at(xs_, ys_)
+        got = _head_in_element(seep_data, h, xs_, ys_)
+        if got is None:
+            errs.append(f"({xs_:g},{ys_:g}) @t={t:g}: the point lies in no element "
+                        f"of the mesh")
+            continue
         miss = _as_written_miss(test, f"head at ({xs_:g},{ys_:g}) @t={t:g}", got,
                                 written=triplet.split(':')[2])
         if abs(got - hs_) > tol:
@@ -7041,12 +7081,22 @@ PREFLIGHT_RULE_SPECS = [
          control=lambda sd: _pf_mats(sd, unsat='vg', vg_a=1.0, vg_n=2.0,
                                      vg_l=0.295138),
          expect='outside the -2 to 3'),
-    dict(rule='seep.confined_unsat_unused', base=PREFLIGHT_BASE_SEEP, mode='dict',
+    # With no exit face, a law begun but left incomplete is still refused.
+    dict(rule='seep.unsat_params_missing', base=PREFLIGHT_BASE_SEEP, mode='dict',
          analysis='seep',
          mutation=lambda sd: _pf_mats(
              _pf_set(sd, seepage_bc=dict(sd['seepage_bc'], exit_face=[])),
-             unsat='vg', vg_a=1.0, vg_n=2.0),
-         expect='No exit face is defined'),
+             unsat='lf', kr0=0.01, h0=0.0, vg_a=0.0, vg_n=0.0),
+         control=lambda sd: _pf_mats(
+             _pf_set(sd, seepage_bc=dict(sd['seepage_bc'], exit_face=[])),
+             unsat='lf', kr0=0.0, h0=0.0, vg_a=0.0, vg_n=0.0),
+         expect='leave them all blank to hold the material saturated'),
+    dict(rule='seep.unsat_blank_held_saturated', base=PREFLIGHT_BASE_SEEP, mode='dict',
+         analysis='seep',
+         mutation=lambda sd: _pf_mat(
+             _pf_set(sd, seepage_bc=dict(sd['seepage_bc'], exit_face=[])),
+             1, unsat='lf', kr0=0.0, h0=0.0, vg_a=0.0, vg_n=0.0),
+         expect='has no unsaturated law'),
 
     # --- steady seepage: boundary conditions -------------------------------
     dict(rule='seep.no_boundary_conditions', base=PREFLIGHT_BASE_SEEP, mode='dict',
@@ -7075,13 +7125,53 @@ PREFLIGHT_RULE_SPECS = [
              'specified_heads': [dict(b, head=5.0)
                                  for b in sd['seepage_bc']['specified_heads']]}),
          expect='no gradient and no flow'),
+    # A still water table (869a): every head at the level where the exit face ends
+    # passes; the same heads 1 below the exit face's foot drive nothing and are
+    # refused.
+    dict(rule='seep.no_gradient', base=PREFLIGHT_BASE_SEEP, mode='dict',
+         analysis='seep',
+         mutation=lambda sd: _pf_set(sd, seepage_bc=dict(
+             sd['seepage_bc'], specified_fluxes=[],
+             specified_heads=[dict(b, head=min(float(p[1]) for p in
+                                               sd['seepage_bc']['exit_face']) - 1.0)
+                              for b in sd['seepage_bc']['specified_heads']])),
+         control=lambda sd: _pf_set(sd, seepage_bc=dict(
+             sd['seepage_bc'], specified_fluxes=[],
+             specified_heads=[dict(b, head=min(float(p[1]) for p in
+                                               sd['seepage_bc']['exit_face']))
+                              for b in sd['seepage_bc']['specified_heads']])),
+         expect='no gradient and no flow'),
+    # A head (852a) or a piece of the exit face (896c) may be one point, refused
+    # only where it holds nothing: outside the model, or where the mesh the run
+    # uses has no node at it. The control's heads and exit face are one point
+    # each, at a vertex.
     dict(rule='seep.bc_polyline_too_short', base=PREFLIGHT_BASE_SEEP, mode='dict',
          analysis='seep',
          mutation=lambda sd: _pf_set(sd, seepage_bc=dict(
-             sd['seepage_bc'],
+             sd['seepage_bc'], exit_face=[(200.0, 50.0)])),
+         control=lambda sd: _pf_set(sd, seepage_bc=dict(
+             sd['seepage_bc'], exit_face=sd['seepage_bc']['exit_face'][:1],
              specified_heads=[dict(b, coords=b['coords'][:1])
                               for b in sd['seepage_bc']['specified_heads']])),
-         expect='fewer than two points'),
+         expect='The exit face is a single point at (200, 50), outside the model'),
+    dict(rule='seep.bc_polyline_too_short', base=PREFLIGHT_BASE_SEEP, mode='dict',
+         analysis='seep',
+         mutation=lambda sd: _pf_set(sd, seepage_bc=dict(
+             sd['seepage_bc'], specified_heads=sd['seepage_bc']['specified_heads']
+             + [{'head': 5.0, 'coords': [(200.0, 50.0)], 'kind': 'head'}])),
+         expect='outside the model'),
+    # the companion mesh has no node at (80, 5): it was built before the point was
+    # entered. A node at (63, 0), a zone vertex, holds the control's.
+    dict(rule='seep.bc_polyline_too_short',
+         base=_repo('docs/inputs/seep/xslope_earth_dam_bc2.xlsx'), mode='dict',
+         analysis='seep',
+         mutation=lambda sd: _pf_set(sd, seepage_bc=dict(
+             sd['seepage_bc'], specified_heads=sd['seepage_bc']['specified_heads']
+             + [{'head': 5.0, 'coords': [(80.0, 5.0)], 'kind': 'head'}])),
+         control=lambda sd: _pf_set(sd, seepage_bc=dict(
+             sd['seepage_bc'], specified_heads=sd['seepage_bc']['specified_heads']
+             + [{'head': 0.0, 'coords': [(63.0, 0.0)], 'kind': 'head'}])),
+         expect='the mesh has no node there'),
     # the last point of the first head line moved off the zone edges by 1% of the model
     dict(rule='seep.bc_line_off_boundary', base=PREFLIGHT_BASE_SEEP, mode='dict',
          analysis='seep',
@@ -7194,10 +7284,21 @@ PREFLIGHT_RULE_SPECS = [
          analysis='tseep',
          mutation=lambda sd: _pf_mats(sd, Ss=0.0),
          expect='specific storage'),
+    # 873a: with no exit face, Sy is still required on a material carrying an
+    # unsaturated law (the saturated-unsaturated solve drains it); a material with
+    # its unsaturated cells blank is held saturated and needs none.
+    dict(rule='tseep.storage_nonpositive', base=PREFLIGHT_BASE_TSEEP, mode='excel',
+         analysis='tseep',
+         mutation=lambda sd: _pf_mats(_pf_set(sd, seepage_bc=dict(
+             sd['seepage_bc'], exit_face=[])), Sy=0.0),
+         control=lambda sd: _pf_mats(_pf_set(sd, seepage_bc=dict(
+             sd['seepage_bc'], exit_face=[])), Sy=0.0, unsat='lf', kr0=None,
+             h0=None, vg_a=None, vg_n=None),
+         expect='carries an unsaturated law'),
     dict(rule='tseep.retention_band_substituted', base=PREFLIGHT_BASE_TSEEP,
          mode='excel', analysis='tseep',
          mutation=lambda sd: _pf_mats(sd, unsat='lf', h0=0.0),
-         expect='invented rather than'),
+         expect='there is no band'),
     # A Gardner material, because its h0 is asked for by NOTHING else: the
     # exit-face parameter check wants a and n from it, and the steady rule that
     # requires h0 < 0 speaks only to a linear front. The control is the same
@@ -9577,6 +9678,30 @@ def _auto_water_geometry(problems):
     if d['blocks']:
         problems.append(f"a boundary up a model side was read as a pool over the "
                         f"whole section ({got:.6g})")
+    # A river drawn as two blocks meeting at the toe: one along the floodplain, one
+    # up the 1:2 slope. At one level they are one pool, the same as a single block
+    # along both: 180 over the 100 m bed, and a triangle from 180 to nothing along
+    # the slope's wetted 40.25 m to the shoreline at x = 136. Once the shared toe
+    # went to the floodplain block, the slope's straight face had no sample under
+    # the water and its pool was dropped, with the floodplain's end reported cut.
+    flood = [(0, 0), (100, 0), (140, 20), (160, 20)]
+    want = 18000.0 + 0.5 * 180.0 * (36.0 ** 2 + 18.0 ** 2) ** 0.5
+    for heads, what in (((18.0, 18.0), "at one level"),
+                        ((18.0, 17.0), "the slope's block lower")):
+        d, got = res(model(flood, seepage_bc={'specified_heads': [
+            {'head': heads[0], 'coords': [(0, 0), (100, 0)]},
+            {'head': heads[1], 'coords': [(140, 20), (100, 0)]}]}))
+        reach = d['reach'] or (None, None)
+        shore = 100.0 + 2.0 * heads[1]
+        if reach[1] is None or abs(reach[1] - shore) > 1e-6 or d['cut']:
+            problems.append(f"a river drawn as two blocks meeting at the toe, "
+                            f"{what}: expected water up the slope to x = {shore:g} "
+                            f"and no cut, derived reach {d['reach']} and cut "
+                            f"{d['cut']}")
+        if heads[0] == heads[1] and (len(d['blocks']) != 1 or abs(got - want) > 1e-6):
+            problems.append(f"two touching blocks at one level are one pool: "
+                            f"expected 1 block of {want:.6g}, derived "
+                            f"{len(d['blocks'])} of {got:.6g}")
 
     # -- the block carries its shape, not its sampling ---------------------
     # A water surface that bends over a straight reach of ground leaves a point
@@ -11342,6 +11467,20 @@ MODULE_CHECKS = {
         "no-flow boundary, and span the total flow, so they never cross the base "
         "or a sheet pile, and the water leaving at a dam's toe leaves there. "
         "Water standing level draws no head contours and no flow lines."),
+    'seep_point_head': (
+        'seep_point_head_check.py',
+        "A specified head given as one point on the seep bc sheet holds the one "
+        "mesh node there, on the base or inside a zone, on triangles and "
+        "quadrilaterals, with no sliver element, and gives the field of the same "
+        "model with a vertex at that point held by hand."),
+    'seep_bc_tables': (
+        'seep_bc_tables_check.py',
+        "The seep bc sheet's ten boundary tables (template v29): each typed head, "
+        "reservoir, flux or exit face, read and saved one boundary to a table, so a "
+        "set may have several exit faces; more than the sheet holds is refused; "
+        "older files keep their own layout; a one-point exit face lets water out "
+        "there exactly as zero pressure held at that node does; a one-point flux "
+        "is refused."),
     'pile_symmetry': (
         'pile_symmetry_check.py',
         "A slope and its mirror image must give the same factor of safety. The "
@@ -11383,6 +11522,13 @@ MODULE_CHECKS = {
         "The base of a slice on a circle is as long as the arc it follows: on a "
         "phi = 0 slope with a circle meeting the crest vertically, OMS and Bishop "
         "match the exact c R L / (W x), and the bases sum to the surface length."),
+    'reinforcement_tangent': (
+        'reinforcement_tangent_check.py',
+        "A tangent reinforcement force acts where its line crosses the slip "
+        "surface, along the surface there: on a circle, the circle's tangent, so "
+        "its moment about the center is T R. It used to take the slice base's "
+        "chord angle, and the factor of safety jumped each time a crossing moved "
+        "into the next slice."),
     'dload_pass2b': (
         'dload_direction_check.py',
         "The FEM's lumped surface-load fallback must take the direction a "
@@ -12261,7 +12407,7 @@ def run_transient_seep_test(test):
     storage terms, the saved-frame schedule — checked directly rather than through
     a verification page's head stations.
 
-    The check itself lives in test/transient_seep_check.py (13 locks, ~30 s,
+    The check itself lives in test/transient_seep_check.py (14 locks, ~30 s,
     because it solves several short marches).
 
     Returns (0.0, None) on success, else (None, message) — a pass/fail test.
@@ -12914,9 +13060,19 @@ AUDIT_CHECK_MODULES = {
     # water table, the older tie-back capacity tag, the phreatic switch, partial
     # factors, and what the skill says an import carries.
     'gsz_gaps': ('gsz_gaps_check.py', 'gsz'),
+    # The export round trip: shipped models exported, read back and solved on their
+    # own surface must agree within 0.1%, and the files must use GeoStudio's own tags
+    # and values (batch C of the 2026-12 import audit).
+    'gsz_roundtrip': ('gsz_roundtrip_check.py', 'gsz'),
+    # The Slide2 and RS2 import fixes of the 2026-12 import audit (batch A): water
+    # line types, misreads, dropped features and the notes. Rides --slide2 and --rs2.
+    'rocscience_import': ('rocscience_import_check.py', 'rocscience'),
     # Bond and end capacity act only in the ground: a bar drawn past the ground
     # surface against the same bar trimmed there, LEM (both pullout laws) and FEM.
     'reinforce_in_ground': ('reinforce_in_ground_check.py', 'roundtrip'),
+    # The ground surface built from material polygons is the top of the model,
+    # also where a rising base carries more vertices than the ground line (850a).
+    'ground_surface': ('ground_surface_check.py', 'roundtrip'),
     # Not an audit check, wired the same way: a git worktree finds the main
     # checkout's row timings and the private test repo beside the main checkout.
     'runner_home': ('runner_home_check.py', 'preflight'),
@@ -14049,6 +14205,83 @@ GSZ_SCHEMA_PATHS = {
     "/GSIData/WaterItems@Len",
     "/GSIData@AppVersion",
     "/GSIData@Version",
+    # The export's tension crack, Ru, Hoek-Brown, phi_b, Spatial Mohr-Coulomb cohesion
+    # function, piles, force distribution and orientation, an anchor's bond diameter,
+    # surcharge direction, and slip surface (the search, the slice count, entry and
+    # exit ranges, grid and radius, fully specified surface, direction of slip and
+    # minimum depth). Each is a path SLOPE/W's own example and verification files
+    # write.
+    "/GSIData/Functions/Material",
+    "/GSIData/Functions/Material/StressStrain",
+    "/GSIData/Functions/Material/StressStrain/CohesionFns",
+    "/GSIData/Functions/Material/StressStrain/CohesionFns/CohesionFn",
+    "/GSIData/Functions/Material/StressStrain/CohesionFns/CohesionFn/Function",
+    "/GSIData/Functions/Material/StressStrain/CohesionFns/CohesionFn/ID",
+    "/GSIData/Functions/Material/StressStrain/CohesionFns/CohesionFn/Name",
+    "/GSIData/Functions/Material/StressStrain/CohesionFns/CohesionFn/Points",
+    "/GSIData/Functions/Material/StressStrain/CohesionFns/CohesionFn/Points/Point",
+    "/GSIData/Functions/Material/StressStrain/CohesionFns/CohesionFn/Points/Point@X",
+    "/GSIData/Functions/Material/StressStrain/CohesionFns/CohesionFn/Points/Point@Y",
+    "/GSIData/Functions/Material/StressStrain/CohesionFns/CohesionFn/Points@Len",
+    "/GSIData/Functions/Material/StressStrain/CohesionFns@Len",
+    "/GSIData/Materials/Material/StressStrain/CohesionFnNum",
+    "/GSIData/Materials/Material/StressStrain/IsHoekBrownDerivedCalc",
+    "/GSIData/Materials/Material/StressStrain/SlopeCohesionModel",
+    "/GSIData/Materials/Material/StressStrain/UniaxialCompressiveStrength",
+    "/GSIData/Materials/Material/StressStrain/UnsatPhiB",
+    "/GSIData/Reinforcements/Reinforcement/BondDiameter",
+    "/GSIData/Reinforcements/Reinforcement/ForceDistribution",
+    "/GSIData/Reinforcements/Reinforcement/ForceOrientation",
+    "/GSIData/Reinforcements/Reinforcement/ShearOption",
+    "/GSIData/StabilityItems/StabilityItem/Entry/MaterialUsesRuParams",
+    "/GSIData/StabilityItems/StabilityItem/Entry/MaterialUsesRuParams/MaterialUsesRuParam",
+    "/GSIData/StabilityItems/StabilityItem/Entry/MaterialUsesRuParams/MaterialUsesRuParam/Entry",
+    "/GSIData/StabilityItems/StabilityItem/Entry/MaterialUsesRuParams/MaterialUsesRuParam/Entry@Function",
+    "/GSIData/StabilityItems/StabilityItem/Entry/MaterialUsesRuParams/MaterialUsesRuParam/ID",
+    "/GSIData/StabilityItems/StabilityItem/Entry/MaterialUsesRuParams@Len",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/DirectionOfSlip",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/EntryExit",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/EntryExit/LeftSideLeftPt",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/EntryExit/LeftSideLeftPt@X",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/EntryExit/LeftSideLeftPt@Y",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/EntryExit/LeftSideRightPt",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/EntryExit/LeftSideRightPt@X",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/EntryExit/LeftSideRightPt@Y",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/EntryExit/RightSideLeftPt",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/EntryExit/RightSideLeftPt@X",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/EntryExit/RightSideLeftPt@Y",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/EntryExit/RightSideRightPt",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/EntryExit/RightSideRightPt@X",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/EntryExit/RightSideRightPt@Y",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/FullySpecifiedSlips",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/FullySpecifiedSlips/FullySpecifiedSlip",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/FullySpecifiedSlips/FullySpecifiedSlip/DataPoints",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/FullySpecifiedSlips/FullySpecifiedSlip/DataPoints/DataPoint",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/FullySpecifiedSlips/FullySpecifiedSlip/DataPoints@Len",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/FullySpecifiedSlips/FullySpecifiedSlip/ID",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/FullySpecifiedSlips@Len",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/Grid",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/Grid@PointLL",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/Grid@PointLR",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/Grid@PointUL",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/MinimumDepth",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/NumberOfSlicesPerSlip",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/Option",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/Radius",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/Radius@PointLL",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/Radius@PointLR",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/Radius@PointUL",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/Radius@PointUR",
+    "/GSIData/StabilityItems/StabilityItem/Entry/SlipSurface/Radius@UsePoints",
+    "/GSIData/StabilityItems/StabilityItem/Entry/Surcharges/Surcharge/Direction",
+    "/GSIData/StabilityItems/StabilityItem/Entry/TensionCrack",
+    "/GSIData/StabilityItems/StabilityItem/Entry/TensionCrack/DataPoints",
+    "/GSIData/StabilityItems/StabilityItem/Entry/TensionCrack/DataPoints/DataPoint",
+    "/GSIData/StabilityItems/StabilityItem/Entry/TensionCrack/DataPoints@Len",
+    "/GSIData/StabilityItems/StabilityItem/Entry/TensionCrack/PctFilledWithWater",
+    "/GSIData/StabilityItems/StabilityItem/Entry/TensionCrack/TensionOption",
+    "/GSIData/StabilityItems/StabilityItem/Entry/TensionCrack/UnitWaterWeight",
 }
 
 
@@ -14196,7 +14429,7 @@ GSZ_SCHEMA_PATHS |= GSZ_REQUIRED_PATHS
 
 
 
-def _write_synthetic_gsz(path):
+def _write_synthetic_gsz(path, seep_head=False):
     """Author a minimal GeoStudio .gsz — a two-analysis, two-material model over one
     region — to exercise the importer.
 
@@ -14220,6 +14453,11 @@ def _write_synthetic_gsz(path):
         FIELD from a SEEP/W run, on a binary PLY mesh -- and SLOPE/W raises the reservoir
         standing on the slope from that same field, storing no water surface at all
         (13% of FS, and most of it in the missing reservoir rather than the pressures).
+
+    ``seep_head`` gives the SEEP/W analysis a head boundary of 15, its water level,
+    on the ground left of the slope and up the slope's face, which the reservoir then
+    derives from (Norm 894b). Without it the analysis has no boundary, and the
+    reservoir is recovered from the field.
     """
     import zipfile
     xml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -14446,6 +14684,26 @@ def _write_synthetic_gsz(path):
   </StabilityItems>
 </GSIData>
 """
+    if seep_head:
+        geo1 = ('<Point ID="7" X="0"  Y="-10" /><Point ID="8" X="60" Y="-10" />\n'
+                '      </Points>\n')
+        lines = ('      <Lines Len="2">\n'
+                 '        <Line><ID>1</ID><PointID1>6</PointID1><PointID2>5</PointID2></Line>\n'
+                 '        <Line><ID>2</ID><PointID1>5</PointID1><PointID2>4</PointID2></Line>\n'
+                 '      </Lines>\n')
+        bcs = ('  <BCs Len="1"><BC ID="1" Name="River" Hydraulic="HydHeadvsTime('
+               'Variability=Constant,Value=15,Review=true)" /></BCs>\n')
+        ctx = ('    <Context><AnalysisID>6</AnalysisID><GeometryUsesMaterials Len="1">\n'
+               '        <GeometryUsesMaterial ID="Regions-1" Entry="1" /></GeometryUsesMaterials>\n'
+               '      <GeometryUsesHydraulicBCs><GeometryUsesHydraulicBC ID="Lines-1" Entry="1" />'
+               '<GeometryUsesHydraulicBC ID="Lines-2" Entry="1" /></GeometryUsesHydraulicBCs>'
+               '</Context>\n')
+        for old, new in ((geo1, geo1 + lines),
+                         ('  <Geometries Len="2">', bcs + '  <Geometries Len="2">'),
+                         ('    <Context><AnalysisID>7</AnalysisID>',
+                          ctx + '    <Context><AnalysisID>7</AnalysisID>')):
+            assert xml.count(old) == 1, old
+            xml = xml.replace(old, new)
     nodes, elements, u = _synthetic_seep_field()
     with zipfile.ZipFile(path, 'w') as zf:
         zf.writestr("synthetic.xml", xml)
@@ -14591,8 +14849,9 @@ def run_gsz_import_test(test):
     SURFACE the import carries the definition and writes no water dload, because the
     engine derives the same reservoir from the same line — proven here by building
     the slices both ways and requiring the per-slice forces to be identical, not
-    close. Where the file states only a solved SEEP/W head field there is no surface
-    to carry, so that one keeps its synthesised load and imports manual.
+    close. Where the file states only a solved SEEP/W head field, and SEEP/W's model
+    brings no head boundary to derive it from, there is no surface to carry, so that
+    one keeps its synthesised load and imports manual.
     Returns (0.0, None) or (None, message).
     """
     import tempfile
@@ -14830,11 +15089,12 @@ def run_gsz_import_test(test):
         if derived_blocks(with_water_loads(sd3), 1):
             problems.append("a model with no water definition derived a water load")
 
-        # (c) A SEEP/W FIELD states no water surface anywhere, and the derivation reads
-        # a piezo line or seepage head boundaries — neither of which an imported field
-        # is. So this one keeps the reservoir recovered from the field, and says so by
-        # importing MANUAL. Flipping it to auto would drop the load entirely: 13% of
-        # the factor of safety on GeoStudio's own drawdown example.
+        # (c) A SEEP/W FIELD states no water surface anywhere. Where SEEP/W's model
+        # comes along with head boundaries, the reservoir derives from them (894b,
+        # test/gsz_gaps_check.py 39); this one's SEEP/W analysis has none, so it keeps
+        # the reservoir recovered from the field, and says so by importing MANUAL.
+        # Flipping it to auto would drop the load entirely: 13% of the factor of
+        # safety on GeoStudio's own drawdown example.
         if sd7.get('water_loads') != 'manual':
             problems.append(
                 f"a SEEP/W-coupled analysis imported as {sd7.get('water_loads')!r}; "
@@ -14846,6 +15106,27 @@ def run_gsz_import_test(test):
         if not any('D23 set to manual' in c or 'set to manual' in c for c in cav7):
             problems.append("the SEEP/W-coupled import did not report that it left "
                             "the water-load mode on manual")
+
+        # (d) The same field, with SEEP/W's model bringing a head boundary of 15 on the
+        # ground left of the slope and up its face (894b): the reservoir derives from
+        # that boundary, auto, with nothing written, and it is the reservoir the field
+        # gave in (c): 5 deep to x = 20, tapering to nothing at x = 25.
+        path_h = os.path.join(td, "synthetic_head.gsz")
+        _write_synthetic_gsz(path_h, seep_head=True)
+        sdh, cavh = gsz_to_slope_data(read_gsz(path_h), 7)
+        bh = derived_blocks(with_water_loads(sdh), 1)
+        if sdh.get('water_loads') != 'auto' or sdh['dloads'] or len(bh) != 1:
+            problems.append(
+                f"a SEEP/W-coupled analysis whose SEEP/W model brings a head boundary "
+                f"imported {sdh.get('water_loads')!r} with {len(sdh['dloads'])} load(s) "
+                f"written and {len(bh)} derived; expected auto, none written, 1 derived")
+        else:
+            deep = max(pt['Normal'] for pt in bh[0])
+            xmax = max(pt['X'] for pt in bh[0])
+            if abs(deep - _SEEP_GAMMA_W * 5.0) > 0.05 or abs(xmax - 25.0) > 0.3:
+                problems.append(f"the reservoir derived from SEEP/W's head boundary is "
+                                f"{deep:.2f} deep to x = {xmax:.2f}; expected "
+                                f"{_SEEP_GAMMA_W * 5.0:.2f} to x = 25")
 
         # An UNDRAINED material keeps its strength in <Cohesion>, not <CohesionPrime>.
         # Reading only the drained field gave c = 0, phi = 0 — a soil with no strength
@@ -15158,13 +15439,13 @@ def run_gsz_import_test(test):
         if back['k_seismic'] != sd2['k_seismic']:
             problems.append(f"export round-trip k_seismic {back['k_seismic']}")
 
-        # v16/v17 material features across the export round-trip. The one SLOPE/W can
-        # carry is 'elastic', as its impenetrable Bedrock model: an elastic material must
-        # survive export -> import as elastic. t_cut, phi_b and s_cap have no SLOPE/W
-        # material encoding — they must be REPORTED and dropped, never silently written
-        # (an invented tag would fail the schema conformance check above) and never
-        # corrupt the file. This is the guard the mission asks for: elastic + phi_b
-        # materials survive the trip with the mapped semantics.
+        # v16/v17 material features across the export round-trip. SLOPE/W carries
+        # 'elastic' as its impenetrable Bedrock model, and phi_b as a material's
+        # <UnsatPhiB>: both must survive export -> import. t_cut has no SLOPE/W
+        # material encoding, and s_cap is a setting of the piezometric surface, which
+        # this model has none of: both must be REPORTED and dropped, never silently
+        # written (an invented tag would fail the schema conformance check above) and
+        # never corrupt the file.
         from shapely.geometry import Polygon as _Poly
         from xslope.geostudio import _blank_material as _gm
         from xslope.fileio import build_ground_surface_from_polygons as _bg
@@ -15192,7 +15473,8 @@ def run_gsz_import_test(test):
         models = [e.text for e in froot.findall("./Materials/Material/SlopeModel")]
         if models != ["Bedrock", "MohrCoulomb"]:
             problems.append(f"elastic did not export as Bedrock: SlopeModel={models}")
-        # No invented tags (t_cut/phi_b are dropped, not written).
+        # No invented tags (t_cut and s_cap are dropped, not written; phi_b is
+        # SLOPE/W's own <UnsatPhiB>).
         femit = set()
         def _walk2(e, p=""):
             q = f"{p}/{e.tag}"; femit.add(q)
@@ -15209,8 +15491,12 @@ def run_gsz_import_test(test):
             problems.append("elastic -> Bedrock export was not reported as a caveat")
         if not any("t_cut" in c for c in fcav):
             problems.append("dropped t_cut was not reported on export")
-        if not any("phi_b" in c or "suction" in c.lower() for c in fcav):
-            problems.append("dropped phi_b/s_cap was not reported on export")
+        if [e.text for e in froot.findall("./Materials/Material/StressStrain/UnsatPhiB")] \
+                != ["15"]:
+            problems.append("phi_b was not written as SLOPE/W's <UnsatPhiB>")
+        if not any("s_cap" in c and "not written" in c for c in fcav):
+            problems.append("an s_cap with no piezometric surface to hold it was not "
+                            "reported on export")
         # Re-import: the elastic material comes back elastic (and reported so).
         fback, fbcav = gsz_to_slope_data(read_gsz(feat_out), 1)
         fmats = {m["name"]: m for m in fback["materials"]}
@@ -15220,6 +15506,9 @@ def run_gsz_import_test(test):
             problems.append("the elastic material's unit weight was lost")
         if fmats.get("silt", {}).get("option") != "mc":
             problems.append("the ordinary soil did not survive the feature round-trip")
+        if fmats.get("silt", {}).get("phi_b") != 15.0:
+            problems.append(f"phi_b came back as {fmats.get('silt', {}).get('phi_b')}, "
+                            f"not 15")
         if not any("Bedrock" in c and "elastic" in c for c in fbcav):
             problems.append("Bedrock -> elastic re-import was not reported")
         # Standard deviations cross both ways, as SLOPE/W's own probabilistic modifiers.
@@ -15315,14 +15604,14 @@ def run_gsz_import_test(test):
             if any("NO pore pressure" in c for c in scav):
                 problems.append("the coupled export still reports the model as dry")
             # It must round-trip as a file: geometry and materials survive alongside the
-            # new block. (Our reader does not read a spatial function back — it reports
-            # it, loudly — so this proves the file, not the field.)
+            # new block. (The import reads the spatial function back as a field and names
+            # it in a note; this proves the file, not the field.)
             sback, sbcav = gsz_to_slope_data(read_gsz(seep_out), 1)
             if len(sback["polygons"]) != len(sd_seep["polygons"]):
                 problems.append("the coupled export lost zones")
             if not any("3DFunction" in c for c in sbcav):
-                problems.append("re-importing the coupled export did not report that its "
-                                "spatial pore-pressure function cannot be read back")
+                problems.append("re-importing the coupled export did not report its "
+                                "spatial pore-pressure function")
 
         # Reinforcement across the export round trip: an anchor's bond length, Appl =
         # passive (GeoStudio's F of S dependence) and an anchor's shear force, which
@@ -16260,9 +16549,10 @@ def run_gsz_strength_test(test):
             problems.append("a ratio material under B-bar was not told its strength "
                             "is too high")
 
-        # Export: ratio -> SHANSEP, cp -> SFnDepth, conforming tags, identical return.
+        # Export: ratio -> SHANSEP, cp -> Spatial Mohr-Coulomb (a cohesion function of
+        # elevation), conforming tags, identical return.
         for aid, name, model in ((1, "shansep const", "SHANSEP"),
-                                 (4, "su depth", "SFnDepth")):
+                                 (4, "su depth", "MohrCoulombSpatial")):
             sd = got[aid][0]
             out = os.path.join(td, f"rt{aid}.gsz")
             export_gsz(sd, out, analysis_name="rt")
@@ -16295,7 +16585,8 @@ def run_gsz_strength_test(test):
                     problems.append(f"'{name}' {k} did not round-trip: "
                                     f"{mat(sd, name)[k]!r} -> {mat(back, name)[k]!r}")
 
-        # A ratio minimum and a cp held above r_elev are reported, not dropped.
+        # A ratio minimum is reported, not dropped; a cp held above r_elev crosses
+        # exactly, since SLOPE/W holds a cohesion function at its end value above it.
         sd = got[1][0]
         mat(sd, "shansep const")["c"] = 4.0
         cav = export_gsz(sd, os.path.join(td, "min.gsz"), analysis_name="rt")
@@ -16307,11 +16598,11 @@ def run_gsz_strength_test(test):
         out = os.path.join(td, "band.gsz")
         cav = export_gsz(sd, out, analysis_name="rt")
         back, _ = gsz_to_slope_data(read_gsz(out), 1)
-        if not close(mat(back, "su depth")["c"], 12.0 - 2.0 * 4.0) or \
-                not has(cav, "su depth", "above r_elev = 6"):
-            problems.append(f"a cp material held above its r_elev exported with "
-                            f"c_top={mat(back, 'su depth')['c']}, expected 4 (exact "
-                            f"below y = 6), or without a caveat")
+        got_cp = tuple(mat(back, "su depth")[k] for k in ("option", "c", "cp", "r_elev"))
+        if got_cp[0] != "cp" or not all(close(a, b) for a, b in zip(got_cp[1:],
+                                                                      (12.0, 2.0, 6.0))):
+            problems.append(f"a cp material held above its r_elev (c = 12, c/p = 2, "
+                            f"r_elev = 6) came back as {got_cp}")
 
     if problems:
         return None, "GeoStudio strength models: " + "; ".join(problems[:5])
@@ -16340,7 +16631,7 @@ model description:
   design_selection: 0
 
 material types:
-  soil1 = type: 0 water: 1 wtable: 1 c: 5 phi: 30 uw: 19 hutype: 0 withru: 0 phib: 15
+  soil1 = type: 0 water: 1 wtable: 1 c: 5 phi: 30 uw: 19 hutype: 0 withru: 0 gw_phi_b: 15
   soil2 = type: 5 water: 1 wtable: 1 c: 25 phi: 32 uw: 20 hutype: 0 withru: 0
 
 vertices:
@@ -16418,8 +16709,10 @@ def run_slide2_import_test(test):
 
         sd, caveats = slide2_to_slope_data(d)
 
-        # Two materials, two zones. soil1 is Mohr-Coulomb (with a phi_b); soil2 is Slide2's
-        # Infinite Strength type, which must import as an ELASTIC (impenetrable) material.
+        # Two materials, two zones. soil1 is Mohr-Coulomb (with a phi_b, Slide2's key
+        # 'gw_phi_b'); soil2 is type 5, Slide2's Shear/Normal function (Tutorial 39). This
+        # file holds no 'strength functions' record for it, so it comes across as
+        # Mohr-Coulomb with its own c/phi, and the note must say it is not the same.
         mats = sd["materials"]
         if len(mats) != 2:
             problems.append(f"{len(mats)} materials, expected 2")
@@ -16431,24 +16724,27 @@ def run_slide2_import_test(test):
                                 f"expected 5/30/19")
             if mats[0].get("option") != "mc":
                 problems.append(f"soil1 option={mats[0].get('option')!r}, expected 'mc'")
-            # v17: a Slide2 unsaturated friction angle maps to phi_b (encoding unverified).
+            # A Slide2 unsaturated friction angle (gw_phi_b) maps to phi_b.
             if mats[0].get("phi_b") != 15.0:
                 problems.append(f"soil1 phi_b={mats[0].get('phi_b')!r}, expected 15.0")
-            # soil2 type 5 -> elastic, unit weight kept, no invented strength.
-            if mats[1].get("option") != "elastic":
-                problems.append(f"soil2 option={mats[1].get('option')!r}, expected "
-                                f"'elastic' (Slide2 Infinite Strength did not map)")
+            # soil2 type 5 with no function in the file -> Mohr-Coulomb c/phi, unit
+            # weight kept.
+            if (mats[1].get("option"), round(mats[1].get("c", 0), 3),
+                    round(mats[1].get("phi", 0), 3)) != ("mc", 25.0, 32.0):
+                problems.append(f"soil2 came across as option={mats[1].get('option')!r} "
+                                f"c={mats[1].get('c')} phi={mats[1].get('phi')}, "
+                                f"expected mc 25/32")
             if round(mats[1].get("gamma", 0), 3) != 20.0:
-                problems.append(f"soil2 gamma={mats[1].get('gamma')}, expected 20 "
-                                f"(the elastic material lost its unit weight)")
-        # The mappings must be reported, and the elastic material must NOT be flagged as
-        # zero-strength.
-        if not any("Infinite Strength" in c and "soil2" in c for c in caveats):
-            problems.append("Slide2 Infinite Strength -> elastic was not reported")
+                problems.append(f"soil2 gamma={mats[1].get('gamma')}, expected 20")
+        # The mappings must be reported, and soil2 must NOT be flagged as zero-strength.
+        if not any("Shear/Normal function" in c and "soil2" in c and "NOT the same" in c
+                   for c in caveats):
+            problems.append("the Slide2 Shear/Normal material without a function was "
+                            "not reported as a different strength")
         if not any("unsaturated" in c.lower() and "soil1" in c for c in caveats):
             problems.append("the Slide2 phi_b import was not reported")
         if any("NO STRENGTH" in c and "soil2" in c for c in caveats):
-            problems.append("the elastic material was wrongly flagged as zero-strength")
+            problems.append("soil2 was wrongly flagged as zero-strength")
         if len(sd["polygons"]) != 2:
             problems.append(f"{len(sd['polygons'])} polygons, expected 2 (the "
                             f"triangular cells did not union per material)")
@@ -16582,7 +16878,7 @@ def run_slide2_strength_test(test):
     from xslope.slice import generate_slices
 
     base = ("  soil1 = type: 0 water: 1 wtable: 1 c: 5 phi: 30 uw: 19 hutype: 0 "
-            "withru: 0 phib: 15\n"
+            "withru: 0 gw_phi_b: 15\n"
             "  soil2 = type: 5 water: 1 wtable: 1 c: 25 phi: 32 uw: 20 hutype: 0 "
             "withru: 0\n")
     assert base in _SYNTH_SLI
@@ -16713,8 +17009,9 @@ def run_gsz_water_corpus_test(test):
 
       - **the mode follows the vendor's own water statement.** A file that states a
         water SURFACE imports auto with an empty water sheet; a SEEP/W-coupled file,
-        which states only a solved head field, keeps its recovered load and imports
-        manual. Nothing imports auto while also carrying a synthesised block.
+        which states only a solved head field, imports auto where SEEP/W's model
+        brings its head boundaries (894b), and otherwise keeps its recovered load and
+        imports manual. Nothing imports auto while also carrying a synthesised block.
       - **the derivation reproduces the synthesis.** On every analysis that carries a
         piezometric surface above the ground, the blocks the engine derives are
         compared vertex for vertex against the blocks the import used to write --
@@ -16830,7 +17127,7 @@ def run_slide2_water_corpus_test(test):
     """Every Slide2 tutorial model in the local corpus, on the water-load handover.
 
     Slide2 has one water statement and one treatment: the water table is a water
-    definition, so every scenario imports auto with an empty dloads sheet, and what
+    definition, so every scenario imports auto with only Slide2's own loads on the dloads sheet, and what
     the engine derives is what the import used to synthesise, vertex for vertex.
     Skips cleanly (0.0, None) when the local corpus is absent.
     """
@@ -16864,9 +17161,13 @@ def run_slide2_water_corpus_test(test):
             if sd.get("water_loads") != "auto":
                 problems.append(f"{label}: imported "
                                 f"{sd.get('water_loads')!r}, expected 'auto'")
-            if sd["dloads"]:
+            scen = d["scenarios"][sc["index"]]
+            n_loads = sum(1 for ln in scen["sections"].get("forces", [])
+                          if re.search(r"\bload:", ln))
+            if len(sd["dloads"]) > n_loads:
                 problems.append(f"{label}: imported {len(sd['dloads'])} distributed "
-                                f"load(s); a Slide2 import writes none")
+                                f"load(s) for Slide2's {n_loads}; a Slide2 import "
+                                f"writes no water load")
             synth = ponded_water_dload(sd["ground_surface"],
                                        sd.get("piezo_line") or [], sd["gamma_water"])
             if not synth:
@@ -16925,7 +17226,7 @@ material 1: soilA
  Elastic Properties: LinearElastic
   nu: 0.3 E: 50000
  Plasticity Specifications: MohrCoulomb
-  C: 5 phi: 30 dil: 0 T: 5 Cr: 5 phir: 30 Tr: 5 Apply_SSR: 1 Phi_b: 12 Air_Entry: 5 UseUnsaturated: 1
+  C: 5 phi: 30 dil: 0 T: 5 Cr: 5 phir: 30 Tr: 0 Apply_SSR: 1 Phi_b: 12 Air_Entry: 5 UseUnsaturated: 1
 material 2: soilB
  solid properties:
   rhoS: 2 rhoF: 1 porosity: 0.5
@@ -17377,6 +17678,8 @@ def run_rs2_import_test(test):
             problems.append("the 'Non' -> elastic mapping was not reported as a caveat")
         if not any("unsaturated" in c.lower() and "soilA" in c for c in caveats):
             problems.append("the RS2 unsaturated (phi_b) import was not reported")
+        # soilA's tensile strength drops from T = 5 to a residual Tr = 0 after failure
+        # (brittle); XSLOPE keeps T, so the drop must be reported.
         if not any("brittle" in c.lower() or "residual" in c.lower() for c in caveats):
             problems.append("RS2's residual/brittle tensile Tr was not reported")
         if not any("tensilestrength_SRF" in c or "reduced tensile" in c for c in caveats):
@@ -17574,7 +17877,7 @@ def run_rs2_strength_test(test):
     import zipfile
     from xslope.rs2 import read_fez, fez_to_slope_data
 
-    line = ("  C: 5 phi: 30 dil: 0 T: 5 Cr: 5 phir: 30 Tr: 5 Apply_SSR: 1 Phi_b: 12 "
+    line = ("  C: 5 phi: 30 dil: 0 T: 5 Cr: 5 phir: 30 Tr: 0 Apply_SSR: 1 Phi_b: 12 "
             "Air_Entry: 5 UseUnsaturated: 1\n")
     assert line in _SYNTH_FEA
 
@@ -17643,17 +17946,26 @@ RS2_VENDOR_ZIP = 'RS2_Slope-Stability-Verification-RS2-and-Slide2-Import.zip'
 # verification manual and from RS2's own solved nodal pore-pressure field:
 #   #017_01/02/03 are the controlled triple — the SAME slope authored dry, with
 #   ru = 0.25, and with a piezometric line, differing in nothing else;
-#   #007 takes its pore pressure from a 185-point grid xslope cannot read;
+#   #007 takes its pore pressure from a 185-point grid, imported as the field RS2 solved from it;
 #   #016 is a MIXED model (one dry material + three on the piezo line), which a
-#   chained if/elif reports only half of.
+#   chained if/elif reports only half of;
+#   #036_01 and #067_02 take their pore pressure from RS2's own steady finite element
+#   groundwater analysis, which imports as XSLOPE's seepage model (decision 844a): the
+#   materials on u = 'seep', RS2's total heads as head boundaries (40 and 75 on
+#   Duncan and Wright's slope; the 24.4 pool and 7.3 tailwater on the Huang and Jia
+#   dam) and its seepage face as the exit face, with Water loads = auto (871a). They
+#   once imported dry.
 RS2_WATER_CASES = {
     'slope stability #017_01.fez': {'u': ['none'], 'ru': [0.0], 'piezo_pts': 0},
     'slope stability #017_02.fez': {'u': ['ru'], 'ru': [0.25], 'piezo_pts': 0},
     'slope stability #017_03.fez': {'u': ['piezo'], 'ru': [0.0], 'piezo_pts': 3},
-    'slope stability #007.fez': {'u': ['none'], 'ru': [0.0], 'piezo_pts': 0,
-                                 'caveat': 'grid'},
+    'slope stability #007.fez': {'u': ['seep'], 'ru': [0.0], 'piezo_pts': 0},
     'slope stability #016.fez': {'u': ['none', 'piezo', 'piezo', 'piezo'],
                                  'ru': [0.0, 0.0, 0.0, 0.0], 'piezo_pts': 7},
+    'slope stability #036_01.fez': {'u': ['seep'], 'ru': [0.0], 'piezo_pts': 0,
+                                    'heads': [40.0, 75.0], 'exit_face': True},
+    'slope stability #067_02 (steady).fez': {'u': ['seep'], 'ru': [0.0], 'piezo_pts': 0,
+                                             'heads': [7.3, 24.4], 'exit_face': True},
 }
 
 
@@ -17668,8 +17980,9 @@ def run_rs2_water_mode_test(test):
       - mode 2 with ru > 0  -> u = 'ru' carrying the ratio from the material-property
         row (#017_02: ru = 0.25), and mode 2 with ru = 0 stays dry (#017_01);
       - mode 3 -> u = 'piezo' with the referenced line's points (#017_03);
-      - mode 4 -> still dry (xslope has no grid water source) but LOUDLY caveated as a
-        grid, never silent (#007);
+      - mode 4 -> u = 'seep' on the pore pressure RS2 solved from the grid (#007);
+      - mode 0 -> u = 'seep' on XSLOPE's own seepage model, set up from RS2's finite
+        element groundwater analysis (#036_01, #067_02);
       - a MIXED model assigns each material its own source, and the caveats are
         de-chained so every group is reported (#016).
 
@@ -17708,6 +18021,19 @@ def run_rs2_water_mode_test(test):
                 if len(sd['piezo_line']) != want['piezo_pts']:
                     problems.append(f"{base}: piezo line has {len(sd['piezo_line'])} "
                                     f"points, expected {want['piezo_pts']}")
+                if 'heads' in want:
+                    got_h = sorted(h['head'] for h in sd['seepage_bc']['specified_heads'])
+                    if got_h != want['heads']:
+                        problems.append(f"{base}: head boundaries {got_h}, expected "
+                                        f"{want['heads']}")
+                    if bool(sd['seepage_bc']['exit_face']) != want['exit_face']:
+                        problems.append(f"{base}: exit face {sd['seepage_bc']['exit_face']!r}")
+                    if sd.get('water_loads') != 'auto':
+                        problems.append(f"{base}: water loads {sd.get('water_loads')!r}, "
+                                        f"expected 'auto' from its head boundaries")
+                    if any('WRONG' in c for c in caveats):
+                        problems.append(f"{base}: a loud caveat on a seepage model that "
+                                        f"came across whole")
                 key = want.get('caveat')
                 if key and not any(key in c and 'WILL BE WRONG' in c for c in caveats):
                     problems.append(f"{base}: no loud '{key}' caveat — the unimported "
@@ -17727,6 +18053,9 @@ def run_rs2_water_mode_test(test):
             # files, by asking how many of them WOULD acquire a water load under
             # automatic mode while RS2 itself defines no ponded-water load at all.
             # If the answer ever became zero, pinning the mode would be superstition.
+            # A finite element groundwater analysis with head boundaries is the one
+            # case written on auto (decision 871a): the derivation reads those
+            # boundaries, not the piezo, so the sweep below is about the others.
             from xslope.water import derive_water_loads, block_resultant
             n_read, spurious, worst = 0, [], 0.0
             for base, member in sorted(members.items()):
@@ -17738,9 +18067,13 @@ def run_rs2_water_mode_test(test):
                 except Exception:
                     continue
                 n_read += 1
-                if sd.get('water_loads') != 'manual':
+                fe_heads = bool(sd['seepage_bc']['specified_heads'])
+                mode = 'auto' if fe_heads else 'manual'
+                if sd.get('water_loads') != mode:
                     problems.append(f"{base}: imported "
-                                    f"{sd.get('water_loads')!r}, expected 'manual'")
+                                    f"{sd.get('water_loads')!r}, expected {mode!r}")
+                if fe_heads:
+                    continue
                 would = derive_water_loads(dict(sd, water_loads='auto'))
                 if would['blocks'] and not sd['dloads']:
                     spurious.append(base)
@@ -18648,6 +18981,119 @@ def run_side_roller_test(test):
     return 0.0, None
 
 
+def run_ssr_band_test(test):
+    """Guard the warning solve_ssrm gives when an SSR search area is too thin for
+    the mesh to carry a slip surface through it.
+
+    Membership in a zone is by element centroid and the mesh does not follow the
+    zone, so a search area drawn as a corridor can come out one element thick, with
+    every element in that stretch held between the elastic soil on either side.
+    RS2-P4-VP69 at 8 ft is that case: the corridor narrows to about 8 ft on the
+    downstream face, and the strength reduction found no failure there until 3.01,
+    against 1.94 at 4 ft. The check is geometry only and runs before the first
+    trial, so this row stops solve_ssrm right after it (the prepared-model step is
+    replaced by one that raises) and solves nothing.
+
+    Four meshes of vp069.xlsx: at 8 ft the warning fires once and names the stretch
+    that runs to the toe (x = 400 ft); at 5 ft it is silent; at 8 ft with the
+    'ssr reduce' polygon given the Size the warning itself advises it is silent, so
+    the advice is a fix; and at 8 ft with the 'ssr elastic' zones turned into
+    'ssr hold' it is silent, because without an elastic zone there is no block for
+    the band to free. Returns (0.0, None) on success, else (None, message)."""
+    import contextlib
+    import copy
+    import io
+    import warnings as _warnings
+    import xslope.fem as _fem
+    from xslope.fileio import load_slope_data
+    from xslope.mesh import (build_mesh_from_polygons, extract_constraint_line_geometry,
+                             extract_joint_options, extract_point_constraints,
+                             extract_size_regions, get_material_polygons)
+
+    path = (Path(__file__).parent / 'docs' / 'verification' / 'files' / 'rocscience'
+            / 'vp069.xlsx')
+    if not path.exists():
+        return 0.0, None                      # engine-only clone without the docs files
+    base = load_slope_data(str(path))
+
+    class _Stop(Exception):
+        pass
+
+    def _stop(*_a, **_k):
+        raise _Stop
+
+    def _warns(sd, target):
+        lines, _nr, _np = extract_constraint_line_geometry(sd)
+        mesh = build_mesh_from_polygons(
+            get_material_polygons(sd, reinf_lines=lines), target_size=target,
+            element_type='tri6', lines=lines,
+            element_size_1d=sd.get('element_size_1d'),
+            point_constraints=extract_point_constraints(sd),
+            size_regions=extract_size_regions(sd),
+            joint_lines=extract_joint_options(sd))
+        fem_data = _fem.build_fem_data(sd, mesh)
+        saved = _fem._prepare_fem_model
+        _fem._prepare_fem_model = _stop
+        try:
+            with _warnings.catch_warnings(record=True) as rec:
+                _warnings.simplefilter('always')
+                try:
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        _fem.solve_ssrm(fem_data, debug_level=0)
+                except _Stop:
+                    pass
+                else:
+                    raise RuntimeError("solve_ssrm did not reach the prepared-model "
+                                       "step; the stop is no longer in its path")
+        finally:
+            _fem._prepare_fem_model = saved
+        return [str(w.message) for w in rec if 'too thin for this mesh' in str(w.message)]
+
+    problems = []
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        at8 = _warns(copy.deepcopy(base), 8.0)
+    if len(at8) != 1:
+        problems.append(f"8 ft mesh: {len(at8)} thin-area warnings, expected 1")
+    else:
+        msg = at8[0]
+        spans = [(float(a), float(b)) for a, b in
+                 re.findall(r"x = ([-\d.]+) to ([-\d.]+)", msg)]
+        if not any(a >= 250.0 and b >= 380.0 for a, b in spans):
+            problems.append(f"8 ft mesh: no stretch on the downstream face running to "
+                            f"the toe at x = 400 ft in {spans}")
+        size = re.search(r"'ssr reduce' polygon a Size of ([\d.]+) ft", msg)
+        if size is None:
+            problems.append(f"8 ft mesh: the warning gives no Size for the "
+                            f"'ssr reduce' polygon: {msg!r}")
+        else:
+            fixed = copy.deepcopy(base)
+            for z in fixed['ssr_zones']:
+                if z['kind'] == 'reduce':
+                    z['size'] = float(size.group(1))
+            with contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                after = _warns(fixed, 8.0)
+            if after:
+                problems.append(f"8 ft mesh with the advised Size {size.group(1)} ft "
+                                f"on the 'ssr reduce' polygon still warns: {after[0]!r}")
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        at5 = _warns(copy.deepcopy(base), 5.0)
+    if at5:
+        problems.append(f"5 ft mesh warns, expected nothing: {at5[0]!r}")
+    held = copy.deepcopy(base)
+    for z in held['ssr_zones']:
+        if z['kind'] == 'hold_elastic':
+            z['kind'] = 'hold'
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        no_elastic = _warns(held, 8.0)
+    if no_elastic:
+        problems.append(f"8 ft mesh with no 'ssr elastic' zone warns: {no_elastic[0]!r}")
+
+    if problems:
+        return None, "; ".join(problems)
+    return 0.0, None
+
+
 def run_mesh_conform_test(test):
     """Guard the conforming-edge preprocessing in build_mesh_from_polygons: a vertex
     in the interior of a neighbour's shared edge (a T-junction) must be inserted so
@@ -18874,6 +19320,110 @@ def run_tseep_exit_cycle_test(test):
     return 0.0, None
 
 
+def run_seep_no_exit_satunsat_test(test):
+    """A model with NO exit face is solved saturated-unsaturated: its water table
+    finds its own level, as RS2, Slide2 and SEEP/W find it (decision 849a).
+
+    A 20 x 10 rectangle of one soil (linear front, kr0 = 0.001 at h0 = -1), held at
+    head 8 on the left side below y = 8 and at head 2 on the right side below y = 2,
+    with the top and every other side no-flow. The water table falls from left to
+    right inside the domain, and the soil above it is in suction.
+
+    The independent answer is the SAME model with an exit face along its top edge.
+    The water table never reaches the top, so every exit node stays inactive and
+    the two pose the same problem; the second goes through the exit-face path that
+    has always been saturated-unsaturated. The model without the exit face must
+    reproduce it. The old solver read a model with no exit face as confined
+    (saturated, kr = 1, everywhere) and gave a third more flow: 2.170 against
+    1.626, with heads up to 0.85 higher.
+
+    The same rectangle with the soil's unsaturated cells all blank has nothing to
+    desaturate: it must solve fully saturated, exactly the confined answer, and say
+    so (``unconfined`` False). Returns (0.0, None) on success, else (None,
+    message)."""
+    import io
+    import contextlib
+    import numpy as np
+    from xslope.mesh import build_mesh_from_polygons
+    from xslope.seep import run_seepage_analysis, solve_confined
+
+    L, H, h1, h2 = 20.0, 10.0, 8.0, 2.0
+    poly = [(0.0, 0.0), (L, 0.0), (L, H), (0.0, H)]
+    with contextlib.redirect_stdout(io.StringIO()):
+        mesh = build_mesh_from_polygons([{'coords': poly, 'mat_id': 0}], 0.5, 'tri6')
+    nodes = np.asarray(mesh['nodes'], dtype=float)
+    x, y = nodes[:, 0], nodes[:, 1]
+    eps = 1e-6
+
+    def seep_data(exit_top, kr0, h0):
+        bc_type = np.zeros(len(nodes), dtype=int)
+        bc_values = np.zeros(len(nodes))
+        left = (np.abs(x) <= eps) & (y <= h1 + eps)
+        right = (np.abs(x - L) <= eps) & (y <= h2 + eps)
+        bc_type[left], bc_values[left] = 1, h1
+        bc_type[right], bc_values[right] = 1, h2
+        if exit_top:
+            top = (np.abs(y - H) <= eps) & (bc_type == 0)
+            bc_type[top], bc_values[top] = 2, y[top]
+        return {"nodes": nodes, "elements": mesh['elements'],
+                "element_types": mesh['element_types'],
+                "element_materials": np.ones(len(mesh['elements']), dtype=int),
+                "bc_type": bc_type, "bc_values": bc_values,
+                "k1_by_mat": np.array([1.0]), "k2_by_mat": np.array([1.0]),
+                "angle_by_mat": np.array([0.0]), "kr0_by_mat": np.array([kr0]),
+                "h0_by_mat": np.array([h0]), "unsat_by_mat": np.array([0]),
+                "vg_a_by_mat": np.array([0.0]), "vg_n_by_mat": np.array([0.0]),
+                "vg_l_by_mat": np.array([0.5]), "unit_weight": 9.81}
+
+    def solve(sd):
+        with contextlib.redirect_stdout(io.StringIO()):
+            return run_seepage_analysis(sd, tol=1e-6)
+
+    problems = []
+    sd_none = seep_data(False, 0.001, -1.0)
+    sd_exit = seep_data(True, 0.001, -1.0)
+    a, b = solve(sd_none), solve(sd_exit)
+    with contextlib.redirect_stdout(io.StringIO()):
+        bcs = [(i, v) for i, (t, v) in enumerate(zip(sd_none["bc_type"],
+                                                    sd_none["bc_values"])) if t == 1]
+        h_sat, _A, _q, q_sat = solve_confined(
+            nodes, mesh['elements'], sd_none["bc_type"], bcs, np.ones(len(mesh['elements'])),
+            np.ones(len(mesh['elements'])), np.zeros(len(mesh['elements'])),
+            mesh['element_types'])
+    if not (a.get("converged") and b.get("converged")):
+        problems.append(f"did not converge (no exit face {a.get('converged')}, "
+                        f"exit face {b.get('converged')})")
+    if not a.get("unconfined"):
+        problems.append("the model with no exit face was solved confined")
+    top = sd_exit["bc_type"] == 2
+    if np.any(np.asarray(b["head"])[top] >= y[top]):
+        problems.append("the reference's exit face became active, so the two models "
+                        "no longer pose the same problem")
+    dq = abs(a["flowrate"] - b["flowrate"]) / abs(b["flowrate"])
+    dh = float(np.max(np.abs(np.asarray(a["head"]) - np.asarray(b["head"]))))
+    if dq > 1e-6 or dh > 1e-4:
+        problems.append(f"no exit face: Q = {a['flowrate']:.6g}, head off by {dh:.3g}; "
+                        f"with an inactive exit face: Q = {b['flowrate']:.6g} "
+                        f"({100 * dq:.4f}% apart)")
+    if abs(q_sat - b["flowrate"]) < 0.1 * abs(b["flowrate"]):
+        problems.append(f"the saturated (confined) flow {q_sat:.6g} is within 10% of "
+                        f"the saturated-unsaturated {b['flowrate']:.6g}, so this "
+                        f"model does not tell the two apart")
+
+    # Blank unsaturated cells: held saturated, which is the confined answer.
+    c = solve(seep_data(False, 0.0, 0.0))
+    if c.get("unconfined"):
+        problems.append("a model whose material carries no unsaturated law was "
+                        "solved unconfined")
+    if (abs(c["flowrate"] - q_sat) > 1e-9 * abs(q_sat)
+            or float(np.max(np.abs(np.asarray(c["head"]) - h_sat))) > 1e-9):
+        problems.append(f"blank unsaturated cells: Q = {c['flowrate']:.9g}, "
+                        f"the saturated solve gives {q_sat:.9g}")
+    if problems:
+        return None, "; ".join(problems)
+    return 0.0, None
+
+
 def run_seep_exit_collapse_test(test):
     """Guard the tri6 exit-face active-set logic on a thin flat domain — the
     geometry class that exposed two coupled seepage defects (found during the
@@ -19006,6 +19556,8 @@ def _dispatch_test(test):
     test_type = test.get('type', '')
     if test_type == 'seep_exit_collapse':
         return run_seep_exit_collapse_test(test)
+    if test_type == 'seep_no_exit_satunsat':
+        return run_seep_no_exit_satunsat_test(test)
     if test_type == 'seep_cycle':
         return run_seep_cycle_test(test)
     if test_type == 'tseep_exit_cycle':
@@ -19016,6 +19568,8 @@ def _dispatch_test(test):
         return run_pinchout_lobes_test(test)
     if test_type == 'side_roller':
         return run_side_roller_test(test)
+    if test_type == 'ssr_band':
+        return run_ssr_band_test(test)
     if test_type == 'vg_kr':
         return run_vg_kr_test(test)
     if test_type == 'kr_average':
@@ -19356,7 +19910,7 @@ def _expected_and_tol(test, default_tolerance):
                        'auto_water',
                        'sweep_gate', 'steady_seep_save',
                        'roundtrip', 'v19_roundtrip', 'xlsx_order', 'ssr_zone_roundtrip', 'v21_roundtrip', 'surface_family_roundtrip', 'editor_roundtrip', 'template_sync', 'pullout_law', 'pullout_switch', 'diagram_sync', 'deps_declared', 'v16_backcompat', 'fem_elastic_units', 'dload_direction', 'dload_sign', 'reinforcement_edits', 'k0_level_ground', 'water_table_profile', 'mesh_interpolation', 'nr_ssrm', 'beam_element', 'elastic_base', 'pile_capacity', 'one_d_compatibility', 'flow_recovery', 'stability_time', 'docs_heading_trap', 'docs_prose', 'cwd_invariant', 'mesh_elements', 'verification_pages', 'tutorial_restatements', 'corpus_index', 'tag_k0', 'lock_edges', 'dxf', 'dxf_water', 'gsz', 'gsz_trials', 'gsz_folders', 'gsz_phreatic', 'gsz_ru', 'gsz_optimized', 'gsz_parent_surface', 'gsz_rapid_drawdown', 'gsz_water', 'gsz_strength', 'slide2', 'slide2_water', 'slide2_strength', 'rs2', 'rs2_water', 'rs2_loads', 'rs2_strength', 'vg_kr', 'kr_average', 'kr_gradient',
-                       'mesh_conform', 'pinchout_lobes', 'quad_mesh', 'side_roller',
+                       'mesh_conform', 'pinchout_lobes', 'quad_mesh', 'side_roller', 'ssr_band',
                        'quad_style_dialog', 'mode_segments', 'welcome_window',
                        'thread_safety',
                        'refine_thin_zones', 'remedy_panel',
@@ -19376,6 +19930,7 @@ def _expected_and_tol(test, default_tolerance):
                        'assistant_suite',
                        'fs_vs_time',
                        'seep_elements', 'seep_exit_collapse', 'seep_cycle',
+                       'seep_no_exit_satunsat',
                        'tseep_exit_cycle',
                        'fem_elements',
                        'mp_spencer', 'axial_mirror', 'drawdown_tauff', 'drawdown_guard',
@@ -19409,7 +19964,7 @@ _COST_RANK = {'fem_reliability': 6, 'reliability_mc': 6, 'reliability_rs': 6, 'f
               'spencer_root': 3, 'base_normal_sign': 3, 'pile_symmetry': 3,
               'rapid_drained_surface': 3, 'noncircular_kink': 3,
               'fem_yield_coefficient': 1, 'vertical_seismic': 2, 'seismic2_factor': 2, 'strength_ratio': 2,
-              'indep_bishop': 3, 'tension_crack_symmetry': 2, 'face_load': 2, 'circle_arc': 2, 'plastic_flag': 2,
+              'indep_bishop': 3, 'tension_crack_symmetry': 2, 'face_load': 2, 'circle_arc': 2, 'reinforcement_tangent': 2, 'plastic_flag': 2,
               'dload_pass2b': 2, 'hybrid_criterion': 4, 'units_check': 2,
               'plot_aspect_limits': 2,
               'reinforce_mesh_geometry': 2, 'bonded_junction': 2, 'joint_mesh': 3,
@@ -19611,6 +20166,11 @@ def main():
         # Side-roller assignment on an off-vertical truncation face.
         tests.append({'type': 'side_roller', 'file': 'off-vertical side face (fem)',
                       'method': '-', 'source': 'side_roller'})
+        # The warning before the solve when an SSR search area comes out one element
+        # thick on its mesh (vp069.xlsx at 8 ft against 5 ft): meshes and the
+        # check only, no trial. A few seconds.
+        tests.append({'type': 'ssr_band', 'file': 'SSR search area too thin for the mesh (fem)',
+                      'method': '-', 'source': 'ssr_band'})
         # The Rankine tension cutoff on a cap-free slope at F = 1: off is the
         # default path bit for bit, a cap T and the global T = 0 flag each return
         # the major principal stress to their value, tension_srf is a no-op at
@@ -19713,6 +20273,11 @@ def main():
         tests.append({'type': 'seep_exit_collapse',
                       'file': 'tri6 thin-domain exit face (#51 #53)',
                       'method': '-', 'source': 'seep_exit_collapse'})
+        # A model with no exit face is solved saturated-unsaturated (849a), and one
+        # whose materials carry no unsaturated law is solved fully saturated.
+        tests.append({'type': 'seep_no_exit_satunsat',
+                      'file': 'no exit face, water table inside (sat-unsat)',
+                      'method': '-', 'source': 'seep_no_exit_satunsat'})
         # The two limit-cycle escapes in the unconfined solver: the four corpus
         # models that used to run to their ceiling converge, and every model that
         # converged without them is unchanged sweep for sweep. It re-solves twelve
@@ -19724,6 +20289,14 @@ def main():
         tests.append({'type': 'flownet_boundary',
                       'file': 'flow-net boundary values',
                       'method': '-', 'source': 'flownet_boundary'})
+        # A specified head given as one point (852a): one node, no sliver.
+        tests.append({'type': 'seep_point_head',
+                      'file': 'one-point specified head',
+                      'method': '-', 'source': 'seep_point_head'})
+        # The seep bc sheet's ten typed boundary tables (v29), one-point exit faces.
+        tests.append({'type': 'seep_bc_tables',
+                      'file': 'seep bc boundary tables',
+                      'method': '-', 'source': 'seep_bc_tables'})
 
     if run_tseep:
         # Transient exit-face anti-cycling: the partly-wet resolution of a cycling
@@ -19731,11 +20304,11 @@ def main():
         tests.append({'type': 'tseep_exit_cycle',
                       'file': 'tri6 exit-edge limit cycle (transient)',
                       'method': '-', 'source': 'tseep_exit_cycle'})
-        # The transient solver's own lock set (test/transient_seep_check.py): 13
+        # The transient solver's own lock set (test/transient_seep_check.py): 14
         # locks on the stepper and the storage terms. It solves several short
         # marches (~30 s).
         tests.append({'type': 'transient_seep',
-                      'file': 'transient seepage solver (13 locks)',
+                      'file': 'transient seepage solver (14 locks)',
                       'method': '-', 'source': 'transient_seep'})
         # The same solver driven through the Studio panels, headless: the run
         # dialog, the runner and its cancel, the transient view and its playback,
@@ -19996,6 +20569,12 @@ def main():
         tests.append({'type': 'circle_arc',
                       'file': 'a phi = 0 circle meeting the crest vertically',
                       'method': 'OMS, Bishop, Spencer', 'source': 'circle_arc'})
+        # A tangent reinforcement force took the slice base's chord angle at the
+        # base's center, so it turned by a slice's angle whenever its crossing
+        # moved into the next slice (Spencer jumped about 0.002).
+        tests.append({'type': 'reinforcement_tangent',
+                      'file': 'tangent layers on a circle and its mirror image',
+                      'method': 'six methods', 'source': 'reinforcement_tangent'})
         # A record file is read the same way whichever layout it is in, and
         # the Newmark integration treats both directions alike.
         tests.append({'type': 'newmark_record',
@@ -20741,6 +21320,10 @@ def main():
                       'method': '-', 'source': 'rs2'})
         if not run_all:
             print("Including 4 RS2 import tests")
+    # The batch-A import fixes for both programs (test/rocscience_import_check.py),
+    # enqueued once when either flag runs.
+    if run_slide2 or run_rs2:
+        tests.extend(_audit_module_tests('rocscience'))
 
     # Interface (joint) elements. The mesh split's fixture rides the round trip;
     # --joints wants it too, and adds it only when that scope is not already

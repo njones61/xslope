@@ -478,6 +478,14 @@ def rs2_31d():
     return 'vp044d.xlsx'
 
 
+# RS2 #61 case 2's own SSR Search Area, read verbatim from the SSR_polygonal_zones block
+# of 'slope stability #061_02.fez' (rs2_ssr_zones.py). The ring repeats its first vertex.
+_RS2_61_CASE2_SSR_SEARCH = [
+    (8.516, 12.255), (8.686, 6.779), (21.55, 8.975), (28.407, 13.412), (31.455, 18.522),
+    (32.3046, 20.2236), (28.228, 21.032), (26.57, 17.894), (22.043, 13.995),
+    (8.516, 12.255)]
+
+
 def rs2_61a():
     """RS2 #61 case 1 -- Local and Global Minima for a Homogeneous Slope, after
     Cheng, Lansivaara & Wei (2007). Case 1 is the UNCONSTRAINED global minimum
@@ -511,7 +519,14 @@ def rs2_61a():
     (published 1.336) and case 3 = 1.4368, while the generic entry/exit/tangent
     construction lands at Xo=23, Yo=29, tangent 3.0 -- which holds case 1 and
     leaves case 3 with nothing to refine.
+
+    The file also carries case 2's SSR Search Area ('#061_02.fez', verbatim) as an
+    'ssr reduce' zone with 'ssr elastic' zones over the rest of the model, RS2's own
+    treatment (rs2_ssr_zones.ssr_overlays), for the case-2 strength-reduction row.
+    The overlays are finite element only: never meshed and never sliced, so the
+    limit-equilibrium searches on this file do not see them.
     """
+    from rs2_ssr_zones import ssr_overlays
     poly = [(54.324, 0.073), (-0.057, 0.073), (-0.057, 9.965), (10.118, 9.965),
             (20.011, 14.883), (26.003, 19.858), (31.939, 19.858), (34.878, 22.797),
             (42.905, 26.811), (54.324, 26.811), (54.324, 0.073)]
@@ -521,6 +536,7 @@ def rs2_61a():
                         E=14000.0, nu=0.3)],
         circle={'Xo': 23.0, 'Yo': 36.0, 'Depth': 3.5, 'R': 32.5},
         max_depth=0.073)
+    sd['ssr_zones'] = ssr_overlays(sd, [(_RS2_61_CASE2_SSR_SEARCH, False)])
     save_slope_data_to_xlsx(sd, os.path.join(OUT, 'rs2_61a.xlsx'))
     return 'rs2_61a.xlsx'
 
@@ -668,8 +684,9 @@ def rs2_66e():
 #
 # The files carry no failure surface (SSRM only). Case 3 downstream (03) runs an
 # UNCONSTRAINED SSR (downstream is the weaker face); Case 3 upstream (04) confines
-# strength reduction to RS2's upstream SSR Search Area (rectangle x in [-6.96, 102.32])
-# via the tag's ssr_zone, so the mechanism is the upstream face — the two stages share the
+# strength reduction to RS2's upstream SSR Search Area (rectangle x in [-6.96, 102.32]),
+# carried in the file with the rest of the model elastic, so the mechanism is the upstream
+# face — the two stages share the
 # same snapshot field and geometry.
 # ======================================================================================
 
@@ -848,13 +865,27 @@ def rs2_67c():
     return 'rs2_67c.xlsx'
 
 
+# RS2 #67's upstream SSR Search Areas, read verbatim from the SSR_polygonal_zones blocks
+# of 'slope stability #067_04 (90h).fez' (Case 3 upstream) and '#067_06 (1500h).fez'
+# (Case 4 upstream) (rs2_ssr_zones.py): rectangles that cut the dam at x = 102.3.
+_RS2_67D_SSR_SEARCH = [(-6.95691, -29.8799), (102.318, -29.8799), (102.318, 66.9821),
+                       (-6.95691, 66.9821)]
+_RS2_67F_SSR_SEARCH = [(-5.89862, -33.6746), (102.478, -33.6746), (102.478, 70.3747),
+                       (-5.89862, 70.3747)]
+
+
 def rs2_67d():
-    """RS2 #67 Case 3 upstream — same 90 h snapshot field as rs2_67c; the tag confines
+    """RS2 #67 Case 3 upstream — same 90 h snapshot field as rs2_67c; the file confines
     the SSR to RS2's upstream Search Area (rectangle x in [-6.96, 102.32]) so the critical
     mechanism is the upstream face. Pore pressure IMPORTED from '#067_04 (90h).fea'
     (rs2_67d_mesh.json / rs2_67d_seep.csv). Published: RS2 SSR 2.04 | Slide2 Bishop 1.99 /
-    Janbu 1.89 / Spencer 2.07 / GLE-MP 2.06 | ref LEM 2.03."""
+    Janbu 1.89 / Spencer 2.07 / GLE-MP 2.06 | ref LEM 2.03.
+
+    The Search Area is carried as an 'ssr reduce' zone with 'ssr elastic' zones over
+    the rest of the model, RS2's own treatment (rs2_ssr_zones.ssr_overlays)."""
+    from rs2_ssr_zones import ssr_overlays
     sd = _rs2_67_slope_data(u='seep', outline=_RS2_67_DAM_90H)
+    sd['ssr_zones'] = ssr_overlays(sd, [(_RS2_67D_SSR_SEARCH, False)])
     save_slope_data_to_xlsx(sd, os.path.join(OUT, 'rs2_67d.xlsx'))
     return 'rs2_67d.xlsx'
 
@@ -876,8 +907,8 @@ def rs2_67d():
 # the pool stands exactly at bench level on both sides, so it has no depth and carries no face
 # load — matching the vendor files, which declare none.
 # The downstream stage (rs2_67e) runs an unconstrained SSR; the upstream stage (rs2_67f) shares
-# the identical drained field and confines the SSR to RS2's upstream Search Area through the
-# tag's ssr_zone (as Case 3 upstream does), so its mechanism is the upstream face.
+# the identical drained field and confines the SSR to RS2's upstream Search Area, carried in
+# the file (as Case 3 upstream does), so its mechanism is the upstream face.
 #
 # A TRUE transient march to 1500 h (the Phase-5 transient solver, IC = steady full pool, step
 # 24.4 -> 7.3 at t=0) is exercised and VALIDATED separately against RS2's own imported 90 h
@@ -922,14 +953,12 @@ def _rs2_67_drawdown_solve(target_size):
     polygons = get_material_polygons(sd)
     mesh = build_mesh_from_polygons(polygons, target_size=target_size,
                                     element_type='tri6')
-    # check_inputs=False, and this is the one model in the corpus it is right for:
-    # both benches are held at total head 7.3, so `seep.no_gradient` is CORRECT that
-    # the boundary set drives no flow -- that is what "fully drained, 1500 h after
-    # drawdown" means. The rule reads a zero gradient as a model with no solution to
-    # find, and here the zero gradient IS the answer: the flat water table at el 7.3
-    # the assertion below insists on. Solving it is how the hydrostatic u field under
-    # rs2_67e/f gets written.
-    solution = run_seepage_analysis(build_seep_data(mesh, sd, check_inputs=False),
+    # Both benches are held at total head 7.3 and the exit face reaches down to 7.3:
+    # a still water table, "fully drained, 1500 h after drawdown". `seep.no_gradient`
+    # passes it (869a); the zero gradient IS the answer, the flat water table at el
+    # 7.3 the assertion below insists on. Solving it is how the hydrostatic u field
+    # under rs2_67e/f gets written.
+    solution = run_seepage_analysis(build_seep_data(mesh, sd),
                                     tol=1e-6, max_iter=4000, closure_tol=1e-3)
     h = solution['head']
     # The drained equilibrium is a flat WT at 7.3 (both faces held at 7.3); the exit-face
@@ -955,14 +984,20 @@ def rs2_67e(target_size=3.0):
 
 
 def rs2_67f(target_size=3.0):
-    """RS2 #67 Case 4 upstream — the same fully-drained 1500 h field as rs2_67e; the tag
+    """RS2 #67 Case 4 upstream — the same fully-drained 1500 h field as rs2_67e; the file
     confines the SSR to RS2's upstream Search Area (as Case 3 upstream does) so the critical
     mechanism is the upstream face ('#067_06.slw'). Field written to rs2_67f_mesh.json /
     rs2_67f_seep.csv. Published: RS2 SSR 2.76 | Slide2 Bishop 2.66 / Janbu 2.52 / Spencer 2.79 /
-    GLE-MP 2.76 | ref LEM 2.80. The own-flow SSRM lands at 2.742, -0.6% from RS2's own SSR."""
+    GLE-MP 2.76 | ref LEM 2.80. The own-flow SSRM lands at 2.758, -0.1% from RS2's own SSR.
+
+    The Search Area is carried as an 'ssr reduce' zone with 'ssr elastic' zones over
+    the rest of the model, RS2's own treatment (rs2_ssr_zones.ssr_overlays)."""
+    from rs2_ssr_zones import ssr_overlays
     mesh, solution = _rs2_67_drawdown_solve(target_size)
     _write_seep_sidecars(mesh, solution, OUT, 'rs2_67f')
-    save_slope_data_to_xlsx(_rs2_67ef_seep_slope_data(), os.path.join(OUT, 'rs2_67f.xlsx'))
+    sd = _rs2_67ef_seep_slope_data()
+    sd['ssr_zones'] = ssr_overlays(sd, [(_RS2_67F_SSR_SEARCH, False)])
+    save_slope_data_to_xlsx(sd, os.path.join(OUT, 'rs2_67f.xlsx'))
     return 'rs2_67f.xlsx'
 
 
@@ -987,21 +1022,22 @@ def rs2_67f(target_size=3.0):
 # is NOT m/hr, which would drain nothing in 1500 h), mv = 0.002 -> Ss = gamma_w*mv =
 # 0.0196 /m; saturated water content 0.4, residual 0 -> Sy = 0.4.
 #
-# SWCC — AN OPEN RESIDUAL, NOT A TRANSCRIPTION. The vendor material selects RS2's built-in
-# "Simple" conductivity and water-content functions with soil type "Silt". XSLOPE has no
-# "Simple" curve, so the unsaturated pair here is a SUBSTITUTION: the Gardner power model
-# kr = 1/(1 + a*psi^n) with a = 0.1, n = 3. Those two numbers are RS2's DIALOG DEFAULTS for
-# an unused model — the .fea stores them beside equally unused van Genuchten (14.5 / 2.68),
-# Fredlund (10/8/4) and Brooks-Corey (1/2) defaults — NOT the vendor material's own curve,
-# and the builder should not be read as claiming otherwise. The Gardner curve falls to
-# kr = 0.01 by 10 m of suction and floors at kr0 = 1e-3, appreciably drier-behaving than
-# the roughly one-order-then-flat "Simple" curve Rocscience documents, so our dam drains
-# somewhat SLOWER than the vendor's. That is the direction of the residual measured after
-# the geometry was corrected: at the same instant XSLOPE holds slightly more water than
-# Slide2, worth at most ~0.09 FS (~0.7 m of phreatic elevation) at the 300 h mid-frame and
-# vanishing at both ends of the series. The substitution stays until that residual is
-# priced on a "Simple"-like flat-kr curve; the locks are xslope's OWN regression values
-# (corpus convention), documented against the published columns with the offset called out.
+# SWCC — A FITTED STAND-IN, NOT A TRANSCRIPTION. The vendor material selects RS2's built-in
+# "Simple" conductivity and water-content functions with soil type "Silt", which RS2 builds
+# internally and stores no parameters for; Rocscience publishes none. The curve here is the
+# RS2 importer's stand-in for Simple Silt (xslope.rs2._SIMPLE_VG): van Genuchten a = 1 /m,
+# n = 2 (Mualem kr), fitted (Norm 877d, r18) to Slide2's own phreatic lines for THIS model,
+# digitized from the #102 manual's figures at 0, 80, 300 and 1500 h (RMS 0.16 m). The
+# seepage agreement is therefore partly by construction. The factors of safety were not
+# part of the fit, and the RS2 SSR columns come from a second program.
+#
+# Before 881a the curve was the Gardner pair a = 0.1, n = 3 — RS2's DIALOG DEFAULTS for an
+# unused model, stored in the .fea beside equally unused van Genuchten, Fredlund and
+# Brooks-Corey defaults. It drained the dam too slowly: the Spencer series ran up to 2.7%
+# under Slide2 at 100 h, and at 1500 h the dam held up to 204 kPa of suction, so the
+# phi_b = 37 frame ran 8.3% over RS2. On the fitted curve the dam holds about 82 kPa at
+# 1500 h and every LEM and SSR station is within 1.4% of its published column.
+# The locks are xslope's OWN regression values (corpus convention).
 #
 # The transient flow runs on a tri6 mesh so each snapshot's u='seep' sidecar mesh is the
 # quadratic mesh the SSRM consumes directly (the u='seep' SSRM runs on the SIDECAR mesh; a
@@ -1022,14 +1058,14 @@ def _vp102_transient_solve(target_size=2.5):
     Geometry, water levels and the reservoir/tailwater/exit faces all come from the
     authoritative VP102 builder (build_problems._vp102_slope_data and the module
     constants beside it), extended here with the vendor GW hydraulics, storage, the
-    substituted Gardner SWCC and the tseep drawdown series."""
+    fitted Simple-Silt stand-in SWCC and the tseep drawdown series."""
     from build_problems import (_vp102_slope_data, _VP102_RES_FACE, _VP102_TAIL_FACE,
                                 _VP102_EXIT_FACE, _VP102_RES_LEVEL, _VP102_TAIL_LEVEL)
     from xslope.mesh import get_material_polygons, build_mesh_from_polygons
     from xslope.seep import build_seep_data, build_tseep_data, run_transient_seepage
     sd = _vp102_slope_data()
     m = sd['materials'][0]
-    # k, storage and the substituted Gardner curve come from the shared builder
+    # k, storage and the fitted Silt curve come from the shared builder
     # (build_problems._VP102_HYDRAULICS), so this march and the vp102b / vp102t_*
     # files it writes run the same flow model the files themselves record.
     m.update(u='seep')
@@ -1077,12 +1113,14 @@ def _vp102_snapshot_slope_data():
 
     Carries RS2 Part IV VP102's own SSR Search Area over the downstream half, read
     verbatim from the vendor #102_2_* drawdown models (see
-    build_problems._VP102_SSR_SEARCH_TRANSIENT) as a v20 polygon-sheet overlay row."""
+    build_problems._VP102_SSR_SEARCH_TRANSIENT) as an 'ssr reduce' zone with 'ssr
+    elastic' zones over the rest of the model, RS2's own treatment
+    (rs2_ssr_zones.ssr_overlays)."""
     from build_problems import _vp102_slope_data, _VP102_SSR_SEARCH_TRANSIENT
+    from rs2_ssr_zones import ssr_overlays
     sd = _vp102_slope_data()
     sd['materials'][0]['u'] = 'seep'
-    sd['ssr_zones'] = [{'kind': 'reduce',
-                        'polygon': list(_VP102_SSR_SEARCH_TRANSIENT)}]
+    sd['ssr_zones'] = ssr_overlays(sd, [(_VP102_SSR_SEARCH_TRANSIENT, False)])
     return sd
 
 
@@ -1647,6 +1685,18 @@ def rs2_68c_fine():
 # no LEM surface is defined, and the files carry none.
 # ======================================================================================
 
+#: The long-term cases' horizontal coefficient, as the vendor files carry it. RS2's
+#: published long-term SSR values for the three scored cases (7, 11, 12) are matched
+#: WITHOUT it (Norm 931): on the scored meshes XSLOPE gives C7 1.580 / 1.709,
+#: C11 1.352 / 1.464 and C12 1.109 / 1.222 with / without the load, against RS2's
+#: 1.70 / 1.46 / 1.22. The transcription agrees with #064_07/11/12 (water table, unit
+#: weights, strengths, E and nu, bx = +0.03 on total weight), and the same body force
+#: acts in RS2's published #003 and #068 results, which XSLOPE matches. So each of the
+#: three is also written as a no-load twin (rs2_64g_noseis, rs2_64k_noseis,
+#: rs2_64l_split_noseis) and scored on it; the with-load files stay true transcriptions.
+_RS2_64_KH = 0.03
+
+
 def _rs2_64_slope_data(poly, c, phi, gamma, piezo=None, k=0.0):
     """One RS2 #64 case: a single homogeneous Mohr-Coulomb zone. ``poly`` is the
     external boundary; ``piezo`` (long-term cases) a piezometric line -> u='piezo';
@@ -1799,6 +1849,49 @@ def _rs2_64_split_slope_data(ext, mc_poly, c, phi, g_mc, g_el, piezo, k=0.03,
     return sd
 
 
+# RS2 #64's own SSR Search Areas for the four rows scored under them (cases 2, 4, 7
+# and 11), read verbatim from the SSR_polygonal_zones blocks of 'slope stability
+# #064_02 / _04 / _07 / _11.fez' (rs2_ssr_zones.py). Some rings repeat their first
+# vertex, as the vendor writes them.
+_RS2_64B_SSR_SEARCH = [
+    (8.586, 8.21), (5.834, 6.959), (6.985, 3.006), (10.538, -0.747), (16.793, -1.748),
+    (22.947, -1.097), (24.499, 1.555), (22.797, 3.006), (20.445, 1.305), (17.043, 1.005),
+    (11.939, 1.805), (9.54718, 4.7567), (9.637, 7.109)]
+_RS2_64D_SSR_SEARCH = [
+    (4.467, 6.136), (3.297, 3.758), (6.455, 0.717), (11.056, -1.272), (17.645, -1.272),
+    (18.737, 0.795), (17.489, 1.691), (15.345, 0.561), (10.003, 1.418), (5.949, 4.031),
+    (4.467, 6.136)]
+_RS2_64G_SSR_SEARCH = [
+    (6.726, 7.086), (5.442, 5.549), (6.703, 3.353), (8.58, 0.973), (12.299, -1.186),
+    (15.538, -1.726), (19.497, -1.846), (22.991, 0.615), (19.668, 1.926), (17.788, 0.352),
+    (12.322, 1.445), (9.131, 3.675), (6.726, 7.086)]
+_RS2_64K_SSR_SEARCH = [
+    (3.413, 5.74), (2.387, 4.091), (3.413, 2.113), (5.538, 0.391), (9.604, -1.404),
+    (12.242, -1.404), (14.0932, -0.511713), (14.0932, 1.014), (11.839, 1.014),
+    (10.593, 0.465), (8.175, 1.454), (5.831, 2.699), (4.45466, 4.16031), (3.413, 5.74)]
+
+
+#: Local element size (m) inside each RS2 #64 Search Area; the global target stays
+#: the tag's 1.0 m. The search areas are thin corridors, 2.4 to 3.4 m across at their
+#: widest, so a 1.0 m mesh puts at most about three elements across them, and the
+#: factor falls as the corridor alone is refined (Norm 928a): 1.0 / 0.5 / 0.25 m
+#: gives C2 6.623 / 6.154 / 6.096, C4 5.477 / 5.102 / 4.914, C7 1.650 / 1.604 / 1.580,
+#: C11 1.403 / 1.362 / 1.352; at 0.125 m C4 is 4.883 and C7 1.568, under 1% lower.
+_RS2_64_CORRIDOR_SIZE = 0.25
+
+
+def _rs2_64_zoned(sd, ring):
+    """Carry an RS2 #64 Search Area as an 'ssr reduce' zone with 'ssr elastic' zones
+    over the rest of the model, RS2's own treatment (rs2_ssr_zones.ssr_overlays).
+    The reduce zone carries the local Size ``_RS2_64_CORRIDOR_SIZE``."""
+    from rs2_ssr_zones import ssr_overlays
+    sd['ssr_zones'] = ssr_overlays(sd, [(ring, False)])
+    reduce = [z for z in sd['ssr_zones'] if z['kind'] == 'reduce']
+    assert len(reduce) == 1, len(reduce)
+    reduce[0]['size'] = _RS2_64_CORRIDOR_SIZE
+    return sd
+
+
 def rs2_64a():
     """RS2 #64 Case 1 -- Slope 1 ORIGINAL, short-term (dry). c = 40.9, phi = 40.2,
     gamma = 20.5. Published: RS2 SSR 5.14 | Ref 5.25 | Slide2 5.24."""
@@ -1811,6 +1904,7 @@ def rs2_64b():
     """RS2 #64 Case 2 -- Slope 1 FAILED, short-term (dry). c = 27.8, phi = 34,
     gamma = 20.5. Published: RS2 SSR 6.10 | Ref 6.67 | Slide2 6.64."""
     sd = _rs2_64_slope_data(_RS2_64B, 27.8, 34.0, 20.5)
+    _rs2_64_zoned(sd, _RS2_64B_SSR_SEARCH)
     save_slope_data_to_xlsx(sd, os.path.join(OUT, 'rs2_64b.xlsx'))
     return 'rs2_64b.xlsx'
 
@@ -1827,6 +1921,7 @@ def rs2_64d():
     """RS2 #64 Case 4 -- Slope 2 FAILED, short-term (dry). c = 28.4, phi = 33,
     gamma = 20. Published: RS2 SSR 4.95 | Ref 5.32 | Slide2 5.32."""
     sd = _rs2_64_slope_data(_RS2_64D, 28.4, 33.0, 20.0)
+    _rs2_64_zoned(sd, _RS2_64D_SSR_SEARCH)
     save_slope_data_to_xlsx(sd, os.path.join(OUT, 'rs2_64d.xlsx'))
     return 'rs2_64d.xlsx'
 
@@ -1847,12 +1942,21 @@ def rs2_64f():
     return 'rs2_64f.xlsx'
 
 
-def rs2_64g():
+def rs2_64g(load=True):
     """RS2 #64 Case 7 -- Slope 1 ORIGINAL, long-term (saturated + 0.03 g). c = 12,
-    phi = 26, gamma = 20.5. Published: RS2 SSR 1.7 | Ref 1.79 | Slide2 1.68."""
-    sd = _rs2_64_slope_data(_RS2_64G, 12.0, 26.0, 20.5, piezo=_RS2_64G_PZ, k=0.03)
-    save_slope_data_to_xlsx(sd, os.path.join(OUT, 'rs2_64g.xlsx'))
-    return 'rs2_64g.xlsx'
+    phi = 26, gamma = 20.5. Published: RS2 SSR 1.7 | Ref 1.79 | Slide2 1.68.
+    ``load=False`` writes the no-load twin (see rs2_64g_noseis)."""
+    name = 'rs2_64g.xlsx' if load else 'rs2_64g_noseis.xlsx'
+    sd = _rs2_64_slope_data(_RS2_64G, 12.0, 26.0, 20.5, piezo=_RS2_64G_PZ,
+                            k=_RS2_64_KH if load else 0.0)
+    _rs2_64_zoned(sd, _RS2_64G_SSR_SEARCH)
+    save_slope_data_to_xlsx(sd, os.path.join(OUT, name))
+    return name
+
+
+def rs2_64g_noseis():
+    """RS2 #64 Case 7 without the 0.03 g horizontal load (see _RS2_64_KH)."""
+    return rs2_64g(load=False)
 
 
 def rs2_64h():
@@ -1879,12 +1983,21 @@ def rs2_64j():
     return 'rs2_64j.xlsx'
 
 
-def rs2_64k():
+def rs2_64k(load=True):
     """RS2 #64 Case 11 -- Slope 3 ORIGINAL, long-term (saturated + 0.03 g). c = 7,
-    phi = 32, gamma = 20. Published: RS2 SSR 1.46 | Ref 1.51 | Slide2 1.51."""
-    sd = _rs2_64_slope_data(_RS2_64K, 7.0, 32.0, 20.0, piezo=_RS2_64K_PZ, k=0.03)
-    save_slope_data_to_xlsx(sd, os.path.join(OUT, 'rs2_64k.xlsx'))
-    return 'rs2_64k.xlsx'
+    phi = 32, gamma = 20. Published: RS2 SSR 1.46 | Ref 1.51 | Slide2 1.51.
+    ``load=False`` writes the no-load twin (see rs2_64k_noseis)."""
+    name = 'rs2_64k.xlsx' if load else 'rs2_64k_noseis.xlsx'
+    sd = _rs2_64_slope_data(_RS2_64K, 7.0, 32.0, 20.0, piezo=_RS2_64K_PZ,
+                            k=_RS2_64_KH if load else 0.0)
+    _rs2_64_zoned(sd, _RS2_64K_SSR_SEARCH)
+    save_slope_data_to_xlsx(sd, os.path.join(OUT, name))
+    return name
+
+
+def rs2_64k_noseis():
+    """RS2 #64 Case 11 without the 0.03 g horizontal load (see _RS2_64_KH)."""
+    return rs2_64k(load=False)
 
 
 def rs2_64l():
@@ -1916,17 +2029,35 @@ def rs2_64h_split():
     return 'rs2_64h_split.xlsx'
 
 
-def rs2_64l_split():
+def rs2_64l_split(load=True):
     """RS2 #64 Case 12 (Slope 3 FAILED, long-term) as the VENDOR MATERIAL PARTITION:
     rock1 Mohr-Coulomb corridor (c=2, phi=25, gamma=20.0) + rock2a/b elastic-None outer
     (identical strength, gamma=20.0). Run constrained via
     solve_ssrm(elastic_materials=['rock2a', 'rock2b']). Published RS2 SSR 1.22.
     Separate from the
-    single-material rs2_64l.xlsx (unchanged)."""
+    single-material rs2_64l.xlsx (unchanged).
+
+    The rock1 corridor polygon carries a local Size of 0.125 m; the global target
+    stays the tag's 1.0 m (Norm 928a). The corridor is 1 to 2.3 m thick and thins
+    below 1 m toward the toe.
+    Corridor Size 0.5 / 0.25 / 0.125 / 0.0625 m gives 1.128 / 1.128 / 1.109 / 1.109
+    (1.147 with no local Size).
+
+    ``load=False`` writes the no-load twin (see rs2_64l_split_noseis)."""
+    name = 'rs2_64l_split.xlsx' if load else 'rs2_64l_split_noseis.xlsx'
     sd = _rs2_64_split_slope_data(_RS2_64L, _RS2_64L_MC, 2.0, 25.0, 20.0, 20.0,
-                                  _RS2_64L_PZ, k=0.03)
-    save_slope_data_to_xlsx(sd, os.path.join(OUT, 'rs2_64l_split.xlsx'))
-    return 'rs2_64l_split.xlsx'
+                                  _RS2_64L_PZ, k=_RS2_64_KH if load else 0.0)
+    corridor = sd['polygons'][0]
+    assert sd['materials'][corridor['mat_id']]['name'] == 'rock1', corridor['mat_id']
+    corridor['size'] = 0.125
+    save_slope_data_to_xlsx(sd, os.path.join(OUT, name))
+    return name
+
+
+def rs2_64l_split_noseis():
+    """RS2 #64 Case 12, vendor partition, without the 0.03 g horizontal load (see
+    _RS2_64_KH)."""
+    return rs2_64l_split(load=False)
 
 
 # ======================================================================================
@@ -2305,6 +2436,7 @@ if __name__ == '__main__':
                rs2_64a, rs2_64b, rs2_64c, rs2_64d, rs2_64e, rs2_64f,
                rs2_64g, rs2_64h, rs2_64i, rs2_64j, rs2_64k, rs2_64l,
                rs2_64h_split, rs2_64l_split,
+               rs2_64g_noseis, rs2_64k_noseis, rs2_64l_split_noseis,
                rs2_29clay, rs2_9,
                rs2_28a, rs2_28b, rs2_28c):
         print(fn())

@@ -117,7 +117,10 @@ matplotlib.use("Agg")
 
 
 def _rect(k_bottom=1.0, k_top=1.0, nx=20, L=10.0, H=2.0):
-    """A confined rectangle, head 10 on the left face and 0 on the right."""
+    """A confined rectangle, head 10 on the left face and 0 on the right. Its
+    materials carry no unsaturated law (kr0 and h0 blank), which is what makes a
+    model with no exit face confined: with a law the solve is saturated-unsaturated,
+    and the right end, where the head falls below the top, would desaturate."""
     # Graded rows, finer toward a row at mid-height (the material interface).
     ys = H * np.array([0, .15, .275, .375, .45, .5, .55, .625, .725, .85, 1.0])
     xs = np.linspace(0, L, nx + 1)
@@ -144,8 +147,8 @@ def _rect(k_bottom=1.0, k_top=1.0, nx=20, L=10.0, H=2.0):
             "element_types": np.full(len(els), 3), "element_materials": np.array(mats),
             "bc_type": bc_type, "bc_values": bc_values, "flux_nodal": np.zeros(n),
             "k1_by_mat": np.array([k_bottom, k_top]), "k2_by_mat": np.array([k_bottom, k_top]),
-            "angle_by_mat": np.zeros(2), "kr0_by_mat": np.full(2, 0.001),
-            "h0_by_mat": np.full(2, -1.0), "unsat_by_mat": None, "vg_a_by_mat": None,
+            "angle_by_mat": np.zeros(2), "kr0_by_mat": np.zeros(2),
+            "h0_by_mat": np.zeros(2), "unsat_by_mat": None, "vg_a_by_mat": None,
             "vg_n_by_mat": None, "vg_l_by_mat": None, "unit_weight": 9.81}
 
 

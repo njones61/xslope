@@ -236,11 +236,8 @@ def _talbingo_slope_data():
     return sd
 
 
-def vp005():
-    """ACADS 2(a) (Giam & Donald 1989): Talbingo Dam at end of construction,
-    4 zones, critical circular surface. Slide2: Bishop 1.948, Spencer 1.948,
-    GLE 1.948, Janbu corrected 1.949; Giam reference 1.95. The minimum is a
-    shallow slide parallel to the (steeper) upstream face."""
+def _vp005_slope_data():
+    """vp005's model: the Talbingo dam with ACADS 2(a)'s critical circle."""
     sd = _talbingo_slope_data()
     # ACADS 2(a) asks for the CRITICAL circle, not a specified one: this is the
     # shallow face-parallel minimum recovered by a circular search and locked at
@@ -248,16 +245,67 @@ def vp005():
     # that is 2(b)'s specified circle, which belongs to vp006 and reads 2.208.)
     sd['circles'] = [{'Xo': -70.6372664912, 'Yo': 525.7912504813,
                       'Depth': 23.7912504813, 'R': 502.0}]
+    return sd
+
+
+def vp005():
+    """ACADS 2(a) (Giam & Donald 1989): Talbingo Dam at end of construction,
+    4 zones, critical circular surface. Slide2: Bishop 1.948, Spencer 1.948,
+    GLE 1.948, Janbu corrected 1.949; Giam reference 1.95. The minimum is a
+    shallow slide parallel to the (steeper) upstream face."""
+    sd = _vp005_slope_data()
     save_slope_data_to_xlsx(sd, os.path.join(OUT, 'vp005.xlsx'))
     return 'vp005.xlsx'
+
+
+# RS2 Part 4's own SSR rings for the Talbingo dam, read verbatim from the vendor
+# models' SSR_polygonal_zones block (benchmarks/rocscience/rs2_ssr_zones.py) and
+# hard-coded so the corpus rebuilds without them. #005 is an Exclusion Area over the
+# downstream shell (its ring repeats no closing vertex; shapely closes it); #006 is
+# a Search Area around the upstream circle.
+_VP005_SSR_EXCLUSION = [
+    (386.9, 130.6), (386.9, -2.22045e-16), (648.0, 0.0), (585.1, 31.4), (577.9, 31.4),
+    (521.1, 65.3), (515.0, 65.3), (460.6, 97.9), (453.4, 97.9), (394.1, 130.6)]
+_VP006_SSR_SEARCH = [
+    (337.693, 156.655), (332.733, 149.028), (321.296, 131.643), (301.471, 106.786),
+    (282.104, 86.9617), (253.282, 65.612), (218.97, 44.5673), (191.673, 33.2825),
+    (160.106, 24.1326), (129.302, 18.6427), (106.884, 16.5077), (82.3323, 16.5077),
+    (59.6101, 20.1677), (46.2384, 23.742), (43.4453, 27.1826), (26.5181, 18.6427),
+    (29.4837, 15.139), (45.1228, 9.79785), (62.5076, 7.05289), (90.1096, 5.22292),
+    (107.647, 5.22292), (124.269, 5.22292), (147.754, 7.66288), (167.883, 10.8653),
+    (189.996, 16.9652), (206.923, 22.7602), (226.464, 30.2593), (250.08, 42.5849),
+    (274.937, 59.2071), (299.184, 79.9468), (312.146, 94.4341), (328.442, 115.178),
+    (340.663, 132.406), (348.593, 150.686), (350.477, 154.416), (339.88, 160.039),
+    (337.693, 156.655)]
+
+
+def vp005_zone():
+    """RS2-4 under RS2 Part 4's SSR Exclusion Area: vp005's model with
+    the ring of 'slope stability #005.fez' over the downstream shell carried as an
+    'ssr elastic' zone, RS2's own treatment of an exclusion area (the importer's
+    mapping, rs2_ssr_zones.ssr_overlays). A sibling of vp005.xlsx rather than a
+    change to it, because vp005.xlsx also carries the unconstrained RS2-4 row and
+    the VP5 limit-equilibrium row."""
+    from rs2_ssr_zones import ssr_overlays
+    sd = _vp005_slope_data()
+    sd['ssr_zones'] = ssr_overlays(sd, [(_VP005_SSR_EXCLUSION, True)])
+    save_slope_data_to_xlsx(sd, os.path.join(OUT, 'vp005_zone.xlsx'))
+    return 'vp005_zone.xlsx'
 
 
 def vp006():
     """ACADS 2(b): Talbingo Dam, single specified circle Xc=100.3, Yc=291.0,
     R=278.8 (Table 6.1). Slide2: Bishop 2.208, Spencer 2.292, GLE 2.301,
-    Janbu corrected 2.073; Giam reference 2.29."""
+    Janbu corrected 2.073; Giam reference 2.29.
+
+    Carries RS2 Part 4 VP6's own SSR Search Area ('slope stability #006.fez',
+    verbatim) as an 'ssr reduce' zone with 'ssr elastic' zones over the rest of the
+    model, RS2's own treatment (rs2_ssr_zones.ssr_overlays). The overlays are
+    finite element only: they are never meshed and never sliced."""
+    from rs2_ssr_zones import ssr_overlays
     sd = _talbingo_slope_data()
     sd['circles'] = [{'Xo': 100.3, 'Yo': 291.0, 'Depth': 291.0 - 278.8, 'R': 278.8}]
+    sd['ssr_zones'] = ssr_overlays(sd, [(_VP006_SSR_SEARCH, False)])
     save_slope_data_to_xlsx(sd, os.path.join(OUT, 'vp006.xlsx'))
     return 'vp006.xlsx'
 
@@ -1679,8 +1727,9 @@ def _vp032_slope_data(case):
     # Vendor .fez (#024_01 / #024_02): the geotextile (cbeam1) runs the full
     # 48.9 m from x=-50 to x=-1.107, EA=200,000 kN/m, Ft=200. (Its residual
     # Ftr=0 -- brittle rupture -- is not carried here: t_res stays unset, i.e.
-    # elastic-perfectly-plastic; xslope's FEM reinforcement has no brittle-drop
-    # path, so this is a documented residual-law difference, not a schema value.)
+    # elastic-perfectly-plastic. XSLOPE's reinforcement does take a residual
+    # (t_res); this row was built and locked without it, a documented
+    # residual-law difference.)
     lines = [{'x1': -50.0, 'y1': 0.9, 'x2': -1.107, 'y2': 0.9,
               't_max': 200.0, 't_res': float('nan'), 'lp1': 1.3, 'lp2': 1.3,
               'E': 2e6, 'area': 0.1, 'label': 'geosynthetic',
@@ -4026,11 +4075,26 @@ def vp079():
     return 'vp079.xlsx'
 
 
+# RS2 Part IV VP81 case 1 (deep)'s SSR Exclusion Area, read verbatim from the vendor
+# model's SSR_polygonal_zones block (rs2_ssr_zones.py): a small block, 2.7% of the
+# domain, under the embankment face. The ring repeats its first vertex.
+_VP081_SSR_EXCLUSION = [
+    (35.0, 15.0), (39.1558, 15.0), (71.1539, 29.9985), (73.0, 34.0), (70.5576, 35.7621),
+    (37.864, 20.0612), (35.0, 15.0)]
+
+
 def vp081():
     """Slide #81 / Duncan & Wright (2005) Fig. 14.7: embankment (c=0,
     phi=30, gamma=124) on a phi=0 foundation (c=500 psf, gamma=98, 15 ft).
     Labeled figure: (0,15)-(35,15)-(73,34)-(128,34), base y=0. Deep circle
-    tangent to the base: Slide Bishop 1.230 / Spencer 1.209; D&W 1.21."""
+    tangent to the base: Slide Bishop 1.230 / Spencer 1.209; D&W 1.21.
+
+    Carries the SSR Exclusion Area of RS2's own deep-case model
+    ('slope stability #081_-_duncan_page220_figure_14-7_deep.fez', verbatim) as an
+    'ssr elastic' zone, RS2's own treatment of an exclusion area
+    (rs2_ssr_zones.ssr_overlays). The overlay is finite element only: it is never
+    meshed and never sliced."""
+    from rs2_ssr_zones import ssr_overlays
     sd = load_slope_data(ACADS_1A)
     m0 = dict(sd['materials'][0]); m1 = dict(sd['materials'][0])
     m0.update(name='Embankment', c=0.0, phi=30.0, gamma=124.0, option='mc', u='none')
@@ -4045,6 +4109,7 @@ def vp081():
     sd['circular'] = True
     sd['circles'] = [{'Xo': 55.0, 'Yo': 55.0, 'Depth': 0.0, 'R': 55.0}]
     sd['non_circ'] = []
+    sd['ssr_zones'] = ssr_overlays(sd, [(_VP081_SSR_EXCLUSION, True)])
     save_slope_data_to_xlsx(sd, os.path.join(OUT, 'vp081.xlsx'))
     return 'vp081.xlsx'
 
@@ -4465,15 +4530,9 @@ def vp064():
     return 'vp064.xlsx'
 
 
-def vp067():
-    """Slide #67 / USACE EM 1110-2-1902 example F-5: end-of-construction
-    embankment on an undrained fine-grained foundation. Labeled figure:
-    ground (-100,100)-(0,100)-(174,158)-(257,191)-(301,191)-(400,150),
-    foundation top el 100, base el 0. Embankment c=1780 psf, phi=5,
-    gamma=135; foundation c=1600, phi=2, gamma=127. Circle centered 259 ft
-    above / 101 ft right of the toe (0,100), through the toe (R=278.0).
-    USACE 1.33; Slide Bishop 1.332 / Spencer 1.328 / Janbu corr 1.345."""
-    import math
+def _vp067_slope_data():
+    """vp067's model (see vp067) without its specified circle: the embankment on
+    one undrained foundation, base el 0."""
     sd = load_slope_data(ACADS_1A)
     m0 = dict(sd['materials'][0]); m1 = dict(sd['materials'][0])
     m0.update(name='Embankment', c=1780.0, phi=5.0, gamma=135.0, option='mc', u='none')
@@ -4487,45 +4546,48 @@ def vp067():
     sd['max_depth'] = 0.0
     sd['gamma_water'] = 62.4
     sd['circular'] = True
+    sd['circles'] = []
+    sd['non_circ'] = []
+    return sd
+
+
+def vp067():
+    """Slide #67 / USACE EM 1110-2-1902 example F-5: end-of-construction
+    embankment on an undrained fine-grained foundation. Labeled figure:
+    ground (-100,100)-(0,100)-(174,158)-(257,191)-(301,191)-(400,150),
+    foundation top el 100, base el 0. Embankment c=1780 psf, phi=5,
+    gamma=135; foundation c=1600, phi=2, gamma=127. Circle centered 259 ft
+    above / 101 ft right of the toe (0,100), through the toe (R=278.0).
+    USACE 1.33; Slide Bishop 1.332 / Spencer 1.328 / Janbu corr 1.345."""
+    import math
+    sd = _vp067_slope_data()
     R = math.hypot(101.0, 259.0)
     sd['circles'] = [{'Xo': 101.0, 'Yo': 359.0, 'Depth': 359.0 - R, 'R': R}]
-    sd['non_circ'] = []
     save_slope_data_to_xlsx(sd, os.path.join(OUT, 'vp067.xlsx'))
     return 'vp067.xlsx'
 
 
+# RS2 Part IV VP67's own SSR Exclusion Area, read verbatim from the SSR_polygonal_zones
+# block of 'slope stability #067.fez' (rs2_ssr_zones.py): the foundation below
+# El. 79.6259, just under the lowest point of the USACE specified circle (about El. 81).
+# The ring repeats no closing vertex; shapely closes it.
+_VP067_SSR_EXCLUSION = [(-100.0, 79.6259), (-100.0, 0.0), (400.0, 0.0), (400.0, 79.6259),
+                        (106.889, 79.6259)]
+
+
 def vp067c():
-    """VP67 with an SSR Exclusion Area, for the constrained-SSRM head-to-head
+    """VP67 under RS2's SSR Exclusion Area, for the constrained-SSRM head-to-head
     against RS2's published SSR 1.33.
 
-    Mechanically IDENTICAL to vp067 (same geometry and strengths): the
-    100-ft foundation is merely split into two stacked zones at El. 81 — the
-    lowest point of the USACE specified circle (Yo - R = 359 - 278 = 81) —
-    'Foundation' above and 'Foundation lower' below, carrying the SAME
-    properties (c=1600, phi=2, gamma=127). The split is inert to an
-    unconstrained solve; its only purpose is to give the runner a named zone
-    ('Foundation lower') to pass to ssr_exclude, holding the deep foundation at
-    full strength so the mechanism is forced up onto the toe circle — RS2's
-    'SSR Exclusion Area' construction (Part 4 p.124, figs 67.2/67.3). E and nu
-    come from the elastic classifier (same soil type -> identical in both
-    zones), so they are not hand-set here. Do NOT edit vp067.xlsx."""
-    sd = load_slope_data(ACADS_1A)
-    m0 = dict(sd['materials'][0]); m1 = dict(sd['materials'][0]); m2 = dict(sd['materials'][0])
-    m0.update(name='Embankment', c=1780.0, phi=5.0, gamma=135.0, option='mc', u='none')
-    m1.update(name='Foundation', c=1600.0, phi=2.0, gamma=127.0, option='mc', u='none')
-    m2.update(name='Foundation lower', c=1600.0, phi=2.0, gamma=127.0, option='mc', u='none')
-    sd['materials'] = [m0, m1, m2]
-    sd['profile_lines'] = [
-        {'mat_id': 0, 'coords': [(-100.0, 100.0), (0.0, 100.0), (174.0, 158.0),
-                                 (257.0, 191.0), (301.0, 191.0), (400.0, 150.0)]},
-        {'mat_id': 1, 'coords': [(-100.0, 100.0), (400.0, 100.0)]},
-        {'mat_id': 2, 'coords': [(-100.0, 81.0), (400.0, 81.0)]},
-    ]
-    sd['max_depth'] = 0.0
-    sd['gamma_water'] = 62.4
-    sd['circular'] = True
-    sd['circles'] = []
-    sd['non_circ'] = []
+    vp067's model (the same geometry, strengths and single foundation material)
+    carrying the exclusion ring of 'slope stability #067.fez' as an 'ssr elastic'
+    zone, RS2's own treatment of an exclusion area (rs2_ssr_zones.ssr_overlays):
+    the deep foundation neither weakens nor yields, so the mechanism is forced up
+    onto the toe circle (Part 4 p.124, figs 67.2/67.3). The file carries no failure
+    surface (SSRM only). Do NOT edit vp067.xlsx."""
+    from rs2_ssr_zones import ssr_overlays
+    sd = _vp067_slope_data()
+    sd['ssr_zones'] = ssr_overlays(sd, [(_VP067_SSR_EXCLUSION, True)])
     save_slope_data_to_xlsx(sd, os.path.join(OUT, 'vp067c.xlsx'))
     return 'vp067c.xlsx'
 
@@ -4664,27 +4726,8 @@ def vp066():
     return 'vp066.xlsx'
 
 
-def vp068():
-    """Slide #68 / USACE EM 1110-2-1902 example E-10: undrained (phi=0)
-    three-layer slope with 8 ft of ponded water (pool el 0). Labeled figure:
-    ground (-10,-20)-(0,-8)-(40,-8)-(50,4)-(60,16)-(100,16); soil 1
-    (c=600, gamma=120) above el 4, soil 2 (400/100) to el -8, soil 3
-    (500/105) to the base at el -20. Circle center 8.4 right / 36 above the
-    toe (40,-8) -> (48.4, 28), tangent to the base (R=48).
-    Slide Bishop/Spencer 1.241; USACE E-10 chart solution 1.33.
-
-    TOTAL-STRESS problem: every layer is undrained (phi = 0), so the pool acts
-    on this slope as a LOAD and nothing else, and the reference solution carries
-    no internal pore pressure at all. The vendor RS2 model agrees literally --
-    'slope stability #068.fez' assigns no piezometric line to any soil and its
-    solved nodal pore-pressure block is u = 0 at every node. So the materials
-    are u = 'none' and the file carries no piezometric line; the 8 ft of ponded
-    water is the hydrostatic distributed load below. An earlier build drew a flat
-    piezometric line at el 0 straight across the model, which put water pressure
-    inside the slope and crest that the reference problem does not have. Because
-    phi = 0 leaves the shear strength independent of u, that made no difference
-    to any factor of safety (measured: bit-identical LEM and SSRM either way) --
-    it simply described a model nobody solved."""
+def _vp068_slope_data():
+    """vp068's model (see vp068)."""
     sd = load_slope_data(ACADS_1A)
     base = dict(sd['materials'][0])
     props = [('Soil 1', 600.0, 120.0), ('Soil 2', 400.0, 100.0), ('Soil 3', 500.0, 105.0)]
@@ -4719,11 +4762,91 @@ def vp068():
     # load. There is therefore nothing for the derivation to take over, and a file
     # declaring 'auto' would be claiming the engine supplies water it cannot see.
     sd['water_loads'] = 'manual'
+    return sd
+
+
+def vp068():
+    """Slide #68 / USACE EM 1110-2-1902 example E-10: undrained (phi=0)
+    three-layer slope with 8 ft of ponded water (pool el 0). Labeled figure:
+    ground (-10,-20)-(0,-8)-(40,-8)-(50,4)-(60,16)-(100,16); soil 1
+    (c=600, gamma=120) above el 4, soil 2 (400/100) to el -8, soil 3
+    (500/105) to the base at el -20. Circle center 8.4 right / 36 above the
+    toe (40,-8) -> (48.4, 28), tangent to the base (R=48).
+    Slide Bishop/Spencer 1.241; USACE E-10 chart solution 1.33.
+
+    TOTAL-STRESS problem: every layer is undrained (phi = 0), so the pool acts
+    on this slope as a LOAD and nothing else, and the reference solution carries
+    no internal pore pressure at all. The vendor RS2 model agrees literally --
+    'slope stability #068.fez' assigns no piezometric line to any soil and its
+    solved nodal pore-pressure block is u = 0 at every node. So the materials
+    are u = 'none' and the file carries no piezometric line; the 8 ft of ponded
+    water is the hydrostatic distributed load below. An earlier build drew a flat
+    piezometric line at el 0 straight across the model, which put water pressure
+    inside the slope and crest that the reference problem does not have. Because
+    phi = 0 leaves the shear strength independent of u, that made no difference
+    to any factor of safety (measured: bit-identical LEM and SSRM either way) --
+    it simply described a model nobody solved."""
+    sd = _vp068_slope_data()
     save_slope_data_to_xlsx(sd, os.path.join(OUT, 'vp068.xlsx'))
     return 'vp068.xlsx'
 
 
-def vp069():
+# RS2 Part IV VP68's own SSR Search Area, read verbatim from the SSR_polygonal_zones
+# block of 'slope stability #068.fez' (rs2_ssr_zones.py): 30 vertices enclosing
+# the material below the specified toe circle, 30% of the domain.
+_VP068_SSR_SEARCH = [
+    (92.8636, 16.0), (92.1089, 13.5678), (89.5431, 7.89038), (87.3049, 3.11374),
+    (85.0122, -0.270854), (82.4464, -3.19143), (79.635, -6.76709), (76.8782, -9.03258),
+    (71.9651, -12.2534), (67.6798, -14.6281), (60.8833, -16.839), (56.5707, -17.6578),
+    (52.0124, -18.504), (48.7097, -18.8588), (45.9256, -18.8588), (41.804, -18.4221),
+    (37.9281, -17.6851), (34.8438, -16.839), (30.4766, -15.3377), (26.7917, -13.5909),
+    (22.3426, -10.9978), (19.7496, -9.27823), (18.1938, -8.0), (18.1938, -7.12192),
+    (16.365, -7.12192), (16.365, -20.0), (95.5679, -20.0), (96.3634, 16.0),
+    (96.4959, 18.5104), (93.1817, 18.1127)]
+
+
+def vp068_zone():
+    """RS2 Part IV VP68 under the vendor's SSR Search Area: vp068's model with
+    the ring of '#068.fez' as an 'ssr reduce' zone and 'ssr elastic' zones over the rest
+    of the model, RS2's own treatment (the importer's mapping,
+    rs2_ssr_zones.ssr_overlays). A sibling of vp068.xlsx rather than a change to
+    it, because vp068.xlsx also carries the unconstrained RS2-P4-VP68 rows and the
+    VP68 limit-equilibrium row.
+
+    The 'ssr reduce' zone carries a Size of 0.6 ft, a local element size inside the
+    search area (the global target stays the tag's 2.0 ft). Below the specified
+    circle the area is only 1.14 ft thick over the fixed base, thinner than a 2.0 ft
+    element: at 2.0 ft, 19 reduce elements have every corner on the elastic block,
+    the elastic ground or the base, and two elastic-block elements touch the base, so
+    the block cannot slide. At 0.6 ft every reduce element has a free corner and the
+    block touches the base nowhere (0.8 ft still leaves 3). RS2's own #068 mesh is
+    0.77 ft."""
+    from rs2_ssr_zones import ssr_overlays
+    sd = _vp068_slope_data()
+    sd['ssr_zones'] = ssr_overlays(sd, [(_VP068_SSR_SEARCH, False)])
+    for z in sd['ssr_zones']:
+        if z['kind'] == 'reduce':
+            z['size'] = 0.6
+    save_slope_data_to_xlsx(sd, os.path.join(OUT, 'vp068_zone.xlsx'))
+    return 'vp068_zone.xlsx'
+
+
+# RS2 Part IV VP69's own SSR Search Area, read verbatim from the SSR_polygonal_zones
+# block of 'slope stability #069.fez' (rs2_ssr_zones.py).
+_VP069_SSR_SEARCH = [
+    (33.5966, 107.325), (24.9588, 104.224), (24.9588, 99.5), (29.8314, 86.0628),
+    (54.4157, 49.7401), (70.8053, 30.2498), (117.538, -4.52257), (144.115, -21.1336),
+    (189.962, -35.5298), (242.817, -43.2606), (274.99, -43.2606), (309.124, -35.806),
+    (331.749, -30.9671), (357.775, -22.8586), (378.551, -15.2744), (395.712, -7.55187),
+    (408.011, 0.180012), (408.011, 3.03087), (397.188, 4.41505), (394.659, 1.91492),
+    (378.932, -6.12177), (363.678, -11.3655), (342.512, -18.2299), (324.016, -22.9969),
+    (289.408, -27.3826), (261.664, -28.622), (242.89, -27.3811), (222.062, -24.1519),
+    (195.0, -16.4019), (165.067, -7.52163), (139.718, 6.52531), (121.957, 15.2441),
+    (104.035, 28.3223), (89.6656, 40.5932), (71.9051, 57.3849), (56.8894, 71.9162),
+    (44.2956, 89.6767), (36.6461, 102.583)]
+
+
+def _vp069_slope_data():
     """Slide #69 / USACE EM 1110-2-1902 example F-6: steady-seepage embankment
     on a granular foundation. Geometry read off Slide's Figure 69.1 (the
     figure has axis ticks and vertex markers, so the vertices are exact):
@@ -4742,7 +4865,14 @@ def vp069():
     blanket) are all given the embankment properties, as USACE does -- the
     circle misses them anyway. Slide's own section flattens the upstream face
     to a bench at the pool elevation; the circle enters on that bench, so
-    everything further upstream is outside the sliding mass."""
+    everything further upstream is outside the sliding mass.
+
+    Carries RS2 Part IV VP69's own SSR Search Area ('slope stability #069.fez',
+    verbatim), a 38-vertex corridor along the deep surface, as an 'ssr reduce'
+    zone with 'ssr elastic' zones over the rest of the model, RS2's own treatment
+    (rs2_ssr_zones.ssr_overlays). The overlays are finite element only: they are
+    never meshed and never sliced. Shared by vp069() and vp069_fine()."""
+    from rs2_ssr_zones import ssr_overlays
     sd = load_slope_data(ACADS_1A)
     base = dict(sd['materials'][0])
     sd['materials'] = []
@@ -4769,8 +4899,35 @@ def vp069():
     sd['circular'] = True
     sd['circles'] = [{'Xo': 269.0, 'Yo': 248.0, 'Depth': -32.0, 'R': 280.0}]
     sd['non_circ'] = []
+    sd['ssr_zones'] = ssr_overlays(sd, [(_VP069_SSR_SEARCH, False)])
+    return sd
+
+
+def vp069():
+    """RS2 Part IV VP69 / Slide #69 (USACE F-6) under RS2's own SSR Search Area: see
+    _vp069_slope_data. Carries the VP69 limit-equilibrium row and the RS2-P4-VP69
+    mesh study (8 / 6.5 / 5 / 4 ft global meshes, no local Size)."""
+    sd = _vp069_slope_data()
     save_slope_data_to_xlsx(sd, os.path.join(OUT, 'vp069.xlsx'))
     return 'vp069.xlsx'
+
+
+def vp069_fine():
+    """RS2 Part IV VP69, the reported SSRM row: vp069's model with a local Size of
+    2.0 ft on the 'ssr reduce' zone (the global target stays the tag's 4.0 ft). A
+    sibling of vp069.xlsx rather than a change to it, because vp069.xlsx carries the
+    global-mesh study rows and the VP69 limit-equilibrium row (Norm 928a).
+
+    Both fills are c = 0, so the factor keeps falling as the global mesh is refined
+    (3.011 / 2.181 / 1.981 / 1.944 at 8 / 6.5 / 5 / 4 ft). Refining the corridor
+    alone settles it: 1.894 at 4 ft with a 2 ft corridor and at 5 ft with a 1.5 ft
+    corridor (1.906 at 5 ft with 2.5 ft). RS2's own #069 mesh is 3.76 ft."""
+    sd = _vp069_slope_data()
+    reduce = [z for z in sd['ssr_zones'] if z['kind'] == 'reduce']
+    assert len(reduce) == 1, len(reduce)
+    reduce[0]['size'] = 2.0
+    save_slope_data_to_xlsx(sd, os.path.join(OUT, 'vp069_fine.xlsx'))
+    return 'vp069_fine.xlsx'
 
 
 def _vp071_slope_data():
@@ -4846,15 +5003,16 @@ _VP102_EXIT_FACE = [(107.05, 28.6), (157.9, 7.3)]
 # live HERE, on the shared builder, so every member of the family -- the dry case,
 # the initial steady state and each drawdown snapshot -- describes the same soil and
 # the same flow model, and each u='seep' file reproduces its own committed field.
-# Splitting them (a linear-front kr on the steady file, the Gardner curve on the
-# transient) moves the t=0 factor of safety by 0.7% and puts a step in the FS-vs-time
+# Splitting them (one unsaturated curve on the steady file, another on the
+# transient) moves the t=0 factor of safety and puts a step in the FS-vs-time
 # curve at its own start point. k is carried in m/hr because the vendor schedule is
 # in hours (6e-5 m/s * 3600); mv = 0.002 -> Ss = gamma_w*mv; saturated water content
-# 0.4 over residual 0 -> Sy = 0.4. The Gardner a/n are a SUBSTITUTION for RS2's
-# built-in "Simple"/"Silt" curves, which XSLOPE does not implement -- see the SWCC
-# note in build_rs2's VP102 section.
+# 0.4 over residual 0 -> Sy = 0.4. The van Genuchten a = 1 /m, n = 2 is the RS2
+# importer's stand-in for RS2's built-in "Simple" curve with soil type "Silt"
+# (xslope.rs2._SIMPLE_VG), which stores no parameters -- see the SWCC note in
+# build_rs2's VP102 section.
 _VP102_HYDRAULICS = dict(k1=6e-5 * 3600.0, k2=6e-5 * 3600.0, alpha=0.0,
-                         unsat='gard', vg_a=0.1, vg_n=3.0, kr0=1e-3, h0=-1.0,
+                         unsat='vg', vg_a=1.0, vg_n=2.0,
                          Ss=9.81 * 0.002, Sy=0.4)
 
 
@@ -4907,8 +5065,9 @@ def _vp102_slope_data():
 # -3.87346; Case 3 #102_3_*: 32.3271 / -4.95639) and the same x extent, so all
 # three clip the 0-28.6 m dam identically; each family carries its own verbatim.
 # Every published VP102 SSR number was produced with it, so the corpus files
-# carry it as a v20 polygon-sheet overlay row (sentinel Mat ID -1, "SSR reduce")
-# rather than leaving the constraint on the vendor's side of the comparison.
+# carry it rather than leaving the constraint on the vendor's side of the
+# comparison: as an 'ssr reduce' zone with 'ssr elastic' zones over the rest of the
+# model, RS2's own treatment (rs2_ssr_zones.ssr_overlays).
 _VP102_SSR_SEARCH_DRY = [(99.75, 31.7784), (99.75, -2.89045),
                          (186.127, -2.89045), (186.127, 31.7784)]
 _VP102_SSR_SEARCH_TRANSIENT = [(99.75, 31.7083), (99.75, -3.87346),
@@ -4918,10 +5077,11 @@ _VP102_SSR_SEARCH_TRANSIENT = [(99.75, 31.7083), (99.75, -3.87346),
 def vp102a():
     """Slide #102, dry conditions: no reservoir, no pore pressures.
     Slide Spencer 2.455; Huang & Jia (2008) 2.43. Carries RS2 Part IV VP102's
-    own SSR Search Area (#102_1, verbatim) as an SSR overlay row."""
+    own SSR Search Area (#102_1, verbatim) as an 'ssr reduce' zone with 'ssr
+    elastic' zones over the rest of the model (rs2_ssr_zones.ssr_overlays)."""
+    from rs2_ssr_zones import ssr_overlays
     sd = _vp102_slope_data()
-    sd['ssr_zones'] = [{'kind': 'reduce',
-                        'polygon': list(_VP102_SSR_SEARCH_DRY)}]
+    sd['ssr_zones'] = ssr_overlays(sd, [(_VP102_SSR_SEARCH_DRY, False)])
     save_slope_data_to_xlsx(sd, os.path.join(OUT, 'vp102a.xlsx'))
     return 'vp102a.xlsx'
 
@@ -5137,13 +5297,9 @@ def _vp072_slope_data():
     return sd
 
 
-def vp072a():
-    """Slide #72 case 1(a)+2(a): FE seepage pore pressures (u='seep'). Head 302
-    on the left edge, reservoir floor and submerged face; head 227 on the right
-    edge and downstream ground (tailwater at ground level); exit face on the
-    downstream shell. Slide global critical (free search): Bishop 1.149 /
-    Spencer 1.158 / GLE 1.161 vs D&W 1.11. Tangent to el. 197 (case 2a): Slide
-    Bishop 1.312 / Spencer 1.312 / GLE 1.319 vs D&W 1.37."""
+def _vp072a_slope_data():
+    """vp072a's model: _vp072_slope_data with FE seepage pore pressures and the
+    seepage boundary conditions below (see vp072a)."""
     sd = _vp072_slope_data()
     for m in sd['materials']:
         m['u'] = 'seep'
@@ -5160,23 +5316,84 @@ def vp072a():
         ],
         'exit_face': [(475.0, 317.0), (745.0, 227.0)],
     }
+    return sd
+
+
+def vp072a():
+    """Slide #72 case 1(a)+2(a): FE seepage pore pressures (u='seep'). Head 302
+    on the left edge, reservoir floor and submerged face; head 227 on the right
+    edge and downstream ground (tailwater at ground level); exit face on the
+    downstream shell. Slide global critical (free search): Bishop 1.149 /
+    Spencer 1.158 / GLE 1.161 vs D&W 1.11. Tangent to el. 197 (case 2a): Slide
+    Bishop 1.312 / Spencer 1.312 / GLE 1.319 vs D&W 1.37."""
+    sd = _vp072a_slope_data()
     save_slope_data_to_xlsx(sd, os.path.join(OUT, 'vp072a.xlsx'))
     return 'vp072a.xlsx'
 
 
+# RS2 Part IV #072 case 2a's own SSR Exclusion Area, read verbatim from the
+# SSR_polygonal_zones block of 'slope stability #072_-_duncan_page101_fig_6-39_tan-to-e197.fez'
+# (rs2_ssr_zones.py): a 19.0 ft by 36.6 ft box over the downstream toe, 7.4 ft above
+# the base of the foundation clay.
+_VP072_SSR_EXCLUSION = [
+    (727.508, 204.388), (746.47, 204.388), (746.47, 240.988), (727.508, 240.988)]
+# Where case 2a's slip runs: the base of the foundation clay under the downstream
+# shell (el. 193 to 211, x = 590 to 830) and the full clay depth beyond the toe
+# (x = 740 to 830), where it exits.
+_VP072_SLIP_REGION = [
+    (590.0, 193.0), (830.0, 193.0), (830.0, 227.0), (740.0, 227.0), (740.0, 211.0),
+    (590.0, 211.0)]
+
+
+def vp072a_zone():
+    """RS2-37 under RS2 Part IV #072 case 2a's SSR Exclusion Area: vp072a's model with
+    the box of '#072_..._tan-to-e197.fez' over the downstream toe carried as an
+    'ssr elastic' zone, RS2's own treatment of an exclusion area (the importer's
+    mapping, rs2_ssr_zones.ssr_overlays). Held elastic, the toe cannot fail, and the
+    slope slides along the base of the foundation clay to an exit beyond the toe. A
+    sibling of vp072a.xlsx rather than a change to it, because vp072a.xlsx also
+    carries the unconstrained RS2-37 rows and the VP72 limit-equilibrium row.
+
+    The file also carries a mesh refinement overlay with a Size of 2.0 ft over the
+    slip region (the global target stays the tag's 4.0 ft). The factor falls as the
+    elements along the slip shrink: 1.291 at a uniform 4.0 ft, 1.272 with 2.0 ft
+    inside the overlay; with 1.0 ft inside it the model still stands at 1.2625, the
+    2.0 ft row's standing edge. RS2's own #072 mesh is about 4 ft (9,580 tri6)."""
+    from rs2_ssr_zones import ssr_overlays
+    sd = _vp072a_slope_data()
+    sd['ssr_zones'] = ssr_overlays(sd, [(_VP072_SSR_EXCLUSION, True)])
+    sd['refine_zones'] = [{'polygon': list(_VP072_SLIP_REGION), 'size': 2.0}]
+    save_slope_data_to_xlsx(sd, os.path.join(OUT, 'vp072a_zone.xlsx'))
+    return 'vp072a_zone.xlsx'
+
+
 def vp072b():
-    """Slide #72 case 1(b)+2(b): the piezometric-line approximation, Slide's own
-    line from Figure 72.2 (axis-calibrated vertex extraction; the pond/face
-    point measures (385.8, 301.3) against the geometric (385, 302)): flat at the
-    pond into the dam to x=436, down past the core top, steeply through the core
-    face to (497, 235), a gentle run across the downstream shell, tailwater 227
-    from the toe. Slide global critical: Bishop 1.306 / Spencer 1.301 vs D&W
-    1.30. Tangent 197: Bishop 1.563 / Spencer 1.557 vs D&W 1.57."""
+    """Slide #72 case 1(b)+2(b): the piezometric-line approximation. The line runs
+    flat at the pond into the dam to the core, drops through the core to
+    (502.831, 236.338) at its downstream face, runs gently across the downstream
+    shell to (725.668, 231.148), meets the toe at (745, 227) and follows the
+    tailwater at 227 beyond it. Slide global critical: Bishop 1.306 / Spencer 1.301
+    vs D&W 1.30. Tangent 197: Bishop 1.563 / Spencer 1.557 vs D&W 1.57.
+
+    The ten vertices are Slide2's OWN, read from `slope stability
+    #072_-_duncan_page101_fig_6-39_tan-to-e197_wt.fez` (xslope.rs2.read_fez,
+    `piezos[1]`); the `#072_..._overall_wt.fez` sibling stores the same line. They
+    replace a line digitized off the manual's raster Figure 72.2. That line ran up
+    to 6.2 ft below Slide2's inside the core near its downstream face (x = 497),
+    where it cut the corner of the drop, and 1-3 ft below it across the downstream
+    shell (3.0 ft at x = 726).
+    """
     sd = _vp072_slope_data()
-    sd['piezo_line'] = [(0.0, 302.0), (385.0, 302.0), (436.3, 301.3), (471.6, 273.7),
-                        (497.0, 235.2), (636.6, 233.1), (746.3, 227.0), (905.0, 227.0)]
+    sd['piezo_line'] = [(0.0, 302.0), (385.0, 302.0), (434.878068769, 301.756137539),
+                        (470.248575883, 273.687016709), (492.127306749, 245.587079099),
+                        (502.830949117, 236.338101766), (635.85496508, 234.010962396),
+                        (725.668, 231.148), (745.0, 227.0), (905.0, 227.0)]
     sd['piezo_phreatic'] = False
-    sd['circles'] = [{'Xo': 695.0, 'Yo': 390.0, 'Depth': 197.0, 'R': 193.0}]
+    # circles[0] = xslope's Spencer-critical circle tangent to el. 197 under this
+    # line (constrained center sweep, 20-ft grid refined to 5 ft, 60 slices). The
+    # Bishop-critical circle on the same grid, (700, 370, R 173), reads Bishop 1.544 /
+    # Spencer 1.537 against this one's 1.545 / 1.536.
+    sd['circles'] = [{'Xo': 695.0, 'Yo': 380.0, 'Depth': 197.0, 'R': 183.0}]
     save_slope_data_to_xlsx(sd, os.path.join(OUT, 'vp072b.xlsx'))
     return 'vp072b.xlsx'
 
@@ -5549,14 +5766,15 @@ def vp103d():
 # the builder that is supposed to be authoritative for it.  Keep it sorted, and see
 # the completeness check below.
 BUILDERS = [
-    vp002, vp003, vp004, vp005, vp006, vp008, vp009, vp010, vp015, vp016, vp017, vp018,
+    vp002, vp003, vp004, vp005, vp005_zone, vp006, vp008, vp009, vp010, vp015, vp016, vp017, vp018,
     vp019, vp020, vp021a, vp021b, vp021c, vp022a, vp022b, vp023, vp024, vp025, vp026, vp027,
     vp027_fem, vp028a, vp028b, vp028c, vp029, vp029_split, vp030a, vp030b, vp032a,
     vp032a_fem, vp032b, vp032c, vp032c_fem, vp033, rs2_25_noncirc, vp034, vp035, vp036, vp037, vp039a,
     vp039b, vp039c, vp039d, vp040, vp041, vp042, vp043, vp044a, vp044b, vp044c, vp045a,
     vp045b, vp046, vp047, vp048, vp049, vp050, vp051, vp052a, vp052b, vp053, vp054a, vp054b,
     vp055, vp056, vp057, vp058, vp059, vp060, vp061a, vp061b, vp062a, vp062b, vp063, vp064,
-    vp065, vp066, vp067, vp067c, vp068, vp069, vp070a, vp070b, vp071a, vp071b, vp072a,
+    vp065, vp066, vp067, vp067c, vp068, vp068_zone, vp069, vp069_fine, vp070a, vp070b,
+    vp071a, vp071b, vp072a, vp072a_zone,
     vp072b, vp073, vp074, vp075, vp076a, vp076b, vp077a, vp077b, vp078, vp078b, vp078c,
     vp079, vp080a, vp080b, vp081, vp082, vp083a, vp083b, vp084a, vp084b, vp084c, vp084d,
     vp085a, vp085b, vp086, vp087, vp087_fem, vp088, vp088_fem, vp089, vp089_fem,

@@ -125,15 +125,19 @@ finite element run solves. Click **Run**.
 
 ![Spencer's critical circle through the reinforced block](images/fem02_lem_solution.png){width=1000}
 
-**Spencer's method gives FS = 1.589**, on a circle centered at (−6.00, 49.48)
-with a radius of 49.83 ft. The surface daylights at the toe, cuts up through the
-reinforced block and comes out on the crest at **x = 36.8**, short of the back
+**Spencer's method gives FS = 1.588**, on a circle centered at (−5.13, 46.65)
+with a radius of 46.93 ft. The surface daylights at the toe, cuts up through the
+reinforced block and comes out on the crest at **x = 36.0**, short of the back
 of the block, where the top layer ends at x = 45. It crosses five of the six layers and takes 800 lb/ft from each of
 them, for 4,000 lb/ft of tension in total.
 That crossing-by-crossing is worked through in
 [LEM-8](lem08_reinforced_slope.md#where-the-surface-meets-the-lines).
+The amber strip above the solution plot carries one admissibility warning, a
+small interslice tension at one slice boundary near the crest (23.5 lb/ft
+against a largest compression of 2,909); it is too small to matter, as
+[LEM-8](lem08_reinforced_slope.md#what-the-search-finds) explains.
 
-<!-- test: file=files/xslope_reinforced_slope_start.xlsx, type=circular_search, method=spencer, num_slices=40, expected_fs=1.589, tolerance=0.005 -->
+<!-- test: file=files/xslope_reinforced_slope_start.xlsx, type=circular_search, method=spencer, num_slices=40, expected_fs=1.588, tolerance=0.005 -->
 
 ---
 
@@ -387,7 +391,7 @@ a bracket of 1.00 to 2.00, a tolerance of 0.0100, **Rollers** on the sides, and
 which cannot reach equilibrium has failed. In FEM-1 we compare it against the
 three other criteria the list offers. Click **Run**.
 
-**FS = 1.566**, **1.4% below** Spencer's 1.589. The two engines solve the
+**FS = 1.566**, **1.4% below** Spencer's 1.588. The two engines solve the
 problem in completely different ways, so agreement within a couple of percent
 is a good check on both.
 
@@ -400,8 +404,8 @@ captures by re-solving once at 1.15 times the factor of safety so the collapse
 develops far enough to draw. The contours are viscoplastic shear strain — the
 shearing left after the elastic response is subtracted — and the band they draw
 runs from the toe, up behind the reinforced block, and out onto the crest near
-**x = 49**. Spencer's circle came out at x = 36.8. The two mechanisms start in
-the same place and end about 12 ft apart: the finite element band passes
+**x = 49**. Spencer's circle came out at x = 36.0. The two mechanisms start in
+the same place and end about 13 ft apart: the finite element band passes
 *behind* the reinforced block, while Spencer's circle cuts through the back of
 it. The two engines treat the layers differently — the limit equilibrium run
 applies each layer's full capacity at the crossing, the finite element run lets
@@ -479,8 +483,8 @@ the 0.3 to 0.7 usually quoted for geosynthetics. Click **OK**, then
 **Run → Run FEM…** and **Run**, with nothing else on the dialog touched.
 
 **FS = 1.535**. Post-peak behavior cost
-**0.031** of factor of safety, 2.0% — about a third more than the 0.023
-between Spencer's 1.589 and the elastic-perfectly-plastic 1.566.
+**0.031** of factor of safety, 2.0% — about 40% more than the 0.022
+between Spencer's 1.588 and the elastic-perfectly-plastic 1.566.
 
 <!-- test: file=files/xslope_reinforced_slope.xlsx, type=fem_ssrm, expected_fs=1.535, element_type=tri6, target_size=2, tolerance=0.01, f_min=1.0, f_max=2.0, benchmark=FEM-2-ssrm, f_stand=1.53125, f_fail=1.5390625, check=edges, expected_elements=2113, expected_nodes=4388 -->
 
@@ -692,7 +696,7 @@ The three results for the same slope, from the same file, are:
 
 | Reading | FS |
 | --- | :---: |
-| Spencer's method, searched on this page | 1.589 |
+| Spencer's method, searched on this page | 1.588 |
 | Strength reduction, layers elastic-perfectly-plastic | 1.566 |
 | Strength reduction, layers with a 600 lb/ft residual | 1.535 |
 
@@ -715,7 +719,7 @@ gives a factor of safety 1.5% higher than the elastic–perfectly plastic FEM re
 
 The mechanisms differ in the same direction. Spencer's circle had to be a
 circle, and the most critical circle available cuts out through the crest at
-x = 36.8. The finite element band, free to take any shape, goes around the back
+x = 36.0. The finite element band, free to take any shape, goes around the back
 of the reinforced block and reaches the crest near x = 49 — a path no circular
 search can follow.
 

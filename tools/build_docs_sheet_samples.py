@@ -21,9 +21,9 @@ files under ``docs/usage/sample_sheets/``:
   * ``sheets_rapid.xlsx`` — a rapid-drawdown model (two piezometric lines, two
     distributed-load stages) round-tripped to v15 so the piezo sheet carries the
     v13+ Type row; line 2 is flipped to ``phreatic`` to show both line types.
-  * ``sheets_seepbc.xlsx`` — a two-stage seepage model round-tripped to v15, with
-    a specified-flux (infiltration) boundary added to stage 1 so the seep-bc image
-    shows all three BC kinds (head, flux, exit face).
+  * ``sheets_seepbc.xlsx`` — a two-stage seepage model round-tripped to the current
+    template, with a specified-flux (infiltration) boundary added to stage 1 so the
+    seep-bc image shows head, flux and exit face tables side by side.
   * ``sheets_tseep.xlsx`` — a seepage model round-tripped through the v18 template
     with a transient-seepage (``tseep``) block attached: a time axis, two named
     series (a reservoir-drawdown head series and a rainfall-flux series with a
@@ -276,7 +276,7 @@ def build_polygon(out_path):
 def build_seepbc(out_path):
     sd = load_slope_data(os.path.join(REPO_ROOT, "docs/lem/files/xslope_johnson_rapid_KEY.xlsx"))
     # Add a specified-flux (infiltration) boundary on the crest of stage 1, so the
-    # seep-bc image shows all three BC kinds alongside the two heads + exit face.
+    # seep-bc image shows a flux table alongside the two heads and the exit face.
     bc = sd.setdefault("seepage_bc", {})
     bc.setdefault("specified_fluxes", []).append(
         {"flux": 1e-6, "coords": [(320.0, 160.0), (360.0, 180.0), (380.0, 180.0)]}

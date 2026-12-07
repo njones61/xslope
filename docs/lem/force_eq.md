@@ -153,7 +153,7 @@ $\beta$ = inclination of the distributed load (perpendicular to slope) <br>
 $k_hW$ = horizontal seismic force for pseudo-static seismic analysis <br>
 $k_vW$ = vertical seismic force, positive downward <br>
 $c.g.$ = center of gravity of the slice <br>
-$P$ = reinforcement force at point $r$ on the base of the slice, at angle $\psi$ from horizontal ($\psi = \alpha$ for tangent/flexible reinforcement, the default; $\psi$ = the line's own inclination for axial/rigid reinforcement) <br>
+$P$ = reinforcement force at point $r$ on the base of the slice, at angle $\psi$ from horizontal ($\psi$ = the direction of the slip surface where the line crosses it for tangent/flexible reinforcement, the default; $\psi$ = the line's own inclination for axial/rigid reinforcement) <br>
 $T$ = tension crack water force <br>
 $H$ = pile/pier force at point $e$ on the failure surface <br>
 $\theta_p$ = angle of pile force from horizontal (positive = counterclockwise/upward) <br>

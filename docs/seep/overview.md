@@ -218,6 +218,10 @@ specified head (blue squares), exit face (red circles), specified flux (green tr
 pointing up for inflow and down for outflow). The sample carries the two head boundaries and
 the exit face; the crest flux is added here so all three appear together.*
 
+Each boundary is its own table on the **seep bc** sheet, so a model may have **several exit
+faces** where water can leave in more than one place, such as the downstream slope and the
+outlet of a drain.
+
 ### Specified head (Dirichlet)
 
 A specified-head boundary prescribes $h = h_0$ along a polyline. Its nodes are eliminated from
@@ -227,6 +231,14 @@ the system rather than solved for. Two **types** are available per block:
 |------|-----------|
 | `head` | A plain Dirichlet: every node of the polyline is held at the value at all times. It can hold a negative-pressure (suction) head and never converts to an exit face |
 | `reservoir` | A free-water level: a node is held at the level only while it is submerged (elevation at or below the level). A node the water has covered and then uncovered by falling becomes an **exit face** node, free to seep. A node the water has not reached is no-flow |
+
+A specified head may also be a **single point**: a block with one row of coordinates. The
+mesher puts a node at the point, as a vertex where it lies on a zone edge or as a node embedded
+in the zone where it lies inside one, and the solve holds that node alone. A toe drain, a pipe
+drain, or a well point is entered this way. Points closer together than 1/10,000 of the model's
+width or height, whichever is larger, count as one point, so two rows typed a hair apart are a
+single point too, and the mesh is not forced to carry an edge that short. A flux boundary
+needs at least two points: a single point has no length to carry a flux.
 
 For a level at or above the whole polyline the two are identical, which is the usual steady
 case. They differ only where part of the boundary stands above the water. A `head` holds those
@@ -248,8 +260,9 @@ warning reads only the part of a line that lies along the ground surface, and le
 near-vertical segments (steeper than 1H:20V) at the two ends of the ground line, which are model
 sides. A model side held at a uniform head down through the soil is therefore not reported, and
 neither is a line that stays entirely above every level (a specified-suction boundary), a line
-that stays entirely under water, or a confined steady model with no exit face and no reservoir
-boundary. A near-vertical face inside the ground line is an exposed face and is read.
+that stays entirely under water, or a steady model that nothing can desaturate: one with no exit
+face, no reservoir boundary, and no material carrying an unsaturated law. A near-vertical face
+inside the ground line is an exposed face and is read.
 
 ### Exit face (seepage face)
 
@@ -267,6 +280,10 @@ own elevation, or the boundary reaction would have to push water *into* the doma
 which releases it to no-flow. An inactive node is taken back into the face when its pressure
 climbs back to zero and the iteration is no longer pushing water in. The iteration repeats until
 the set stops changing, which is also one of the convergence conditions below.
+
+An exit face may be a **single point**, such as the outlet of a lysimeter pan. Its
+node takes the test above on every mesh: it is held at zero pressure while water flows out
+through it, and is no-flow otherwise.
 
 On quadratic meshes (`tri6`, `quad8`, `quad9`) the active set is tracked **per boundary
 edge** rather than per node: a quadratic side is active only when both corners and the midside
@@ -377,13 +394,30 @@ joint as if it were not there, and both faces of the joint carry the same head a
 
 ### Confined and unconfined problems
 
-`run_seepage_analysis` picks the solution path from the boundary conditions: a problem with
-any exit-face nodes is **unconfined** and is solved iteratively; one without them is
-**confined** and is solved directly.
+XSLOPE solves every seepage model as saturated–unsaturated flow, the way RS2, Slide2 and
+SEEP/W do. The water table is part of the answer, and above it each material's conductivity
+falls off by its [unsaturated law](#unsaturated-flow-formulation), whether or not the model has an exit
+face. `run_seepage_analysis` reaches that answer by one of two paths:
+
+- **Unconfined**, the iteration described below, whenever the model has an exit face or any
+  material in the mesh carries an unsaturated law.
+- **Confined**, a single direct solve, when the model has no exit face and none of its
+  materials carries an unsaturated law.
+
+A material carries an unsaturated law when its `unsat` model has a complete set of parameters
+(see [Material properties](#material-properties)). On a model with no exit face, a material
+whose unsaturated cells (`unsat`, `kr0`, `h0`, `a` and `n`) are all blank is **held
+saturated**: it keeps its saturated conductivity at any pressure. A material with a law begun
+but left incomplete stops the run. On a model with an exit face, every material needs a
+complete law.
 
 **Confined** — a single linear solve of $[K]\{h\} = \{Q\}$ by sparse factorization, with no
-iteration and no relative conductivity. The domain is saturated by construction, so negative
-pore pressures in a confined solution are not a water table and no phreatic surface is drawn.
+iteration and no relative conductivity. Nothing in such a model can lose conductivity, so the
+fully saturated field is its saturated–unsaturated answer. Negative pore pressures in a
+confined solution are not a water table, and no phreatic surface is drawn. A model whose $y$
+coordinate is not elevation, such as a plan view of flow to a well, is posed this way: leave
+every unsaturated cell blank. With a law, the solve reads $y$ as elevation and desaturates
+wherever the head falls below it.
 
 **Unconfined** — the conductivity depends on the head through $k_r$, so the solve is an
 iteration. An ordinary iteration recomputes the pressure head, averages $k_r$ over the area
@@ -536,18 +570,21 @@ properties used for stability:
 | `l` | van Genuchten only: the Mualem pore-connectivity exponent. Blank is Mualem's 0.5 |
 | `Ss`, `Sy` | Specific storage and specific yield, used only by a [transient](transient.md#storage) run |
 
-An unconfined problem needs valid unsaturated parameters for the selected model on every
-material; the run reports which materials are missing them rather than solving with defaults.
+A model with an exit face needs valid unsaturated parameters for the selected model on every
+material. On a model without one, a material may leave every unsaturated cell blank to be held
+saturated (see [Confined and unconfined problems](#confined-and-unconfined-problems)), but a law
+begun must be complete. The run reports which materials fall short rather than solving with
+defaults.
 
 ### Boundary conditions
 
-The **seep bc** sheet carries the boundary geometry: up to five head or flux blocks, each with
-a type cell (`head`, `reservoir` or `flux`), a value, and a coordinate sequence; plus one
-exit-face polyline. A second sheet, **seep bc (2)**, carries the drawn-down
+The **seep bc** sheet carries the boundary geometry: up to ten boundaries, each a table with
+a type cell (`head`, `flux`, `reservoir` or `exit face`), a value (none for an exit face), and a
+coordinate sequence. A second sheet, **seep bc (2)**, carries the drawn-down
 boundary set for a [rapid drawdown](seep_slope.md#workflow) analysis. Values on
 the first sheet may name a [tseep series](transient.md#time-series) instead of a number, which is
-what makes the run transient; the second is a steady state and takes numbers only. A block drawn
-with points and a blank value is kept when the file opens, and the
+what makes the run transient; the second is a steady state and takes numbers only. A boundary
+drawn with points and a blank value is kept when the file opens, and the
 [model checks](../usage/preflight.md) refuse it for any run that reads it.
 
 !!! note "The boundary conditions also place the water load"
@@ -616,6 +653,14 @@ be written to an animated GIF, or to MP4 when ffmpeg is installed. A transient s
 a different velocity field at every frame, so the flow trace is for steady solutions only.
 Studio draws the same trace on its seepage view; see
 [Flow trace](../studio/analysis.md#flow-trace).
+
+![seep_ov_flow_trace.gif](images/seep_ov_flow_trace.gif){width=1000px}
+
+*The earth dam of the [LEM samples](../lem/samples.md#4-earth-dam-duncan-wright-and-brandon)
+(Duncan, Wright, and Brandon), animated with the defaults: 1,500 particles, one 8-second
+loop. Under the reservoir the water seeps down through the clay foundation into the sand
+layer at the bottom, runs along the sand beneath the dam, and rises back up through the
+clay beyond the downstream toe.*
 
 ## Usage
 

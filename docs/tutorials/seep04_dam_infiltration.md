@@ -158,8 +158,8 @@ here.
 
 Click **Seep BC** in the Inputs dock. The editor opens on **Set 1**.
 
-**Head 1 — the reservoir.** Press **Add head**, leave **Type:** at `head`, and
-set **Head value (m):** to `10`. Its polyline runs up the submerged part of the
+**Head 1 — the reservoir.** Press **Add boundary**, leave **Type:** at `head`,
+and set **Head value (m):** to `10`. Its polyline runs up the submerged part of the
 upstream face, from the heel to the waterline. Enter or copy-paste the following
 points:
 
@@ -171,8 +171,8 @@ points:
 Every node on that line is under water or at its surface, so holding the total
 head at 10 along it is exact.
 
-**Exit face — the toe drain.** Select the **Exit face** entry already in
-the list. Its line runs along the base, over the 12 m the drain occupies. Enter
+**Exit face — the toe drain.** Press **Add boundary** and set **Type:** to
+`exit face`. Its line runs along the base, over the 12 m the drain occupies. Enter
 or copy-paste the following points:
 
 | x | y |
@@ -184,12 +184,10 @@ A drain is a place where water leaves the soil at atmospheric pressure, and the
 source problem states it as a boundary held at total head 0 over its whole length.
 An exit face says the same thing with one difference that matters here: it holds a
 node at atmospheric pressure only while water is actually leaving through it, and
-releases any node where the soil has gone unsaturated. That release lets the
-solution find a free surface. Written instead as a specified head of 0, this
-model would have no exit face anywhere, and XSLOPE would solve it as a confined
-problem: saturated everywhere, with no phreatic surface in either run and none of
-the unsaturated behavior this dam is posed to show. With an exit face, the length of
-drain that runs becomes an output rather than an input;
+releases any node where the soil has gone unsaturated. Written instead as a
+specified head of 0, the drain would hold every node at atmospheric pressure over
+its whole length, even under soil that has gone unsaturated. With an exit face, the
+length of drain that runs becomes an output rather than an input;
 [the first run](#the-dry-weather-solution) reports it.
 
 Everything not named in the list is **no-flow**: the rock under the dam at
@@ -358,8 +356,9 @@ are kept here, which is what the source problem applies.
 
 ### Entering the flux boundary conditions
 
-Enter the three blocks in **Seep BC**, each the same way: press **Add flux**,
-set **Flux value (m/sec):**, and enter or copy-paste the block's two points.
+Enter the three blocks in **Seep BC**, each the same way: press **Add boundary**,
+set **Type:** to `flux` and **Flux value (m/sec):**, and enter or copy-paste the
+block's two points.
 
 **Flux 1 — the upstream face above the waterline.** Flux value
 `8.94427191e-09`:
@@ -386,7 +385,7 @@ set **Flux value (m/sec):**, and enter or copy-paste the block's two points.
 ![The boundary list with Flux 1 selected](images/seep04_studio_seep_bc.png)
 
 The list now reads `Head 1  (h = 10)`, the three flux blocks with their rates,
-and `Exit face`. Flux 1 is selected in the shot — its rate in the value box
+and `Exit face 1`. Flux 1 is selected in the shot — its rate in the value box
 (displayed shortened), its two points below — and the preview draws the selected
 boundary bold over its stretch of the upstream face, dimming the others.
 
@@ -780,7 +779,7 @@ alone takes 370 to bring it back down.
   zero.)
 
 <!-- Transient regression: total head at three interior stations at the end of the storm's hold (day 200 = 1.728e7 sec), re-solved through the run_tests tseep_head path (tri3, target_size=1.0). Built by tools/build_seep04_transient.py, which asserts the same three values. -->
-<!-- test: file=files/xslope_dam_infiltration_storm.xlsx, type=tseep_head, target_size=1.0, time=17280000, points=26:8:8.4252;26:4:8.0578;34:2:5.3155, tolerance=0.05 -->
+<!-- test: file=files/xslope_dam_infiltration_storm.xlsx, type=tseep_head, target_size=1.0, time=17280000, points=26:8:8.4071;26:4:8.0408;34:2:5.3351, tolerance=0.05 -->
 
 ---
 

@@ -1304,11 +1304,11 @@ SEEP01_RUN_ROWS = ("Convergence tol", "Max iterations")
 SEEP01_RUN_BUTTON = "Run"
 
 #: The seepage boundary-condition editor as the page's build step drives it: the
-#: button that adds a head boundary, the two head types the page contrasts, the two
-#: sets, and the value field — whose label carries the declared length unit, which
-#: is how the page tells the reader their Time and Units declarations took.
-SEEP01_BC_BUTTONS = ("Add head", "Add row")
-SEEP01_BC_TYPES = ("head", "reservoir")
+#: button that adds a boundary, the four types the page names, the two sets, and the
+#: value field — whose label carries the declared length unit, which is how the page
+#: tells the reader their Time and Units declarations took.
+SEEP01_BC_BUTTONS = ("Add boundary", "Add row")
+SEEP01_BC_TYPES = ("head", "flux", "reservoir", "exit face")
 SEEP01_BC_TABS = ("Set 1", "Set 2 (rapid drawdown)")
 SEEP01_BC_VALUE_LABEL = "Head value (m):"
 
@@ -1449,8 +1449,8 @@ def _seep01_editor_labels(mw):
              for i in range(combo.count())}
     for label in SEEP01_BC_TYPES:
         if label not in types:
-            fails.append(f"the Seep BC editor offers no {label!r} head type; "
-                         f"Tutorial SEEP-1 contrasts the two. It offers "
+            fails.append(f"the Seep BC editor offers no {label!r} type; "
+                         f"Tutorial SEEP-1 names it. It offers "
                          f"{sorted(types)}")
     tabs = [t.tabText(i) for t in bc.findChildren(QTabWidget)
             for i in range(t.count())]
@@ -1625,11 +1625,13 @@ SEEP02_MATERIALS_GROUP = "Conductivity"
 SEEP02_MATERIALS_UNSAT_ROW = "Unsat model"
 SEEP02_MATERIALS_VIEWS = ("Table view", "List view")
 
-#: The exit face as the Seep BC editor lists it. SEEP-1 leaves this entry empty and
-#: says so; SEEP-2 selects it, reads its two points off it, and builds a section
-#: around what it does — so the wording of the list entry is load-bearing here in a
-#: way it is not there.
-SEEP02_BC_EXIT_ENTRY = "Exit face"
+#: The exit face as the Seep BC editor lists it, and the Type that makes a boundary
+#: one. An exit face is optional (Norm 902a): SEEP-1 adds none and says so; SEEP-2
+#: adds a boundary, sets its Type to exit face, enters two points, and builds a
+#: section around what the entry does — so the type's name and the entry's wording
+#: are load-bearing here.
+SEEP02_BC_EXIT_ENTRY = "Exit face 1"
+SEEP02_BC_EXIT_TYPE = "exit face"
 
 #: Where a specified-head boundary's VALUE is shown. SEEP-2 tells the reader that
 #: the head rides in the list entry and that the table beside it holds points and
@@ -1716,9 +1718,13 @@ def _seep02_editor_labels():
                for i in range(lw.count())]
     if SEEP02_BC_EXIT_ENTRY not in entries:
         fails.append(f"the Seep BC editor's list has no {SEEP02_BC_EXIT_ENTRY!r} "
-                     f"entry for this model; Tutorial SEEP-2 tells the reader to "
-                     f"select it and reads its points off it. Its entries read "
-                     f"{entries}")
+                     f"entry for this model; Tutorial SEEP-2 adds it and reads its "
+                     f"points off it. Its entries read {entries}")
+    types = {combo.itemText(i) for combo in bc.findChildren(QComboBox)
+             for i in range(combo.count())}
+    if SEEP02_BC_EXIT_TYPE not in types:
+        fails.append(f"the Seep BC editor's Type list has no {SEEP02_BC_EXIT_TYPE!r}; "
+                     f"Tutorial SEEP-2 tells the reader to pick it")
     for label in SEEP02_BC_HEAD_ENTRIES:
         if label not in entries:
             fails.append(f"the Seep BC editor's list has no {label!r} entry; "

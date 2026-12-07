@@ -214,6 +214,11 @@ SIDECAR_STEM = {
     # mesh that vp077a_seep.csv is indexed on.
     'RS2-40-seep-d30': 'vp077a_ssrm_d30',
     'RS2-66a-deep': 'rs2_66a_deep',
+    # vp072a ships the seepage mesh and field its VP72 limit-equilibrium lock reads;
+    # its two unconstrained SSRM rows solve the seepage again on their own tri6 meshes,
+    # so each row's sidecars, the mesh json included, go under a stem of its own.
+    'RS2-37-m8': 'vp072a_ssrm_m8',
+    'RS2-37-m4': 'vp072a_ssrm_m4',
     'RS2-P4-VP68-zone': 'vp068_zone',
     'RS2-P4-VP102-t-300-c2': 'vp102t_300_c2',
     'RS2-P4-VP102-t-1500-c3': 'vp102t_1500_c3',
@@ -295,17 +300,32 @@ def _refuse_seep_mesh_overwrite(stem, mesh):
             f'({len(new)} nodes). Give the row its own stem in SIDECAR_STEM.')
 
 
+def _row_meta_path(tag, stem):
+    """This row's per-row record path where it has or needs one, else None.
+
+    A shared stem always needs one. An unshared stem can still have one — written
+    while the stem was shared, or by ``tools/lock_edges.py`` — and the trial audit
+    and lock_edges read the per-row file whenever it exists
+    (``ssrm_trial_audit.meta_path``), so a run that refreshed only
+    ``{stem}_fem_meta.json`` would leave them reading the previous bracket."""
+    sys.path.insert(0, os.path.join(ROOT, 'tools'))
+    import ssrm_trial_audit as audit
+    path = audit.row_meta_name(stem, tag)
+    if stem in _shared_stems() or os.path.exists(path):
+        return path
+    return None
+
+
 def _write_row_meta(tag, stem, meta):
-    """Write this row's own copy of the run record where the stem is shared.
+    """Write this row's own copy of the run record where the stem is shared, or
+    refresh it where one already exists (see _row_meta_path).
 
     Costs a few kilobytes and changes nothing about the field sidecars; what it
     buys is that every lock on a shared workbook can be audited against the
     bracket that cut IT rather than against whichever sibling ran last."""
-    if stem not in _shared_stems():
+    path = _row_meta_path(tag, stem)
+    if path is None:
         return None
-    sys.path.insert(0, os.path.join(ROOT, 'tools'))
-    import ssrm_trial_audit as audit
-    path = audit.row_meta_name(stem, tag)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, 'w') as fh:
         json.dump(meta, fh, indent=2)
@@ -1493,13 +1513,10 @@ def make_figure(tag, dpi=150):
 
 def _stored_record_path(tag, stem):
     """Where the row's stored search record is: its own per-row copy where the
-    workbook is shared by several rows (see _write_row_meta), else
-    ``{stem}_fem_meta.json``."""
-    if stem in _shared_stems():
-        sys.path.insert(0, os.path.join(ROOT, 'tools'))
-        import ssrm_trial_audit as audit
-        return audit.row_meta_name(stem, tag)
-    return f'{stem}_fem_meta.json'
+    workbook is shared by several rows or the row already has one (see
+    _row_meta_path), else ``{stem}_fem_meta.json`` — the file the trial audit
+    reads for the row."""
+    return _row_meta_path(tag, stem) or f'{stem}_fem_meta.json'
 
 
 def _set_refusal(meta_path, why):

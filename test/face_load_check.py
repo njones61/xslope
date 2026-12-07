@@ -40,6 +40,10 @@ Checks, on a 25 ft wall in a c-phi soil with the surcharge from the crest to
    the step to its top, and both strips counted there, so one 0.41 m slice
    carried 90.8 kN/m, the total read 382.63 kN/m against 296.06, and Bishop's
    F was 3.1820 against 3.2056.
+5. Two strips meeting end to end on level ground, the joint on a slice edge
+   (found in the 1.1.1 import round): each slice corner is read from the strip
+   that carries on into the slice, so the joint is not read twice (see
+   check_strips_meeting_end_to_end).
 
 Checks 2 and 3 cover OMS, Bishop, Janbu, Spencer and Morgenstern-Price. The
 Corps of Engineers and Lowe-Karafiath methods are left out: they incline the
@@ -233,11 +237,110 @@ def check_strips_meeting_at_a_step():
     return fails
 
 
+JOINT_X = 25.0                         # where the two crest strips meet
+
+
+def _joint(eps=0.0, q2=20.0, mirror=False):
+    """Two strips meeting end to end on level ground: a 5 m slope from x = 5 to
+    15, a crest to 40, 20 kPa from the crest to JOINT_X and q2 from there on.
+    eps moves both strip ends at the joint away from it."""
+    from xslope.fileio import load_slope_data, save_slope_data_to_xlsx
+    sd = copy.deepcopy(_quiet(load_slope_data, BASE))
+    sgn = -1.0 if mirror else 1.0
+    pts = [(-10.0, 0.0), (5.0, 0.0), (15.0, 5.0), (40.0, 5.0)]
+    if mirror:
+        pts = [(-x, y) for x, y in reversed(pts)]
+    sd["unit_system"] = "metric"
+    sd["gamma_water"] = 9.81
+    sd["profile_lines"] = [{"coords": pts, "mat_id": 0, "size": None}]
+    sd["materials"] = [dict(sd["materials"][0], name="soil", gamma=18.0,
+                            gamma_sat=None, c=10.0, phi=25.0, option="mc", u="none")]
+    sd["max_depth"] = -10.0
+    strips = [([15.0, JOINT_X - eps], STEP_Q), ([JOINT_X + eps, 40.0], q2)]
+    sd["dloads"] = [sorted(({"X": sgn * x, "Y": 5.0, "Normal": q} for x in xs),
+                           key=lambda p: p["X"]) for xs, q in strips]
+    sd["dload_dirs"] = ["vertical", "vertical"]
+    xc, yc, r = 10.0, 22.0, 25.0       # from the toe to the crest beyond the joint
+    sd["circles"] = [{"Xo": sgn * xc, "Yo": yc, "Depth": yc - r, "R": r}]
+    sd["circular"] = True
+    path = tempfile.NamedTemporaryFile(suffix=".xlsx", delete=False).name
+    try:
+        _quiet(save_slope_data_to_xlsx, sd, path)
+        return _quiet(load_slope_data, path)
+    finally:
+        os.unlink(path)
+
+
+def check_strips_meeting_end_to_end():
+    """5. Two strips meeting end to end on level ground, the joint on a slice
+    edge: the slices carry each strip's intensity times the width of it the
+    circle encloses and no slice carries more than its strips' share, for equal
+    strips (20 and 20 kPa) and unequal ones (20 and 30), on the model and its
+    mirror image, and the two give the same Bishop F, which also equals the one
+    with both ends 1 mm off the joint. There the slicer merges one end into the
+    slice beside it, so a strip starts 1 mm inside a slice, and that slice's
+    load is integrated along its top piece by piece. Before, the straight top
+    ramped the strip in from zero across the whole slice, and for unequal
+    strips the model and its mirror read differently (2.7313 and 2.7170 against
+    2.7239 at the joint).
+    Before the fix the joint was read from both strips (40 kPa for 20 and 20):
+    280.58 kN/m in all against 266.61 and Bishop 2.7739 against 2.8043."""
+    from xslope import solve
+    from xslope.slice import generate_slices
+    fails = []
+    fs_joint = {}
+    for q2 in (20.0, 30.0):
+        for mirror in (False, True):
+            side = f"{STEP_Q:g}/{q2:g} kPa, {'mirror' if mirror else 'model'}"
+            fs = {}
+            for eps in (0.0, 0.001):
+                sd = _joint(eps, q2, mirror)
+                ok, out = _quiet(generate_slices, sd, circle=sd["circles"][0],
+                                 num_slices=40)
+                if not ok:
+                    fails.append(f"{side}, eps {eps}: generate_slices failed: {out}")
+                    break
+                df, surf = out
+                ok, res = _quiet(solve.bishop, df.copy())
+                fs[eps] = res["FS"] if ok else None
+                if eps:
+                    continue
+                if not any(abs(abs(x) - JOINT_X) < 1e-9
+                           for x in list(df["x_l"]) + list(df["x_r"])):
+                    fails.append(f"{side}: no slice edge on the joint; the case "
+                                 "does not test it")
+                xs = sorted(abs(c[0]) for c in (surf.coords[0], surf.coords[-1]))
+                want = (STEP_Q * max(0.0, min(xs[1], JOINT_X) - max(xs[0], 15.0))
+                        + q2 * max(0.0, min(xs[1], 40.0) - max(xs[0], JOINT_X)))
+                total = float(df["dload"].sum())
+                if abs(total - want) > 1e-6 * want:
+                    fails.append(f"{side}: the slices carry {total:.2f} kN/m; the "
+                                 f"loaded width inside the circle carries {want:.2f}")
+                cap = max(STEP_Q, q2)
+                over = df[df["dload"] > cap * df["dx"] * (1 + 1e-9) + 1e-9]
+                for _i, row in over.iterrows():
+                    fails.append(f"{side}: slice {int(row['slice #'])} ({row['x_l']:.3f}"
+                                 f" to {row['x_r']:.3f}) carries {row['dload']:.1f} "
+                                 f"kN/m, more than {cap * row['dx']:.1f}")
+            a, b = fs.get(0.0), fs.get(0.001)
+            fs_joint[(q2, mirror)] = a
+            if a is None or b is None or abs(a - b) > 1e-3 * b:
+                fails.append(f"{side}: Bishop F {a} with the strips meeting, {b} "
+                             "with them 1 mm apart")
+    for q2 in (20.0, 30.0):
+        a, b = fs_joint.get((q2, False)), fs_joint.get((q2, True))
+        if a is None or b is None or abs(a - b) > 1e-9 * b:
+            fails.append(f"{STEP_Q:g}/{q2:g} kPa: Bishop F {a} on the model, {b} on "
+                         "its mirror image")
+    return fails
+
+
 def run():
     """Failures as a list, for run_tests.py."""
     fails = []
     for check in (check_load_stays_on_the_crest, check_lean_changes_nothing,
-                  check_mirror, check_strips_meeting_at_a_step):
+                  check_mirror, check_strips_meeting_at_a_step,
+                  check_strips_meeting_end_to_end):
         try:
             fails += check()
         except Exception as exc:          # a crash is a failure, not a pass

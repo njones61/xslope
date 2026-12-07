@@ -74,6 +74,8 @@ CONFIG = PageConfig(
         ('+43', 'by 43% at 1 kPa'),
         ('+3', 'worth ~2–3% here'),
         ('+1', 'stages land within 1% of'),
+        ('+1.4', "fitted to Slide2's water levels for this dam, sit within 1.4% of RS2's"),
+        ('+1.4', "Its frames sit beside RS2's as context, within 1.4% of each"),
         ('+2.3', 'within 2.3% of RS2 at all three thicknesses'),
         ('+2.2', 'that still lands within 2.2%'),
         ('+3.5', 'Every case lands within 3.5% of unity'),

@@ -43,7 +43,7 @@ XSLOPE's own with no published counterpart and takes no dot.
 | [E1](#fhwa-e1) | 🟢 | FHWA MSE wall — per-layer geogrid pullout | All eleven layers of Table E1-7.5 reproduced within 0.1% of the manual's nominal pullout resistance | **built**; the example defers global and compound stability, so XSLOPE's searched Spencer 1.427 has no published counterpart |
 | [E3](#fhwa-e3) | 🟢 | FHWA MSE wall — sloping backfill, steel strips | Every one of the twelve levels of Table E3-7.3 within 0.1% of the manual's per-strip pullout resistance | **built**; the example works no stability analysis, so XSLOPE's searched Spencer 1.406 has no published counterpart |
 | [E4](#fhwa-e4) | 🟢 | FHWA MSE wall — level backfill, steel bar mats | All ten levels of Table E4-7.4 within 0.1% of the manual's per-mat pullout resistance | **built**; the example works no stability analysis, so XSLOPE's searched Spencer 1.537 has no published counterpart |
-| [E5](#fhwa-e5) | 🟢 | FHWA bridge abutment on a spread footing | All eleven levels of Table E5-8.3 within 0.1% of the manual's per-strip pullout resistance | **built**; the example works no stability analysis, so XSLOPE's searched Spencer 1.638 has no published counterpart |
+| [E5](#fhwa-e5) | 🟢 | FHWA bridge abutment on a spread footing | All eleven levels of Table E5-8.3 within 0.1% of the manual's per-strip pullout resistance | **built**; the example works no stability analysis, so XSLOPE's searched Spencer 1.639 has no published counterpart |
 | [E6](#fhwa-e6) | 🟢 | FHWA MSE wall — traffic barrier impact | Both layers the impact check covers within 0.3% of the manual's full-length pullout resistance | **built**; the impact loads are tension demands rather than properties of the reinforcement, so they leave the capacity envelope where it stands, and XSLOPE's searched Spencer 1.544 has no published counterpart |
 | [E7](#fhwa-e7) | 🟢 | FHWA MSE wall — seismic loading | All ten levels of Table E7-7 within 0.1% of the manual's reduced seismic pullout resistance | **built**; the example checks capacity against demand rather than solving for a factor of safety, so XSLOPE's searched Spencer 1.121 has no published counterpart |
 | [Wedge](#dwb-10-1) | 🟢 | Yield coefficient of a rigid wedge (Duncan, Wright & Brandon, Figure 10.1) | c–φ wedge: k<sub>y</sub> 0.2366 vs closed form 0.2366 (0.0%) · frictional wedge: k<sub>y</sub> 0.0875 vs closed form 0.0875 (0.0%) | **built**; Spencer's method finds no solution on the frictional wedge, which the Corps of Engineers and Lowe & Karafiath rows cover |
@@ -184,10 +184,10 @@ safety below, where the live load is a driving load like any other.
   own length, has no input to carry that variation.
 
 **Global stability.** With the eleven layers in place, a Spencer search returns
-FS = 1.427 on a surface that cuts through the reinforced zone: it starts in the
+FS = 1.429 on a surface that cuts through the reinforced zone: it starts in the
 level backfill 14 ft behind the crest, crosses layers 7, 8 and 9 between 7 and
 15 ft from the face, each at its full 2,169 lb/ft, leaves the wall through the
-2 ft of its face below grade, and daylights in the level ground 18.5 ft in front
+2 ft of its face below grade, and daylights in the level ground 17.1 ft in front
 of the toe. Example E1 defers its Steps 9 and 10 — overall and
 compound stability — to a separate chapter and works neither, so this is
 XSLOPE's own number with no published value behind it, and it takes no part in
@@ -197,7 +197,7 @@ the match above.
 Step 7 (Berg et al., 2009).
 
 <!-- test: file=files/published/fhwa_e1.xlsx, type=pullout_envelope, expected_pullout=10.28:5378;9.22:7488;8.16:9928;7.09:12709;6.03:15813;4.96:19260;3.90:23027;2.84:27126;1.77:31571;0.71:36333;0.36:37978, expected_envelope=10.28:1085;9.22:1085;8.16:1085;7.09:1085;6.03:2169;4.96:2169;3.90:2169;2.84:2169;1.77:2169;0.71:2169;0.36:2169, tolerance=0.002, benchmark=FHWA-E1 -->
-<!-- test: file=files/published/fhwa_e1.xlsx, type=circular_search, method=spencer, expected_fs=1.427, num_slices=30, benchmark=FHWA-E1-global -->
+<!-- test: file=files/published/fhwa_e1.xlsx, type=circular_search, method=spencer, expected_fs=1.429, num_slices=30, benchmark=FHWA-E1-global -->
 
 ---
 
@@ -479,7 +479,7 @@ resistances rather than nominal ones and lands on tension breakage at all eleven
 levels.
 
 **Global stability.** With the eleven levels in place, a Spencer search returns
-FS = 1.638 on a surface that passes under the wall and daylights well out in the
+FS = 1.639 on a surface that passes under the wall and daylights well out in the
 level ground in front of the toe. Example E5 works no stability analysis — its
 Step 10 declares overall stability adequate by observation — so this is XSLOPE's
 own number with no published value behind it.
@@ -491,7 +491,7 @@ own number with no published value behind it.
 (Berg et al., 2009).
 
 <!-- test: file=files/published/fhwa_e5.xlsx, type=pullout_envelope, expected_pullout=11.25:5060;11.25:5232;11.25:7017;10.94:6466;9.46:6565;7.99:8025;6.51:9632;5.03:11383;3.56:14293;2.08:16489;0.61:18832, expected_envelope=11.25:5060;11.25:5232;11.25:7017;10.94:6466;9.46:6565;7.99:7143;6.51:7143;5.03:7143;3.56:7692;2.08:7692;0.61:7692, tolerance=0.002, benchmark=FHWA-E5 -->
-<!-- test: file=files/published/fhwa_e5.xlsx, type=circular_search, method=spencer, expected_fs=1.638, num_slices=30, benchmark=FHWA-E5-global -->
+<!-- test: file=files/published/fhwa_e5.xlsx, type=circular_search, method=spencer, expected_fs=1.639, num_slices=30, benchmark=FHWA-E5-global -->
 
 ---
 

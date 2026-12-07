@@ -477,7 +477,7 @@ allowance; movement is measured in [elastic displacements](#2-hybrid-hybrid-defa
 Each block is one fifth of that window. The rate ratio is the geometric mean of each block's
 movement divided by the previous block's.
 
-| Trend | What happens |
+| Trend | Result |
 |---|---|
 | Dying away: every block moves forward, none more than its predecessor, with a rate ratio below 0.9 | The [Newton corrector](#finishing-a-trial-with-the-newton-corrector) is asked to finish the trial; a certified state stands. |
 | Holding steady or growing: at least 0.02 elastic displacements over the window, rate ratio at least 0.9 | Failed unless the corrector certifies standing. |
@@ -597,8 +597,9 @@ minus the exclusions, or the whole model minus exclusions when no search area is
 Membership uses each element's centroid; these overlays do not change the mesh.
 A run's `ssr_zone` takes precedence over file zones with a warning.
 The returned factor of safety is conditional on these constraints; run the unconstrained case
-as well. RS2's Apply SSR flag and SSR Search Area do the same; see the
-[RS2 verification page](../verification/rs2.md).
+as well. RS2's SSR Search Area and SSR Exclusion Area constrain the reduction the same way, but RS2
+makes the elements it leaves unreduced elastic, which is `ssr elastic` here rather than `ssr hold`;
+see the [RS2 verification page](../verification/rs2.md).
 
 ## Tensile strength in the SSRM {#tensile-strength-in-ssrm}
 

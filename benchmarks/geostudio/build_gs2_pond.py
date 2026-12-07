@@ -55,8 +55,8 @@ Boundary + initial conditions:
 Oracle: SEEP/W's own solved node.csv (pore-water pressure at every node, every
 saved step).  The published external answer is a water-table-rise-vs-time graph
 (no closed form), so the seepage lock is the PWP/head field.  The locked values
-are XSLOPE's own solved total heads at interior stations at the IC and the near-
-steady leaking end state; the docs tabulate the SEEP/W comparison and report the
+are XSLOPE's own solved total heads at interior stations at the IC, the 24-day
+filling frame and the near-steady leaking end state; the docs tabulate the SEEP/W comparison and report the
 achieved deltas honestly (the recurring SWCC-mapping caveat perturbs the transient
 timing, bounded by the two near-steady end members that anchor the locks).
 
@@ -157,49 +157,65 @@ def gs2_pond():
     return 'gs2_pond.xlsx'
 
 
-def _solve_own(save_times):
+def _solve_own(times):
+    """Solve the shipped gs2_pond.xlsx the way its tseep_head rows do -- loaded from
+    disk with its own save schedule, meshed at the tags' size and refinement -- and
+    return (seep_data, {t: head_frame}) at ``times``, so the tags printed are the
+    runner's numbers. (The in-memory model, solved on a save schedule of its own,
+    lands 0.0001 m off them at 240 d.)"""
     import contextlib
     import io as _io
-    from xslope.mesh import get_material_polygons, build_mesh_from_polygons
+    from xslope.mesh import (get_material_polygons, build_mesh_from_polygons,
+                             extract_size_regions)
     from xslope.seep import (build_seep_data, build_tseep_data,
                              run_transient_seepage, transient_frame_index)
-    sd = _base_sd()
-    sd['tseep'] = {'times': [0.0, 0.0], 'series': {'pond': [_WT, _RES_FULL]},
-                   'duration': _DURATION * 1.0001, 'save_interval': None,
-                   'stage_1': None, 'stage_2': None, 'save_times': list(save_times)}
+    sd = load_slope_data(os.path.join(OUT, 'gs2_pond.xlsx'))
     polys = get_material_polygons(sd)
     with contextlib.redirect_stdout(_io.StringIO()):
         mesh = build_mesh_from_polygons(polys, _TARGET, 'tri3',
+                                        size_regions=extract_size_regions(sd),
                                         refine_factor=_REFINE)
     seep = build_seep_data(mesh, sd)
     td = build_tseep_data(sd)
-    sol = run_transient_seepage(seep, td, verbose=False)
-    nodes = seep['nodes']
+    sol = run_transient_seepage(seep, td, max_head_change_frac=0.05, verbose=False)
     out = {}
-    for t in save_times:
+    for t in times:
         fi = transient_frame_index(sol, t)
         out[t] = np.asarray(sol['frames'][fi]['head'], dtype=float)
-    return nodes, out
+    return seep, out
 
 
-def _head_at(nodes, h, xq, yq):
-    d2 = (nodes[:, 0] - xq) ** 2 + (nodes[:, 1] - yq) ** 2
-    idx = np.argsort(d2)[:4]
-    w = 1.0 / np.maximum(d2[idx], 1e-12)
-    return float(np.sum(w * h[idx]) / np.sum(w))
+def _head_at(seep, h, xq, yq):
+    """The head the tseep_head row reads: inside the element that holds the point."""
+    from benchmarks._seep_head import head_in_element
+    v = head_in_element(seep, h, xq, yq)
+    if v is None:
+        raise SystemExit(f'({xq:g}, {yq:g}) lies in no element of the mesh')
+    return v
+
+
+def _time_text(t):
+    """The save time as the tag writes it: ``%g`` where that is exact (0,
+    2.0736e+07), the whole number of seconds where ``%g`` would round it (the
+    24-day save, 2081483, which ``%g`` prints as 2.08148e+06)."""
+    s = f'{t:g}'
+    return s if float(s) == t else f'{t:.0f}'
 
 
 def _print_locks():
-    stations = [(5.0, 2.0), (10.0, 3.0), (15.0, 4.0)]
-    lock_times = [0.0, 20736000.0]
-    nodes, frames = _solve_own(lock_times)
-    for t in lock_times:
+    # (tag suffix, save time [s], stations), in the order the page lists the tags:
+    # the initial condition, the 24-day filling frame at the two stations the page
+    # tabulates for it, and the near-steady 240-day state.
+    locks = [('ic', 0.0, [(5.0, 2.0), (10.0, 3.0), (15.0, 4.0)]),
+             ('mid', _SAVES[0], [(5.0, 2.0), (3.0, 5.0)]),
+             ('end', 20736000.0, [(5.0, 2.0), (10.0, 3.0), (15.0, 4.0)])]
+    seep, frames = _solve_own([t for _tag, t, _st in locks])
+    for tag, t, stations in locks:
         h = frames[t]
-        pts = ';'.join(f'{x:g}:{y:g}:{_head_at(nodes, h, x, y):.4f}'
+        pts = ';'.join(f'{x:g}:{y:g}:{_head_at(seep, h, x, y):.4f}'
                        for x, y in stations)
-        tag = 'ic' if t == 0.0 else 'end'
         print(f'<!-- test: file=files/geostudio/gs2_pond.xlsx, type=tseep_head, '
-              f'target_size={_TARGET:g}, refine_factor={_REFINE:g}, time={t:g}, '
+              f'target_size={_TARGET:g}, refine_factor={_REFINE:g}, time={_time_text(t)}, '
               f'max_head_change_frac=0.05, '
               f'points={pts}, tolerance=0.03, benchmark=SEEPW-POND-{tag} -->')
 

@@ -121,13 +121,15 @@ ABSENT = [
            "POWER form kr = 1/(1 + a*psi^n) (kr_gardner_vec, seep.py:1553-1556), "
            "not k = ks*exp(-alpha*psi)"),
     Absent("RS2's built-in 'Simple' conductivity and water-content functions",
-           "rocscience", "which XSLOPE does not implement",
+           "rocscience", "so XSLOPE cannot reproduce them",
            "seep.py's material laws are linear frontal / van Genuchten / Gardner "
-           "(KR_LF, KR_VG, KR_GARD); no vendor-preset function table"),
+           "(KR_LF, KR_VG, KR_GARD); no vendor-preset function table; the file "
+           "stores no parameters for the curve and Rocscience publishes none, so "
+           "xslope.rs2._SIMPLE_VG approximates it with a fitted van Genuchten curve"),
     Absent("RS2's built-in 'Simple' conductivity and water-content functions",
            "rocscience_groundwater", "RS2's built-in Simple curve",
            "as above; the vendor file does not store the curve's parameters "
-           "either, so a linear front stands in for it"),
+           "either, so a linear front approximates it"),
 
     # -------------------------------------------------------------- FEM inputs
     Absent("a tension crack in the finite-element model",

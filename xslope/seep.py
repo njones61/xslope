@@ -41,14 +41,25 @@ def _min_distance_to_polyline(points, polyline):
 
     For each segment of the polyline, projects all points onto the segment
     and computes the clamped distance. Returns the minimum over all segments.
+
+    A polyline of one vertex, or a segment of zero length, is a POINT, and the
+    distance to it is the distance to that point: a boundary condition held at a
+    single point binds the mesh node there (the mesher puts one there, see
+    ``xslope.mesh.add_seep_bc_points_to_polygons``). Skipping it, as this once did,
+    bound nothing and dropped the condition silently.
     """
+    polyline = np.asarray(polyline, dtype=float).reshape(-1, 2)
     dists = np.full(len(points), np.inf)
+    if len(polyline) == 1:
+        return np.linalg.norm(points - polyline[0], axis=1)
     for i in range(len(polyline) - 1):
         a = polyline[i]
         b = polyline[i + 1]
         ab = b - a
         ab_sq = np.dot(ab, ab)
         if ab_sq < 1e-30:
+            d = np.linalg.norm(points - a, axis=1)
+            np.minimum(dists, d, out=dists)
             continue
         # Project each point onto segment ab, clamped to [0, 1]
         ap = points - a
@@ -210,6 +221,34 @@ def bc_node_tolerance(nodes):
     x_range = np.max(nodes[:, 0]) - np.min(nodes[:, 0])
     y_range = np.max(nodes[:, 1]) - np.min(nodes[:, 1])
     return BC_NODE_TOL_FRAC * max(x_range, y_range)
+
+
+def exit_faces(bc_or_face):
+    """A boundary set's exit faces, each a list of ``(x, y)`` points.
+
+    A set's ``exit_face`` is one list of points when it has one exit face, as it
+    always had, and a list of exit faces when it has several (each its own table on
+    the seep bc sheet from template v29). An exit face may be a single point: a
+    seepage face one node long. Takes the boundary-set dict or the ``exit_face``
+    value itself, and always returns a list of exit faces."""
+    face = (bc_or_face.get("exit_face") if isinstance(bc_or_face, dict)
+            else bc_or_face) or []
+    face = list(face)
+    if not face:
+        return []
+    if np.ndim(face[0]) == 1:                  # one exit face: a list of points
+        return [[tuple(p) for p in face]]
+    return [[tuple(p) for p in f] for f in face if len(f)]
+
+
+def exit_face_value(faces):
+    """The ``exit_face`` value for a list of exit faces: empty for none, the face's
+    own list of points for one (the form every one-face file has always had), and
+    the list of faces for several. The inverse of :func:`exit_faces`."""
+    faces = [[tuple(p) for p in f] for f in (faces or []) if len(f)]
+    if not faces:
+        return []
+    return faces[0] if len(faces) == 1 else faces
 
 
 # =============================================================================
@@ -517,7 +556,8 @@ def build_seep_data(mesh, slope_data, seep_bc=1, check_inputs=True):
         # types bake the same plain Dirichlet.
         kind = str(bc.get("kind", "head")).strip().lower()
 
-        if len(coords) < 2:
+        # A head may be held at a single point: it binds the one mesh node there.
+        if len(coords) < 1:
             continue
 
         # Compute min distance from each node to any segment of the BC line
@@ -552,9 +592,9 @@ def build_seep_data(mesh, slope_data, seep_bc=1, check_inputs=True):
     # the exit face is allowed to claim that corner, the active-set logic can
     # deactivate it and the fixed tailwater head floats free, raising the whole
     # downstream field and depressing the through-flow.
-    exit_face_coords = seepage_bc.get("exit_face", [])
-    if len(exit_face_coords) >= 2:
-        seg_coords = np.array(exit_face_coords)
+    # Each piece binds the nodes along it; a one-point piece binds the node there.
+    for piece in exit_faces(seepage_bc):
+        seg_coords = np.array(piece, dtype=float)
         dists = _min_distance_to_polyline(nodes, seg_coords)
         mask = (dists <= tolerance) & (bc_type != 1)
         bc_type[mask] = 2
@@ -592,43 +632,46 @@ def build_seep_data(mesh, slope_data, seep_bc=1, check_inputs=True):
             "exit-face boundary condition."
         )
 
-    # Check for missing unsaturated parameters when exit face BCs are present
-    has_exit_face = np.any(bc_type == 2)
-    missing_unsat_params = False
-    if has_exit_face:
-        bad_mats = []
-        def _bad(v):
-            return v is None or (isinstance(v, (int, float)) and (v == 0 or np.isnan(v)))
-        for i, material in enumerate(materials):
-            name = material.get("name", f"Material {i+1}")
-            if unsat_by_mat[i] == KR_VG:
-                # van Genuchten needs alpha > 0 and n > 1.
-                a, nn = material.get("vg_a", 0), material.get("vg_n", 0)
-                if _bad(a) or nn is None or (isinstance(nn, (int, float)) and nn <= 1):
-                    bad_mats.append(f"  Material {i+1} ({name}, unsat=vg): a={a}, n={nn} (need a>0, n>1)")
-            elif unsat_by_mat[i] == KR_GARD:
-                # Gardner kr = 1/(1 + a*psi^n) needs a > 0 and n > 0. (Unlike van
-                # Genuchten, n is not required to exceed 1 — there is no m = 1-1/n.)
-                a, nn = material.get("vg_a", 0), material.get("vg_n", 0)
-                if _bad(a) or _bad(nn) or (isinstance(nn, (int, float)) and nn <= 0):
-                    bad_mats.append(f"  Material {i+1} ({name}, unsat=gard): a={a}, n={nn} (need a>0, n>0)")
-            else:
-                # Linear front needs kr0 (>0) and h0 (<0).
-                mat_kr0, mat_h0 = material.get("kr0", 0), material.get("h0", 0)
-                if _bad(mat_kr0) or _bad(mat_h0):
-                    bad_mats.append(f"  Material {i+1} ({name}, unsat=lf): kr0={mat_kr0}, h0={mat_h0} (need kr0>0, h0<0)")
-        if bad_mats:
-            missing_unsat_params = True
-            print("\n" + "="*70)
+    # Check for missing unsaturated parameters. Every model is solved
+    # saturated-unsaturated (see seep_flow_regime). With an exit face every material
+    # needs a complete law. With none, a material whose unsaturated cells are all
+    # blank is held saturated, and only a law begun but left incomplete is refused.
+    has_exit_face = bool(np.any(bc_type == 2))
+    bad_mats = []
+    for i, material in enumerate(materials):
+        state = unsat_law_state(material.get("unsat"), material.get("kr0"),
+                                material.get("h0"), material.get("vg_a"),
+                                material.get("vg_n"))
+        if state == "law" or (state == "blank" and not has_exit_face):
+            continue
+        name = material.get("name", f"Material {i+1}")
+        if unsat_by_mat[i] == KR_VG:
+            a, nn = material.get("vg_a", 0), material.get("vg_n", 0)
+            bad_mats.append(f"  Material {i+1} ({name}, unsat=vg): a={a}, n={nn} (need a>0, n>1)")
+        elif unsat_by_mat[i] == KR_GARD:
+            # Gardner kr = 1/(1 + a*psi^n) needs a > 0 and n > 0. (Unlike van
+            # Genuchten, n is not required to exceed 1 -- there is no m = 1-1/n.)
+            a, nn = material.get("vg_a", 0), material.get("vg_n", 0)
+            bad_mats.append(f"  Material {i+1} ({name}, unsat=gard): a={a}, n={nn} (need a>0, n>0)")
+        else:
+            mat_kr0, mat_h0 = material.get("kr0", 0), material.get("h0", 0)
+            bad_mats.append(f"  Material {i+1} ({name}, unsat=lf): kr0={mat_kr0}, h0={mat_h0} (need kr0>0, h0<0)")
+    missing_unsat_params = bool(bad_mats)
+    if bad_mats:
+        print("\n" + "="*70)
+        if has_exit_face:
             print("WARNING: Exit face boundary condition detected but the following")
             print("materials are missing valid unsaturated parameters:")
-            for line in bad_mats:
-                print(line)
-            print("\nThe unsaturated seepage solver requires, per material, valid")
-            print("kr0 (>0) and h0 (<0) for the linear-front model, a (>0) and n (>1)")
-            print("for van Genuchten, or a (>0) and n (>0) for Gardner. Set these in")
-            print("the input file.")
-            print("="*70 + "\n")
+        else:
+            print("WARNING: the following materials carry an incomplete unsaturated")
+            print("law (leave every unsaturated cell blank to hold a material saturated):")
+        for line in bad_mats:
+            print(line)
+        print("\nThe unsaturated seepage solver requires, per material, valid")
+        print("kr0 (>0) and h0 (<0) for the linear-front model, a (>0) and n (>1)")
+        print("for van Genuchten, or a (>0) and n (>0) for Gardner. Set these in")
+        print("the input file.")
+        print("="*70 + "\n")
 
     # Get unit weight of water
     unit_weight = require_gamma_water(slope_data, "seepage analysis")
@@ -2191,6 +2234,103 @@ def kr_relative(p, kr0, h0, vg_a=None, vg_n=None, vg_l=None, model=KR_LF,
     if model == KR_GARD:
         return float(kr_gardner_vec(float(p), vg_a, vg_n, kr_min))
     return kr_frontal(p, kr0, h0)
+
+
+def unsat_law_state(unsat, kr0, h0, vg_a, vg_n):
+    """Whether one material carries an unsaturated conductivity law:
+    ``"law"``, ``"blank"`` or ``"partial"``.
+
+    ``"law"`` is a complete law the solver can evaluate: linear front with
+    kr0 > 0 and h0 < 0, van Genuchten with a > 0 and n > 1, or Gardner with a > 0
+    and n > 0. ``"blank"`` is a material whose unsaturated cells are all empty --
+    unsat blank or ``lf``, and kr0, h0, a and n all blank or zero -- which is what
+    the template, a Studio material and a confined model leave. Anything else is
+    ``"partial"``: a law chosen or begun but not complete.
+
+    On a model with no exit face a blank material is held saturated (kr = 1 at any
+    pressure), and a model whose materials are all blank is solved fully saturated
+    (see :func:`run_seepage_analysis`). A model with an exit face needs a law on
+    every material."""
+    def _v(x):
+        try:
+            x = float(x)
+        except (TypeError, ValueError):
+            return 0.0
+        return 0.0 if np.isnan(x) else x
+    if isinstance(unsat, (int, np.integer)):         # a seep_data model code
+        kind = {KR_VG: "vg", KR_GARD: "gard"}.get(int(unsat), "lf")
+    else:
+        kind = str(unsat if unsat is not None else "lf").strip().lower() or "lf"
+    kr0, h0, a, n = _v(kr0), _v(h0), _v(vg_a), _v(vg_n)
+    if kind == "vg":
+        ok = a > 0 and n > 1
+    elif kind == "gard":
+        ok = a > 0 and n > 0
+    else:
+        ok = kr0 > 0 and h0 < 0
+    if ok:
+        return "law"
+    if kind == "lf" and kr0 == 0 and h0 == 0 and a == 0 and n == 0:
+        return "blank"
+    return "partial"
+
+
+def _unsat_laws_by_mat(seep_data):
+    """Per-material :func:`unsat_law_state` read off a seep_data's arrays."""
+    kr0 = np.asarray(seep_data["kr0_by_mat"], dtype=float)
+    n_mat = len(kr0)
+    h0 = np.asarray(seep_data["h0_by_mat"], dtype=float)
+
+    def _arr(key):
+        v = seep_data.get(key)
+        return np.zeros(n_mat) if v is None else np.asarray(v, dtype=float)
+
+    model = seep_data.get("unsat_by_mat")
+    model = np.full(n_mat, KR_LF) if model is None else np.asarray(model)
+    a, n = _arr("vg_a_by_mat"), _arr("vg_n_by_mat")
+    return np.array([unsat_law_state(int(model[i]), kr0[i], h0[i], a[i], n[i])
+                     for i in range(n_mat)])
+
+
+def seep_flow_regime(seep_data, bc_type=None):
+    """How a steady seepage problem is solved: ``(unconfined, held)``.
+
+    Every model is solved saturated-unsaturated, as RS2, Slide2 and SEEP/W solve
+    it: the water table finds its own level and the conductivity above it falls
+    off by each material's unsaturated law. ``unconfined`` is True when the solve
+    evaluates such a law anywhere -- the boundary set has an exit face, or a
+    material in the mesh carries an unsaturated law. Only a model with no exit face
+    and no law on any of its materials has nothing unsaturated to evaluate; it is
+    solved fully saturated in one direct solve (``unconfined`` False), which is the
+    saturated-unsaturated answer for materials that never lose conductivity.
+
+    ``held`` is a boolean per material: True for a blank material (no unsaturated
+    law entered) on a model with no exit face, which the solve holds saturated,
+    kr = 1, at any pressure. A model with an exit face holds nothing: it needs a
+    law on every material (see ``missing_unsat_params``)."""
+    bt = np.asarray(seep_data["bc_type"] if bc_type is None else bc_type)
+    states = _unsat_laws_by_mat(seep_data)
+    in_mesh = np.unique(np.asarray(seep_data["element_materials"], dtype=int)) - 1
+    in_mesh = in_mesh[(in_mesh >= 0) & (in_mesh < len(states))]
+    has_exit = bool(np.any(bt == 2))
+    uses_law = bool(np.any(states[in_mesh] == "law"))
+    held = np.zeros(len(states), dtype=bool)
+    if not has_exit:
+        held = states == "blank"
+    return bool(has_exit or uses_law), held
+
+
+def _held_saturated_props(kr0_by_mat, h0_by_mat, unsat_by_mat, held):
+    """Per-material kr0, h0 and model with every ``held`` material set to a linear
+    front of kr0 = 1, which is kr = 1 at any pressure."""
+    kr0 = np.asarray(kr0_by_mat, dtype=float).copy()
+    h0 = np.asarray(h0_by_mat, dtype=float).copy()
+    model = (np.full(len(kr0), KR_LF) if unsat_by_mat is None
+             else np.asarray(unsat_by_mat).copy())
+    kr0[held] = 1.0
+    h0[held] = -1.0
+    model[held] = KR_LF
+    return kr0, h0, model
 
 
 # =============================================================================
@@ -4290,14 +4430,20 @@ def run_seepage_analysis(seep_data, tol=1e-6, closure_tol=1e-3, max_iter=400):
     # message that the CLI and Studio can surface directly.
     if seep_data.get("missing_unsat_params", False):
         detail = seep_data.get("missing_unsat_detail") or []
-        msg = ("Cannot run seepage analysis: one or more materials are missing the "
-               "unsaturated parameters required for unconfined seepage with an "
-               "exit-face boundary condition.")
+        if np.any(np.asarray(seep_data["bc_type"]) == 2):
+            msg = ("Cannot run seepage analysis: one or more materials are missing "
+                   "the unsaturated parameters required for seepage with an "
+                   "exit-face boundary condition.")
+        else:
+            msg = ("Cannot run seepage analysis: one or more materials carry an "
+                   "incomplete unsaturated law. Complete it, or leave every "
+                   "unsaturated cell of the material blank to hold it saturated.")
         if detail:
             msg += "\n\n" + "\n".join(detail)
         msg += ("\n\nSet, per material, either kr0 (>0) and h0 (<0) for the "
-                "linear-front model, or vg_a (>0) and vg_n (>1) for the van "
-                "Genuchten model.")
+                "linear-front model, vg_a (>0) and vg_n (>1) for the van "
+                "Genuchten model, or vg_a (>0) and vg_n (>0) for the Gardner "
+                "model.")
         raise SeepInputError(msg)
 
     # Extract data from seep_data
@@ -4339,8 +4485,15 @@ def run_seepage_analysis(seep_data, tol=1e-6, closure_tol=1e-3, max_iter=400):
     vg_l_by_mat = seep_data.get("vg_l_by_mat")
     unit_weight = seep_data["unit_weight"]
     
-    # Determine if unconfined flow
-    is_unconfined = np.any(bc_type == 2)
+    # Every model is solved saturated-unsaturated: the water table finds its own
+    # level whether or not an exit face is drawn (see seep_flow_regime). A model with
+    # no exit face holds a material with no unsaturated law saturated; one whose
+    # materials all lack a law has nothing unsaturated to evaluate and takes the
+    # direct saturated solve, which is the same answer.
+    is_unconfined, held = seep_flow_regime(seep_data, bc_type=bc_type)
+    if np.any(held):
+        kr0_by_mat, h0_by_mat, unsat_by_mat = _held_saturated_props(
+            kr0_by_mat, h0_by_mat, unsat_by_mat, held)
     flow_type = "unconfined" if is_unconfined else "confined"
     print(f"Solving {flow_type.upper()} seep problem...")
     print("Number of fixed-head nodes:", np.sum(bc_type == 1))
@@ -4709,9 +4862,11 @@ def _exit_face_topology(elements, element_types, bc_type):
 
     Returns ``(is_corner, linear_corners, quadratic_edges)``:
 
-    * ``is_corner``       boolean mask of exit-face CORNER nodes;
+    * ``is_corner``       boolean mask of exit-face CORNER nodes, and of lone
+                          exit nodes on no exit edge (a one-point seepage face);
     * ``linear_corners``  boolean mask of corners on linear (tri3/quad4) exit
-                          edges — these use the per-corner SEEP2D h/q test;
+                          edges, and of lone exit nodes — these use the
+                          per-corner SEEP2D h/q test;
     * ``quadratic_edges`` list of ``(corner1, midside, corner2)`` triplets for
                           quadratic (tri6/quad8/quad9) exit edges, tracked
                           all-or-nothing so a seepage-face transition lands on a
@@ -4792,6 +4947,16 @@ def _exit_face_topology(elements, element_types, bc_type):
                     for c in (c1, c2):
                         if bc_type[c] == 2:
                             linear_corners[c] = True
+    # A lone exit node, on no exit edge: a seepage face one node long (an exit-face
+    # piece given as a single point). It takes the per-node SEEP2D h/q test linear
+    # corners use; with no edge it would otherwise carry no state, go dry on the
+    # first update and never come back.
+    on_edge = is_corner.copy()
+    for _c1, mid, _c2 in quadratic_edges:
+        on_edge[mid] = True
+    lone = (np.asarray(bc_type) == 2) & ~on_edge
+    is_corner |= lone
+    linear_corners |= lone
     return is_corner, linear_corners, quadratic_edges
 
 
@@ -5000,6 +5165,25 @@ def run_transient_seepage(seep_data, tseep_data, theta=1.0, lumped=True,
         for b in head_bindings)
     _may_have_exit = bool(np.any(base_bc_type == 2) or _reservoir_binding)
 
+    # Saturated-unsaturated, as the steady solve (see seep_flow_regime): the march
+    # evaluates each material's unsaturated law at every step, and its initial
+    # condition is the steady saturated-unsaturated solve wherever an exit face can
+    # form or a material carries a law. Where no exit face can form, a material with
+    # no unsaturated law is held saturated (kr = 1) throughout, as the steady solve
+    # holds it. Its storage is unchanged by that: a blank h0 reads as 0, which
+    # leaves no drainage band, only the residual floor above the phreatic surface
+    # (see storage_capacity_vec).
+    _states = _unsat_laws_by_mat(seep_data)
+    _unconfined = bool(_may_have_exit
+                       or np.any(_states[np.unique(mat_ids)] == "law"))
+    if not _may_have_exit:
+        _held = (_states == "blank")[mat_ids]
+        if np.any(_held):
+            kr0 = np.where(_held, 1.0, kr0)
+            h0 = np.where(_held, -1.0, h0)
+            if model is not None:
+                model = np.where(_held, KR_LF, model)
+
     def _series(name):
         if name not in series:
             raise SeepInputError(
@@ -5061,7 +5245,7 @@ def run_transient_seepage(seep_data, tseep_data, theta=1.0, lumped=True,
         h, ic_converged = _transient_steady_ic(
             nodes, elements, element_types, bt0, bv0,
             k1, k2, angle, kr0, h0, vg_a, vg_n, vg_l, model, flux0, verbose,
-            max_iter=max_iter)
+            max_iter=max_iter, unconfined=_unconfined)
         if not ic_converged:
             # Reported the way the steady path reports the same failure: the march
             # is starting from a field that is not a steady state, so every frame
@@ -5111,10 +5295,12 @@ def run_transient_seepage(seep_data, tseep_data, theta=1.0, lumped=True,
     # head field saturates (h >= y), which are the active exit set at t = 0. A
     # reservoir series contributes none of the latter: at t = 0 it has no history,
     # so each of its nodes is held (submerged) or no-flow. Confined problems have
-    # no exit nodes.
+    # no exit nodes. The conductivity is the one the initial condition was solved
+    # with: kr at its head wherever that solve was saturated-unsaturated.
     _act0 = (bt0 == 2) & (h >= y)
     _dir0 = (bt0 == 1) | _act0
-    _kd0 = kdata(h - y) if bool(np.any(bt0 == 2)) else _assembly_data(asm)
+    _kd0 = (kdata(h - y) if (_unconfined or bool(np.any(bt0 == 2)))
+            else _assembly_data(asm))
     _in0, _out0 = _frame_flows(_coo_matvec(asm, _kd0, h), flux0, _dir0)
     frames = [{"time": 0.0, "head": h.copy(), "u": gamma_w * (h - y),
                "inflow": _in0, "outflow": _out0}]
@@ -5571,11 +5757,12 @@ def run_transient_seepage(seep_data, tseep_data, theta=1.0, lumped=True,
         "lumped": lumped,
         "duration": duration,
         "unit_weight": gamma_w,
-        # An exit face (static seepage face, or a series-head reservoir uncovering
-        # a face it has submerged) can appear; kr scales velocity on load exactly
+        # The march evaluated an unsaturated law: an exit face can appear (a static
+        # seepage face, or a series-head reservoir uncovering a face it has
+        # submerged) or a material carries a law. kr scales velocity on load exactly
         # as in the steady unconfined branch. Recorded so the frame loader derives
         # velocities the same way.
-        "unconfined": bool(_may_have_exit),
+        "unconfined": bool(_unconfined),
         # Rapid-drawdown stage times carried through for the meta ledger and the
         # in-memory drawdown staging (§6); None when the model sets no stages.
         "stage_1": tseep_data.get("stage_1"),
@@ -5588,10 +5775,13 @@ def run_transient_seepage(seep_data, tseep_data, theta=1.0, lumped=True,
 
 def _transient_steady_ic(nodes, elements, element_types, bc_type, bc_values,
                          k1, k2, angle, kr0, h0, vg_a, vg_n, vg_l, model,
-                         flux_nodal, verbose, max_iter=2000):
+                         flux_nodal, verbose, max_iter=2000, unconfined=None):
     """Initial condition = a steady solve at the t=0 BC configuration (plan IC rule).
-    Confined (no exit face) -> one linear solve; unconfined -> the steady
-    exit-face Picard solver. Reuses the existing steady solvers unchanged.
+    Saturated-unsaturated (``unconfined``: an exit face can form or a material
+    carries an unsaturated law, see seep_flow_regime) -> the steady Picard solver;
+    otherwise, a model with nothing that can desaturate -> one linear solve.
+    ``unconfined`` None reads it off ``bc_type`` alone (an exit face at t = 0).
+    Reuses the existing steady solvers unchanged.
 
     Returns ``(head, converged)``. The flag is the unconfined solver's own, and it
     belongs to the caller: an initial condition that did not close is a march
@@ -5602,7 +5792,9 @@ def _transient_steady_ic(nodes, elements, element_types, bc_type, bc_values,
     ``max_iter`` is the sweep budget for the unconfined solve. It is the caller's to
     set because the steady runners already let a model that needs more sweeps ask
     for them, and the initial condition is the same solve on the same models."""
-    if np.any(bc_type == 2):
+    if unconfined is None:
+        unconfined = bool(np.any(bc_type == 2))
+    if unconfined or np.any(bc_type == 2):
         head, _A, _q, _tf, _efa, conv, _ce = solve_unsaturated(
             nodes, elements, bc_type, bc_values, kr0=kr0, h0=h0,
             k1_vals=k1, k2_vals=k2, angles=angle, element_types=element_types,
@@ -5861,6 +6053,17 @@ def _elem_props(seep_data):
     vg_a = None if _a is None else _a[mat_ids]
     vg_n = None if _n is None else _n[mat_ids]
     vg_l = None if _l is None else _l[mat_ids]
+    # A material with no unsaturated law is held saturated where no exit face can
+    # form, as run_transient_seepage held it on the march.
+    _rb = any(str(b.get("kind", "reservoir")).strip().lower() != "head"
+              for b in (seep_data.get("head_series_bindings") or []))
+    if not (_rb or np.any(np.asarray(seep_data["bc_type"]) == 2)):
+        held = (_unsat_laws_by_mat(seep_data) == "blank")[mat_ids]
+        if np.any(held):
+            kr0 = np.where(held, 1.0, kr0)
+            h0 = np.where(held, -1.0, h0)
+            if model is not None:
+                model = np.where(held, KR_LF, model)
     return elements, element_types, k1, k2, angle, kr0, h0, vg_a, vg_n, vg_l, model
 
 
@@ -6431,8 +6634,8 @@ def print_seep_data_diagnostics(seep_data):
     if np.any(seep_data['k1_by_mat'] < seep_data['k2_by_mat']):
         print("  WARNING: Some k1 values are less than k2 (should be major >= minor)")
     
-    # Flow type determination
-    is_unconfined = np.any(bc_type == 2)
+    # Flow type determination (the rule run_seepage_analysis applies)
+    is_unconfined, _held = seep_flow_regime(seep_data, bc_type=bc_type)
     flow_type = "unconfined" if is_unconfined else "confined"
     print(f"  Flow type: {flow_type}")
     

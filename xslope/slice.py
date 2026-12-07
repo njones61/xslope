@@ -831,11 +831,22 @@ def load_on_ground_pieces(pieces, normal_blocks, vertical_blocks, right_facing):
                 wy += abs(F) * py
                 wsum += abs(F)
 
-    def q_at(s):
+    def q_at(s, inward):
+        # Where one load ends at the slice's end and the next carries on into
+        # the slice, read the one inside (inward +1 at the left end, -1 at the
+        # right), so the joint is not read twice. Reported, not integrated.
+        blocks = [(S, Q) for S, Q in list(normal_blocks) + list(vertical_blocks)
+                  if len(S)]
+        if inward > 0:
+            inside = [b for b in blocks if b[0][-1] > s]
+            on = any(S[0] <= s < S[-1] for S, _ in blocks)
+        else:
+            inside = [b for b in blocks if b[0][0] < s]
+            on = any(S[0] < s <= S[-1] for S, _ in blocks)
         return sum(float(np.interp(s, S, Q, left=0.0, right=0.0))
-                   for S, Q in list(normal_blocks) + list(vertical_blocks))
+                   for S, Q in (inside if on else blocks))
 
-    qL, qR = q_at(pieces[0][2]), q_at(pieces[-1][2])
+    qL, qR = q_at(pieces[0][2], 1), q_at(pieces[-1][2], -1)
     (x_l, y_l, _), (x_r, y_r, _) = pieces[0], pieces[-1]
     chord_beta = degrees(atan2(y_r - y_l, x_r - x_l))
     H = sqrt(Fx * Fx + Fy * Fy)
@@ -1170,6 +1181,66 @@ def build_composite_surface(slope_data, circle, x_min, x_max, n=2000):
             crossings.append(0.5 * (lo + hi))
 
     return CompositeSurface(circle, fx, fy, crossings, x_min, x_max)
+
+
+def _surface_crossing(pt, line, on_arc, Xo, Yo, R, surface):
+    """Where a reinforcement line crosses the slip surface itself, and the
+    surface's direction there: (x, y, psi), psi in radians from +x with
+    cos(psi) > 0, in real coordinates (the axial reinforcement convention).
+
+    ``pt`` is the line's crossing of the slice's base, a straight chord. On a
+    circle the chord cuts inside the arc, so the line is carried on to the arc
+    (the root nearest the chord crossing); its direction there is the circle's
+    tangent. Elsewhere the surface is the polyline ``surface``, and the crossing
+    is the one nearest ``pt``, with the direction of the segment it lies on.
+    Returns None when no crossing is found; the caller then keeps the chord.
+    """
+    px, py = pt.x, pt.y
+    coords = list(line.coords)
+    # The line's own direction at pt: the segment that holds it.
+    best = None
+    for (x1, y1), (x2, y2) in zip(coords, coords[1:]):
+        d = LineString([(x1, y1), (x2, y2)]).distance(pt)
+        if best is None or d < best[0]:
+            best = (d, x2 - x1, y2 - y1)
+    _, ux, uy = best
+    n = hypot(ux, uy)
+    if n == 0:
+        return None
+    ux, uy = ux / n, uy / n
+    if on_arc:
+        r = abs(R)
+        # |pt + t·u − O|² = r²  →  t² + 2b·t + c = 0
+        ox, oy = px - Xo, py - Yo
+        b = ox * ux + oy * uy
+        c = ox * ox + oy * oy - r * r
+        disc = b * b - c
+        if disc < 0:
+            return None
+        s = sqrt(disc)
+        t = min((-b - s, -b + s), key=abs)
+        x, y = px + t * ux, py + t * uy
+        tx, ty = Yo - y, x - Xo           # perpendicular to the radius
+    else:
+        hit = surface.intersection(line)
+        pts = ([hit] if isinstance(hit, Point) else
+               [g for g in getattr(hit, "geoms", []) if isinstance(g, Point)])
+        if not pts:
+            return None
+        q = min(pts, key=lambda g: g.distance(pt))
+        x, y = q.x, q.y
+        seg = None
+        scoords = list(surface.coords)
+        for (x1, y1), (x2, y2) in zip(scoords, scoords[1:]):
+            d = LineString([(x1, y1), (x2, y2)]).distance(q)
+            if (x2, y2) != (x1, y1) and (seg is None or d < seg[0]):
+                seg = (d, x2 - x1, y2 - y1)
+        if seg is None:
+            return None
+        tx, ty = seg[1], seg[2]
+    if tx < 0 or (tx == 0 and ty < 0):
+        tx, ty = -tx, -ty
+    return x, y, atan2(ty, tx)
 
 
 def _corner_claim_is_this_slice(x_cross, x_l, x_r, i, base_mid_y, right_facing):
@@ -1555,6 +1626,19 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
     # ever non-None for the rare flat-arc / caller-forced case; for a normal
     # slope this stays None and facing is detected exactly as before.
     facing_override = right_facing if right_facing is not None else slope_data.get('right_facing')
+
+    # A tension crack lowers the uphill end of the surface. The facing belongs to
+    # where the surface meets the GROUND, so it is read there (the same crossings
+    # generate_failure_surface uses to put the crack on the uphill side) and handed
+    # on, not re-derived from the crack-lowered end, which ties with the toe or
+    # drops below it once the crack is as deep as the slope is high (Lanester: a
+    # 4 m crack in a 4 m embankment read the level-surface rule and faced the wrong way).
+    if facing_override is None and tcrack_depth and tcrack_depth > 0:
+        _ok0, _res0 = generate_failure_surface(ground_surface, circular, circle=circle,
+                                               non_circ=non_circ, tcrack_depth=0)
+        if _ok0:
+            _xa, _xb, _ya, _yb, _cs0 = _res0
+            facing_override, _ = _resolve_right_facing(_ya, _yb, list(_cs0.coords), _xa, _xb)
 
     # Generate failure surface
     success, result = generate_failure_surface(ground_surface, circular, circle=circle, non_circ=non_circ,
@@ -2024,8 +2108,11 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
             pts = sorted(line, key=lambda pt: pt['X'])
             xs = [pt['X'] for pt in pts]
             normals = [pt['Normal'] for pt in pts]
-            out.append(lambda x, xs=xs, normals=normals:
-                       np.interp(x, xs, normals, left=0, right=0))
+            f = (lambda x, xs=xs, normals=normals:
+                 np.interp(x, xs, normals, left=0, right=0))
+            f.lo, f.hi = xs[0], xs[-1]          # the strip's extent, for _resultant
+            f.xs, f.qs = xs, normals            # its points, for _exact_resultant
+            out.append(f)
         return out
 
     dload_interp_funcs = _interp_funcs(dloads, dload_dirs, 'normal')
@@ -2239,10 +2326,46 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
         y_cg = (sum_gam_h_y) / sum_gam_h if sum_gam_h > 0 else None
 
         # Distributed load
+        def _one_sided(funcs, x, side):
+            """The strips' summed intensity just right of x (side +1) or just
+            left of it (side -1): a strip ending at x reads nothing beyond it."""
+            if side > 0:
+                return sum(f(x) for f in funcs if f.lo - _g_tol <= x < f.hi - _g_tol)
+            return sum(f(x) for f in funcs if f.lo + _g_tol < x <= f.hi + _g_tol)
+
+        def _exact_resultant(funcs):
+            """The resultant integrated exactly along the straight top, piece by
+            piece between the strips' points, or None where no strip has a point
+            strictly inside the slice (the corners alone then describe the load).
+            A point lands inside a slice where the thin-slice merge left one there:
+            a strip starting 1 mm inside the slice was ramped in from zero across
+            the whole slice by its two corners, and a strip covering only part of
+            the slice, not its center, was dropped."""
+            dx = x_r - x_l
+            if dx <= 0:
+                return None
+            inner = sorted({x for f in funcs for x in f.xs
+                            if x_l + _g_tol < x < x_r - _g_tol})
+            if not inner:
+                return None
+            knots = [x_l] + inner + [x_r]
+            F = Fx = 0.0
+            for p, r in zip(knots, knots[1:]):
+                qa, qb = _one_sided(funcs, p, 1), _one_sided(funcs, r, -1)
+                F += 0.5 * (qa + qb) * (r - p)
+                Fx += (r - p) * (p * (2 * qa + qb) + r * (qa + 2 * qb)) / 6.0
+            qL_, qR_ = _one_sided(funcs, x_l, 1), _one_sided(funcs, x_r, -1)
+            D_ = F * dl_top / dx                # per unit length along the top
+            t = 0.5 if abs(F) < 1e-12 else (Fx / F - x_l) / dx
+            return (D_, x_l + t * dx, y_lt + t * (y_rt - y_lt), qL_, qR_)
+
         def _resultant(funcs):
             """(D, d_x, d_y, qL, qR) for one direction's worth of load blocks on this
             slice top. Nonzero center: distinguish a real load from the case where the
             load starts/ends on a side (allows negative uplift/suction loads)."""
+            exact = _exact_resultant(funcs) if funcs else None
+            if exact is not None:
+                return exact
             if not funcs:
                 qL_ = qR_ = 0
             else:
@@ -2250,8 +2373,18 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
                 if qC_ == 0:
                     qL_ = qR_ = 0
                 else:
-                    qL_ = sum(f(x_l) for f in funcs)      # intensity at left-top corner
-                    qR_ = sum(f(x_r) for f in funcs)      # intensity at right-top corner
+                    # Where one strip ends at a corner and the next carries on
+                    # from it into the slice, the corner is read from the strip
+                    # inside only. Read by X alone, two 20 kPa strips meeting at
+                    # a slice edge read 40 there, and both slices beside the
+                    # joint carried half again their load. With no strip
+                    # carrying on, the corner reads as before.
+                    on_l = any(f.lo <= x_l + _g_tol < f.hi for f in funcs)
+                    on_r = any(f.lo < x_r - _g_tol <= f.hi for f in funcs)
+                    qL_ = sum(f(x_l) for f in funcs
+                              if not on_l or f.hi > x_l + _g_tol)
+                    qR_ = sum(f(x_r) for f in funcs
+                              if not on_r or f.lo < x_r - _g_tol)
             return calc_dload_resultant(x_l, y_lt, x_r, y_rt, qL_, qR_, dl_top) \
                 + (qL_, qR_)
 
@@ -2368,14 +2501,21 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
                                  (x_r + _ux * _ext, y_rb + _uy * _ext)])
 
         # 2) For each reinforcement line crossing this base, evaluate the available
-        # tension and route it by the line's Dir/Appl settings:
-        #   tangent + active  -> the classical scalar p (the pre-v12 behavior)
-        #   tangent + passive -> scalar p_pt (methods apply it with psi = alpha,
-        #                        factored by FS)
-        #   axial             -> component sums at angle psi (the line's own
-        #                        inclination) with the crossing point folded into
-        #                        first-moment sums, so any moment center works:
-        #                        M about (Xo,Yo) = Yo*cx - my + mx - Xo*cy
+        # tension and route it into component sums at an angle psi, with the
+        # crossing point folded into first-moment sums, so any moment center works:
+        # M about (Xo,Yo) = Yo*cx - my + mx - Xo*cy. Active lines go to the pa_
+        # sums, passive ones (factored by FS) to the pp_ sums.
+        #   axial   -> psi is the line's own inclination, at the crossing.
+        #   tangent -> the line is flexible and turns to lie along the slip
+        #              surface: psi is the surface's own direction where the line
+        #              crosses it, at that point (_surface_crossing). It used to
+        #              take the slice base's chord angle at the base's center, so
+        #              the force turned by a whole slice's angle each time its
+        #              crossing moved to the next slice, and the factor of safety
+        #              jumped by about 0.002 (600a).
+        # The scalar columns p and p_pt (a force along the base at its center)
+        # are still read by every method, for slice tables built by hand; the
+        # slicer leaves them zero.
         p_sum = 0.0        # tangent, active (legacy column)
         p_pt_sum = 0.0     # tangent, passive
         pa_cx = pa_cy = pa_mx = pa_my = 0.0   # axial, active
@@ -2436,28 +2576,33 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
             else:
                 p_passive += t_i
 
+            # Force at angle psi, applied at (fx, fy). Components are stored in
+            # the REAL frame (cos(psi) > 0); each solution method applies its
+            # own right-facing flip.
+            fx, fy = intersec.x, intersec.y
             if rl["dir"] == "tangent":
-                if rl["appl"] == "active":
-                    p_sum += t_i
+                hit = _surface_crossing(intersec, rl["geom"], bool(on_arc_all[i]),
+                                        Xo if circular else 0.0,
+                                        Yo if circular else 0.0,
+                                        R if circular else 0.0, clipped_surface)
+                if hit is not None:
+                    fx, fy, psi_i = hit
                 else:
-                    p_pt_sum += t_i
+                    psi_i = atan2(y_rb - y_lb, x_r - x_l)
+                reinf_crossings[-1]["psi"] = degrees(psi_i)
             else:
-                # Axial: force at the line's own inclination, applied at the
-                # crossing point. Components are stored in the REAL frame
-                # (cos(psi) > 0); each solution method applies its own
-                # right-facing flip, exactly as it does for the tangent force.
                 psi_i = rl["psi"]
-                ci, si = cos(psi_i), sin(psi_i)
-                if rl["appl"] == "active":
-                    pa_cx += t_i * ci
-                    pa_cy += t_i * si
-                    pa_mx += t_i * si * intersec.x
-                    pa_my += t_i * ci * intersec.y
-                else:
-                    pp_cx += t_i * ci
-                    pp_cy += t_i * si
-                    pp_mx += t_i * si * intersec.x
-                    pp_my += t_i * ci * intersec.y
+            ci, si = cos(psi_i), sin(psi_i)
+            if rl["appl"] == "active":
+                pa_cx += t_i * ci
+                pa_cy += t_i * si
+                pa_mx += t_i * si * fx
+                pa_my += t_i * ci * fy
+            else:
+                pp_cx += t_i * ci
+                pp_cy += t_i * si
+                pp_mx += t_i * si * fx
+                pp_my += t_i * ci * fy
 
         # Now p_sum is the TOTAL T‐pull acting at this slice's base.
         # === END: "Reinforcement lines" ===

@@ -118,19 +118,20 @@ def walk(w):
                   "the profile lines saved as %s" % got)
 
     with w.step("4. Boundary conditions"):
-        h1 = (p.number(r"\*\*Head 1 — the reservoir\.\*\* Press \*\*Add head\*\*, leave \*\*Type:\*\* at `head`, set \*\*Head value \(ft\):\*\* to `(\d+)`")[0],
+        h1 = (p.number(r"\*\*Head 1 — the reservoir\.\*\* Press \*\*Add boundary\*\*, leave \*\*Type:\*\* at `head`, set \*\*Head value \(ft\):\*\* to `(\d+)`")[0],
               page_rows(p.table(r"\*\*Head 1 — the reservoir\.\*\*")))
         h2 = (p.number(r"\*\*Head value \(ft\):\*\* = `(\d+)`, applied along the downstream")[0],
               page_rows(p.table(r"\*\*Head 2 — the tailwater\.\*\*")))
-        ex = page_rows(p.table(r"\*\*Exit face\.\*\* Select the \*\*Exit face\*\* entry"))
+        ex = page_rows(p.table(r"\*\*Exit face\.\*\* Press \*\*Add boundary\*\*, set \*\*Type:\*\* to `exit face`"))
 
         def act(dlg):
             s1 = seep_bc_set(dlg, 0)
             for val, pts in (h1, h2):
-                press(s1, "Add head")
+                press(s1, "Add boundary")
                 set_field(s1, "Head value (ft)", val)
                 paste(editable(s1), pts)
-            select_row(s1.list, "Exit face")
+            press(s1, "Add boundary")
+            set_field(s1, "Type", "exit face")
             paste(editable(s1), ex)
         st.edit("Seep BC", act)
         done = w.load(w.copy_model(w.page_link("xslope_johnson_res.xlsx"), "done"))

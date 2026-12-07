@@ -199,12 +199,11 @@ conservative choice, because it can only raise the pore pressure. The one except
 piezometers with their tips at the slip surface. That line is already the head at that depth, so piezo is exact.
 
 **Where a line applies.** A line gives pore pressures only over its own horizontal extent. Nothing is extended past
-either end. A line may stop short of the section where the water does, such as an upstream pool with no tailwater
-downstream. But every point that reads the line must lie within it. If the base of a slice in a `u = piezo` material
+either end, so every point that reads the line must lie within it. If the base of a slice in a `u = piezo` material
 falls beyond either end of the line, XSLOPE stops with an error that names the surface, the slice, its
 x-coordinate, and the line's extent. It does not read zero pore pressure there, which would give an unconservatively
-high factor of safety. To model dry ground past the end of a line, carry the line on at an elevation below the
-section. The finite element analysis applies the same rule at every mesh node and Gauss point in a `u = piezo`
+high factor of safety. So draw the line across the whole section, along the water table as it actually lies: beyond
+a reservoir, the water table carries on through the dam and under the ground downstream. The finite element analysis applies the same rule at every mesh node and Gauss point in a `u = piezo`
 material. XSLOPE also stops
 when a material has `u = piezo` and the file has no piezometric line.
 

@@ -64,6 +64,13 @@ VENDOR_T_CUT = {
         'Filter': 0.0,
         'Core': 85.0,
     },
+    # RS2-4-zone: vp005's model under #005's SSR Exclusion Area (same vendor model)
+    'vp005_zone.xlsx': {
+        'Rockfill': 0.0,
+        'Transitions': 0.0,
+        'Filter': 0.0,
+        'Core': 85.0,
+    },
     # RS2-5
     #   LEM sample file (RS2-5 SSRM tag). FEM-only field.
     'xslope_acads_weak_layer.xlsx': {
@@ -287,6 +294,23 @@ VENDOR_T_CUT = {
     # RS2-36b
     'vp071b.xlsx': {
         'Material 1': 200.0,
+    },
+    # RS2-37 (unconstrained) — '#072_-_duncan_page101_figure_6-39_overall.fez'
+    #   (tensilestrength_SRF = 1)
+    'vp072a.xlsx': {
+        'Outer shell': 0.0,
+        'Clay core': 100.0,
+        'Foundation clay': 0.0,
+        'Foundation sand': 0.0,
+    },
+    # RS2-37-zone: vp072a's model under #072 case 2a's SSR Exclusion Area
+    #   ('#072_..._fig_6-39_tan-to-e197.fez', the same four materials and caps; its
+    #   elastic twins rock5-rock8 carry no tensile field)
+    'vp072a_zone.xlsx': {
+        'Outer shell': 0.0,
+        'Clay core': 100.0,
+        'Foundation clay': 0.0,
+        'Foundation sand': 0.0,
     },
     # RS2-38
     #   from #038.fez (tensilestrength_SRF = 0). The #038-1/#038-2 sub-models
@@ -554,8 +578,16 @@ VENDOR_T_CUT = {
     'rs2_64g.xlsx': {
         'soil': 12.0,
     },
+    # RS2-64g-noseis (rs2_64g's model without the 0.03 g load; same vendor model)
+    'rs2_64g_noseis.xlsx': {
+        'soil': 12.0,
+    },
     # RS2-64k
     'rs2_64k.xlsx': {
+        'soil': 7.0,
+    },
+    # RS2-64k-noseis (rs2_64k's model without the 0.03 g load; same vendor model)
+    'rs2_64k_noseis.xlsx': {
         'soil': 7.0,
     },
     # RS2-65
@@ -717,7 +749,6 @@ VENDOR_T_CUT = {
     'vp067c.xlsx': {
         'Embankment': 1780.0,
         'Foundation': 1600.0,
-        'Foundation lower': 1600.0,
     },
     # RS2-P4-VP68
     'vp068.xlsx': {
@@ -725,9 +756,20 @@ VENDOR_T_CUT = {
         'Soil 2': 400.0,
         'Soil 3': 500.0,
     },
+    # RS2-P4-VP68-zone: vp068's model under #068's SSR Search Area (same vendor model)
+    'vp068_zone.xlsx': {
+        'Soil 1': 600.0,
+        'Soil 2': 400.0,
+        'Soil 3': 500.0,
+    },
     # RS2-P4-VP69 — '#069' gives every material T: 0. Both fills are c = 0, so the
     #   cap coincides with the Mohr-Coulomb apex and is inert; transcribed anyway.
     'vp069.xlsx': {
+        'Embankment': 0.0,
+        'Foundation': 0.0,
+    },
+    # RS2-P4-VP69-fine: vp069's model with a local Size on the search area (same vendor model)
+    'vp069_fine.xlsx': {
         'Embankment': 0.0,
         'Foundation': 0.0,
     },
@@ -777,8 +819,12 @@ VENDOR_T_CUT = {
     'rs2_64h_split.xlsx': {
         'rock1': 3.0,
     },
-    # (no test tag — blocked row)
+    # RS2-64l-split
     'rs2_64l_split.xlsx': {
+        'rock1': 2.0,
+    },
+    # RS2-64l-split-noseis (rs2_64l_split's model without the 0.03 g load)
+    'rs2_64l_split_noseis.xlsx': {
         'rock1': 2.0,
     },
     # RS2-62a
@@ -885,6 +931,13 @@ VENDOR_E_NU = {
     },
     # RS2-4
     'vp005.xlsx': {
+        'Rockfill': (0.4, 50000.0),
+        'Transitions': (0.4, 50000.0),
+        'Filter': (0.4, 50000.0),
+        'Core': (0.4, 50000.0),
+    },
+    # RS2-4-zone (same vendor model as vp005)
+    'vp005_zone.xlsx': {
         'Rockfill': (0.4, 50000.0),
         'Transitions': (0.4, 50000.0),
         'Filter': (0.4, 50000.0),
@@ -1123,6 +1176,20 @@ VENDOR_E_NU = {
     # RS2-36b
     'vp071b.xlsx': {
         'Material 1': (0.4, 1000000.0),
+    },
+    # RS2-37 (unconstrained)
+    'vp072a.xlsx': {
+        'Outer shell': (0.4, 1000000.0),
+        'Clay core': (0.4, 1000000.0),
+        'Foundation clay': (0.4, 1000000.0),
+        'Foundation sand': (0.4, 1000000.0),
+    },
+    # RS2-37-zone
+    'vp072a_zone.xlsx': {
+        'Outer shell': (0.4, 1000000.0),
+        'Clay core': (0.4, 1000000.0),
+        'Foundation clay': (0.4, 1000000.0),
+        'Foundation sand': (0.4, 1000000.0),
     },
     # RS2-38
     'vp074.xlsx': {
@@ -1366,8 +1433,16 @@ VENDOR_E_NU = {
     'rs2_64g.xlsx': {
         'soil': (0.4, 50000.0),
     },
+    # RS2-64g-noseis (same vendor model as rs2_64g)
+    'rs2_64g_noseis.xlsx': {
+        'soil': (0.4, 50000.0),
+    },
     # RS2-64k
     'rs2_64k.xlsx': {
+        'soil': (0.3, 50000.0),
+    },
+    # RS2-64k-noseis (same vendor model as rs2_64k)
+    'rs2_64k_noseis.xlsx': {
         'soil': (0.3, 50000.0),
     },
     # RS2-64f / h / i / j / l and the two split builds. Every #064 .fea gives BOTH
@@ -1396,6 +1471,11 @@ VENDOR_E_NU = {
         'rock2c': (0.3, 50000.0),
     },
     'rs2_64l_split.xlsx': {
+        'rock1': (0.4, 50000.0),
+        'rock2a': (0.4, 50000.0),
+        'rock2b': (0.4, 50000.0),
+    },
+    'rs2_64l_split_noseis.xlsx': {
         'rock1': (0.4, 50000.0),
         'rock2a': (0.4, 50000.0),
         'rock2b': (0.4, 50000.0),
@@ -1534,7 +1614,6 @@ VENDOR_E_NU = {
     'vp067c.xlsx': {
         'Embankment': (0.4, 1000000.0),
         'Foundation': (0.4, 1000000.0),
-        'Foundation lower': (0.4, 1000000.0),
     },
     # RS2-P4-VP68
     'vp068.xlsx': {
@@ -1542,8 +1621,19 @@ VENDOR_E_NU = {
         'Soil 2': (0.4, 1000000.0),
         'Soil 3': (0.4, 1000000.0),
     },
+    # RS2-P4-VP68-zone (same vendor model as vp068)
+    'vp068_zone.xlsx': {
+        'Soil 1': (0.4, 1000000.0),
+        'Soil 2': (0.4, 1000000.0),
+        'Soil 3': (0.4, 1000000.0),
+    },
     # RS2-P4-VP69 — '#069' gives all eight of its materials the same pair, in psf.
     'vp069.xlsx': {
+        'Embankment': (0.4, 1000000.0),
+        'Foundation': (0.4, 1000000.0),
+    },
+    # RS2-P4-VP69-fine (same vendor model as vp069)
+    'vp069_fine.xlsx': {
         'Embankment': (0.4, 1000000.0),
         'Foundation': (0.4, 1000000.0),
     },

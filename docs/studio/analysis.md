@@ -766,7 +766,7 @@ Results, captured mechanisms and reinforcement/pile profiles are saved beside th
 
 The Results [Display panel](#display-options-per-view) redraws the saved solution without solving again, using the controls below; controls that do not apply to the selected plot are dimmed.
 
-| Control | What it does |
+| Control | Description |
 |---|---|
 | Title | Show or hide the plot title. |
 | Plot type | Choose Deformed mesh, Viscoplastic shear strain, Displacement vectors or Displacement vs F. |
@@ -905,7 +905,9 @@ itself — and so the import brings the piezometric surface across, sets
 dloads sheet to the model's real loads. The only exception is an analysis whose water is
 a solved **SEEP/W field**: that states no water surface anywhere, so the reservoir is
 recovered from the head field and written as a load, with the mode set to `manual`. Both
-cases are named in the post-import notes. A piezometric line that stops short of the
+cases are named in the post-import notes. A SEEP/W analysis also comes across as XSLOPE's
+seepage model, ready to solve again
+([SEEP/W's seepage model](../usage/geostudio.md#seepw-model)). A piezometric line that stops short of the
 model's edges imports as drawn. SLOPE/W applies no pore pressure past the end of a line,
 where XSLOPE refuses a slice, so the notes say where the line stops and how to extend it
 ([GeoStudio import](../usage/geostudio.md#water-and-pore-pressure)).
@@ -922,30 +924,40 @@ the mode is `auto`, and the reservoir is derived at solve time.
 ![Slide2 import — choosing a scenario](images/analysis_slide2_import_dialog.png)
 
 **File → Import RS2 (.fez)…** reads a Rocscience RS2 finite-element model. A `.fez` holds
-exactly one model, so the only prompt is the file picker; geometry, materials and water
-conditions import directly — including RS2's distributed and ponded-water loads, which
-are the one vendor water that stays a **load**. RS2 stores ponded water as an explicit
-load object, and its piezometric surface is a whole-domain surface rather than a water
-table drawn on the ground, so measuring ground against piezo would invent a plateau of
-water the model never had. RS2 models therefore import with
-[Water loads](../usage/input_template.md#worksheet-main) on `manual`, carrying RS2's own
-load objects, and the notes give the reason. They arrive as XSLOPE distributed loads with the
-[Direction](../usage/input_template.md#worksheet-dloads) RS2 gave them: a *normal* load
-perpendicular to the loaded surface, a *vertical* one (a dead-weight surcharge) straight
-down. A load RS2 aims straight down by *global angle* is vertical too, and crosses only
-when the model's own solved edge tractions confirm which way it points — RS2 writes that
-same downward load two contradictory ways, so the file's solved tractions decide it, and a
-model that was never solved leaves the load out rather than guessing. Materials bring
-their Young's modulus and Poisson's ratio across as well, for the FEM. Whatever RS2
-defines that cannot cross (its SSR settings, joints, reinforcement, line loads, and loads
-at an arbitrary angle or reversed to pull away from the boundary) comes back in the
-post-import notes dialog, named one by one.
-Each material's pore-pressure source (piezometric line,
-r<sub>u</sub> ratio, pressure grid, or a groundwater analysis) is read per material — see
-[the mat worksheet's pore-pressure options](../usage/input_template.md#worksheet-mat) for exactly what
-each source becomes and which ones import as zero with a warning. RS2's stability
-result is an SSR field rather than a slip surface, so the import never carries a failure
-surface — you define circles afterward.
+exactly one model, so the only prompt is the file picker. RS2's stability result is a
+strength-reduction field rather than a slip surface, so the import brings no failure
+surface: define circles afterward. What comes across:
+
+- **Geometry and materials,** with each material's Young's modulus and Poisson's ratio
+  for the FEM.
+- **Water, material by material:** a piezometric line, an r<sub>u</sub> ratio, a pressure
+  grid, or RS2's finite element groundwater analysis, steady or transient.
+  [Rocscience Import](../usage/rocscience.md#water-and-loads) says what each
+  becomes.
+- **A groundwater analysis** arrives as XSLOPE's own seepage model: RS2's boundary
+  conditions, conductivities, storage, and time functions, with the materials on
+  `u = seep`. The file holds no solved pore pressures, so build a mesh and run the
+  seepage before the stability analysis; its checks ask for it until then.
+- **Ponded water stays a load.** RS2 stores it as explicit load objects, and its
+  piezometric surface covers the whole domain rather than lying on the ground, so
+  deriving a reservoir from the two would invent water the model never had. RS2 models
+  therefore import with [Water loads](../usage/input_template.md#worksheet-main) on
+  `manual`, carrying RS2's own loads, and the notes say why.
+- **Distributed and line loads,** with the
+  [Direction](../usage/input_template.md#worksheet-dloads) RS2 gave them: a *normal*
+  load perpendicular to the loaded surface, a *vertical* one straight down. RS2 writes a
+  load aimed straight down by *global angle* two contradictory ways, so it crosses only
+  where the model's own solved forces confirm which way it points; a model that was never
+  solved leaves it out rather than guessing. Line loads likewise cross where the solved
+  nodal forces confirm their direction.
+- **The seismic coefficients, a gravity field stress** (as K0), and whether the strength
+  reduction also reduces the tensile strength.
+- **The strength-reduction search and exclusion areas, joints, liners, and bolts.**
+
+Whatever does not cross, among others a groundwater boundary condition with no XSLOPE
+equivalent and a load at an arbitrary angle or pulling away from the boundary, is named
+in the post-import notes dialog. [Rocscience Import](../usage/rocscience.md) lists what
+each Rocscience import brings across and what it leaves out.
 
 **Undrained strengths.** Each importer maps the vendor's undrained strength models onto
 XSLOPE's own where the two give the same strength, and names the rest in the notes:
@@ -958,6 +970,7 @@ XSLOPE's own where the two give the same strength, and names the rest in the not
 | SLOPE/W Spatial Mohr-Coulomb, cohesion a straight line in elevation, φ = 0 | `cp` with r_elev at the line's upper end | The zone reaches below the line's lower end |
 | Slide2 Undrained, constant | `mc` with φ = 0 | — |
 | Slide2 Undrained, F(Depth from Top of Layer) | `cp` from the top of the layer | The layer's top is not level |
+| Slide2 SHANSEP | `ratio` with ratio = S and c = A, at an OCR of 1 | The clay is overconsolidated, or A > 0 (XSLOPE takes the larger of A and S σ′<sub>v</sub>, Slide2 their sum) |
 | RS2 Mohr-Coulomb with cohesion changing below a datum (φ = 0) | `cp` with r_elev at the datum | The zone rises above the datum, or reaches RS2's cohesion cutoff |
 
 A strength cutoff the zone never reaches changes nothing, so it crosses silently. Slide2's
@@ -978,12 +991,12 @@ gives the SLOPE/W definitions in full.
 `.gsz`. It needs a polygon-based model (material zones), since a profile-line model has
 no regions to map onto.
 
-In both directions nothing is dropped without notice: whatever cannot cross the format boundary —
-SLOPE/W's search definition, reinforcement, piles, loads, non-Mohr-Coulomb strengths — is
+In both directions nothing is dropped without notice: whatever does not cross the format
+boundary, such as a strength model the other program does not have, is
 listed in a notes dialog and in the Log pane, so you know exactly what to re-create by
 hand.
 
-Units are one thing a `.gsz` does not carry: the format has no unit-system field, so
+A `.gsz` states its unit system, and the import reads it. Where a file leaves it out,
 XSLOPE infers it from the unit weight of water and does not guess when that value is
 neither metric nor imperial. See
 [GeoStudio Import/Export](../usage/geostudio.md) for the full mapping table, the

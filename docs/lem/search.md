@@ -91,7 +91,7 @@ In XSLOPE Studio, grid seeding is the **Grid search** toggle in the Run LEM dial
 By default, `circular_search()` places no limits on where a trial circle may lie. Four optional keyword arguments — `center_box`, `entry_range`, `exit_range`, and `tangent_depth` — narrow that exploration to a chosen region instead, the LEM analog of Slide2's slip-center / entry-and-exit search limits and RS2's SSR Polygon Search Area. All four default to `None` (unconstrained — the ordinary behavior of `circular_search()`); passing any of them confines the search to a region so it settles on a chosen **local** minimum rather than the global one.
 
 - `center_box=(x1, y1, x2, y2)` restricts candidate circle **centers** to a rectangle (corners in any order). Grid points outside the box are dropped outright, so refinement can never walk out of it; a starting circle whose center lies outside is clamped in only for its own launch point, not reported as a result.
-- `entry_range=(xa, xb)` / `exit_range=(xc, xd)` restrict where the failure surface crosses the ground surface, in x. Entry is the crest-side (higher-ground) endpoint and exit the toe-side one, independent of slope facing. A trial whose endpoints fall outside its range is **rejected** (scored at `fs_fail`), never clamped, so the reported minimum lies within the window.
+- `entry_range=(xa, xb)` / `exit_range=(xc, xd)` restrict where the failure surface crosses the ground surface, in x. Entry is the crest-side (higher-ground) endpoint and exit the toe-side one, independent of slope facing. A trial circle with one end outside its range is **moved onto the window**: it keeps its center and takes the radius that carries it through the ground at the nearer end of that range. A trial with both ends outside is rejected (scored at `fs_fail`). Either way the reported surface lies within the window, and when the critical surface sits on a limit, the search finds it there rather than short of it.
 - `tangent_depth=(ymin, ymax)` restricts the elevation of the circle's lowest (tangent) point to a band; out-of-band trials are rejected the same way.
 
 All four constraints apply in both the adaptive 9-point refinement and the `seed='grid'` sweep, and a malformed bound raises `ValueError`.
@@ -107,8 +107,8 @@ fs_cache, converged, search_path, circle_cache = circular_search(
 
 Use these limits when a slope has several competing local minima and the question at hand is about a specific one of them, not whichever is lowest. [RS2-61](../verification/rs2.md#rs2-61) is a worked example: the same homogeneous-slope geometry has a global minimum (Spencer 1.338, matching Slide2's 1.336) and a separate upper-face local minimum (Spencer 1.437, matching Slide2's 1.443) that an unconstrained search never reports, because it always finds the lower global value first. An `entry_range` / `exit_range` / `tangent_depth` window isolates the upper-face family instead.
 
-!!! note "API only"
-    These search-window limits are available at the `circular_search()` / test-tag level only — there is no dialog control for them in XSLOPE Studio. Set them from the API, or via a `circular_search` test tag (`center_box`, `entry_range`, `exit_range`, `tangent_depth`, each a `;`-separated list of numbers).
+!!! note "Where to set them"
+    The limits are the **Search window** block of the [circles sheet](../usage/input_template.md#search-window-optional), edited in XSLOPE Studio by the **Search window** group of the circles editor. From Python, pass them to `circular_search()`. The GeoStudio and Slide2 imports fill the window from the vendor's own search definition.
 
 ## Non-Circular Failure Surfaces
 

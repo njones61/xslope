@@ -40,7 +40,7 @@ warnings.filterwarnings("ignore")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from xslope.geostudio import (read_gsz, gsz_to_slope_data, read_gsz_results,  # noqa: E402
-                              gsz_seep_steps)
+                              gsz_seep_steps, _search_option)
 from xslope.slice import generate_slices  # noqa: E402
 from xslope import solve  # noqa: E402
 from xslope.advanced import rapid_drawdown  # noqa: E402
@@ -164,6 +164,14 @@ def score_analysis(gsz, analysis, slices):
     steps = [s["step"] for s in gsz_seep_steps(gsz, name)] or [None]
     out["steps"] = len(steps)
 
+    # An entry-and-exit search's surface is the arc between a point in each range. Where
+    # the full circle runs on below the ground past a range (Pockoski and Duncan's soil
+    # nail wall: circles through the toe that dip up to 0.33 ft under the ground in
+    # front of it), the slices past the range are not SLOPE/W's surface, so they are
+    # dropped. A slice that straddles a range end cannot be cut there and is skipped.
+    span = _search_option(gsz, name).get("entry_exit_x")
+    clipped = 0
+
     errs, werrs = [], []
     for step in steps:
         try:
@@ -198,6 +206,18 @@ def score_analysis(gsz, analysis, slices):
                     out["skipped"] += 1
                     continue
                 df = res[0]
+                if span is not None:
+                    lo, hi = span
+                    tol = 1e-6 * max(1.0, hi - lo)
+                    past = (df["x_r"] <= lo + tol) | (df["x_l"] >= hi - tol)
+                    straddle = (((df["x_l"] < lo - tol) & (df["x_r"] > lo + tol))
+                                | ((df["x_l"] < hi - tol) & (df["x_r"] > hi + tol)))
+                    if bool(straddle.any()):
+                        out["skipped"] += 1
+                        continue
+                    if bool(past.any()):
+                        df = df[~past].reset_index(drop=True)
+                        clipped += 1
                 if extents:
                     df = _apply_zero_past_line_ends(df, extents)
                 # Does the mass we built weigh what SLOPE/W says it weighs? This checks
@@ -223,6 +243,9 @@ def score_analysis(gsz, analysis, slices):
             out["note"] = "not solved (no trial surfaces saved)"
         return out
 
+    if clipped:
+        out["note"] = (out["note"] + "; " if out["note"] else "") + (
+            f"{clipped} circle(s) stopped at SLOPE/W's entry or exit range")
     out["n"] = len(errs)
     out["median"] = statistics.median(errs)
     out["worst"] = max(errs, key=abs)

@@ -1,16 +1,15 @@
 {
-  "F": 6.463134765624999,
+  "F": 6.3216308593749995,
   "converged": false,
-  "iterations": 13664,
-  "max_displacement": 1.71699529563703,
+  "iterations": 16000,
+  "max_displacement": 1.6653373688994477,
   "algorithm": "Griffiths & Lane (1999) Viscoplastic",
-  "residual": 7.311278055698964e-05,
-  "unbalanced_force_ratio": 0.884555128511287,
-  "plastic_fraction": 0.6205673758865248,
-  "capture_truncated": true,
-  "capture_truncated_at": 13663,
-  "capture_truncated_reason": "stopped once the section had moved 20% of the model height",
-  "capture_truncated_kind": "distance",
-  "capture_truncated_max_u": 1.71699529563703,
-  "capture_fence": 1.7170000000000003
+  "residual": 6.244470571331564e-05,
+  "unbalanced_force_ratio": 5.54740632579169,
+  "plastic_fraction": 0.7114403692008744,
+  "capture_truncated": false,
+  "capture_truncated_at": null,
+  "capture_truncated_reason": null,
+  "capture_truncated_kind": null,
+  "capture_truncated_max_u": null
 }

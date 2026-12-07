@@ -104,17 +104,14 @@ def _solve(stem, target_size, frac, refine=None):
 
 def _sample(nodes, h, xq, yq):
     """The finite-element field at (xq, yq): interpolated inside the element that
-    contains the point, with the shape functions the solver used. A point that
-    sits on the mesh boundary and misses every element by round-off takes the
-    nearest node's value, which on a boundary is exact."""
-    from xslope.mesh import interpolate_at_point
-    mesh = _sample.mesh
-    val, found = interpolate_at_point(mesh['nodes'], mesh['elements'],
-                                      mesh['element_types'], np.asarray(h),
-                                      (float(xq), float(yq)),
-                                      return_found=True, signed=True)
-    if found:
-        return float(val)
+    contains the point, with the shape functions the solver used -- the read the
+    runner's tseep_head rows use (benchmarks/_seep_head.py). A point that sits on
+    the mesh boundary and misses every element by round-off takes the nearest
+    node's value, which on a boundary is exact."""
+    from benchmarks._seep_head import head_in_element
+    val = head_in_element(_sample.mesh, np.asarray(h), xq, yq)
+    if val is not None:
+        return val
     d2 = (nodes[:, 0] - xq) ** 2 + (nodes[:, 1] - yq) ** 2
     return float(np.asarray(h)[int(np.argmin(d2))])
 
@@ -179,22 +176,26 @@ def fig_infil():
 _RDD_T = [0, 21600, 54259, 103638, 178298, 291181, 461858, 719916, 1110093,
           1700031, 2592000]
 _RDD_STATIONS = [(20, 5), (25, 5), (30, 3), (35, 2)]
-# Derived from the vendor .gsz exactly as the page's reference column states: total
-# head h = y + u/gamma_w built from each step's node.csv on mesh_1.ply, sampled at the
-# station by inverse-squared distance over the four nearest nodes -- the same probe the
-# runner reads XSLOPE's field with. Mapping check: the 19 upstream-face nodes read
-# h = 8.000000 and the 11 drain nodes h = 0.000000, the vendor's own Dirichlet values.
+# Derived from the vendor .gsz as the page's reference column states: total head
+# h = y + u/gamma_w (gamma_w = 9.807, the file's) from each step's node.csv on SEEP/W's
+# mesh (553 nodes: 481 quads and 30 triangles), read inside SEEP/W's own element that
+# holds the station, the same way the runner's tseep_head rows and the XSLOPE curves
+# here read XSLOPE's field (benchmarks/_seep_head.py). The inverse-squared-distance
+# average over the four nearest nodes used before this differed by up to 0.029 m at
+# (30, 3) and (35, 2) and 0.010 m at (20, 5) and (25, 5) (Norm 939a, 2026-12-07).
+# Mapping check: the 19 upstream-face nodes read h = 8.000000 and the 11 drain nodes
+# h = 0.000000, the vendor's own Dirichlet values.
 _SW_RDD = {
     'inst': {
-        (20, 5): [7.280, 6.766, 6.355, 6.051, 5.785, 5.520, 5.235, 4.923, 4.581, 4.210, 3.808],
-        (25, 5): [6.258, 6.161, 6.003, 5.831, 5.650, 5.447, 5.209, 4.927, 4.602, 4.239, 3.838],
-        (30, 3): [5.008, 4.981, 4.915, 4.828, 4.725, 4.597, 4.433, 4.221, 3.956, 3.635, 3.262],
-        (35, 2): [3.424, 3.419, 3.402, 3.372, 3.327, 3.262, 3.165, 3.030, 2.847, 2.614, 2.331]},
+        (20, 5): [7.288, 6.768, 6.357, 6.052, 5.786, 5.520, 5.235, 4.923, 4.582, 4.211, 3.810],
+        (25, 5): [6.253, 6.160, 6.004, 5.834, 5.654, 5.451, 5.214, 4.933, 4.610, 4.248, 3.848],
+        (30, 3): [4.981, 4.955, 4.893, 4.808, 4.707, 4.581, 4.419, 4.209, 3.945, 3.625, 3.253],
+        (35, 2): [3.395, 3.390, 3.374, 3.345, 3.301, 3.236, 3.141, 3.007, 2.825, 2.594, 2.314]},
     'slow': {
-        (20, 5): [7.280, 7.136, 6.867, 6.509, 6.111, 5.714, 5.359, 5.008, 4.640, 4.252, 3.838],
-        (25, 5): [6.258, 6.233, 6.158, 6.018, 5.817, 5.571, 5.301, 4.998, 4.655, 4.277, 3.866],
-        (30, 3): [5.008, 5.002, 4.975, 4.914, 4.812, 4.671, 4.493, 4.272, 3.998, 3.669, 3.288],
-        (35, 2): [3.424, 3.423, 3.416, 3.398, 3.360, 3.296, 3.199, 3.061, 2.875, 2.637, 2.350]}}
+        (20, 5): [7.288, 7.142, 6.871, 6.511, 6.113, 5.715, 5.359, 5.008, 4.641, 4.253, 3.840],
+        (25, 5): [6.253, 6.229, 6.156, 6.018, 5.819, 5.574, 5.304, 5.002, 4.662, 4.286, 3.876],
+        (30, 3): [4.981, 4.975, 4.950, 4.891, 4.792, 4.654, 4.479, 4.259, 3.986, 3.659, 3.279],
+        (35, 2): [3.395, 3.394, 3.388, 3.370, 3.333, 3.270, 3.174, 3.038, 2.854, 2.617, 2.333]}}
 _RDD_COLORS = ['#1f77b4', '#d62728', '#2ca02c', '#9467bd']
 
 
@@ -350,12 +351,12 @@ _POND_T = [0.0, 291469.0, 700647.0, 1275073.0, 2081483.0, 3213564.0, 4802838.0,
            7033946.0, 10166092.0, 14563164.0, 20736000.0]
 _POND_STATIONS = [(5, 2), (10, 3), (15, 4), (3, 5)]
 # Re-derived from the vendor .gsz the same way as _SW_RDD above: h = y + u/gamma_w
-# from each saved step's node.csv on mesh_1.ply, sampled by inverse-squared distance
-# over the four nearest nodes.
+# from each saved step's node.csv on SEEP/W's mesh, read inside SEEP/W's own element.
+# The four-node average used before this differed by no more than 0.0007 m here.
 _SW_POND = {
-    (5, 2): [4.000, 4.000, 4.000, 4.003, 4.133, 4.568, 5.073, 5.546, 5.953, 6.266, 6.463],
+    (5, 2): [4.000, 4.000, 4.000, 4.003, 4.133, 4.568, 5.073, 5.546, 5.953, 6.266, 6.464],
     (10, 3): [4.000, 4.000, 4.000, 4.001, 4.042, 4.262, 4.630, 5.039, 5.416, 5.712, 5.900],
-    (15, 4): [4.000, 4.000, 4.000, 4.000, 4.012, 4.103, 4.311, 4.589, 4.870, 5.095, 5.238],
+    (15, 4): [4.000, 4.000, 4.000, 4.000, 4.012, 4.103, 4.311, 4.589, 4.870, 5.095, 5.239],
     (3, 5): [4.000, 4.000, 4.000, 4.006, 4.251, 4.872, 5.436, 5.917, 6.319, 6.627, 6.821],
 }
 _POND_COLORS = ['#1f77b4', '#d62728', '#2ca02c', '#9467bd']

@@ -31,7 +31,7 @@ CONFIG = PageConfig(
         r"of the driving head",
         r"of the profile's head range",
         r"of the 0\.25 m divide mound",
-        r"of the 0\.56 m head range",
+        r"of the 0\.26 m head range",
         r"of the 45 m dam",
     ],
 
@@ -70,7 +70,7 @@ CONFIG = PageConfig(
         # y₁, x₁ and Q; the four probes guard the solved field.
         ('benchmark=GW4-h', 0),
         # chart target: the lock is XSLOPE's own field, published as a band
-        # comparison (46 of Fig 5-4's 49 grid points).
+        # comparison (all 49 points of a 3 m x 2 m grid inside Fig 5-4's bands).
         ('benchmark=GW5-h', 0),
         # "the three-station regression that guards the solved field".
         ('benchmark=GW7-h', 0),
@@ -97,11 +97,8 @@ CONFIG = PageConfig(
         ('benchmark=GW18-t', 2),
         # the section publishes the near-steady top-boundary profile (locked in
         # full by GW19-top-t11340) and the rms of the early frames; the three
-        # interior probes per frame are a regression guard.  At 73 min the
-        # counter also sees one of them: the (1, 5) probe is 0.033 m of
-        # pressure head, which rounds onto a +0.03 residual the near-steady
-        # table prints.
-        ('benchmark=GW19-t73', 1),
+        # interior probes per frame are a regression guard.
+        ('benchmark=GW19-t73', 0),
         ('benchmark=GW19-t416', 0),
         ('benchmark=GW19-t792', 0),
         ('benchmark=GW19-t11340', 0),

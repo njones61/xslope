@@ -487,9 +487,10 @@ class StageTimeFields(QGroupBox):
 
 
 class SsrExcludeDialog(QDialog):
-    """Pick material zones to EXCLUDE from strength reduction (RS2's per-material
-    Apply_SSR flag / "SSR Exclusion Area"). Excluded zones keep their full c and
-    tan(phi) at every trial F, forcing the mechanism up into the reduced zones.
+    """Pick material zones to EXCLUDE from strength reduction. Excluded zones keep
+    their full c and tan(phi) at every trial F (they can still yield), forcing the
+    mechanism up into the reduced zones. RS2's SSR Exclusion Area makes its elements
+    elastic instead, which is the polygon sheet's 'ssr elastic' zone.
 
     One checkbox per zone; CHECKED = included (reduced), the default. Unchecking a
     zone excludes it. Returns the list of excluded names."""
@@ -754,8 +755,8 @@ class RunFemDialog(QDialog):
         # The button opens a checkbox picker; the label summarises the current set.
         self.ssr_exclude_btn = QPushButton("SSR exclusions…")
         self.ssr_exclude_btn.setToolTip(
-            "Hold selected material zones at full strength during the SSRM "
-            "(RS2's SSR Exclusion Area). Default: every zone reduced.")
+            "Hold selected material zones at full strength during the SSRM. "
+            "Default: every zone reduced.")
         self.ssr_exclude_btn.clicked.connect(self._edit_ssr_exclude)
         self.ssr_exclude_label = QLabel()
         _ssr_row = QHBoxLayout()
@@ -3452,8 +3453,7 @@ class GszImportDialog(QDialog):
             "• Material zones, strengths and water conditions import automatically.\n"
             "• Analyses can use different materials over the same geometry, so the "
             "choice matters.\n"
-            "• SLOPE/W's search definition and reinforcement sets are not imported — "
-            "you will get a list of what was left out."))
+            "• Anything that does not come across is listed after the import."))
 
         self.table = QTableWidget(len(analyses), 3, self)
         self.table.setHorizontalHeaderLabels(["Analysis", "Type", "Method"])
@@ -3512,8 +3512,9 @@ class Slide2ImportDialog(QDialog):
             "• Material zones, strengths and water conditions import automatically.\n"
             "• Scenarios can use different geometry and water conditions, so the "
             "choice matters.\n"
-            "• Supports/anchors, loads and Slide2's search are not imported — you "
-            "will get a list of what was left out."))
+            "• Supports, loads and rapid drawdown come across too; Slide2's search "
+            "becomes a search window.\n"
+            "• Anything that does not come across is listed after the import."))
 
         self.table = QTableWidget(len(scenarios), 1, self)
         self.table.setHorizontalHeaderLabels(["Scenario"])

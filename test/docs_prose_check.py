@@ -263,6 +263,10 @@ RULES: list[tuple[str, tuple[str, ...], re.Pattern]] = [
     ("teaser", DOCS_ONLY, _Bold(re.compile(
         r"^(?:What|Why) (?:makes|made|it matters|this matters|this means|that means|"
         r"it buys|changes)\b"), lead_only=True)),
+    # A table column headed in chat register: "What it is", "What it does", "What
+    # happens". A table says Description (or Result) (Norm, 2026-12-02).
+    ("teaser", DOCS_ONLY, re.compile(
+        r"\|\s*What (?:it is|it does|it means|happens|you get)\s*\|")),
     # ---- entity ---------------------------------------------------------
     ("entity", DOCS_ONLY, re.compile(
         r"(?<![Tt]utorial )(?<![Tt]utorials )\b(?:LEM|SEEP|FEM|COMBO|W)-\d+(?:'s)? "
@@ -362,6 +366,9 @@ SELFTEST: list[tuple[str, str, bool]] = [
     ("teaser", "**What makes it transient.** Two things are added.", True),
     ("teaser", "**Why it matters:** the core drains slowly.", True),
     ("teaser", "**What to observe:** the core drains slowly. **How it is set.** On the mat sheet.", False),
+    ("teaser", "| Column | Units | What it is |", True),
+    ("teaser", "| Action | What happens |", True),
+    ("teaser", "| Column | Units | Description |", False),
     ("entity", "The warnings LEM-1 left behind are cleared here.", True),
     ("entity", "Tutorial SEEP-3 builds the dam. In Tutorial LEM-1 the slope is homogeneous.", False),
     ("process", "This file is included as a regression guard on the support mechanics.", True),

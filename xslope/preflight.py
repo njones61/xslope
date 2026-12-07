@@ -1209,9 +1209,10 @@ class _Ctx:
     def bc_counts(self, which=1):
         """``(n_heads, n_fluxes, n_exit_points)`` for a boundary-condition set."""
         bc = self.sd.get("seepage_bc" if which == 1 else "seepage_bc2") or {}
+        from .seep import exit_faces
         return (len(bc.get("specified_heads") or []),
                 len(bc.get("specified_fluxes") or []),
-                len(bc.get("exit_face") or []))
+                sum(len(p) for p in exit_faces(bc)))
 
     @property
     def unconfined(self):
@@ -2304,7 +2305,7 @@ def _seep_pressure_on_free_surface(ctx):
     allowed = np.zeros(len(nodes), dtype=bool)
     for h in bc.get("specified_heads", []) or []:
         pts = _coords(h.get("coords"))
-        if len(pts) >= 2:
+        if pts:   # one point (a head held at a single node) allows that node
             allowed |= _min_distance_to_polyline(nodes, np.asarray(pts, dtype=float)) <= tol
     floor = 1e-3 * gw * height
     bad = on_ground & ~allowed & (u > floor)
@@ -3670,35 +3671,40 @@ def _seep_alpha(ctx):
 
 
 @rule("seep.unsat_params_missing", ERROR, ("seep",),
-      "An unconfined model needs the unsaturated parameters its unsat model uses.",
+      "A material's unsaturated law must be complete: every material needs one "
+      "where an exit face is drawn, and elsewhere a law begun must be finished.",
       fields=("kr0", "h0"))
 def _seep_unsat_params(ctx):
+    """Every seepage model is solved saturated-unsaturated. Where an exit face is
+    drawn, every material needs a complete unsaturated law. Where none is, a
+    material whose unsaturated cells are all blank is held saturated (kr = 1 at any
+    pressure), and only a law begun but left incomplete is refused: a blank cell
+    beside an entered one is a missing value, not a choice."""
+    from .seep import unsat_law_state
     _, _, n_exit = ctx.bc_counts(1)
     _, _, n_exit2 = ctx.bc_counts(2)
-    if not (n_exit or n_exit2):
-        return None                # confined: the kr branch is never evaluated
+    has_exit = bool(n_exit or n_exit2)
     out = []
     for i, m in ctx.seepage_materials():
+        state = unsat_law_state(m.get("unsat"), m.get("kr0"), m.get("h0"),
+                                m.get("vg_a"), m.get("vg_n"))
+        if state == "law" or (state == "blank" and not has_exit):
+            continue
         model = str(m.get("unsat") or "lf").strip().lower()
+        where = ("on a model with an exit face" if has_exit else
+                 "and its unsaturated cells are not all blank (leave them all "
+                 "blank to hold the material saturated)")
         if model == "lf":
-            kr0, h0 = _num(m.get("kr0")), _num(m.get("h0"))
-            if kr0 is None or kr0 <= 0 or h0 is None or h0 >= 0:
-                out.append(
-                    f"{ctx.mat_label(i)} uses unsat = lf on an unconfined model (an "
-                    f"exit face is defined), so it needs kr0 > 0 and h0 < 0; it "
-                    f"carries kr0 = {_fmt(m.get('kr0'))}, "
-                    f"h0 = {_fmt(m.get('h0'))} {_AT_MAT}.")
+            out.append(
+                f"{ctx.mat_label(i)} uses unsat = lf {where}, so it needs kr0 > 0 "
+                f"and h0 < 0; it carries kr0 = {_fmt(m.get('kr0'))}, "
+                f"h0 = {_fmt(m.get('h0'))} {_AT_MAT}.")
         elif model in ("vg", "gard"):
-            a, n = _num(m.get("vg_a")), _num(m.get("vg_n"))
             need = "n > 1" if model == "vg" else "n > 0"
-            bad = (a is None or a <= 0 or n is None
-                   or (n <= 1 if model == "vg" else n <= 0))
-            if bad:
-                out.append(
-                    f"{ctx.mat_label(i)} uses unsat = {model} on an unconfined "
-                    f"model, so it needs a > 0 and {need}; it carries "
-                    f"a = {_fmt(m.get('vg_a'))}, n = {_fmt(m.get('vg_n'))} "
-                    f"{_AT_MAT}.")
+            out.append(
+                f"{ctx.mat_label(i)} uses unsat = {model} {where}, so it needs "
+                f"a > 0 and {need}; it carries a = {_fmt(m.get('vg_a'))}, "
+                f"n = {_fmt(m.get('vg_n'))} {_AT_MAT}.")
     return out
 
 
@@ -3732,20 +3738,31 @@ def _seep_vg_l(ctx):
     return out
 
 
-@rule("seep.confined_unsat_unused", INFO, ("seep",),
-      "With no exit face the solve is confined and the unsaturated inputs are inert.")
-def _seep_confined_unsat(ctx):
+@rule("seep.unsat_blank_held_saturated", INFO, ("seep",),
+      "With no exit face, a material with no unsaturated law is held saturated.")
+def _seep_unsat_blank_held(ctx):
+    """On a model with no exit face, a material whose unsaturated cells are all
+    blank keeps its saturated conductivity at any pressure. Said only where the
+    model gives an unsaturated law to another material, because there the blank
+    one reads as an oversight rather than a choice; a model with no law anywhere is
+    solved fully saturated, which is what its inputs say."""
+    from .seep import unsat_law_state
     _, _, n_exit = ctx.bc_counts(1)
     _, _, n_exit2 = ctx.bc_counts(2)
     if n_exit or n_exit2:
         return None
-    named = [ctx.mat_label(i) for i, m in ctx.seepage_materials()
-             if str(m.get("unsat") or "lf").strip().lower() != "lf"]
-    if not named:
+    states = [(i, unsat_law_state(m.get("unsat"), m.get("kr0"), m.get("h0"),
+                                  m.get("vg_a"), m.get("vg_n")))
+              for i, m in ctx.seepage_materials()]
+    if not any(s == "law" for _, s in states):
         return None
-    return (f"No exit face is defined, so this solve is confined and the "
-            f"unsaturated inputs (unsat, kr0, h0, a, n, l) are not used -- including on "
-            f"{named[0]} (Seep BC, seep bc sheet; Materials table, mat sheet).")
+    blank = [ctx.mat_label(i) for i, s in states if s == "blank"]
+    if not blank:
+        return None
+    return (f"{blank[0]} has no unsaturated law (unsat, kr0, h0, a and n all blank) "
+            f"while another material has one, so the seepage solve holds it "
+            f"saturated: it keeps its saturated conductivity wherever the water "
+            f"table leaves it in suction {_AT_MAT}.")
 
 
 # ---------------------------------------------------------------------------
@@ -3805,16 +3822,23 @@ def _seep_no_gradient(ctx):
     # An exit face IS an outlet where it lies below the water the heads set:
     # there the pressure is zero and the head equals the elevation, which is a
     # gradient (the corpus's dam-with-a-seepage-face cases). An exit face that
-    # sits entirely above every specified head drains nothing and rescues
-    # nothing.
-    exit_face = bc.get("exit_face") or []
+    # reaches down just to the level of the heads is a still water table (Norm
+    # 869a, 2026-12-02): a slope fully drained to a pool, such as RS2's #067_05
+    # and _06 1500 h after drawdown, where every head and the foot of the seepage
+    # face sit at el 7.3. The answer is that flat water table, and it is a
+    # physical state to analyze. An exit face that sits entirely above every
+    # specified head drains nothing and rescues nothing. Every exit face of the
+    # set counts: the lowest point of any of them is the one compared.
+    from .seep import exit_faces
+    exit_face = [pt for piece in exit_faces(bc) for pt in piece]
     finite_heads = [float(b.get("head")) for b in heads if _finite(b.get("head"))]
     if exit_face and finite_heads:
         try:
             lowest_exit = min(float(pt[1]) for pt in exit_face)
         except (TypeError, ValueError, IndexError):
             lowest_exit = None
-        if lowest_exit is not None and lowest_exit < max(finite_heads) - 1e-9:
+        top = max(finite_heads)
+        if lowest_exit is not None and lowest_exit <= top + 1e-9 * max(1.0, abs(top)):
             return None
     if ctx.sd.get("tseep") is not None:
         return None            # a transient run drives the heads from its series
@@ -3831,34 +3855,88 @@ def _seep_no_gradient(ctx):
 
 
 @rule("seep.bc_polyline_too_short", ERROR, ("seep",),
-      "A boundary-condition polyline needs at least two points to bind mesh nodes.")
+      "A flux line needs two points; a head or an exit face given as one "
+      "point needs a node there.")
 def _seep_bc_short(ctx):
-    bc = ctx.seep_bc
+    """A specified HEAD may be a single point: the mesher puts a node there
+    (``mesh.add_seep_bc_points_to_polygons``) and the solver holds that one node.
+    So may a piece of the EXIT FACE: a seepage face one node long, which the solver
+    opens and closes by the node's own seepage test (``seep._exit_face_topology``).
+    Either is refused only where it would hold nothing: outside the model, or, with
+    the mesh this run will use, where that mesh has no node at the point (a mesh
+    built before the point was entered). A FLUX line of one point has no length to
+    carry a flux. Points closer together than the distance at which the solver
+    binds a node to a line (:func:`xslope.seep.bc_node_tolerance`) count as one, as
+    the mesher and the solver both read them."""
+    tol = _bc_node_tolerance(ctx)
+
+    def few(coords):
+        """Why ``coords`` makes fewer than two points ("" when it does not)."""
+        pts = _coords(coords)
+        if len(pts) < 2:
+            return "has fewer than two points"
+        x0, y0 = pts[0]
+        if tol is not None and all(math.hypot(x - x0, y - y0) <= tol
+                                   for x, y in pts[1:]):
+            return (f"has fewer than two points once points within {tol:.3g} of "
+                    f"each other count as one")
+        return ""
+
+    def holds_nothing(coords, name, where):
+        """A head given as one point that would hold no node, or None."""
+        pts = _coords(coords)
+        if not pts:
+            return f"{name} has no points, so it holds no node {where}."
+        if few(pts) == "" or tol is None:
+            return None
+        from shapely.geometry import Point
+        x, y = pts[0]
+        at = f"a single point at ({x:.6g}, {y:.6g})"
+        dom = ctx.domain
+        try:
+            outside = dom is not None and dom.distance(Point(x, y)) > tol
+        except Exception:
+            outside = False
+        if outside:
+            return f"{name} is {at}, outside the model, so it holds no node {where}."
+        mesh = ctx.mesh
+        nodes = mesh.get("nodes") if isinstance(mesh, dict) else None
+        if nodes is None:
+            return None
+        import numpy as np
+        try:
+            nodes = np.asarray(nodes, dtype=float)
+            gap = float(np.min(np.hypot(nodes[:, 0] - x, nodes[:, 1] - y)))
+        except (TypeError, ValueError, IndexError):
+            return None
+        if gap <= tol:
+            return None
+        return (f"{name} is {at}, and the mesh has no node there (the nearest is "
+                f"{gap:.3g} away), so it holds nothing. Rebuild the mesh: the mesher "
+                f"puts a node at a boundary given as one point {where}.")
+
     out = []
-    for n, b in enumerate(bc.get("specified_heads") or []):
-        if len(_coords(b.get("coords"))) < 2:
-            out.append(f"Specified head #{n + 1} has fewer than two points, so "
-                       f"it binds no mesh nodes and is silently skipped "
-                       f"{_AT_SEEPBC}.")
-    for n, b in enumerate(bc.get("specified_fluxes") or []):
-        if len(_coords(b.get("coords"))) < 2:
-            out.append(f"Specified flux #{n + 1} has fewer than two points, so "
-                       f"it binds no mesh nodes {_AT_SEEPBC}.")
-    exit_face = bc.get("exit_face") or []
-    if 0 < len(_coords(exit_face)) < 2:
-        out.append(f"Exit face has fewer than two points, so it binds no mesh "
-                   f"nodes and the model would silently solve as fully confined "
-                   f"{_AT_SEEPBC}.")
-    # Boundary set 2 (the rapid-drawdown drawn-down state) is solved the same way.
-    bc2 = ctx.sd.get("seepage_bc2") or {}
-    for n, b in enumerate(bc2.get("specified_heads") or []):
-        if len(_coords(b.get("coords"))) < 2:
-            out.append(f"Specified head #{n + 1} of boundary set 2 has fewer than "
-                       f"two points, so it binds no mesh nodes {_AT_SEEPBC2}.")
-    for n, b in enumerate(bc2.get("specified_fluxes") or []):
-        if len(_coords(b.get("coords"))) < 2:
-            out.append(f"Specified flux #{n + 1} of boundary set 2 has fewer than "
-                       f"two points, so it binds no mesh nodes {_AT_SEEPBC2}.")
+    for where, bc, set_name in ((_AT_SEEPBC, ctx.seep_bc, ""),
+                                (_AT_SEEPBC2, ctx.sd.get("seepage_bc2") or {},
+                                 " of boundary set 2")):
+        for n, b in enumerate(bc.get("specified_heads") or []):
+            msg = holds_nothing(b.get("coords"), f"Specified head #{n + 1}{set_name}",
+                                where)
+            if msg:
+                out.append(msg)
+        for n, b in enumerate(bc.get("specified_fluxes") or []):
+            why = few(b.get("coords"))
+            if why:
+                out.append(f"Specified flux #{n + 1}{set_name} {why}, so it has no "
+                           f"length to carry a flux {where}.")
+        from .seep import exit_faces
+        pieces = exit_faces(bc)
+        for n, piece in enumerate(pieces):
+            name = ("The exit face" if len(pieces) == 1
+                    else f"Exit face #{n + 1}") + set_name
+            msg = holds_nothing(piece, name, where)
+            if msg:
+                out.append(msg)
     return out
 
 
@@ -4439,11 +4517,17 @@ def _tseep_time_unit(ctx):
 
 
 @rule("tseep.storage_nonpositive", ERROR, ("tseep",),
-      "Specific storage Ss (and specific yield Sy on an unconfined model) must "
-      "be greater than zero.")
+      "Specific storage Ss (and specific yield Sy wherever the water table can move "
+      "through the material) must be greater than zero.")
 def _tseep_storage(ctx):
+    # Sy is needed wherever the water table can move through a material: on every
+    # material of a model with an exit face, and, on a model without one, on every
+    # material carrying an unsaturated law, since the saturated-unsaturated solve
+    # drains it too (Norm 873a, 2026-12-02). A blank material there is held
+    # saturated and needs none.
     if ctx.tseep is None:
         return None
+    from .seep import unsat_law_state
     unconfined = ctx.unconfined
     for i, m in ctx.seepage_materials():
         if not _pos(m.get("Ss")):
@@ -4452,17 +4536,25 @@ def _tseep_storage(ctx):
                    f"entire storage term where the material is saturated, and with "
                    f"Sy zero as well the residual storage floor collapses too and "
                    f"the time stepping no longer terminates {_AT_MAT}.")
-        if unconfined and not _pos(m.get("Sy")):
-            yield (f"{ctx.mat_label(i)} has no specific yield: Sy is "
-                   f"{_fmt(m.get('Sy'))}, and this model is unconfined (an exit face "
-                   f"is drawn). With no drainable porosity the water table follows "
-                   f"the boundary INSTANTLY, so a falling pool produces the least "
-                   f"conservative pore pressures the model can return -- silently "
-                   f"{_AT_MAT}.")
+        if _pos(m.get("Sy")):
+            continue
+        if unconfined:
+            why = "this model is unconfined (an exit face is drawn)"
+        elif unsat_law_state(m.get("unsat"), m.get("kr0"), m.get("h0"),
+                             m.get("vg_a"), m.get("vg_n")) == "law":
+            why = ("it carries an unsaturated law, so the water table can move "
+                   "through it")
+        else:
+            continue
+        yield (f"{ctx.mat_label(i)} has no specific yield: Sy is "
+               f"{_fmt(m.get('Sy'))}, and {why}. With no drainable porosity the "
+               f"water table follows the boundary INSTANTLY, so a falling pool "
+               f"produces the least conservative pore pressures the model can "
+               f"return -- silently {_AT_MAT}.")
 
 
 @rule("tseep.retention_band_substituted", WARNING, ("tseep",),
-      "h0 = 0 on a linear-front or Gardner material invents a one-unit drainage band.")
+      "h0 = 0 on a linear-front or Gardner material leaves no drainage band.")
 def _tseep_retention_band(ctx):
     if ctx.tseep is None:
         return None
@@ -4474,11 +4566,27 @@ def _tseep_retention_band(ctx):
         if h0 is not None and h0 != 0.0:
             continue
         yield (f"{ctx.mat_label(i)} has h0 = {_fmt(m.get('h0'))} with "
-               f"unsat = {model}. On a transient run h0 is the pressure band the "
-               f"soil drains over, and a zero is silently replaced by -1 -- one "
-               f"length unit of the model's own system, invented rather than "
-               f"entered. Enter the negative pressure head at which the material "
-               f"reaches its residual conductivity {_AT_MAT}.")
+               f"unsat = {model}. On a transient run the soil gives up its water "
+               f"(Sy) over the pressure band h0 < psi < 0, and with h0 = 0 there is "
+               f"no band: the soil gives up almost none of its water as the water "
+               f"table falls, so the water table follows the boundary almost at "
+               f"once. {_h0_advice(model)} {_AT_MAT}.")
+
+
+def _h0_advice(model, kr_note=True):
+    """What h0 means for the material's law, closing both h0 warnings.
+
+    Gardner's conductivity takes a and n only, so on a Gardner material h0 sets the
+    storage band alone; on a linear front it is also where kr reaches kr0.
+    ``kr_note`` adds what h0 = 0 does to the linear-front conductivity."""
+    if model == "gard":
+        return ("Gardner's conductivity does not use h0; on a transient run h0 "
+                "sets only this band. Enter h0 as the negative pressure head over "
+                "which the material gives up its water")
+    note = ("The conductivity also drops straight to kr0 at the water table. "
+            if kr_note else "")
+    return (f"{note}Enter h0 as the negative pressure head at which the material "
+            f"reaches kr0")
 
 
 @rule("tseep.retention_band_sign", WARNING, ("tseep",),
@@ -4513,8 +4621,8 @@ def _tseep_retention_band_sign(ctx):
                f"over is h0 < psi < 0, so a positive h0 leaves it empty and the "
                f"moisture capacity above the phreatic surface is the residual "
                f"floor alone -- a ten-thousandth of Sy/|h0| -- rather than "
-               f"Sy/|h0| itself.{extra} Enter h0 as the negative pressure head at "
-               f"which the material reaches its residual conductivity {_AT_MAT}.")
+               f"Sy/|h0| itself.{extra} {_h0_advice(model, kr_note=False)} "
+               f"{_AT_MAT}.")
 
 
 @rule("tseep.duration_invalid", ERROR, ("tseep",),
@@ -4919,10 +5027,18 @@ def _seep_bc_off_boundary(ctx):
                  for n, b in enumerate(bc.get("specified_heads") or [])]
         lines += [(f"Specified flux #{n + 1}", _coords(b.get("coords")))
                   for n, b in enumerate(bc.get("specified_fluxes") or [])]
-        lines.append(("The exit face", _coords(bc.get("exit_face") or [])))
+        from .seep import exit_faces
+        _pieces = exit_faces(bc)
+        lines += [("The exit face" if len(_pieces) == 1
+                   else f"Exit face #{k + 1}", _coords(piece))
+                  for k, piece in enumerate(_pieces)]
         for name, c in lines:
-            if len(c) < 2 or not all(math.isfinite(v) for q in c for v in q):
-                continue   # too short or not numbers: other rules report it
+            if not all(math.isfinite(v) for q in c for v in q):
+                continue   # not numbers: other rules report it
+            if all(math.hypot(x - c[0][0], y - c[0][1]) <= tol for x, y in c):
+                # One point, seep.bc_polyline_too_short's: a head given as one point
+                # is held wherever it lies in the model, off the zone edges too.
+                continue
             try:
                 d, p = worst(c)
             except Exception:
@@ -4954,10 +5070,10 @@ def _head_line_above_water(ctx):
     and dry at some time (a point above the lowest level); "level" is the constant,
     or the series over the whole run. A line entirely above every level (a
     specified-suction boundary), a line entirely under water at every level (a
-    reservoir floor), and a confined set (a steady set with no exit face and no
-    reservoir boundary, so the solve is saturated throughout and y need not be
-    elevation) are not reported. Differences within 1e-3 of the model height are
-    coordinate round-off -- the fence the water-load derivation applies to pool
+    reservoir floor), and a set solved fully saturated (a steady set with no exit
+    face, no reservoir boundary and no material carrying an unsaturated law, so
+    nothing desaturates and y need not be elevation) are not reported. Differences
+    within 1e-3 of the model height are coordinate round-off -- the fence the water-load derivation applies to pool
     depths (``water.POOL_MIN_DEPTH_FRAC``) -- and are ignored."""
     from .water import POOL_MIN_DEPTH_FRAC
     ground = _coords(ctx.sd.get("ground_surface"))
@@ -5028,15 +5144,23 @@ def _head_line_above_water(ctx):
             run = []
         return kept
 
+    from .seep import unsat_law_state
+    has_law = any(unsat_law_state(m.get("unsat"), m.get("kr0"), m.get("h0"),
+                                  m.get("vg_a"), m.get("vg_n")) == "law"
+                  for _i, m in ctx.seepage_materials())
     for which, at in ((1, _AT_SEEPBC), (2, _AT_SEEPBC2)):
         bc = ctx.sd.get("seepage_bc" if which == 1 else "seepage_bc2") or {}
         heads = bc.get("specified_heads") or []
-        # A steady solve is saturated throughout unless the set carries an exit
-        # face (or a reservoir, whose face can become one); a transient march
-        # (set 1 of a model with a tseep sheet) is variably saturated always.
-        unconfined = (len(bc.get("exit_face") or []) >= 2
+        # A steady solve is saturated throughout only where nothing in it can
+        # desaturate: no exit face, no reservoir (whose face can become one), and
+        # no material carrying an unsaturated law (see seep_flow_regime). A
+        # transient march (set 1 of a model with a tseep sheet) is variably
+        # saturated always.
+        from .seep import exit_faces
+        unconfined = (bool(exit_faces(bc))
                       or any(str(h.get("kind") or "").strip().lower() == "reservoir"
                              for h in heads)
+                      or has_law
                       or (which == 1 and ctx.tseep is not None))
         if not unconfined:
             continue

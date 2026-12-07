@@ -36,14 +36,14 @@ slope_data = load_slope_data("path/to/your/input_template.xlsx")
 
 This function reads all worksheets, validates the data, and returns a dictionary containing all parsed information. The resulting `slope_data` dictionary is then used by various xslope modules for analysis.
 
-Loading checks that the file is well formed, not that it is complete — a
-half-built model must always open. Whether a model carries everything the analysis
-you are about to run actually needs is checked separately, when the run starts; see
+Loading checks that the file is well formed, not that it is complete, so a
+half-built model still opens. Whether the model has everything a particular analysis
+needs is checked when that analysis starts; see
 [Preflight Input Checks](preflight.md).
 
 ## Template Structure
 
-The template consists of 14 worksheets, each serving a specific purpose. Different worksheets are used by different analysis types: Limit Equilibrium Method (LEM), seepage analysis (SEEP), and Finite Element Method (FEM).
+The template consists of 16 worksheets, each serving a specific purpose. The table lists 14 of them: the second-stage sheets **dloads (2)** and **seep bc (2)** have the same layout as **dloads** and **seep bc** and are described with them. Different worksheets are used by different analysis types: Limit Equilibrium Method (LEM), seepage analysis (SEEP), and Finite Element Method (FEM).
 
 | Sheet Name | Description | LEM | SEEP | FEM |
 |------------|-------------|:---:|:----:|:---:|
@@ -74,25 +74,64 @@ reinforcement, and boundary conditions to scale.
 
 ![sheet_main.png](images/sheet_main.png)
 
-The **main** worksheet provides global parameters that apply to all analyses and serves as the instruction page for the template. This tab contains:
+The **main** worksheet provides global parameters that apply to all analyses and serves as the instruction page for the template. Its cells fall in two groups: the model parameters in the table below, and the [run options](#run-options) further down the sheet.
 
-- **Template version**: Tracks the template format for compatibility. The current version is **28**. xslope rejects a file whose version is newer than the installed version supports, so an older install cannot misread a newer template — and older files load unchanged, with anything a previous template lacked simply staying at its default.
-- **Units** (`SI` or `Imperial`): declares the unit system for the model. Selecting a system fixes the unit weight of water to its standard value (**9.81 kN/m³** for SI, **62.4 pcf** for Imperial) and records the system with the model. XSLOPE is unit-agnostic and never converts your numbers — the declaration simply keeps the model's units explicit and self-consistent (SI = m, kPa, kN/m³; Imperial = ft, psf, pcf). If you leave this blank, xslope **infers** the system from the unit weight of water you enter (≈9.81 → SI, ≈62.4 → Imperial).
-- **Time** (`sec`, `min`, `hr`, `day`, or `yr`): declares the time unit for every time-bearing quantity — hydraulic conductivity (length/time), specified flux, and the transient-seepage series and durations on the **tseep** sheet. Because xslope never converts, this one declared time unit governs them all together. Unlike the unit system, the time unit is **never inferred or guessed** (a wrong time label is worse than none), so it applies only when you set it here. Leave it blank for a static model with no time-bearing inputs; the **tseep** sheet requires it to be set.
-- **Unit weight of water** (γw) — **[F/L³]**: used in pore pressure calculations. When you select a unit system, this cell is auto-filled with the canonical value, but you may **override** it — a value you type takes precedence (e.g. ≈10.05 kN/m³ or 64 pcf for seawater), and xslope warns at load time if your value differs from the canonical one by more than about 2%. With the Units selector blank, the value you enter here is what determines the inferred system.
-- **Tension crack parameters**: Depth **[L]** and water-surface elevation **[L]** within tension cracks at the top of the failure surface
-- **Horizontal seismic coefficient** (kh) — **[–]**: the horizontal seismic acceleration, as a fraction of gravity, for a pseudo-static analysis. The limit-equilibrium engine takes its magnitude and applies it toward the toe of each failure surface. The finite element engine reads its sign as the direction: positive pushes toward +x, negative toward −x.
-- **Vertical seismic coefficient** (kv) — **[–]**: the vertical seismic acceleration, as a fraction of gravity. It is signed in both engines: positive acts downward and adds k<sub>v</sub>·W to the weight, negative acts upward and takes it away. Each run applies it in the direction entered, so checking both directions, as Eurocode 8 asks, takes two runs. Its effect depends on the soil: on a frictional slope an upward k<sub>v</sub> lowers the factor of safety, and on a cohesive one a downward k<sub>v</sub> does. Blank or 0 means none. A yield coefficient search holds k<sub>v</sub> at the ratio k<sub>v</sub>/k<sub>h</sub> of the two values entered here.
+<div class="cell-table" markdown>
 
-**Dimensional notation.** The field descriptions on this page tag each quantity with its dimensions in
-brackets, built from three base dimensions — **[L]** length, **[F]** force, **[t]** time — plus the derived
-forms the page uses: stress **[F/L²]**, unit weight **[F/L³]**, strength gradient **[F/L²/L]** (stress per
-unit change in depth — dimensionally the same as [F/L³], written this way because it means something
-different), hydraulic conductivity and flux **[L/t]**, specific storage **[1/L]**, moment **[F·L]**,
-angle **[deg]**, and dimensionless **[–]**. XSLOPE never
-converts, so a bracket means the same in either system; under a declaration it resolves to concrete units —
-SI with **Time = day** gives [L] = m, [F/L²] = kPa, [F/L³] = kN/m³, [L/t] = m/day, while Imperial gives ft,
-psf, pcf, ft/day.
+| Cell | Units | Description |
+| --- | --- | --- |
+| **Template version** | | The template format the file was made from. The current version is **28** |
+| **Units** | | Unit system: `SI` or `Imperial`. Blank infers it from the unit weight of water |
+| **Time** | | Time unit for every time-bearing quantity: `sec`, `min`, `hr`, `day`, or `yr`. The **tseep** sheet requires it |
+| **Unit weight of water** (γw) | [F/L³] | Used in pore pressure calculations. With **Units** set, blank takes the standard value |
+| **Tension crack depth** | [L] | Depth of a tension crack at the top of the failure surface |
+| **Depth of water in crack** | [L] | Depth of the water standing in the tension crack |
+| **Horizontal seismic coefficient** (kh) | | Horizontal seismic acceleration, as a fraction of gravity, for a pseudo-static analysis |
+| **Vertical seismic coefficient** (kv) | | Vertical seismic acceleration, as a fraction of gravity. Positive acts downward; blank or 0 means none |
+
+</div>
+
+**Template version.** XSLOPE refuses a file from a newer template than the installed version supports, rather than misread it. Older files load unchanged; anything an older template lacks stays at its default.
+
+**Units.** Selecting a system sets the unit weight of water to its standard value (**9.81 kN/m³** for SI, **62.4 pcf** for Imperial) unless you enter your own, and records the system with the model. XSLOPE is unit-agnostic and never converts your numbers — the declaration simply keeps the model's units explicit and self-consistent (SI = m, kPa, kN/m³; Imperial = ft, psf, pcf). If you leave this blank, xslope **infers** the system from the unit weight of water you enter (≈9.81 → SI, ≈62.4 → Imperial).
+
+**Time.** The time-bearing quantities are hydraulic conductivity (length/time), specified flux, and the transient-seepage series and durations on the **tseep** sheet. Because xslope never converts, this one declared time unit governs them all together. Unlike the unit system, the time unit is **never inferred**: it applies only when you set it here. Leave it blank for a static model with no time-bearing inputs; the **tseep** sheet requires it to be set.
+
+The declared **Units** and **Time** also set the unit labels on generated plots, and a units line (for
+example `# units: SI, time: day`) at the top of exported seepage and FEM result files. When nothing is
+declared, the labels and that line are left out.
+
+**Unit weight of water.** Selecting a unit system fills in the standard value, and with a system selected a blank cell takes it too. A value you type takes precedence, for example about 10.05 kN/m³ or 64 pcf for seawater; XSLOPE warns when the file loads if it differs from the standard value by more than about 2%. With the **Units** selector blank, XSLOPE infers the system from this value.
+
+**Horizontal seismic coefficient (kh).** The limit-equilibrium engine takes its magnitude and applies it toward the toe of each failure surface. The finite element engine reads its sign as the direction: positive pushes toward +x, negative toward −x.
+
+**Vertical seismic coefficient (kv).** It is signed in both engines: positive acts downward and adds k<sub>v</sub>·W to the weight, negative acts upward and takes it away. Each run applies it in the direction entered, so checking both directions, as Eurocode 8 asks, takes two runs. Its effect depends on the soil: on a frictional slope an upward k<sub>v</sub> lowers the factor of safety, and on a cohesive one a downward k<sub>v</sub> does. A yield coefficient search holds k<sub>v</sub> at the ratio k<sub>v</sub>/k<sub>h</sub> of the two values entered here.
+
+These global parameters are used throughout the analysis. The unit weight of water converts piezometric
+heads to pore pressures, and the seismic coefficients add horizontal and vertical inertial forces to each
+slice in a limit equilibrium analysis. A tension crack at the top of the slope, for cohesive soils, reduces the
+chance that negative (tensile) normal forces develop on the upper part of the failure surface, where they
+are unconservative in the limit equilibrium method. Filling the crack with water is more conservative still,
+because the water in the crack pushes on the sliding mass.
+
+**Dimensional notation.** The field descriptions on this page give each quantity's dimensions in
+brackets, built from three base dimensions: **[L]** length, **[F]** force, and **[t]** time. The page
+also uses these derived forms:
+
+- stress **[F/L²]**
+- unit weight **[F/L³]**
+- strength gradient **[F/L²/L]**, the change in stress per unit depth. It has the same dimensions as
+  [F/L³] but a different meaning, so it is written this way.
+- hydraulic conductivity and flux **[L/t]**
+- specific storage **[1/L]**
+- moment **[F·L]**
+- angle **[deg]**
+
+A blank Units cell means the value has no units.
+
+XSLOPE never converts, so a bracket means the same in either system. Under a declaration it resolves
+to concrete units: SI with **Time** = day gives [L] = m, [F/L²] = kPa, [F/L³] = kN/m³, and
+[L/t] = m/day; Imperial gives ft, psf, pcf, and ft/day.
 
 ### Run options
 
@@ -103,33 +142,47 @@ the Studio dialog uses its own default. A choice you make in a Studio dialog tak
 precedence over the value in the file while that file stays open; opening a file starts
 the dialogs again from the values it declares.
 
-- **LEM method** (`oms`, `janbu`, `bishop`, `corps`, `lowe`, `spencer`, `mprice`, or `all`) — **[–]**: the limit-equilibrium method this model is built for. `all` means "run every method" and is used by the batch drivers; the Studio run dialog, which solves one method at a time, leaves its own default in place for it. An unrecognized value is an error at load time, never a silent fallback to some other method.
-- **Number of slices** — **[–]**: the slice count for limit-equilibrium runs. Minimum 2; blank uses the solver default.
-- **K0 initial stress (FEM)** — **[–]**: at-rest lateral earth pressure coefficient for the FEM's **initial stress state**. Blank starts from zero stress and switches gravity on in one step, so the initial lateral stress is whatever elasticity produces — σ<sub>h</sub> = ν/(1−ν)·σ<sub>v</sub>, about 0.43·σ<sub>v</sub> at ν = 0.3, a number set by the stiffness rather than by the soil. Enter a value and the initial stress is built from the overburden instead, σ<sub>h</sub> = K0·σ<sub>v</sub> both in-plane and out-of-plane, and then iterated to equilibrium — in an SSRM run as a separate full-strength step, so that establishing the in-situ state is not charged to the strength reduction. Normally consolidated sand sits near Jaky's 1 − sin φ′; compacted fills and overconsolidated clays run at 1.0 and above. Set **1.0** to reproduce an RS2 result, whose models are authored with an isotropic K = 1 field stress. The effect is small on a cohesive slope and worth several percent on a reinforced or near-cohesionless one, always in the direction of a higher factor of safety. A value here must be positive; leave the cell blank for the gravity turn-on. See [K0 initial stress](../fem/overview.md#k0-initial-stress) for the formulation, how to choose a value, and the measured sensitivity.
-- **Tension SRF (FEM)** (`YES` or `NO`) — **[–]**: whether the tensile-strength cap (`t_cut`) is reduced along with c and tan φ during a strength reduction. `YES` (what the template ships with) makes the factor of safety the factor on the whole strength envelope, shear and tensile. `NO` holds each cap at its authored value through the bisection. The setting changes nothing unless some material, or some line on the [joints](#worksheet-joints) sheet, declares a cutoff **above zero**: a blank `t_cut` leaves the material its envelope's own apex, which strength reduction never moves, and a cutoff of `0` — a soil that carries no tension — is still `0` however it is divided. Studio's Run FEM dialog dims the matching checkbox on both kinds of model.
-- **Mesh element type** (`tri3`, `tri6`, `quad4`, `quad8`, or `quad9`) — **[–]**: the element type the Build Mesh dialog opens on. Use quadratic elements (`tri6`, `quad8`, `quad9`) for every stress analysis; linear elements are for seepage only, because in plasticity they lock volumetrically and overestimate the factor of safety.
-- **Mesh target size** — **[L]**: the target element size the Build Mesh dialog opens on. Setting it also turns auto-sizing off, because a size in the file is taken as the intended size.
-- **1D element size** — **[L]**: the target element size along the model's 1D members — the pile and reinforcement lines — where it should differ from the mesh target size above. Blank means the members follow the mesh target size; a value here must be positive.
-- **SSRM F min** / **SSRM F max** — **[–]**: the strength-reduction bracket the SSRM search starts from. F min must be less than F max.
-- **Water loads** (`auto` or `manual`) — **[–]**: who supplies the weight of water standing on the slope. With `auto`, the default, XSLOPE derives it from the piezometric line, or from the seepage boundary conditions when the model has a seepage analysis, and draws it on the plots in its own color. The dloads sheets then hold only other loads, such as a surcharge or a footing. With `manual`, you enter the water load on the dloads sheets yourself; use it to reproduce another program's input exactly. See [Automatic water loads](preflight.md#automatic-water-loads).
-- **Surface family** (`circular` or `non-circular`) — **[–]**: which failure-surface family a model that defines **both** a circular surface (the [circles](#worksheet-circles) sheet) and a non-circular one (the [non-circ](#worksheet-non-circ) sheet) actually means. Blank — what the template ships, and the normal state — means "whichever family the model defines", which is unambiguous for all but the rare file carrying both; there the circular surface is used and the non-circular one is ignored, and the [model checks](preflight.md) report this. Fill the cell (or answer the **Surface** selector in Studio's Run LEM dialog, which writes your choice here) and that answer travels with the file: the run, the plots and the next session all read the same one. A family named here is only honored when the model actually defines it, so a value left behind by a surface you later deleted can never select a surface that is not there.
-- **Side BC** (`rollers` or `fixed`) — **[–]**: how the FEM restrains the left and right truncation boundaries of the model. `rollers` (the default, and what every file that leaves this blank gets) fixes horizontal movement and leaves the face free to settle vertically. `fixed` clamps both directions. Rollers are the usual choice: a truncation boundary is an artificial cut through ground that continues, and the ground on the other side of it does not hold the face up. `fixed` adds shear restraint that ground does not have, and stiffens a domain truncated close to the slope; use it to reproduce a program that fixes its side boundaries. The bottom boundary is fully fixed either way.
+<div class="cell-table" markdown>
 
-These global parameters are accessed throughout the analysis. For example, the unit weight of water is used in 
-computing pore pressures from piezometric lines, and the seismic coefficients add horizontal and vertical inertial 
-forces to each slice in limit equilibrium calculations. The tension crack parameters allow the simulation of a tension
-crack at the top of the slope for cohesive soils to reduce the likelihood that negative normal forces develop along the 
-face, which are unconservative in the limit equilibrium method. Filling the crack with water adds an extra level of 
-conservatism as this applies a driving force to the failure surface.
+| Cell | Units | Description |
+| --- | --- | --- |
+| **LEM method** | | Limit-equilibrium method this model is built for: `oms`, `janbu`, `bishop`, `corps`, `lowe`, `spencer`, `mprice`, or `all` |
+| **Number of slices** | | The slice count for limit-equilibrium runs. Minimum 2; blank uses the solver default |
+| **K0 initial stress (FEM)** | | At-rest lateral earth pressure coefficient for the FEM's **initial stress state**. Blank uses gravity turn-on |
+| **Tension SRF (FEM)** | | `YES` or `NO`: whether the tensile-strength cap (`t_cut`) is reduced along with c and tan φ during a strength reduction |
+| **Mesh element type** | | `tri3`, `tri6`, `quad4`, `quad8`, or `quad9`: the element type the Build Mesh dialog opens on |
+| **Mesh target size** | [L] | The target element size the Build Mesh dialog opens on. Setting it also turns auto-sizing off, because a size in the file is taken as the intended size |
+| **1D element size** | [L] | The target element size along the pile and reinforcement lines, where it should differ from the mesh target size. Blank follows the mesh target size; a value must be positive |
+| **SSRM F min** / **SSRM F max** | | The strength-reduction bracket the SSRM search starts from. F min must be less than F max |
+| **Side BC** | | `rollers` or `fixed`: how the FEM restrains the left and right truncation boundaries of the model |
+| **Water loads** | | `auto` or `manual`: who supplies the weight of water standing on the slope |
+| **Surface family** | | `circular` or `non-circular`: which failure surface to analyze when the model defines both |
+
+</div>
+
+**LEM method.** `all` asks for every method, which a Python script can run in turn; the Studio run dialog solves one method at a time and opens on its own default instead. Any other value is an error when the file loads.
+
+**K0 initial stress (FEM).** The cell decides how the initial stress is built:
+
+- Blank: the analysis starts from zero stress and switches gravity on in one step. The initial lateral stress is then whatever elasticity gives, σ<sub>h</sub> = ν/(1−ν)·σ<sub>v</sub> (about 0.43·σ<sub>v</sub> at ν = 0.3), set by the stiffness rather than by the soil.
+- A value, which must be positive: the initial stress is built from the overburden, σ<sub>h</sub> = K0·σ<sub>v</sub> both in-plane and out-of-plane, and then brought to equilibrium. In an SSRM run this is a separate step at full strength, so setting up the in-situ stress is not counted against the strength reduction.
+
+Normally consolidated sand sits near Jaky's 1 − sin φ′; lightly overconsolidated clay at about 0.7–1.0, and heavily overconsolidated clay above 1.0; compacted fill at 1.0 or above. Set **1.0** to reproduce an RS2 result: RS2 models use an isotropic field stress, K = 1. The effect is small on a cohesive slope and several percent on a reinforced or nearly cohesionless one. In the six models measured, K0 = 1 gave a factor of safety equal to or higher than gravity turn-on; a K0 below the elastic value ν/(1−ν) lowers the confining stress and can lower the factor of safety. See [K0 initial stress](../fem/overview.md#k0-initial-stress) for the formulation, how to choose a value, and the measured sensitivity.
+
+**Tension SRF (FEM).** `YES` (what the template ships with) makes the factor of safety the factor on the whole strength envelope, shear and tensile. `NO` holds each cap at its entered value throughout the strength reduction. The setting changes nothing unless some material, or some line on the [joints](#worksheet-joints) sheet, has a `t_cut` **above zero**: a blank `t_cut` sets no cap to reduce, and a `t_cut` of `0`, a soil that carries no tension, stays `0` however it is divided. On a model with no cutoff above zero, Studio's Run FEM dialog dims the checkbox.
+
+**Mesh element type.** Use quadratic elements (`tri6`, `quad8`, `quad9`) for every stress analysis; linear elements are for seepage only, because in plasticity they lock volumetrically and overestimate the factor of safety.
+
+**Side BC.** `rollers` (the default; a blank cell means the same) fixes horizontal movement and leaves the face free to settle vertically. `fixed` clamps both directions. Rollers are the usual choice: a truncation boundary is an artificial cut through ground that continues, and the ground on the other side of it does not hold the face up. `fixed` adds shear restraint that ground does not have, and stiffens a domain truncated close to the slope; use it to reproduce a program that fixes its side boundaries. The bottom boundary is fully fixed either way.
+
+**Water loads.** With `auto`, the default, XSLOPE derives the water load from the piezometric line, or from the seepage boundary conditions when the model has a seepage analysis, and draws it on the plots in its own color. The dloads sheets then hold only other loads, such as a surcharge or a footing. With `manual`, you enter the water load on the dloads sheets yourself; use it to reproduce another program's input exactly. A file made from a template older than version 22 has no Water loads cell and is read as `manual`. See [Automatic water loads](preflight.md#automatic-water-loads).
+
+**Surface family.** A model can define a circular surface on the [circles](#worksheet-circles) sheet and a non-circular one on the [non-circ](#worksheet-non-circ) sheet. When the model defines only one, the usual case, that one is used whatever this cell says, so leave it blank. If the model defines both and the cell is blank, the circular surface is used, the non-circular one is ignored, and the [model checks](preflight.md) report this. The **Surface** selector in Studio's Run LEM dialog writes its choice here, so the run, the plots, and the next session all use the same surface.
 
 The run options are read the same way everywhere: the Studio dialogs open on them, and a
-library caller gets them on the loaded `slope_data` (`lem_method`, `num_slices`, `k0`,
-`tension_srf`, `element_type`, `target_size`, `ssrm_f_min`, `ssrm_f_max`, `side_bc`) as
-`None` wherever the file leaves a cell blank.
-
-The declared **Units** and **Time** selectors are carried through to the display layer as well: they set the unit labels shown on generated plots and a
-units-provenance line (for example `# units: SI, time: day`) written at the top of exported seepage and FEM result
-files. When nothing is declared, those labels and the provenance line are omitted.
+Python script gets them on the loaded `slope_data` (`lem_method`, `num_slices`, `k0`,
+`tension_srf`, `element_type`, `target_size`, `element_size_1d`, `ssrm_f_min`, `ssrm_f_max`,
+`side_bc`, `surface_family`) as `None` wherever the file leaves a cell blank.
 
 ---
 
@@ -147,21 +200,31 @@ material's options don't use are grayed out.
 
 ![sheet_mat1.png](images/sheet_mat1.png)
 
-| Column | Units | What it is |
+<div class="cell-table" markdown>
+
+| Column | Units | Description |
 | --- | --- | --- |
-| **γ** | F/L³ | Unit weight above the water table |
-| **γsat** | F/L³ | Unit weight below the water table. Blank uses γ everywhere |
+| **γ** | [F/L³] | Unit weight above the water table |
+| **γsat** | [F/L³] | Unit weight below the water table. Blank uses γ everywhere |
 | **option** | | Strength model: `mc`, `cp`, `ratio`, `pow`, `hb`, or `elastic` (table below) |
-| **c**, **φ** | F/L², deg | Cohesion and friction angle |
-| **c/p**, **r-elev** | F/L²/L, L | Strength gain per unit depth, and the elevation it starts from (`cp`); with `ratio`, c/p is the strength ratio S<sub>u</sub>/σ′<sub>v</sub> (–) and r-elev is not read |
-| **d**, **psi** | F/L², deg | Kc = 1 envelope for [rapid drawdown](../lem/rapid.md) and the [two-stage seismic analysis](../seismic/two_stage.md), read on `mc` materials only |
-| **t_cut** | F/L² | Tensile strength cap (FEM only) |
-| **E**, **nu** | F/L², – | Young's modulus and Poisson's ratio (FEM only) |
+| **c**, **φ** | [F/L²], [deg] | Cohesion and friction angle |
+| **c/p** | [F/L²/L] | With `cp`: strength gain per unit depth |
+| **c/p** | | With `ratio`: strength ratio S<sub>u</sub>/σ′<sub>v</sub> |
+| **r-elev** | [L] | Elevation the strength gain starts from (`cp`; not read with `ratio`) |
+| **d**, **psi** | [F/L²], [deg] | Kc = 1 envelope for [rapid drawdown](../lem/rapid.md) and the [two-stage seismic analysis](../seismic/two_stage.md), read on `mc` materials only |
+| **t_cut** | [F/L²] | Tensile strength cap (FEM only) |
+| **E** | [F/L²] | Young's modulus (FEM only) |
+| **nu** | | Poisson's ratio (FEM only) |
 | **u** | | Pore pressure source: `piezo`, `seep`, `ru`, or `none` (blank means `none`) |
-| **ru** | – | Pore pressure ratio, read when **u** = `ru` |
-| **phi_b**, **s_cap** | deg, F/L² | Strength from suction above the water table, and its cap |
-| **pow_a** … **pow_d** | | Power-curve envelope (`pow`) |
-| **hb_sci** … **hb_d** | F/L², –, –, – | Hoek-Brown inputs (`hb`) |
+| **ru** | | Pore pressure ratio, read when **u** = `ru` |
+| **phi_b**, **s_cap** | [deg], [F/L²] | Strength from suction above the water table, and its cap |
+| **pow_a** | [F/L²]<sup>1−pow_b</sup> | Power-curve coefficient (`pow`): s = pow_a (σ′ + pow_d)<sup>pow_b</sup> + pow_c |
+| **pow_b** | | Power-curve exponent |
+| **pow_c**, **pow_d** | [F/L²] | Power-curve offsets: pow_c is added to the strength, pow_d to the normal stress |
+| **hb_sci** | [F/L²] | Hoek-Brown uniaxial compressive strength of the intact rock (`hb`) |
+| **hb_gsi**, **hb_mi**, **hb_d** | | Hoek-Brown Geological Strength Index, intact-rock constant m<sub>i</sub>, and disturbance factor D |
+
+</div>
 
 **Unit weights.** Enter total unit weights, never buoyant ones. XSLOPE takes the
 water off through the pore pressure, so a buoyant weight removes it twice. The
@@ -196,6 +259,8 @@ the limit equilibrium and the finite element analysis alike:
 - `none`, or a blank cell: no pore pressure. Use it with undrained (total-stress)
   strengths.
 
+Any other **u** entry is rejected when the file loads.
+
 The materials of one model may use different sources: a dry fill (`none`) over a
 foundation that reads the piezometric line (`piezo`), for example. A row that no
 zone of the section uses is not read. Where a material with pore pressure meets one
@@ -208,11 +273,6 @@ strength. Use `none` for a sealed wall: it carries no pore pressure, and the wat
 beside it presses on its face. Use `seep` or `piezo` for a permeable wall or rock: it carries the
 same pore pressure as its neighbors, with no push at its face. Its **phi_b** and **s_cap** are
 not read.
-
-Any other entry is rejected when the file loads. A model imported from RS2 gets
-its **u** values from RS2's water settings; a pore-pressure grid or a groundwater
-solution has no counterpart and arrives as zero pore pressure, flagged in the
-import notes.
 
 **Tensile cap (t_cut).** Only the FEM reads it; the LEM uses a
 [tension crack](#worksheet-main) instead. `0` means no tension. Blank lets an `mc`
@@ -246,20 +306,35 @@ are their standard deviations.
 
 ![sheet_mat3.png](images/sheet_mat3.png)
 
-| Column | Units | What it is |
+<div class="cell-table" markdown>
+
+| Column | Units | Description |
 | --- | --- | --- |
-| **k1**, **k2** | L/t | Major and minor hydraulic conductivity. Equal values are isotropic |
-| **alpha** | deg | Angle of the k1 direction from horizontal, usually 0 |
+| **k1**, **k2** | [L/t] | Major and minor hydraulic conductivity. Equal values are isotropic |
+| **alpha** | [deg] | Angle of the k1 direction from horizontal, usually 0 |
 | **unsat** | | Unsaturated model: `lf`, `vg`, or `gard`, in any case. Blank means `lf`; any other word stops a seepage run |
-| **kr0**, **h0** | –, L | Linear-front parameters (`lf`). A transient run also reads h0 for `gard` |
-| **a**, **n** | | van Genuchten α and n (`vg`), or the Gardner parameters (`gard`) |
-| **l** | – | van Genuchten pore-connectivity exponent. Blank is 0.5 |
-| **Ss** | 1/L | Specific storage (transient only) |
-| **Sy** | – | Specific yield (transient, unconfined only) |
+| **kr0** | | Linear front (`lf`): the relative conductivity reached at suction head h0 |
+| **h0** | [L] | Linear front (`lf`): the suction head, negative, at which the relative conductivity reaches kr0. A transient run also reads it for `gard` |
+| **a** | [1/L] | With `vg`: van Genuchten α |
+| **a** | [1/L]<sup>n</sup> | With `gard`: Gardner a |
+| **n** | | Exponent of the van Genuchten or Gardner curve |
+| **l** | | van Genuchten pore-connectivity exponent. Blank is 0.5 |
+| **Ss** | [1/L] | Specific storage (transient only) |
+| **Sy** | | Specific yield (transient; required where the water table can move through the material) |
+
+</div>
+
+Every seepage model is solved as saturated–unsaturated flow, so the water table finds its own
+level whether or not the model has an exit face. A model with an exit face needs a complete
+unsaturated law on every material. On a model without one, leave **unsat**, **kr0**, **h0**,
+**a** and **n** all blank to hold a material saturated at any pressure; a law begun must be
+complete. See
+[Confined and unconfined problems](../seep/overview.md#confined-and-unconfined-problems).
 
 Leave **Ss** and **Sy** blank for steady-state flow. With a
-[**tseep** sheet](#worksheet-tseep), every material needs **Ss**, and **Sy** is
-needed when the model has an exit face. The
+[**tseep** sheet](#worksheet-tseep), every material needs **Ss**. **Sy** is
+needed on every material when the model has an exit face, and otherwise on each
+material with an unsaturated law, since the water table can move through it. The
 [seepage overview](../seep/overview.md) defines all of these, with typical
 [van Genuchten values](../seep/overview.md#van-genuchten-model) by soil type.
 
@@ -269,28 +344,24 @@ needed when the model has an exit face. The
 
 ![sheet_profile.png](images/sheet_profile.png)
 
-The **profile** worksheet defines the slope geometry using XY coordinates of profile lines are the primary input for 
-all types of analysis (LEM, SEEP, and FEM). 
-Each profile line the top of a soil layer or profile and all of the soil below that line and above all of the lower 
-profile lines is assumed to consist of the material associated with the profile line. The material id listed for each profile line references one of the materials in the 
-material properties table. The material name in row 6 is found by using the material ids in row 5 to look up the 
-name in the second column of the materials table.
+The **profile** worksheet defines the slope geometry as a set of profile lines, for every type of analysis
+(LEM, seepage, and FEM). Each line marks the top of a soil layer: the soil below it, down to the next line
+beneath it or to the Max Depth, is the material assigned to that line. Enter the material ID from the **mat**
+sheet in row 5 of each line's table; the material name in row 6 fills in from it.
 
-To illustrate how profile lines can be used to define the geometry of a slope, consider the following slope 
-with three 
+To illustrate how profile lines define the geometry of a slope, consider the following slope with three
 layers:
 
 ![profile_lines.png](images/profile_lines.png)
 
-The profile lines should always be drawn in the order of increasing depth, from top to bottom and the XY coordinates 
-defining the line should be listed from left to right. All profile-line coordinates are lengths **[L]**. In the example above, the top profile line has three points, 
-the next line has three points, and the last line has two points. Each line should have at least two points. The 
-bottom of the slope is defined by the Max Depth parameter **[L]** (an elevation) at the top of the **profile** worksheet. This defines a 
-horizontal base to the problem. During a limit equilibrium analysis using an automated search algorithm, the failure 
-surface is not allowed to go below this depth. Thus, it can be thought of as a bedrock surface.
+Enter the profile lines in order of increasing depth, from top to bottom, and list each line's points from
+left to right. Each line needs at least two points; the coordinates are lengths **[L]**. In the example above,
+the top profile line has three points, the next line has three points, and the last line has two points.
 
-A profile-line model needs the bottom elevation in cell B2. A workbook that leaves it blank still opens,
-and the model checks stop a run until it is entered.
+The **Max Depth** **[L]** in cell B2, at the top of the sheet, is an elevation: the horizontal base of the
+model. An automated limit equilibrium search does not let the failure surface go below it, so it acts as a
+bedrock surface. A profile-line model needs it. A workbook that leaves it blank still opens, and the model
+checks stop a run until it is entered.
 
 Each profile line also has an optional **Size** cell — a target finite-element size **[L]** for
 the material zone that line builds, used only when a mesh is generated. Leave it blank and the
@@ -299,7 +370,9 @@ the value given, growing smoothly back to the global size outside it. Use it to 
 or critical layer without refining the whole model. It has no effect on a limit-equilibrium run,
 which does not mesh.
 
-The template includes tables for 15 profile lines, organized horizontally. However, you can copy additional tables to the right as needed. There is no limit to the number of profile lines that can be defined. Furthermore, each table includes 20 rows of XY coordinates, but you can add as many rows as needed.
+The template has tables for 15 profile lines, side by side. There is no limit on the number of lines: copy
+more tables to the right as needed. Each table has 20 rows of XY coordinates, and you can add as many rows as
+needed.
 
 During analysis, xslope uses these lines to:
 
@@ -323,12 +396,16 @@ of one soil inside another, a zoned dam, or a section drawn in CAD as closed reg
 
 Each polygon has its own block, side by side across the sheet:
 
-| Cell | What it is |
-| --- | --- |
-| **Type** | `material` (blank means this), `ssr reduce`, `ssr hold`, `ssr elastic`, `refine`, or `joints`. Only `material` is soil; the others are described below |
-| **Mat ID** | The material, from the **mat** sheet. The name below it fills in automatically. Grayed out unless Type is `material` |
-| **Size** | Optional target mesh element size **[L]** inside the polygon. Blank uses the global size |
-| **x, y** | Vertices **[L]**, one per row, at least three |
+<div class="cell-table" markdown>
+
+| Cell | Units | Description |
+| --- | --- | --- |
+| **Type** | | `material` (blank means this), `ssr reduce`, `ssr hold`, `ssr elastic`, `refine`, or `joints`. Only `material` is soil; the others are described below |
+| **Mat ID** | | The material, from the **mat** sheet. The name below it fills in automatically. Grayed out unless Type is `material` |
+| **Size** | [L] | Optional target mesh element size inside the polygon. Blank uses the global size |
+| **x, y** | [L] | Vertices, one per row, at least three |
+
+</div>
 
 - List the vertices clockwise or counterclockwise, and don't repeat the first one at the end; the
   polygon closes itself.
@@ -353,8 +430,14 @@ LEM ignores it.
 The reduced region is the `ssr reduce` polygons (or the whole model, if there are none) minus the
 `ssr hold` and `ssr elastic` polygons. SSR zones may overlap each other and cross material
 boundaries. Use them when a competing mechanism would otherwise control, for example to hold a
-stiff foundation at full strength so the failure forms in the fill. They are RS2's SSR Search Area
-and Exclusion Area.
+stiff foundation at full strength so the failure forms in the fill. They correspond to RS2's SSR
+Search Area and Exclusion Area. RS2 makes the elements it leaves unreduced elastic, which is
+`ssr elastic`.
+
+The soil around a search area holds the elements inside it, so a search area only one or two
+elements thick gives a factor of safety that is too high. Give the `ssr reduce` polygon a Size
+small enough that at least four elements span its narrowest width, then halve the Size and run
+again; if the factor of safety moves by more than about 1%, refine further.
 
 A model whose geometry is on the **profile** sheet can still have SSR zones on the **polygon**
 sheet.
@@ -379,7 +462,7 @@ which refines the mesh inside it, it does nothing unless a joint set names it. A
 `Polygon #3` header) or by its number among the joint regions (`poly:1`). A set confined to one
 material can name the material instead and needs no polygon.
 
-Leave its Mat ID blank; the [model checks](preflight.md) flag one.
+Leave its Mat ID blank; the [model checks](preflight.md) warn about a `joints` polygon that has one.
 
 ---
 
@@ -387,10 +470,10 @@ Leave its Mat ID blank; the [model checks](preflight.md) flag one.
 
 ![sheet_piezo.png](images/sheet_piezo.png)
 
-The **piezo** worksheet defines up to two water lines used to compute pore water pressures. A line is used by every
-material on the **mat** sheet whose pore pressure option is set to "piezo", in the limit equilibrium and the finite
-element analysis alike, so it applies to soils analyzed with effective-stress (drained) strengths. Below the line, pore pressures are positive;
-above it, they are zero.
+The **piezo** worksheet defines up to two water lines used to compute pore water pressures. Every material on the
+**mat** sheet whose pore pressure option is set to "piezo" takes its pore pressure from the line, in the limit
+equilibrium and the finite element analysis alike. Use it for soils analyzed with effective-stress (drained)
+strengths. Below the line, pore pressures are positive; above it, they are zero.
 
 Each line has a **Type** cell that says how the head at a point below the line is read from the line. There are
 two types, piezo and phreatic. The figure shows both at the same point on a slip surface:
@@ -413,14 +496,12 @@ their tips at the slip surface is exact as piezo. For the most accurate pore pre
 analysis and set the material's pore pressure option to "seep"; no line is then needed. The
 [LEM overview](../lem/overview.md#pore-pressures) explains the two types in more detail.
 
-A line applies only over its own horizontal extent — its pressures are not extended past either end. That makes a
-line that stops short of the section a legitimate model, for a water body that stops there too (a reservoir on one
-side of a dam and no tailwater on the other). It does mean the line must reach everywhere it is *read*: if a slice
-base, mesh node, or Gauss point in a material set to "piezo" falls beyond the end of the line, the analysis stops
-with an error rather than treating that point as having no pore pressure. A material that reads no pore pressure
-from the line does not need it to reach. To model dry ground past the end of a
-line, carry the line on at an elevation below the section. For the same reason, a material set to "piezo" in a file
-whose piezo worksheet is empty is an error too; a material with no water takes **none**.
+A line applies only between its two ends; XSLOPE does not extend it. Every slice base and mesh point in
+a material set to "piezo" must lie between the line's ends, or the analysis stops with an error. So draw
+the line across the whole section, along the water table as it actually lies: beyond a reservoir, the
+water table carries on through the dam and under the ground downstream, below the surface. A material
+that holds no water takes **none** instead, and a material set to "piezo" needs a line on this
+worksheet.
 
 The worksheet provides space for two lines, which supports rapid drawdown analysis:
 
@@ -439,25 +520,31 @@ A file with no Type cell treats its lines as **piezo**.
 
 ![sheet_circles.png](images/sheet_circles.png)
 
-The **circles** worksheet defines circular failure surfaces for limit equilibrium analysis. Circular surfaces are 
-the most common assumption in slope stability analysis and are required for methods like Bishop's Simplified Method 
-and Spencer's Method. The sheet is formatted for 10 circular failure surfaces (rows 3-12), and more can be added
-below. Each one can be analyzed 
-individually or used as starting points when searching for a critical failure surface with a minimum factor of 
-safety using an automated search algorithm. A seepage or finite element model can leave this sheet empty: only a limit equilibrium run needs a surface, here or on the **non-circ** sheet.
+The **circles** worksheet defines circular failure surfaces for limit equilibrium analysis. Circular surfaces are
+the most common assumption in slope stability analysis, and the only kind the Ordinary Method of Slices and
+Bishop's Simplified Method can analyze. The sheet is formatted for 10 circular failure surfaces (rows 3-12), and
+more can be added below. Each circle can be analyzed on its own, or used as a starting point for an automated
+search for the critical failure surface, the one with the lowest factor of safety. A seepage or finite element
+model can leave this sheet empty: only a limit equilibrium run needs a surface, here or on the **non-circ** sheet.
 
 ![circles.png](images/circles.png){width=1000px}
 
-Each row in the circles table specifies one circular failure surface with the following 
+Each row in the circles table specifies one circular failure surface with the following
 parameters:
 
-- **Xo, Yo** — **[L]**: Coordinates of the circle center
-- **Option**: Method for defining circle size - "Depth", "Radius", or "Intercept", in any case
->>- **Depth**: The elevation of the circle's lowest point, so the radius is R = Yo − Depth (not a depth below the ground)
->>- **Radius**: Directly specify circle radius
->>- **Intercept**: Specify a point (Xi, Yi) where circle should pass through
-- **Depth, R, Xi, Yi** — **[L]**: Associated values depending on option selected. The cells an Option does not
-  read are grayed
+<div class="cell-table" markdown>
+
+| Column | Units | Description |
+| --- | --- | --- |
+| **Xo, Yo** | [L] | Coordinates of the circle center |
+| **Option** | | Method for defining circle size: "Depth", "Radius", or "Intercept", in any case |
+| **Depth** | [L] | Read when Option is "Depth": the elevation of the circle's lowest point, so the radius is R = Yo − Depth (not a depth below the ground) |
+| **Xi, Yi** | [L] | Read when Option is "Intercept": a point the circle should pass through |
+| **R** | [L] | Read when Option is "Radius": the circle radius, specified directly |
+
+</div>
+
+The cells an Option does not read are grayed.
 
 A circle whose Option is blank or not one of the three, or whose Option names a cell left blank, has no size. The file still opens, and the
 [model checks](preflight.md) refuse every limit equilibrium run that reads the circles sheet until the size is
@@ -470,13 +557,11 @@ During a limit equilibrium (LEM) analysis, XSLOPE performs the following steps:
 3. Divides the arc into slices
 4. Assigns material properties to each slice based on its position
 
-A common problem in limit equilibrium analysis is finding the critical 
-failure surface. The automated search algorithm sometimes converges to a location corresponding to a local minimum 
-of the factor of safety, but this location may not correspond to the global minimum. To find the critical surface, 
-it is common practice to start the search at multiple locations and then analyze the results to identify the 
-critical surface. XSLOPE automates this process by testing each of the defined circle locations when performing an 
-automated search and then continuing to iterate from the location with the lowest factor of safety. When defining multiple circles, a good strategy is to start define one circle passing through the toe of the slope 
-(for steep slopes) and one circle at the base of each soil layer.
+An automated search can converge on a local minimum of the factor of safety that is not the global minimum.
+The usual practice is to start the search from several locations and compare the results. XSLOPE does this
+with the circles on this sheet: an automated search evaluates every circle, then continues from the one with
+the lowest factor of safety. A good set of starting circles is one through the toe of the slope (for a steep
+slope) and one at the base of each soil layer.
 
 ### Search window (optional)
 
@@ -491,23 +576,30 @@ Every limit is optional and independent. Leave a cell blank and that limit is no
 applied; leave all ten blank and the search is exactly the unconstrained search
 described above.
 
-| Cell | Meaning |
-|---|---|
-| **Entry X min / max** — **[L]** | X range the failure surface's crest-side (higher-ground) endpoint must fall in. |
-| **Exit X min / max** — **[L]** | X range the toe-side (lower-ground) endpoint must fall in. |
-| **Center box X min / X max / Y min / Y max** — **[L]** | Rectangle the circle centers are confined to. The refining grid stays inside it, so the search cannot walk out. |
-| **Max tangent depth** — **[L]** | The lowest **elevation** the circle's bottom (its tangent point) may reach. |
-| **Min slip depth** — **[L]** | Minimum depth below the ground surface a surface must reach. Rejects shallow surficial "skin" mechanisms, whose factor of safety is depth-independent on a cohesionless face and would otherwise win. |
+<div class="cell-table" markdown>
+
+| Cell | Units | Description |
+| --- | --- | --- |
+| **Entry X min / max** | [L] | X range the failure surface's crest-side (higher-ground) endpoint must fall in. |
+| **Exit X min / max** | [L] | X range the toe-side (lower-ground) endpoint must fall in. |
+| **Center box X min / max** | [L] | Left and right sides of the rectangle the circle centers are confined to. |
+| **Center box Y min / max** | [L] | Bottom and top of that rectangle. The refining grid stays inside it, so the search cannot walk out. |
+| **Max tangent depth** | [L] | The lowest **elevation** the circle's bottom (its tangent point) may reach. |
+| **Min slip depth** | [L] | Minimum depth below the ground surface a surface must reach. Rejects shallow surficial "skin" mechanisms, whose factor of safety is depth-independent on a cohesionless face and would otherwise win. |
+
+</div>
 
 The same ten cells are edited in XSLOPE Studio by the **Search window** group under the
 circles table (see [Editing inputs](../studio/editing.md)), which draws the entry and exit
 ranges and the center box on its preview.
 
-A range is applied only when **both** of its ends are filled; XSLOPE does not supply a
-missing end. Entry and exit ranges and the tangent-depth limit **reject** a trial surface
-that violates them rather than clamping it, so the reported minimum lies within the window; the center box confines the grid
-itself. Both ends of every range must be increasing (min ≤ max), which is checked when the
-file loads.
+A range applies only when **both** of its ends are filled, and the center box only when all
+four of its cells are; XSLOPE does not supply a missing end. A trial circle with one end
+outside its entry or exit range is moved onto that range's nearer end, keeping its center, so
+a surface whose critical position is on a limit is found there. A trial that misses both
+ranges, or the tangent-depth limit, is rejected, so the reported minimum lies within the
+window; the center box confines the search grid itself. Enter each range with
+its smaller value first: the model checks stop a search on a range entered the other way round.
 
 ---
 
@@ -515,21 +607,26 @@ file loads.
 
 ![sheet_noncirc.png](images/sheet_noncirc.png)
 
-The **non-circ** worksheet allows definition of arbitrary non-circular failure surfaces. Some slopes include thin 
-layers with especially weak soils. In such cases, a failure surface where much of the surface is confined to the 
-weak layer can be more critical than a circular failure surface. A non-circular failure surface is defined by a set 
-of XY points, listed from left to right. The table is formatted for 21 rows (rows 3-23), but extra rows can be added below the table if needed. Generally, the leftmost point is the entry point and the rightmost point is 
-the exit point and both should correspond to the ground surface. 
+The **non-circ** worksheet defines a non-circular failure surface of any shape. Some slopes include thin layers
+of especially weak soil, and a failure surface that runs largely along the weak layer can be more critical than
+any circle. A non-circular failure surface is defined by a set of XY points, listed from left to right. The table
+is formatted for 21 rows (rows 3-23), and extra rows can be added below it. The first and last points are the
+ends of the surface and should lie on the ground surface.
 
 ![noncircular.png](images/noncircular.png)
 
 The worksheet contains three columns:
 
-- **X, Y** — **[L]**: Coordinates of points along the failure surface, defined sequentially from left to right
-- **Movement**: Direction of movement constraint at each point (used in automated search) — a selector, not a numeric value
+<div class="cell-table" markdown>
 
-Non-circular surfaces can only be used with LEM methods that support non-circular failure surfaces. For the methods 
-supported in XSLOPE, the following table defines which methods support non-circular failure surfaces:
+| Column | Units | Description |
+| --- | --- | --- |
+| **X, Y** | [L] | Coordinates of points along the failure surface, defined sequentially from left to right |
+| **Movement** | | Direction of movement constraint at each point (used in automated search) — a selector, not a numeric value |
+
+</div>
+
+Not every limit equilibrium method can analyze a non-circular surface:
 
 | Method                                         |         Non-circular         |
 |------------------------------------------------|:----------------------------:|
@@ -560,52 +657,72 @@ These moves are described in more detail in the [Automated Search Algorithms](..
 
 ![sheet_dloads.png](images/sheet_dloads.png)
 
-The **dloads** and **dloads (2)** worksheets define distributed surface loads applied to the slope. These represent surcharge loads 
-such as traffic, buildings, stockpiled materials, or other surface loading. They are also used with submerged slopes 
-to represent the force of the water on the slope. During limit equilibrium analysis, distributed loads are applied to the top of each slice, which affects either or both of the driving and resisting forces depending on the slope angle and load orientation. The **dloads** sheet defines loads used in a normal slope stability analysis or the first stage of a rapid drawdown analysis. The **dloads (2)** sheet defines loads used in the second stage of a rapid drawdown analysis, and has the same layout:
+The **dloads** and **dloads (2)** worksheets define distributed loads on the ground surface: traffic,
+buildings, stockpiled material, or any other surcharge. In a limit equilibrium analysis, a distributed load
+acts on the top of each slice beneath it, and adds to the driving force, the resisting force, or both,
+depending on the slope of the ground and the direction of the load.
+
+With **Water loads** on the [main](#worksheet-main) sheet set to `auto`, the default, XSLOPE supplies the
+weight of water standing on the slope, and these sheets hold only other loads. With `manual`, the water on a
+submerged slope is entered here as a distributed load too.
+
+The **dloads** sheet holds the loads for an ordinary analysis, or for the first stage of a rapid drawdown
+analysis. The **dloads (2)** sheet holds the loads for the second stage of a rapid drawdown analysis, and has
+the same layout:
 
 ![sheet_dloads2.png](images/sheet_dloads2.png)
 
 Each worksheet is formatted for 6 distributed loads, but additional loads can be added by copying and pasting more tables to the right. Each table is formatted for up to 19 points (rows 7-25), but additional rows can be added below the end of table if necessary.
 
-Each distributed load is defined by a **Direction** and a series of points with:
+Each distributed load is defined by a **Direction** and a series of points:
 
-- **X, Y** — **[L]**: Coordinates of points along the load distribution line, ordered from left to right
-- **Normal** — **[F/L²]**: Load intensity (force per unit area) along the line
+<div class="cell-table" markdown>
+
+| Cell | Units | Description |
+| --- | --- | --- |
+| **Direction** | | `normal` or `vertical`: which way the load pushes (below) |
+| **X, Y** | [L] | Coordinates of points along the load distribution line, ordered from left to right |
+| **N** | [F/L²] | Load intensity (force per unit area) along the line |
+
+</div>
 
 At least two points are required to define each load block.
 
-**Direction** (`normal` or `vertical`) sets which way the load pushes. `normal` — the default, and
-what a blank cell means — applies it **perpendicular to the loaded line**. That is right for
-anything that acts as a pressure on a surface, and it is what water does, so ponded water and
-reservoir loads always use it. `vertical` applies the same intensity **straight down**, which is what
-a dead-weight surcharge does: a stockpile, a fill, or an equipment load presses down under gravity
-whatever the ground beneath it is doing.
+**Direction** (`normal` or `vertical`) sets which way the load pushes:
 
-The distinction matters only on an **inclined** loaded surface, where it can be large. On ground
-falling at angle β the perpendicular reading carries a horizontal component of tan β times the load —
-on a 6° crest that is 11% of the surcharge, pushed sideways into the hill, which is a real restraining
-force the surcharge does not actually apply. Both readings carry the same total force; they differ
-only in where it points. On level ground the two are identical. The direction is set per load block,
-so a model may mix them — a pond on the face and a stockpile on the crest — and both sheets carry the
-option independently, so the two stages of a rapid drawdown may differ.
+- `normal`, the default (a blank cell means the same), applies it **perpendicular to the loaded line**.
+  That is right for anything that acts as a pressure on a surface. Water does, so ponded water and
+  reservoir loads always use `normal`.
+- `vertical` applies the same intensity **straight down**. That is what a dead-weight surcharge does: a
+  stockpile, a fill, or an equipment load presses down under gravity whatever the slope of the ground
+  beneath it.
 
-The direction applies to limit-equilibrium slices and to the finite-element edge tractions alike. The load distribution typically follows the ground 
-surface. The points should be listed in order from left to right. For example, consider the following load distribution:
+The choice matters only on an **inclined** loaded surface, where it can be large. On ground falling at
+angle β, a `normal` load has a horizontal component of tan β times the load. On a 6° crest that is 11% of
+the surcharge, pushed sideways into the hill: a restraining force that a surcharge does not apply. Both
+readings carry the same total force and differ only in its direction. On level ground they are identical.
+
+The direction is set per load block, so one model may mix them, such as a pond on the face and a stockpile
+on the crest. The two sheets set it independently, so the two stages of a rapid drawdown may differ. The
+direction applies to the limit equilibrium slices and to the finite element edge loads alike.
+
+The load line usually follows the ground surface, with its points listed from left to right. For example,
+consider the following load distribution:
 
 ![dist_loads.png](images/dist_loads.png){width=1000px}
 
-**Point order.** Left to right is the convention, but a line entered right to left is not an error and does not
-change the answer: a load line that runs monotonically in decreasing X is re-oriented to increasing X when the file
-is read, and a `normal` load's push direction is taken from the **geometry** — perpendicular to the line, into the
-material — rather than from the order the points were typed in. A line whose X genuinely turns back on itself (an
-overhang, or a small backstep at a toe) has no increasing-X form and is kept exactly as authored.
+The loads are per unit width of slope, perpendicular to the section. For a water load, the intensity at
+each point is the unit weight of water times the depth of water above that point. In the example, each load
+is its own table with its own points. Distributed Load #1, the surcharge, has two points with a normal force
+at each. Distributed Load #2, the water load, has three points, with a normal force of zero at point 1, where
+the water surface meets the slope, and the full force at points 2 and 3. A water load is entered this way
+only with **Water loads** set to `manual`.
 
-The forces are defined using a unit width perpendicular to the plane of the slope. For the water load, 
-the force at each point would be the unit weight of water multiplied by the height of water above the point in 
-question. In the example shown above, each load is its own table with its own points. Distributed Load #1, the 
-surcharge, has two points with a normal force at each. Distributed Load #2, the water load, has three points, with a 
-normal force of zero at point 1, where the water surface meets the slope, and the full force at points 2 and 3.
+**Point order.** A line entered right to left gives the same answer as one entered left to right. XSLOPE
+reverses a line whose X decreases throughout when it reads the file, and a `normal` load pushes
+perpendicular to the line and into the ground, whatever the order of its points. A line whose X turns back
+on itself, such as one around an overhang or a small backstep at a toe, cannot be reversed this way and is
+used as entered.
 
 ---
 
@@ -645,45 +762,54 @@ joints: water flows across a joint line as if it were not there.
 
 Each joint line is defined by:
 
-- **Geometry**:<br>
->>Label: Name used in error messages, summaries, and plots (optional). A [generated
-set](#joint-sets) names its rows `bed-01`, `bed-02`, … after the set they came from<br>
->>x1, y1 **[L]**: Start point coordinates<br>
->>x2, y2 **[L]**: End point coordinates<br>
-- **Strength**:<br>
->>c **[F/L²]**: Joint cohesion, zero or more. Blank is 0, which with a stated `phi` is the purely frictional contact
-a dry joint usually is.<br>
->>phi **[degrees]**: Joint friction angle, at least 0 and less than 90. **Required** — `c` alone defaults to zero,
-so a blank `phi` would be a frictionless surface the two sides slide along under any load at all.<br>
->>c_res **[F/L²]**, phi_res **[degrees]**: Residual cohesion and friction angle — what the joint keeps once it has
-slipped. A rough surface shears through its asperities the first time it reaches its limit and does not rebuild
-them, so the drop is instantaneous and permanent: the pair stays on the residual branch for the rest of the run
-even where it later closes or unloads. Blank is the peak value, which is a joint with no residual branch at all.
-Neither may exceed its peak.<br>
->>dil **[degrees]**: Dilation angle. A rough joint rides up on its asperities as it slides, so a unit of slip opens
-it by $\tan$`dil`. Where the material around it holds it closed that opening builds normal traction against `kn`,
-and with it shear strength; where the sliding block is free to lift, it lifts. Blank is 0, a joint that slides
-without opening.<br>
->>t_cut **[F/L²]**: Tension cutoff, zero or more. The joint **opens** when the normal traction passes it — carrying
-neither shear nor normal traction — and closes again when the two faces come back into contact. Blank is 0, which is
-a contact that holds no tension at all.<br>
-- **Stiffness**:<br>
->>kn **[F/L³]**: Normal stiffness of the interface. Leave blank to derive it from the softer adjacent soil,
-$E_{adj}$ over a virtual thickness of 0.1 × the 1D element size. A stated value must be greater than zero.<br>
->>ks **[F/L³]**: Shear stiffness of the interface. Leave blank to derive it the same way, from $G_{adj}$. A stated
-value must be greater than zero.<br>
->>Jred: **No** holds the joint at full strength through a strength reduction — for a construction detail rather
+<div class="cell-table" markdown>
+
+| Column | Units | Description |
+| --- | --- | --- |
+| **Label** | | Name used in error messages, summaries, and plots (optional). A [generated set](#joint-sets) names its rows `bed-01`, `bed-02`, … after the set they came from |
+| **x1, y1** | [L] | Start point coordinates |
+| **x2, y2** | [L] | End point coordinates |
+| **c** | [F/L²] | Joint cohesion, zero or more. Blank is 0, which with a stated `phi` is the purely frictional contact a dry joint usually is |
+| **phi** | [deg] | Joint friction angle, at least 0 and less than 90. **Required** |
+| **c_res**, **phi_res** | [F/L²], [deg] | Residual cohesion and friction angle: what the joint keeps once it has slipped. Blank is the peak value; neither may exceed its peak |
+| **dil** | [deg] | Dilation angle. Blank is 0, a joint that slides without opening |
+| **t_cut** | [F/L²] | Tension cutoff, zero or more. Blank is 0, a contact that holds no tension at all |
+| **kn** | [F/L³] | Normal stiffness of the interface. Blank derives it from the adjacent soil; a stated value must be greater than zero |
+| **ks** | [F/L³] | Shear stiffness of the interface. Blank derives it from the adjacent soil; a stated value must be greater than zero |
+| **Jred** | | Yes or No: whether a strength reduction reduces the joint's strength. Blank means Yes |
+
+</div>
+
+**phi.** It is required because `c` alone defaults to zero, so a blank `phi` would be a frictionless surface the two
+sides slide along under any load at all.
+
+**c_res, phi_res.** A rough surface shears through its asperities the first time it reaches its limit and does not
+rebuild them, so the drop is instantaneous and permanent: the pair stays on the residual branch for the rest of the
+run even where it later closes or unloads. A blank pair, at the peak value, is a joint with no residual branch at all.
+
+**dil.** A rough joint rides up on its asperities as it slides, so a unit of slip opens it by $\tan$`dil`. Where the
+material around it holds it closed that opening builds normal traction against `kn`, and with it shear strength;
+where the sliding block is free to lift, it lifts.
+
+**t_cut.** The joint **opens** when the normal traction passes it — carrying neither shear nor normal traction — and
+closes again when the two faces come back into contact.
+
+**kn, ks.** A blank `kn` is derived from the softer adjacent soil, $E_{adj}$ over a virtual thickness of 0.1 × the 1D
+element size; a blank `ks` is derived the same way, from $G_{adj}$.
+
+**Jred.** **No** holds the joint at full strength through a strength reduction — for a construction detail rather
 than the design question. Blank or **Yes** reduces `c` and $\tan$`phi` by the trial factor along with the soil's,
 which is the usual choice, and `t_cut` with them unless **Tension SRF** on the [main](#worksheet-main) sheet is
-`NO`. Yes and No are read in any case; any other word stops a strength reduction run.<br>
+`NO`. Yes and No are read in any case; any other word stops a strength reduction run.
 
-Joint lines may **meet** — at a T, at a crossing, at a corner, end to end — and where they do the split copies the
-shared node once per wedge of material around it, so each element keeps the material on its own side of every line
-through the point. That is what lets a facing column with a joint on its back face, a joint under its base and a
-joint between every course of blocks slide and tip the way a stack of blocks does, instead of behaving as one solid.
-What two joint lines may not do is lie **on** one another along part of their length, or run along the outer
-boundary of the section, where there is material on one side only and nothing for the other face of the joint to be;
-preflight reports both as errors, naming the lines.
+Joint lines may **meet**: at a T, at a crossing, at a corner, or end to end. Where they meet, each piece of
+material around the meeting point stays a separate body. So a facing column with a joint on its back face, a joint
+under its base, and a joint between each course of blocks can slide and tip the way a stack of blocks does, instead
+of behaving as one solid.
+
+Two joint lines may not lie **on** one another along part of their length. A joint line may not run along the outer
+boundary of the section either, where there is material on one side only. The [model checks](preflight.md) report
+both as errors, naming the lines.
 
 The interface element, its constitutive law, the derived stiffnesses and what the results show are the same as for a
 jointed reinforcement line: see
@@ -693,14 +819,14 @@ jointed reinforcement line: see
 
 A jointed rock mass is rarely described one line at a time, so a whole **set** of them can be generated at once —
 from Studio's [Build network](../studio/editing.md#build-network) dialog, or from `xslope.joints` in a script. A
-generated line is an ordinary row on this sheet: it can be read, edited by hand, saved and reloaded like a typed
-one, and nothing downstream can tell the two apart.
+generated line is an ordinary row on this sheet: it can be read, edited by hand, saved, and reloaded like a typed
+one, and every analysis treats the two alike.
 
-What marks it is its **Label**, which is the set's name and the row's place in the set — `bed-01`, `bed-02`, … —
-and that name is what the plots, the messages and the report show. The description the rows were generated from
-is not stored: the joint lines are the input. To change a network, remove it (**Remove set** in Studio's joints
-editor removes every row of the set the selected row belongs to) and build another. A label of any other
-shape — `base joint` — is a name you chose, and it belongs to no set.
+A generated row is marked only by its **Label**: the set's name and the row's place in the set, such as `bed-01`,
+`bed-02`, …. The plots, messages, and report show that name. The settings the set was generated from are not
+stored; the joint lines themselves are the input. To change a network, remove it (**Remove set** in Studio's joints
+editor removes every row of the set the selected row belongs to) and build another. A label of any other form,
+such as `base joint`, is a name you chose and belongs to no set.
 
 ---
 
@@ -732,12 +858,16 @@ over an area of the surface, use the **dloads** worksheet instead.)
 
 The template is formatted for up to 20 line loads (rows 3-22). Each line load is defined by:
 
-- **Label**: Name used in error messages, summaries, and plots (optional)
-- **x, y** — **[L]**: Coordinates of the point where the load acts. The point must lie on (or within a small tolerance of)
-  the ground surface.
-- **P** — **[F/L]** (per unit width of slope): Force magnitude
-- **Angle** — **[deg]**: Direction of the force measured from horizontal in degrees. Leave blank for the default of **−90**
-  (straight down — a weight).
+<div class="cell-table" markdown>
+
+| Column | Units | Description |
+| --- | --- | --- |
+| **Label** | | Name used in error messages, summaries, and plots (optional) |
+| **x, y** | [L] | Coordinates of the point where the load acts. The point must lie on (or within a small tolerance of) the ground surface |
+| **P** | [F/L] | Force magnitude, per unit width of slope |
+| **Angle** | [deg] | Direction of the force measured from horizontal in degrees. Leave blank for the default of **−90** (straight down — a weight) |
+
+</div>
 
 During limit equilibrium analysis, the load is applied to the slice whose top boundary contains the point, entering
 the equilibrium equations as force components with a real moment arm (analogous to the pile force terms, but applied
@@ -752,40 +882,52 @@ the nearest mesh node ([Loads](../fem/overview.md#distributed-loads)).
 
 The **seep bc** and **seep bc (2)** worksheets define boundary conditions for finite element seepage analysis. 
 Boundary conditions 
-specify where water enters or exits the domain and the magnitude of hydraulic head on the boundary. There are three 
-types of boundary conditions: specified head, specified flux, and exit face. **Specified head** boundaries correspond to free water on 
+specify where water enters or exits the domain and the magnitude of hydraulic head on the boundary. There are four 
+types of boundary conditions: specified head, reservoir, specified flux, and exit face. **Specified head** boundaries correspond to free water on 
 the face of the slope and the magnitude of the head is the height of water above the datum defined for the problem. 
-**Exit face** boundaries conditions are used for unconfined problems are applied to the "downstream" side of the slope 
-where water exits the slope. In the unconfined seepage solution, the phreatic surface intersects the exit face at 
+**Exit face** boundaries are applied to the "downstream" side of the slope 
+where water exits the slope. In the seepage solution, the phreatic surface intersects the exit face at 
 some point (exit point) that is determined as part of an iterative solution process. For points on the exit face below 
 the exit point, a head = elevation (zero pressure) condition is applied. For points on the exit face above the exit 
 point, the head is determined by the pore pressure equation. 
 
-Each of the five **Head/Flux BC** tables carries a **type** cell (a dropdown reading
-`head`, `reservoir`, or `flux`) above its value cell. The type determines how the value
-directly to its right is interpreted:
+The sheet holds ten tables, **Seep BC #1** to **Seep BC #10**, and each table is one
+boundary. Its **type** cell in row 3 is a dropdown reading `head`, `flux`, `reservoir`, or
+`exit face`; its value cell is directly to the right; and its points go in the **x** and
+**y** columns below, from row 5 down to the first blank row. A table with no value and no
+points is skipped, so the unused tables can be left as they are. The type determines how
+the value is interpreted:
 
-| type | value is | units |
+<div class="cell-table" markdown>
+
+| Type | Units | Value |
 |---|---|---|
-| `head` | specified head — a **plain Dirichlet** total head held at every node of the polyline, at all times (may be a suction/negative-pressure head) | **[L]** |
-| `reservoir` | a reservoir/tailwater **level**: nodes at or below the level are held at it; a node the water has covered and then uncovered by falling becomes a seepage (exit) face; a node the water has not reached is no-flow | **[L]** |
-| `flux` | specified flux — the **normal Darcy velocity**, **positive into the domain** | **[L/t]** |
+| `head` | [L] | Specified head: a total head held at every node of the line at all times, even where that holds a node in suction |
+| `reservoir` | [L] | A reservoir or tailwater **level**: nodes at or below the level are held at it; a node the water has covered and then uncovered by falling becomes a seepage (exit) face; a node the water has not reached is no-flow |
+| `flux` | [L/t] | Specified flux: the **normal Darcy velocity**, **positive into the domain** |
+| `exit face` | — | None: leave the value cell blank. Water may leave through the face at atmospheric pressure |
 
-A block with points and a blank value cell opens as it was saved, and the blocks after it are read as usual. The
-[model checks](preflight.md) refuse it for any run that reads it: a seepage run, and a stability run whose **Water
-loads** is `auto`, which measures the pool from the head boundaries.
+</div>
 
-Both `head` and `reservoir` are total heads (height of water above the datum) and, for a
-line drawn at or below the applied value, behave identically. They differ only in what happens
-to a node of the line that stands above the water: a `head` holds it at the level, in suction;
-a `reservoir` leaves it no-flow until the water reaches it, and makes it an exit face once the
-water has covered it and fallen back below it. Use `reservoir` for a free-water face that rises
-or falls (dam pool, tailwater, pond) and `head` for a drained face or an imposed head that must
-be enforced regardless of elevation. Preflight warns about a `head` line along the ground
-surface that the water leaves partly dry at some time in the run, because that dry part is held
-in suction and draws water out of the slope: give a pool face the `reservoir` type, and end any
-other head line at the water level. A model side held at a uniform head is not reported,
-including a near-vertical side that starts or ends the ground line.
+A `head`, `reservoir`, or `flux` table with points but a blank value cell still opens. The [model checks](preflight.md) refuse it for any run
+that reads it: a seepage run, or a stability run with **Water loads** set to `auto`, which takes the pool from the
+head boundaries.
+
+Both `head` and `reservoir` values are total heads (the height of water above the datum). On a
+line drawn at or below the value, the two behave identically. They differ only at a node of the
+line that stands above the water:
+
+- a `head` holds it at the level, in suction;
+- a `reservoir` leaves it no-flow until the water reaches it, and makes it an exit face once the
+  water has covered it and fallen back below it.
+
+Use `reservoir` for a free-water face that rises or falls (a dam pool, tailwater, or a pond) and
+`head` for a drained face or an imposed head that must hold whatever the elevation.
+
+The model checks warn about a `head` line along the ground surface that is partly above the water
+at some time in the run, because that part is held in suction and draws water out of the slope.
+Give a pool face the `reservoir` type, and end any other head line at the water level. A side of
+the model held at a uniform head is not reported, even where the ground line runs down that side.
 
 A **specified flux** (Neumann) boundary prescribes the *rate* at which water crosses the
 boundary instead of the head on it. The usual use is rainfall infiltration or recharge applied
@@ -798,38 +940,53 @@ cannot be entered as a head. Two points to be careful about:
 - The sign matters and is easy to get backwards. **Positive is inflow** (infiltration,
   recharge). A negative value withdraws water.
 
-Unlike a head boundary, whose points are simply pinned, a flux boundary's points define a
-**polyline whose edges carry the load**, so it needs at least two points and they must run
-along the boundary of the mesh. Zero flux is the default condition on any boundary that is not
+A flux is carried by the **edges** of its line, so a flux table needs at least two points, and
+the line must run along the boundary of the mesh. Zero flux is the default condition on any boundary that is not
 otherwise specified, so a flux boundary only needs to be defined where the flux is non-zero. A
 model with no specified-head boundary and no exit face anywhere is singular — head would be
 determined only up to an additive constant — and xslope does not solve it.
 
+**A head held at a single point.** A `head` or `reservoir` table may have just one row of
+coordinates. The head is then held at that one point: the mesher puts a node there, on a zone
+edge or inside a zone, and the seepage analysis holds that node alone. This is how a toe drain,
+a pipe drain, or a well point is entered. Points closer together than 1/10,000 of the model's
+width or height, whichever is larger, count as one point, so two rows typed a hair apart are
+also a single point rather than a very short line. A flux table needs at least two points: a
+single point has no length to carry a flux. If the point is added after the mesh was built,
+rebuild the mesh. The [model checks](preflight.md) refuse a single point that has no node under
+it.
+
+**Exit faces.** An exit face is optional, and a sheet may have several, each in its own
+table, such as the seepage face on the downstream slope and the outlet of a drain. An exit face
+may be a single point, such as the outlet of a lysimeter pan. The seepage analysis holds that
+node at zero pressure while water flows out through it, and leaves it no-flow otherwise.
+
 **Time-varying boundaries (transient).** A head or flux **value** cell may hold the *name* of a
-time series defined on the [**tseep** sheet](#worksheet-tseep) instead of a number. When it does,
-that boundary becomes time-dependent — its head (for a `head` type) or its flux (for a `flux`
-type) follows the named series through the run. A series is simply a curve of numbers versus time;
-whether those numbers mean head or flux is decided by the block's own **type** cell, so one series
-can drive several boundaries. The name must match a series header on the tseep sheet exactly —
-xslope reports an error listing the available series names if it does not — and a name is only
-valid when a tseep sheet is present. A constant boundary takes a plain number. A series on a `head` block is a plain Dirichlet held at $h(t)$ at every node of the
-polyline at all times; a series on a `reservoir` block is the rising/falling level. For a
-series-driven **reservoir** boundary, draw the polyline over the *full* face the water can ever
-cover: at each time step only the currently submerged nodes are held at the series level; nodes
-the water has covered and then uncovered become seepage-face (exit face) nodes, so the
-still-saturated soil behind a freshly exposed face can drain through it; and nodes the water
-has not yet reached are no-flow — see
-[head types](../seep/transient.md#head-types-head-and-reservoir). Ground under the water that the
-line does not cover has no boundary condition and is no-flow, and preflight warns when the
+time series defined on the [**tseep** sheet](#worksheet-tseep) instead of a number. The boundary
+then follows that series through the run. A series is just a curve of numbers against time; the
+table's own **type** cell decides whether they are heads or fluxes, so one series can drive several
+boundaries. The name must match a series header on the tseep sheet exactly (if it does not, the
+error lists the series names available), and a name is valid only when the file has a tseep
+sheet. A constant boundary takes a plain number.
+
+On a `head` table, the series is a head $h(t)$ held at every node of the line at all times. On a
+`reservoir` table it is the rising and falling water level. Draw a series-driven `reservoir` line
+over the *full* face the water can ever cover. At each time step:
+
+- nodes under the water are held at the series level;
+- nodes the water has covered and then uncovered become exit-face nodes, so the soil behind a
+  newly exposed face, still saturated, can drain through it;
+- nodes the water has not yet reached are no-flow.
+
+See [head types](../seep/transient.md#head-types-head-and-reservoir). Ground under the water that the
+line does not cover has no boundary condition and is no-flow, and the model checks warn when the
 level rises above the top of the line onto such ground.
 
-For a typical unconfined problem, there is one upstream specified head boundary condition and a single downstream 
-exit face. For confined problems, there is typically one upstream and one downstream specified head boundary 
-condition. Additional boundary conditions can be defined to represent the water level in an 
-excavation, infiltration on the ground surface, etc. The sheet is formatted for one exit face and up to 5 head or flux boundaries. Additional 
-boundary 
-conditions can be added by copying and pasting more tables to the right. Each table is formatted for up to 20 rows, 
-but additional rows can be added below the end of table if necessary.
+For a typical dam or levee, there is one upstream specified head boundary condition and a single downstream 
+exit face. For flow beneath a sheet pile or a concrete dam, there is typically one upstream and one downstream
+specified head boundary condition. Additional boundary conditions can be defined to represent the water level in an 
+excavation, infiltration on the ground surface, etc. A sheet holds up to ten boundaries, in any mix of the four types. 
+Each table is formatted for 20 points, but additional rows can be added below the end of the table if necessary.
 
 For most analyses, only the main **seep bc** sheet is used. However, the **seep bc (2)** sheet is used for rapid drawdown 
 analysis where a second seepage solution is used to calculate the pore pressures corresponding to the drawdown 
@@ -839,7 +996,7 @@ condition. It has the same layout as the main **seep bc** sheet:
 
 During seepage analysis, xslope:
 
-1. Builds a finite element mesh from the **profile** geometry
+1. Builds a finite element mesh from the **profile** or **polygon** geometry
 2. Applies specified head values at nodes on the specified head boundaries
 3. Integrates any specified flux over the boundary edges it covers, into consistent nodal inflows
 4. Applies exit face conditions where water exits
@@ -849,7 +1006,7 @@ During seepage analysis, xslope:
 For coupled seepage-LEM analysis, the computed pore pressures can be exported and later interpolated onto slice bases using the "seep" option in the **mat** worksheet.
 
 See the [Seepage Analysis](../seep/overview.md) section for more details and the [samples](../seep/samples.md) 
-section for sample input files illustrating various boundary conditions
+section for sample input files illustrating various boundary conditions.
 
 ---
 
@@ -873,8 +1030,8 @@ increasing order, in the model's declared [time unit](#worksheet-main). Each rem
 `t1`…`t5`, but any short name works — in the image above two have been renamed `reservoir` and
 `rain`), and the cells beneath hold that series' values at the listed times. A
 [seep bc](#worksheet-seep-bc) value cell references a series by this name, and the referencing
-block's **type** decides whether the numbers are read as heads **[L]** or as fluxes **[L/t]** (matching
-the head/flux BC convention above) — so one series can drive several boundaries.
+table's **type** decides whether the numbers are read as heads **[L]** or as fluxes **[L/t]** (matching
+the seep bc type convention above) — so one series can drive several boundaries.
 
 Each series is interpolated **linearly** between its values, and held constant before its first
 time and after its last. A **blank cell** inside a series means "no breakpoint here" — the series
@@ -885,28 +1042,31 @@ repeating a time on two consecutive rows with different values.
 
 **Run controls** (right side of the sheet):
 
-- **duration** — **[t]**: the total time to simulate. It may extend past the last time in the table; series
-  values are held constant beyond their last breakpoint.
-- **save_interval** — **[t]**: the spacing between saved output frames. Leave blank for an automatic default
-  (roughly 50 frames over the duration).
-- **save_times** — **[t]**: an optional list of extra individual times, entered down the column, at which a
-  frame is additionally saved — useful for capturing specific instants, such as the times at which
-  a published verification result reports its values.
-- **stage_1**, **stage_2** — **[t]**: optional times that couple a transient run to a
-  [rapid-drawdown](../lem/rapid.md#transient-solution) stability analysis — the two instants (for example the steady
-  full-reservoir state at `stage_1` and the drawn-down state at `stage_2`) whose pore pressures
-  supply the two stages of the drawdown calculation. Leave both blank when not doing rapid
-  drawdown; if you set one you must set the other, with `stage_1` earlier than `stage_2`.
-- **stability_time** — **[t]**: the optional instant that a single-time
-  [LEM or FEM stability analysis](../seep/transient.md#stability-time) with `u = seep` reads its
-  pore pressures from. Like the stage times it selects a frame out of the transient solution rather than
-  changing it, and the stepper is forced to land on it. **Leave it blank and a stability
-  run reads the last saved frame** — usually the drained end state. A run started from Studio can
-  name a different instant for that run alone; storing it here makes a scripted or headless
-  re-run read the same frame.
+<div class="cell-table" markdown>
+
+| Cell | Units | Description |
+| --- | --- | --- |
+| **duration** | [t] | The total time to simulate. It may extend past the last time in the table; series values are held constant beyond their last breakpoint |
+| **save_interval** | [t] | The spacing between saved output frames. Leave blank for an automatic default (roughly 50 frames over the duration) |
+| **stage_1**, **stage_2** | [t] | Optional times that couple a transient run to a rapid-drawdown stability analysis |
+| **stability_time** | [t] | The optional instant at which a single-time LEM or FEM stability analysis with `u = seep` reads its pore pressures |
+| **save_times** | [t] | An optional list of extra individual times, entered down the column, at which a frame is additionally saved — useful for capturing specific instants, such as the times at which a published verification result reports its values |
+
+</div>
+
+**stage_1, stage_2.** These are the two instants (for example the steady full-reservoir state at `stage_1` and the
+drawn-down state at `stage_2`) whose pore pressures supply the two stages of the
+[rapid-drawdown](../lem/rapid.md#transient-solution) calculation. Leave both blank when not doing rapid drawdown; if
+you set one you must set the other, with `stage_1` earlier than `stage_2`.
+
+**stability_time.** It serves a single-time [LEM or FEM stability analysis](../seep/transient.md#stability-time). Like
+the stage times, it picks a frame out of the transient solution without changing the solution, and the run takes a
+time step that ends exactly at it. **Leave it blank and a stability run reads the last saved frame**, usually the
+drained end state. A run started from Studio can name a different instant for that run alone; storing it here makes
+a script that reruns the model read the same frame.
 
 A tseep sheet requires the **Time** unit on the [main](#worksheet-main) sheet to be set, and every
-material to carry a specific storage `Ss` (with `Sy` as well on unconfined models) — see
+material to carry a specific storage `Ss` (with `Sy` as well wherever the water table can move through the material) — see
 [Worksheet: mat](#worksheet-mat). Any save time, stage time, or series breakpoint that falls beyond
 the run **duration** draws a load-time warning, since it would never be reached — and so does a
 **stability_time** beyond it.

@@ -242,9 +242,10 @@ def _check_seed_state(u, evp, groups, n_dof, what):
 #   vp_prep         the whole prepared model (assembly + factorization + the
 #                   geometry, pore-pressure and Gauss-point-group precompute)
 #   vp_joint        the per-iteration interface block: the relief's state read and
-#                   any refactorization it asks for, the joint sweep and the
-#                   active-set reading
+#                   any refactorization it asks for, the joint sweep, the
+#                   active-set reading and the tied ends
 #   vp_1d           the per-iteration 1D bar and pile beam body-load corrections
+#                   (the interface block between them is not in it)
 #   vp_oob          the per-iteration Dawson out-of-balance reading, history copy
 #                   included
 #   vp_conv         the per-iteration convergence tests: the CHECON norms, the
@@ -8578,6 +8579,21 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
     has_pile_elements = n_pile_elements > 0
     pile_elem_mask = fem_data.get("pile_elem_mask", np.zeros(n_1d_elements, dtype=bool))
 
+    # The 1D elements the bar loop visits: all but the piles (they have their own
+    # loop) and those with zero stiffness (a joint line's carrier), which add
+    # nothing. For k = 0, T = k*delta is +-0 (NaN on a non-finite delta). With
+    # neither cap below zero that is never compression (T < 0) or yield
+    # (T > cap), and the correction T - T_true is +-0 or NaN, which the
+    # |correction| > 1e-30 test never applies. In the loop forces_1d is read only
+    # by the softening test (demand > t_allow + 1e-9), which none of +-0, NaN or
+    # the 0.0 left in place can pass, and Step 10b rewrites every element's force.
+    if has_1d_elements:
+        _bar_inert = ((np.asarray(k_by_1d_elem, dtype=float) == 0.0)
+                      & ~(np.asarray(t_allow_by_1d_elem, dtype=float) < 0.0)
+                      & ~(np.asarray(t_res_by_1d_elem, dtype=float) < 0.0))
+        bar_loop_elems = [int(e) for e in np.flatnonzero(
+            ~np.asarray(pile_elem_mask, dtype=bool) & ~_bar_inert)]
+
     if has_pile_elements:
         cos_theta_pile = fem_data["cos_theta_pile"]
         sin_theta_pile = fem_data["sin_theta_pile"]
@@ -9316,6 +9332,72 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
             if debug_level >= 1:
                 print(f"  Continuing the trial from iteration {iteration + 1:,} "
                       f"with Max iterations per trial {budget:,}")
+
+        # ---- Gauss-point groups held pure linear elastic: not swept ----
+        # Every point of such a group is masked out of the shear and tension yield
+        # tests, so the sweep never changes its evp, and its only output is the
+        # body-load term B^T (D4 evp) w, the same vector every sweep while evp
+        # keeps its bits. The term is added here, once, by the sweep's own code,
+        # into the copy of base_loads each sweep starts from:
+        #   - a held group ahead of every swept group: the sweep added its term
+        #     to base_loads first anyway, so this is the same arithmetic;
+        #   - a held group after a swept group, only if its evp is all zeros:
+        #     every entry of its term is then +-0, adding -0.0 changes nothing and
+        #     adding +0.0 only turns -0.0 into +0.0, and since every later write to
+        #     `loads` is an addition, (x + z) + c == (x + c) + z for such a z.
+        # An accelerated step, (evp - ref) * alpha + ref with ref == evp, keeps
+        # every bit except a -0.0, which becomes +0.0; the terms are then rebuilt.
+        # A non-finite alpha puts every group back into the sweep. Power-curve and
+        # Hoek-Brown groups re-linearize their envelope from the stress, and are
+        # always swept.
+        _vp_held, _swept_before = [], False
+        for grp in gp_groups:
+            _ok = bool(grp.get('has_elastic') and np.all(grp['elastic'])
+                       and 'pow_m' not in grp and 'hb_m' not in grp
+                       and np.all(np.isfinite(grp['evp']))
+                       and np.all(np.isfinite(grp['B']))
+                       and np.all(np.isfinite(grp['D4']))
+                       and np.all(np.isfinite(grp['w']))
+                       and (not _swept_before or not np.any(grp['evp'])))
+            _vp_held.append(_ok)
+            _swept_before = _swept_before or not _ok
+
+        def _vp_held_base():
+            """base_loads plus the held groups' terms, and whether a held evp has a -0.0."""
+            _b = base_loads.copy()
+            _negz = False
+            for grp, _held in zip(gp_groups, _vp_held):
+                if not _held:
+                    continue
+                _e = grp['evp']
+                _negz = _negz or bool(np.any((_e == 0.0) & np.signbit(_e)))
+                if _mc_kernel is not None and grp['_fast']:
+                    # The same call the sweep makes; evp goes in as a copy.
+                    _c_suc = grp.get('c_suc_r')
+                    _mc_kernel.mc_step6(
+                        u, _b,
+                        grp['_B_c'], grp['_D4_c'], grp['_w_c'], grp['_dof_intp'],
+                        grp['_dtr_c'], grp['c_r'],
+                        grp['_zeroG'] if _c_suc is None else _c_suc,
+                        grp['snph'], grp['csph'], grp['_tcap_c'],
+                        grp['u_gp'], grp['_elastic_u8'], _e.copy(),
+                        dt, 1 if grp['has_cap'] else 0,
+                        1 if grp.get('has_elastic') else 0,
+                        grp['_sig0_c'], 1 if sv0_gp is not None else 0)
+                else:
+                    # The sweep's own three statements (see the group loop).
+                    s4 = np.einsum('gij,gj->gi', grp['D4'], _e)
+                    contrib = (np.einsum('gij,gi->gj', grp['B'], s4[:, :3])
+                               * grp['w'][:, None])
+                    np.add.at(_b, grp['dof'].ravel(), contrib.ravel())
+            return _b, _negz
+
+        _vp_groups = gp_groups
+        _base_loads_vp = base_loads
+        _vp_negzero = False
+        if any(_vp_held):
+            _base_loads_vp, _vp_negzero = _vp_held_base()
+            _vp_groups = [g for g, h in zip(gp_groups, _vp_held) if not h]
         while True:
             iteration += 1
             # ---- the late finisher's relieved run (see JOINT_FINISHER_ON) ----
@@ -9528,13 +9610,15 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
                 if _acc_ref_dil is not None:
                     np.copyto(_acc_ref_dil, joint_dil)
 
-            # Build body load correction from accumulated viscoplastic strains
-            _tp = time.perf_counter() if _PROF_ON else None
-            loads = base_loads.copy()
+            # Build body load correction from accumulated viscoplastic strains.
+            # The held-elastic groups' constant terms are already in
+            # _base_loads_vp, and they are not swept (see _vp_groups).
+            _tp_const = time.perf_counter() if _PROF_ON else None
+            loads = _base_loads_vp.copy()
 
             n_yielding = 0
 
-            for grp in gp_groups:
+            for grp in _vp_groups:
                 if _mc_kernel is not None and grp['_fast']:
                     # Compiled Mohr-Coulomb Step-6 (opt-in). Mutates grp['evp'] and
                     # scatters the body-load correction into loads; returns this
@@ -9750,17 +9834,17 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
                 np.add.at(loads, dofg.ravel(), contrib.ravel())
 
             if _PROF_ON:
-                _prof_add("vp_const", _tp)
+                _prof_add("vp_const", _tp_const)
 
             # ---- 1D Truss element body-force corrections ----
-            _tp = time.perf_counter() if _PROF_ON else None
+            _tp_1d = time.perf_counter() if _PROF_ON else None
             if has_1d_elements:
                 n_1d_compression = 0
                 n_1d_exceeded = 0
 
-                for elem_idx_1d in range(n_1d_elements):
-                    if pile_elem_mask[elem_idx_1d]:
-                        continue  # pile elements handled separately below
+                # Piles and zero-stiffness elements are not in the list (see
+                # bar_loop_elems).
+                for elem_idx_1d in bar_loop_elems:
                     dof_idx = dof_indices_1d[elem_idx_1d][:n_dof_1d[elem_idx_1d]]
                     k = k_by_1d_elem[elem_idx_1d]
                     cos_t = cos_theta_1d[elem_idx_1d]
@@ -9845,6 +9929,8 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
                     print(f"    1D elements: {n_1d_compression} in compression, "
                           f"{n_1d_exceeded} exceeded capacity, "
                           f"{np.sum(failed_1d)} total failed")
+            if _PROF_ON:
+                _prof_add("vp_1d", _tp_1d)
 
             # ---- Interface (joint) element body-force corrections ----
             # Joint slip is a plastic increment like a soil Gauss point's: the
@@ -9856,7 +9942,7 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
             # its whole traction vector, which is the initial-strain form of
             # taking both its stiffnesses to zero.
             if has_joints:
-                _tp = time.perf_counter() if _PROF_ON else None
+                _tp_joint = time.perf_counter() if _PROF_ON else None
                 # The relief, BEFORE the sweep and on THIS sweep's interface
                 # state. Two things force both of those. The correction the sweep
                 # adds has to be measured against the stiffness the matrix the
@@ -9994,14 +10080,16 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
                 joint_code_prev = _jcode
                 if _cyc is not None:
                     _cyc.step(_jcode, u)
-                if _PROF_ON:
-                    _prof_add("vp_joint", _tp)
                 if tie_data is not None:
                     tie_forces, n_tie_cap = tie_vp_sweep(tie_data, u, loads)
+                if _PROF_ON:
+                    _prof_add("vp_joint", _tp_joint)
                 if debug_level >= 2 and (iteration % 10 == 0 or iteration < 5):
                     print(f"    Joint pairs slipping or open: {n_joint_active}")
 
             # ---- Pile beam element force computation and capacity checks ----
+            # Timed into vp_1d with the bar loop; n=0 keeps one count per sweep.
+            _tp_pile = time.perf_counter() if _PROF_ON else None
             if has_pile_elements:
                 n_pile_yielded_V = 0
                 n_pile_yielded_M = 0
@@ -10056,10 +10144,10 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
                         print(f"    Pile elements: {n_pile_yielded_V} V-yielded, {n_pile_yielded_M} M-yielded")
 
             if _PROF_ON:
-                _prof_add("vp_1d", _tp)
+                _prof_add("vp_1d", _tp_pile, n=0)
 
             # ---- Out-of-balance force, per node (Dawson, Roth & Drescher 1999) ----
-            _tp = time.perf_counter() if _PROF_ON else None
+            _tp_oob = time.perf_counter() if _PROF_ON else None
             #
             # This is an initial-stress viscoplastic scheme, so the solve below
             # enforces
@@ -10145,7 +10233,7 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
             _oob_for_max = oob_node if _deep_free_mask is None else oob_node[_deep_free_mask]
             unbalanced_force_ratio = float(np.max(_oob_for_max)) if _oob_for_max.size else 0.0
             if _PROF_ON:
-                _prof_add("vp_oob", _tp)
+                _prof_add("vp_oob", _tp_oob)
             if debug_level >= 3:
                 n_hot = int(np.count_nonzero(oob_node > force_tol))
                 print(f"    OOB dist: max={unbalanced_force_ratio:.2e} "
@@ -10181,10 +10269,10 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
 
             # Solve K * u_new = loads
             loads_free = loads[free_dofs]
-            _tp = time.perf_counter() if _PROF_ON else None
+            _tp_solve = time.perf_counter() if _PROF_ON else None
             u_free_new = K_factor.solve(loads_free)
             if _PROF_ON:
-                _prof_add("vp_trisolve", _tp)
+                _prof_add("vp_trisolve", _tp_solve)
 
             # The relieved step, bounded. A relieved matrix is nearly singular in
             # the sliding block's own mode — that is the whole point of it — so
@@ -10295,6 +10383,15 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
                         _e -= _buf
                         _e *= _alpha
                         _e += _buf
+                    if _vp_groups is not gp_groups:
+                        if not np.isfinite(_alpha):
+                            # A NaN multiplier has changed the held evp: every
+                            # group is swept again from the next sweep.
+                            _vp_groups = gp_groups
+                            _base_loads_vp = base_loads
+                        elif _vp_negzero:
+                            # The step turned a held -0.0 into +0.0.
+                            _base_loads_vp, _vp_negzero = _vp_held_base()
                     if _acc_ref_slip is not None:
                         joint_slip -= _acc_ref_slip
                         joint_slip *= _alpha
@@ -16010,6 +16107,250 @@ def _compose_ssr_zone_masks(fem_data, zones):
     return exclusion_mask, elastic_mask
 
 
+def _ssr_band_findings(fem_data, zones, reduce_mask, elastic_mask):
+    """Where the mesh cannot carry a slip surface through the band an SSR area leaves.
+
+    An 'ssr elastic' zone takes part of the model out of the mechanism: its elements
+    cannot yield, so they move as stiff bodies and every plastic strain has to form in
+    the reduced elements between them. Where an area leaves the sliding mass outside
+    it (a search area drawn as a corridor along the slip surface, or below a specified
+    circle), the mechanism needs a band of reduced elements that separates that
+    floating body from the ground and the fixed base, from one end of the slip to the
+    other. Membership is by element centroid and the mesh does not follow the zone
+    (as in RS2, whose decks assign by centroid on a mesh that does not follow it
+    either), so the band the mesh delivers can be thinner than the area drawn. Two
+    ways it fails, both measured here:
+
+    * ``thin``: a reduced element whose corner nodes ALL belong to elements that
+      cannot yield, or to the fixed base, and to two different bodies -- the floating
+      block on one side and the ground on the other. The band is one element thick
+      there, with no node of its own between the two bodies, and a slip surface
+      cannot shear through it freely (RS2-P4-VP69 at 8 ft: 28 such elements along
+      the corridor's narrow toe side, and a factor of 3.01 against 1.94 at 4 ft,
+      where there are none).
+    * ``pinned``: an elastic element of a floating body that shares a node with the
+      fixed base, or with the elastic ground. The block that has to slide is fastened
+      to what it slides on (RS2-P4-VP68 at 2.0 ft: two block elements reach the base
+      under the circle's lowest point, and no failure is found up to F = 6.4).
+
+    The bodies are taken from the zone geometry, not from the mesh: the domain minus
+    the reduced region, cut into its pieces. A piece that reaches a restrained
+    boundary (the fixed base or a side roller) is ground; the others float. Measuring
+    the mesh against the geometry it was meant to resolve is what lets a block that
+    the mesh happens to pin to the base be told from ground that rests on it.
+
+    Returns a list of ``{'kind', 'x', 'width', 'base', 'n'}`` dicts, one per
+    stretch: ``x`` the (x_min, x_max) of the elements involved, ``width`` the reduced
+    band's narrowest width there in the continuum (None where it cannot be
+    measured), ``base`` True where the stretch is against the fixed base rather than
+    elastic ground, ``n`` its element count. ``[]`` when nothing is wrong or there is
+    nothing to measure. Geometry only, no solve.
+    """
+    nodes = np.asarray(fem_data["nodes"], dtype=float)
+    elements = np.asarray(fem_data["elements"])
+    etypes = np.asarray(fem_data["element_types"])
+    n_el = len(elements)
+    if n_el == 0 or not zones:
+        return []
+    reduce_mask = np.asarray(reduce_mask, dtype=bool)
+    elastic_mask = np.asarray(elastic_mask, dtype=bool)
+    tri = np.isin(etypes, (3, 6))
+    quad = np.isin(etypes, (4, 8, 9))
+    solid = tri | quad
+    corners = np.full((n_el, 4), -1, dtype=np.int64)
+    corners[tri, :3] = elements[tri, :3]
+    corners[quad, :4] = elements[quad, :4]
+    valid = corners >= 0
+
+    polys = np.empty(n_el, dtype=object)
+    if tri.any():
+        polys[tri] = shapely.polygons(nodes[corners[tri, :3]])
+    if quad.any():
+        polys[quad] = shapely.polygons(nodes[corners[quad, :4]])
+    domain = shapely.union_all(polys[solid])
+    if domain.is_empty or domain.area <= 0:
+        return []
+    span = max(float(np.ptp(nodes[:, 0])), float(np.ptp(nodes[:, 1])), 1e-12)
+    tol = 1e-6 * span
+
+    # The reduced region and the bodies it separates, in the continuum.
+    reduce_u = _zone_union(zones, {"reduce"})
+    exclude_u = _zone_union(zones, {"hold", "hold_elastic"})
+    region = domain if reduce_u is None else reduce_u.intersection(domain)
+    if exclude_u is not None:
+        region = region.difference(exclude_u)
+    rest = domain.difference(region)
+    pieces = [rest] if rest.geom_type == "Polygon" else list(getattr(rest, "geoms", []))
+    parts = [p for p in pieces
+             if p.geom_type == "Polygon" and p.area > 1e-6 * domain.area]
+    if not parts:
+        return []
+
+    # Restrained boundary: mesh boundary edges whose two corner nodes are fixed or on
+    # a roller. A piece of the continuum that reaches it is ground.
+    fixed = fem_data.get("fixed_nodes")
+    if fixed is None:
+        fixed = np.where(np.asarray(fem_data.get("bc_type", []), dtype=int) == 1)[0]
+    fixed = np.asarray(sorted(fixed), dtype=np.int64)
+    restrained = np.zeros(len(nodes), dtype=bool)
+    restrained[fixed] = True
+    for key in ("roller_x_nodes", "roller_y_nodes"):
+        idx = np.asarray(sorted(fem_data.get(key) or []), dtype=np.int64)
+        restrained[idx] = True
+    nxt = np.where(tri[:, None], np.array([[1, 2, 0, 0]]), np.array([[1, 2, 3, 0]]))
+    a = corners[solid][:, :4]
+    b = np.take_along_axis(corners, nxt, axis=1)[solid]
+    keep = (a >= 0) & (b >= 0) & (a != b)
+    pairs = np.sort(np.stack([a[keep], b[keep]], axis=1), axis=1)
+    uniq, counts = np.unique(pairs, axis=0, return_counts=True)
+    bnd = uniq[(counts == 1) & restrained[uniq[:, 0]] & restrained[uniq[:, 1]]]
+    if len(bnd) == 0:
+        return []
+    support = shapely.multilinestrings(nodes[bnd])
+    anchored = [p.distance(support) <= tol for p in parts]
+    floating = [k for k in range(len(parts)) if not anchored[k]]
+    if not floating:
+        return []                       # nothing floats: no block for a band to free
+
+    # Which body each element that cannot yield belongs to, as a bit: 0 the fixed
+    # base, 1 elastic ground, 2.. a floating piece, 62 elastic soil inside the
+    # reduced region (an elastic material drawn there).
+    pts = nodes[np.where(valid, corners, 0)]
+    cen = (np.where(valid[..., None], pts, 0.0).sum(axis=1)
+           / np.maximum(valid.sum(axis=1), 1)[:, None])
+    stiff = elastic_mask & solid
+    body = np.full(n_el, -1, dtype=np.int64)
+    for k, part in enumerate(parts):
+        inside = np.asarray(shapely.contains_xy(part, cen[:, 0], cen[:, 1]), dtype=bool)
+        sel = stiff & inside & (body < 0)
+        body[sel] = 1 if anchored[k] else 2 + min(floating.index(k), 59)
+    body[stiff & (body < 0)] = 62
+    node_bits = np.zeros(len(nodes), dtype=np.int64)
+    ie = np.where(stiff)[0]
+    c = corners[ie]
+    m = c >= 0
+    np.bitwise_or.at(node_bits, c[m],
+                     np.left_shift(np.int64(1), np.repeat(body[ie], m.sum(axis=1))))
+    node_bits[fixed] |= 1
+    GROUND = np.int64(0b11)
+
+    def _n_sides(bits):
+        n = (bits & GROUND != 0).astype(int)
+        for bit in range(2, 63):
+            n += (bits >> bit) & 1
+        return n
+
+    cb = np.where(valid, node_bits[np.where(valid, corners, 0)], 0)
+    all_pinned = np.all((cb != 0) | ~valid, axis=1)
+    orb = np.bitwise_or.reduce(cb, axis=1)
+    thin = reduce_mask & ~elastic_mask & solid & all_pinned & (_n_sides(orb) >= 2)
+
+    is_float = stiff & (body >= 2) & (body < 62)
+    pinned = is_float & ((orb & GROUND) != 0)
+    pinned_base = is_float & ((orb & 1) != 0)
+
+    areas = shapely.area(polys[solid]).astype(float)
+    h = float(np.median(np.sqrt(areas[areas > 0]))) if (areas > 0).any() else 0.0
+    xmin = np.where(valid, pts[..., 0], np.inf).min(axis=1)
+    xmax = np.where(valid, pts[..., 0], -np.inf).max(axis=1)
+    ground_geom = unary_union([parts[k] for k in range(len(parts)) if anchored[k]]
+                              + [support])
+    float_geom = unary_union([parts[k] for k in floating])
+
+    def _stretches(sel):
+        idx = np.where(sel)[0]
+        if len(idx) == 0:
+            return []
+        idx = idx[np.argsort(cen[idx, 0])]
+        runs, cur = [], [idx[0]]
+        for i in idx[1:]:
+            if cen[i, 0] - cen[cur[-1], 0] > 3.0 * h:
+                runs.append(cur)
+                cur = []
+            cur.append(i)
+        runs.append(cur)
+        return [np.asarray(r) for r in runs]
+
+    out = []
+    for run in _stretches(thin):
+        p = shapely.points(cen[run])
+        both = (orb[run] & GROUND != 0) & (_n_sides(orb[run] & ~GROUND) >= 1)
+        width = (float(np.min(shapely.distance(p[both], float_geom)
+                              + shapely.distance(p[both], ground_geom)))
+                 if both.any() else None)
+        out.append({"kind": "thin", "x": (float(xmin[run].min()), float(xmax[run].max())),
+                    "width": width, "base": bool(np.any(orb[run] & 1)), "n": len(run)})
+    for run in _stretches(pinned):
+        parts_hit = sorted({int(b) - 2 for b in body[run]})
+        width = min(float(parts[floating[j]].distance(ground_geom)) for j in parts_hit)
+        out.append({"kind": "pinned", "x": (float(xmin[run].min()), float(xmax[run].max())),
+                    "width": width, "base": bool(pinned_base[run].any()), "n": len(run)})
+    return out
+
+
+def _ssr_band_warnings(findings, has_search_area, unit=""):
+    """The warning for :func:`_ssr_band_findings`, in plain words: ``[]`` when there
+    is nothing to say, else one message naming every stretch."""
+    if not findings:
+        return []
+
+    def _num(v, sig):
+        return f"{v:.0f}" if abs(v) >= 10 ** sig else f"{v:.{sig}g}"
+
+    u = f" {unit}" if unit else ""
+    spans = sorted(f["x"] for f in findings)
+    merged = [list(spans[0])]
+    for a, b in spans[1:]:
+        if a <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+    if len(merged) <= 3:
+        where = " and ".join(f"from x = {_num(a, 3)} to {_num(b, 3)}{u}"
+                             for a, b in merged)
+    else:
+        where = (f"in {len(merged)} places between x = {_num(merged[0][0], 3)} and "
+                 f"{_num(merged[-1][1], 3)}{u}")
+
+    widths = [f["width"] for f in findings if f.get("width")]
+    w = min(widths) if widths else None
+    size = None
+    if w:
+        # A quarter of the narrowest width, rounded DOWN to two significant
+        # figures: the element size that puts four elements across it. Two across
+        # still reads high (RS2-64's search corridors 9-11%, VP69 2.6%); about
+        # four comes within a few percent of the finest mesh.
+        mag = 10.0 ** (np.floor(np.log10(w / 4.0)) - 1)
+        size = float(np.floor(w / 4.0 / mag) * mag)
+    across = f"At its narrowest it is about {_num(w, 2)}{u} across" if w else "It is"
+
+    thin = any(f["kind"] == "thin" for f in findings)
+    pinned = [f for f in findings if f["kind"] == "pinned"]
+    onto = ("the fixed base of the model" if any(f["base"] for f in pinned)
+            else "the elastic ground")
+    if thin and pinned:
+        state = (f"{across}, only one element thick, and in places the elastic soil "
+                 f"that has to slide is fastened to {onto}")
+    elif thin:
+        state = f"{across}, only one element thick"
+    else:
+        state = (f"{across}, less than one element, so in places the elastic soil "
+                 f"that has to slide is fastened to {onto}")
+    of = f" of {_num(size, 2)}{u} or less" if size else ""
+    if has_search_area:
+        area = "SSR search area"
+        fix = f"give the 'ssr reduce' polygon a Size{of} on the polygon sheet"
+    else:
+        area = "soil left free around the 'ssr elastic' zones"
+        fix = f"draw a 'refine' polygon over that stretch with a Size{of}"
+    return [
+        f"The {area} is too thin for this mesh {where}. {state}. The soil on "
+        f"either side cannot yield, so it holds those elements, and the factor of "
+        f"safety comes out too high, or no failure is found. Use elements small "
+        f"enough that at least four span the area: {fix}, or use a smaller element "
+        f"size when you build the mesh in Studio."]
+
+
 def _capture_publishable(solution):
     """Whether a captured at-failure field may be drawn as the failure state.
 
@@ -16261,9 +16602,10 @@ def solve_ssrm(fem_data, F_min=1.0, F_max=2.0, tolerance=0.01, debug_level=0, fo
             Default None = every zone reduced (today's behavior, bit-identical).
         ssr_zone (list of (x, y) or None): An "SSR Search Area" polygon — strength
             reduction is applied ONLY to elements whose centroid lies INSIDE this
-            polygon; everything outside keeps full strength (F = 1). This is RS2's
-            SSR-Search-Area constraint, whose native models store it as an exact
-            vertex polygon; it confines the strength-reduction mechanism to a chosen
+            polygon; everything outside keeps full strength (F = 1) and can still
+            yield. It mirrors RS2's SSR Search Area, whose native models store it as an
+            exact vertex polygon, except that RS2 makes the elements outside elastic
+            (a file's 'ssr elastic' zone does that here); it confines the strength-reduction mechanism to a chosen
             region (e.g. a band around a proposed slip surface, or one local-minimum
             face) instead of searching the whole domain. Given as a vertex list
             [(x1, y1), (x2, y2), ...] in the model's coordinate system (a closing
@@ -16636,6 +16978,18 @@ def solve_ssrm(fem_data, F_min=1.0, F_max=2.0, tolerance=0.01, debug_level=0, fo
     if _zone_elastic_mask is not None:
         elastic_mask = (_zone_elastic_mask if elastic_mask is None
                         else (np.asarray(elastic_mask, dtype=bool) | _zone_elastic_mask))
+
+    # Can the mesh carry a slip surface through the band the zones leave? Measured
+    # once per run, before the first trial (geometry only; a continuation was
+    # measured when its run began); see _ssr_band_findings.
+    if _zone_elastic_mask is not None and _resume_ctx is None:
+        _reduced = (np.ones(len(elastic_mask), dtype=bool) if ssr_exclude_mask is None
+                    else ~np.asarray(ssr_exclude_mask, dtype=bool))
+        for _msg in _ssr_band_warnings(
+                _ssr_band_findings(fem_data, _file_zones, _reduced, elastic_mask),
+                any(str(z.get("kind", "")).strip() == "reduce" for z in _file_zones),
+                _ssrm_length_unit(fem_data)):
+            warnings.warn(_msg)
 
     # Warn about volumetric locking with low-order elements
     element_types = fem_data['element_types']
@@ -18658,10 +19012,9 @@ def _check_piezo_extent(xq, px, py, what, ids=None):
     below a water table over-predicts the factor of safety, so it is raised here
     instead, naming the offending point and the extent it fell out of.
 
-    A line that legitimately stops short of the domain (an upstream pool with no
-    downstream pond) is fine as long as nothing samples it beyond its end. Where a
-    model really is dry past the line, say so explicitly -- carry the line on at an
-    elevation below the mesh -- rather than leaning on a silent default.
+    A line that stops short of the domain is fine as long as nothing samples it
+    beyond its end. A water table does not simply end, so the cure the message
+    points to is a line drawn across the section where the water actually lies.
 
     ``what`` names the sampling layer for the message (e.g. "mesh node").
     ``ids`` are the points' own numbers when ``xq`` is a subset (the nodes of the

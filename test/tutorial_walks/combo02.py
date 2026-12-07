@@ -106,12 +106,13 @@ def walk(w):
 
     def bc_set(s, heads, exit_pts):
         for _ in heads:
-            press(s, "Add head")
+            press(s, "Add boundary")
         for i, (val, pts) in enumerate(heads, 1):
             select_row(s.list, "Head %d" % i)
             set_field(s, "Head value (ft)", val)
             paste(editable(s), pts)
-        select_row(s.list, "Exit face")
+        press(s, "Add boundary")
+        set_field(s, "Type", "exit face")
         paste(editable(s), exit_pts)
 
     with w.step("The second boundary set"):
@@ -120,11 +121,11 @@ def walk(w):
               page_rows(p.table(r"\*Head 1 — the reservoir\*")))
         h2 = (p.number(r"\*Head 2 — the tailwater\*, at `(\d+)`", nth=0)[0],
               page_rows(p.table(r"\*Head 2 — the tailwater\*, at")))
-        ex = page_rows(p.table(r"\*Exit face\*, over the whole downstream slope, from"))
+        ex = page_rows(p.table(r"\*Exit face 1\*, over the whole downstream slope, from"))
         r1 = (p.number(r"\*Head 1 — the residual pool\*, at \*\*Head value \(ft\)\*\* `(\d+)`")[0],
               page_rows(p.table(r"\*Head 1 — the residual pool\*")))
         r2 = (h2[0], page_rows(p.table(r"\*Head 2 — the tailwater\*, at `\d+`, unchanged")))
-        ex2 = page_rows(p.table(r"\*Exit face\*, over the whole downstream slope, unchanged"))
+        ex2 = page_rows(p.table(r"\*Exit face 1\*, over the whole downstream slope, unchanged"))
 
         def act(dlg):
             bc_set(seep_bc_set(dlg, 0), [h1, h2], ex)
@@ -189,13 +190,9 @@ def walk(w):
         def act(dlg):
             s2 = seep_bc_set(dlg, 1)
             s2.list.setCurrentRow(0)
-            n = p.count(r"click \*\*Remove head\*\* (\w+), which takes out both heads")
+            n = p.count(r"click \*\*Remove boundary\*\* (\w+) times, which takes out both heads and the exit face")
             for _ in range(n):
-                press(s2, "Remove head")
-            select_row(s2.list, "Exit face")
-            t = editable(s2)
-            t.table.selectAll()
-            press(s2, "Remove selected")
+                press(s2, "Remove boundary")
         st.edit("Seep BC", act)
         sb, sb2 = st.data["seepage_bc"], st.data.get("seepage_bc2") or {}
         w.require(not (sb2.get("specified_heads") or []) and not (sb2.get("exit_face") or []),

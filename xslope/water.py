@@ -422,10 +422,16 @@ def seep_bc_pool_runs(ground_surface, bc, slope_data=None, time=0.0):
     level, the water ends there too, at full depth. The inputs say nothing about
     water past a boundary's end. A block that touches the ground at a single point
     (a head boundary up a model side) covers no stretch and states no pool. Where
-    two blocks' stretches overlap, the higher level governs the overlap.
+    two blocks' stretches overlap, the higher level governs the overlap. Where one
+    block's stretch ends at the vertex another's starts from (a river drawn as one
+    block along the floodplain and another up the slope), the water runs on from
+    the one to the other: at one level the two are one pool, and at two levels the
+    hand-off is not a place where the water stops.
 
-    Returns ``[{"level", "label", "ground", "cut"}, ...]`` -- each run's level, the
-    block that states it, the ground under the water in order along the ground line
+    Returns ``[{"level", "label", "labels", "ground", "cut"}, ...]`` -- each run's
+    level, the block that states it (``labels``: the blocks in order along the
+    ground, more than one where touching blocks at one level make one pool, and
+    ``label`` naming them all), the ground under the water in order along the ground line
     (from where the water starts to where it ends, shorelines included), and
     ``cut``, the ends ("start", "end") where the water stops at full depth with the
     ground beyond still under its level (deeper there than
@@ -458,6 +464,15 @@ def seep_bc_pool_runs(ground_surface, bc, slope_data=None, time=0.0):
     for m in sorted(marks):
         if not samples or m - samples[-1] > tol:
             samples.append(m)
+    # A probe inside each interval between samples. Without one, a block whose
+    # stretch is a single straight piece of ground, from a vertex it shares with
+    # another block to its shoreline, has no sample strictly under its water -- the
+    # shared vertex goes to the other block -- and its pool is lost (the slope half
+    # of a river drawn as two blocks). A probe only decides which pool, if any,
+    # holds its interval; it is never part of a run's ground.
+    steps = [(m, False) for m in samples]
+    steps += [(0.5 * (a + b), True) for a, b in zip(samples, samples[1:])]
+    steps.sort()
     ys = [y for _x, y in ground]
     dtol = 1e-9 * max(1.0, max(ys) - min(ys))
 
@@ -466,7 +481,7 @@ def seep_bc_pool_runs(ground_surface, bc, slope_data=None, time=0.0):
         return s0 - tol <= m <= s1 + tol
 
     runs, cur, prev = [], None, None
-    for m in samples:
+    for m, probe in steps:
         pt = line.interpolate(m)
         x, y = float(pt.x), float(pt.y)
         over = [k for k in range(len(pools)) if covers(k, m)]
@@ -475,7 +490,8 @@ def seep_bc_pool_runs(ground_surface, bc, slope_data=None, time=0.0):
         if cur is not None and (not wet or k != cur["pool"]):
             # Closing: the run keeps this point too when it is still the run's own
             # ground -- a shoreline, or a stretch handed over to a higher pool.
-            if covers(cur["pool"], m) and pools[cur["pool"]][0] - y >= -dtol:
+            if (not probe and covers(cur["pool"], m)
+                    and pools[cur["pool"]][0] - y >= -dtol):
                 cur["ground"].append((x, y))
             runs.append(cur)
             cur = None
@@ -484,31 +500,59 @@ def seep_bc_pool_runs(ground_surface, bc, slope_data=None, time=0.0):
             if (prev is not None and covers(k, prev[0])
                     and pools[k][0] - prev[2] >= -dtol):
                 cur["ground"].append((prev[1], prev[2]))
-        if wet:
+        if wet and not probe:
             cur["ground"].append((x, y))
-        prev = (m, x, y)
+        if not probe:
+            prev = (m, x, y)
     if cur is not None:
         runs.append(cur)
+
+    # Runs that touch: the water runs on from one to the next. At one level they
+    # are one pool, joined; at two, each keeps its own level.
+    joined = []
+    for run in runs:
+        level, label, _stretch = pools[run["pool"]]
+        pts = run["ground"]
+        if len(pts) < 2:
+            continue
+        if joined:
+            last = joined[-1]
+            gap = math.hypot(pts[0][0] - last["ground"][-1][0],
+                             pts[0][1] - last["ground"][-1][1])
+            if gap <= tol and abs(level - last["level"]) <= dtol:
+                last["ground"].extend(pts[1:])
+                last["labels"].append(label)
+                continue
+        joined.append({"level": level, "labels": [label], "ground": list(pts)})
+
+    def touches(i, end):
+        """Whether the neighbouring run takes the water on from this end."""
+        j = i - 1 if end == "start" else i + 1
+        if not 0 <= j < len(joined):
+            return False
+        a = joined[i]["ground"][0 if end == "start" else -1]
+        b = joined[j]["ground"][-1 if end == "start" else 0]
+        return math.hypot(a[0] - b[0], a[1] - b[1]) <= tol
 
     # A cut end is water standing at a real depth where its boundary ends; a few
     # hundredths left by a vertex transcribed just short of the shoreline is the
     # coordinates' precision, judged by the same fence the load derivation uses.
     fence = POOL_MIN_DEPTH_FRAC * (max(ys) - min(ys))
     out = []
-    for run in runs:
-        level, label, _stretch = pools[run["pool"]]
-        pts = run["ground"]
-        if len(pts) < 2:
-            continue
+    for i, run in enumerate(joined):
+        level, pts = run["level"], run["ground"]
         cut = []
         for name, (x, y), outward in (("start", pts[0], -1), ("end", pts[-1], 1)):
+            if touches(i, name):
+                continue
             m = line.project(Point(x, y))
             past = m + outward * max(tol, 1e-6 * arc[-1])
             if level - y > fence and 0.0 < past < arc[-1]:
                 beyond = line.interpolate(past)
                 if level - float(beyond.y) > dtol:
                     cut.append(name)
-        out.append({"level": level, "label": label, "ground": pts, "cut": cut})
+        out.append({"level": level, "label": " and ".join(run["labels"]),
+                    "labels": run["labels"], "ground": pts, "cut": cut})
     return out
 
 
@@ -691,7 +735,9 @@ def _cut_notes(runs):
     for run in runs:
         for end in run["cut"]:
             x, y = run["ground"][0 if end == "start" else -1]
-            out.append(f"{run['label']} ends at x = {x:.6g} with the ground beyond "
+            labels = run.get("labels") or [run["label"]]
+            label = labels[0 if end == "start" else -1]
+            out.append(f"{label} ends at x = {x:.6g} with the ground beyond "
                        f"still below its level, so its water stops there, "
                        f"{run['level'] - y:.4g} deep")
     return out

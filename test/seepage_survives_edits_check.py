@@ -15,6 +15,12 @@ edge, or the removal of one that did, changes the zones and drops it. Each case 
 held to an independent build: the mesh built after the edit is node for node the
 kept one, or it is not.
 
+A head given as ONE point inside a zone (a toe drain, a well point) is the other
+way: it is no zone vertex, so the mesher embeds it in its zone as a node of its own
+(``embed_points``), and the signature reads those too. Adding, moving or removing
+the point drops the mesh; a new head value, or a point on a vertex the zones
+already have, keeps it (868a).
+
 **The seepage solutions.** Each steady boundary set's solution and the transient
 march record what they were solved from — the mesh object and every model input
 the solve reads (``MainWindow.seepage_inputs``: each material's conductivities and
@@ -196,6 +202,101 @@ def test_mesh_dropped_for_a_new_point(mw, tmp):
     _edit(mw, "seep_bc", lambda sd: _set_bc(sd, sd["seepage_bc"], empty))
     out += _fail(mw.doc.slope_data.get("mesh") is None,
                  "COMBO-2: clearing set 2 kept a mesh with its pinned node")
+    return out
+
+
+#: A head given as one point in SEEP-2's downstream shell, 5 ft above the
+#: foundation (a toe drain): inside the zone, farther than the binding tolerance
+#: from every zone edge, so the mesher embeds it rather than inserting a vertex.
+ONE_POINT = (500.0, 105.0)
+#: Where the move leg puts it, and a point already on a zone vertex (the shell's
+#: downstream toe).
+ONE_POINT_MOVED = (490.0, 106.0)
+ON_VERTEX = (550.0, 100.0)
+
+
+def _one_point_head(sd, pt=ONE_POINT, head=105.0):
+    sd["seepage_bc"]["specified_heads"].append(
+        {"head": head, "kind": "head", "coords": [tuple(pt)]})
+
+
+def _node_gap(mesh, pt):
+    """Distance from ``pt`` to the mesh's nearest node."""
+    import numpy as np
+    nodes = np.asarray(mesh["nodes"], dtype=float)
+    return float(np.min(np.hypot(nodes[:, 0] - pt[0], nodes[:, 1] - pt[1])))
+
+
+def test_one_point_head(mw, tmp):
+    """A head given as one point inside a zone gets a mesh node of its own, so
+    adding, moving or removing it drops the mesh, and a new head value or a point on
+    an existing zone vertex keeps it. Each case is held to an independent build of
+    SEEP-2's Johnson dam, then driven through the real edit path."""
+    import numpy as np
+    from studio.main_window import MainWindow
+    from xslope.seep import BC_NODE_TOL_FRAC
+    out = []
+    sig = MainWindow.mesh_signature
+    path = _copy_model(STEADY, tmp)
+    base = _load(path)
+    added = copy.deepcopy(base)
+    _one_point_head(added)
+    moved = copy.deepcopy(base)
+    _one_point_head(moved, ONE_POINT_MOVED)
+    revalued = copy.deepcopy(added)
+    revalued["seepage_bc"]["specified_heads"][-1]["head"] = 103.0
+    on_vertex = copy.deepcopy(base)
+    _one_point_head(on_vertex, ON_VERTEX)
+    for what, a, b, stale in (("adding the point", base, added, True),
+                              ("moving it", added, moved, True),
+                              ("removing it", added, base, True),
+                              ("a new head value on it", added, revalued, False),
+                              ("a point on a zone vertex", base, on_vertex, False)):
+        if (sig(a) != sig(b)) != stale:
+            out.append(f"one-point head: {what} {'keeps' if stale else 'changes'} "
+                       f"the mesh signature")
+
+    # The truth the signature answers to: the mesh a build makes.
+    m_base = _build_mesh(base, COMBO02_MESH)
+    m_added = _build_mesh(added, COMBO02_MESH)
+    m_moved = _build_mesh(moved, COMBO02_MESH)
+    m_vertex = _build_mesh(on_vertex, COMBO02_MESH)
+    nodes = np.asarray(m_base["nodes"], dtype=float)
+    tol = BC_NODE_TOL_FRAC * max(np.ptp(nodes[:, 0]), np.ptp(nodes[:, 1]))
+    out += _fail(_node_gap(m_base, ONE_POINT) > tol
+                 and _node_gap(m_added, ONE_POINT) <= tol,
+                 f"the mesh built with the one-point head no longer has a node at "
+                 f"{ONE_POINT} that the mesh built without it lacks; this leg needs "
+                 f"a point the mesher embeds")
+    out += _fail(_node_gap(m_moved, ONE_POINT_MOVED) <= tol
+                 and _node_gap(m_moved, ONE_POINT) > tol,
+                 f"the mesh built with the point moved to {ONE_POINT_MOVED} does not "
+                 f"have its node there and not at {ONE_POINT}")
+    out += _fail(_same_mesh(m_base, m_vertex),
+                 f"a one-point head on the zone vertex {ON_VERTEX} builds a different "
+                 f"mesh; the signature would be keeping a mesh that does not hold")
+
+    # The real edit path: each edit from a mesh the model holds.
+    mw.doc._dirty = False
+    _quiet(mw.open_path, path)
+    out += _fail(mw.doc.slope_data.get("mesh") is not None,
+                 "SEEP-2 opened without its saved mesh; the add leg has nothing to drop")
+    _edit(mw, "seep_bc", _one_point_head)
+    out += _fail(mw.doc.slope_data.get("mesh") is None,
+                 "adding a one-point head kept the mesh, which has no node there")
+    heads = lambda sd: sd["seepage_bc"]["specified_heads"]          # noqa: E731
+    for what, change, dropped in (
+            ("moving the one-point head",
+             lambda sd: heads(sd)[-1].update(coords=[ONE_POINT_MOVED]), True),
+            ("a new value on the one-point head",
+             lambda sd: heads(sd)[-1].update(head=103.0), False),
+            ("removing the one-point head", lambda sd: heads(sd).pop(), True)):
+        mesh = _build_mesh(mw.doc.slope_data, COMBO02_MESH)
+        mw.doc.slope_data["mesh"] = mesh
+        mw.doc.results["mesh"] = mesh
+        _edit(mw, "seep_bc", change)
+        if (mw.doc.slope_data.get("mesh") is None) != dropped:
+            out.append(f"{what} {'kept' if dropped else 'dropped'} the mesh")
     return out
 
 
@@ -606,6 +707,7 @@ def test_kept_steady_field_restored(mw, tmp):
 CHECKS = [
     ("blocks on existing vertices keep the mesh", test_mesh_kept_for_blocks_on_its_vertices),
     ("a newly pinned point drops the mesh", test_mesh_dropped_for_a_new_point),
+    ("a one-point head drops the mesh when it moves", test_one_point_head),
     ("a transient solution survives what it does not read",
      test_transient_solution),
     ("a steady solution survives what it does not read", test_steady_solution),

@@ -82,7 +82,9 @@ Crossing-table captures (the LEM Solution view's reinforcement forces):
     pullout limits every crossing (the reference page's example).
 
 The remaining dialogs and dock panels — Build mesh, the steady Run Seepage dialog,
-the welcome window, the DXF import wizard, the Global parameters form, the two
+the welcome window, the DXF import wizard, the GeoStudio and Slide2 import pickers
+(which read the vendors' own example files from the local vendor archive and skip
+when it is absent), the Global parameters form, the two
 Assistant dialogs, the Inputs tree and the two Display panels — are captured the
 same way. The Display docks
 and the Inputs tree are grabbed off a real :class:`studio.main_window.MainWindow`
@@ -96,6 +98,7 @@ show anything about) whoever runs it, and it must never touch the real keychain.
 Run:  python tools/capture_studio_screenshots.py              # regenerate every PNG
       python tools/capture_studio_screenshots.py parametric   # the Parametric set only
       python tools/capture_studio_screenshots.py crossings    # the crossing tables only
+      python tools/capture_studio_screenshots.py imports      # the import pickers only
 
 Exits 0 with a note if PySide6 is not installed (engine-only install — no Studio
 layer to capture), mirroring the transient studio smoke test.
@@ -890,7 +893,11 @@ def capture_seep_bc_editor():
     """Seep BC editor on the earth dam's boundary set, with a demonstration
     infiltration flux added across the crest (the no-flow strip between the pool
     head and the exit face) and selected — so the shot shows the flux value field,
-    its points, and the preview's emphasis on the selected boundary."""
+    its points, and the preview's emphasis on the selected boundary. A second exit
+    face, a drain's outlet as a single point on the base at x = 80, is added too, so
+    the list shows Exit face 1 and Exit face 2 and the preview draws the point as a
+    dot. The shot shows the Type dropdown on the selected flux and the Add/Remove
+    boundary buttons (template v29, Norm 902)."""
     from xslope.fileio import load_slope_data
     from studio.editors import SeepBcEditor
 
@@ -900,6 +907,7 @@ def capture_seep_bc_editor():
     x1 = min(x for x, _ in bc["exit_face"])
     crest = [(x, y) for x, y in data["ground_surface"].coords if x0 <= x <= x1]
     bc["specified_fluxes"] = [{"flux": 1.5, "coords": crest}]
+    bc["exit_face"] = [[tuple(c) for c in bc["exit_face"]], [(80.0, 0.0)]]
     dlg = SeepBcEditor().build(data, None,
                                select=(0, len(bc["specified_heads"])))
     dlg.resize(1080, 560)
@@ -1633,6 +1641,63 @@ def capture_newmark_dialog():
 SEISMIC_SHOTS = (capture_run_lem_seismic, capture_newmark_dialog)
 
 
+# The two vendor import pickers. Both run on the vendors' own public example files,
+# which are theirs and are never committed here: they are read from the local
+# archive whose root is ``$XSLOPE_VENDOR_FILES`` (default
+# ``~/python_projects/vendor_files``), and each shot skips with a message when its
+# file is not there.
+VENDOR_FILES = os.environ.get(
+    "XSLOPE_VENDOR_FILES", os.path.expanduser("~/python_projects/vendor_files"))
+
+
+def _find_vendor(name):
+    """The first copy of ``name`` under the vendor archive, or None. Searched for
+    rather than spelled out, because the Slide2 tutorial zip unpacks into folders
+    named for its release."""
+    import glob
+
+    for depth in range(1, 7):
+        hits = glob.glob(os.path.join(VENDOR_FILES, *(["*"] * depth), name))
+        if hits:
+            return sorted(hits)[0]
+    return None
+
+
+def capture_gsz_import_dialog():
+    """File → Import GeoStudio's analysis picker, on Seequent's Zhu four-layer
+    slope: six SLOPE/W analyses over one geometry, one per method."""
+    from xslope.geostudio import read_gsz, list_analyses
+    from studio.dialogs import GszImportDialog
+
+    name = "Zhu - Four Layer Slope.gsz"
+    path = _find_vendor(name)
+    if path is None:
+        print(f"  skipped analysis_gsz_import_dialog.png: {name} is not in the "
+              f"vendor archive")
+        return None
+    dlg = GszImportDialog(list_analyses(_quiet(read_gsz, path)))
+    return _grab(dlg, "analysis_gsz_import_dialog.png")
+
+
+def capture_slide2_import_dialog():
+    """File → Import Slide2's scenario chooser, on Slide2's Tutorial 04 model: one
+    file holding two Slide2 models, so each row carries its model's name."""
+    from xslope.slide2 import read_slide2, list_scenarios
+    from studio.dialogs import Slide2ImportDialog
+
+    name = "Tutorial 04 Composite Surfaces.slmd"
+    path = _find_vendor(name)
+    if path is None:
+        print(f"  skipped analysis_slide2_import_dialog.png: {name} is not in the "
+              f"vendor archive")
+        return None
+    dlg = Slide2ImportDialog(list_scenarios(_quiet(read_slide2, path)))
+    return _grab(dlg, "analysis_slide2_import_dialog.png")
+
+
+IMPORT_SHOTS = (capture_gsz_import_dialog, capture_slide2_import_dialog)
+
+
 CROSSING_SHOTS = (capture_crossing_table, capture_lem8_crossings,
                   capture_crossings_pullout)
 
@@ -1659,6 +1724,13 @@ def _main():
         print("capture_studio_screenshots: regenerating the seismic images")
         for fn in SEISMIC_SHOTS:
             path = fn()             # None: a shot that needs a vendor file skipped
+            if path:
+                print(f"  wrote {os.path.relpath(path, REPO_ROOT)}")
+        return
+    if len(sys.argv) > 1 and sys.argv[1] == "imports":
+        print("capture_studio_screenshots: regenerating the import pickers")
+        for fn in IMPORT_SHOTS:
+            path = fn()             # None: the vendor file is not in the archive
             if path:
                 print(f"  wrote {os.path.relpath(path, REPO_ROOT)}")
         return
@@ -1698,7 +1770,7 @@ def _main():
                capture_assistant_settings, capture_assistant_confirm,
                capture_inputs_tree, capture_display_panel_seep,
                capture_display_dock_fem, capture_seep_data_view,
-               capture_seep_solution_view, capture_seep_flow_trace) + PARAMETRIC_SHOTS + CROSSING_SHOTS + SEISMIC_SHOTS:
+               capture_seep_solution_view, capture_seep_flow_trace) + PARAMETRIC_SHOTS + CROSSING_SHOTS + SEISMIC_SHOTS + IMPORT_SHOTS:
         path = fn()                 # None: a shot that needs a vendor file skipped
         if path:
             print(f"  wrote {os.path.relpath(path, REPO_ROOT)}")

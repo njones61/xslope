@@ -37,8 +37,15 @@ from xslope.geostudio import read_gsz, gsz_to_slope_data, export_gsz  # noqa: E4
 # Things GeoStudio writes that xslope deliberately does not, with the reason. Anything
 # NOT in here is reported as a finding -- silence has to be unreachable.
 _EXPECTED_ABSENT = {
-    # Solved results and the search that produced them: not part of the model.
-    "SlipSurface": "the search definition — no xslope equivalent",
+    # Solved results, and the parts of SLOPE/W's search XSLOPE does not hold. The
+    # export writes <SlipSurface> itself: the slice count, the direction of slip, and
+    # the model's surface (a fully specified slip surface or a single circle) or its
+    # search window (entry and exit ranges, a grid, radius lines, a minimum depth).
+    "Limit": "slip surface limits — the search window's entry and exit ranges are "
+             "written as SLOPE/W's entry and exit search instead",
+    "Block": "a block search — XSLOPE has none",
+    "EntryExit3D": "a 3D search",
+    "OptimizationSettings": "SLOPE/W's optimization — XSLOPE has none",
     "InitialInputInfo": "solver state",
     # We DO write this -- it is how an analysis names its pore-pressure source, and we
     # write Option PiezoSurface or, for a seepage field, 3DFunction + DataGGID. It stays
@@ -48,7 +55,8 @@ _EXPECTED_ABSENT = {
     "LambdaSettings": "solver setting",
     "Convergence": "solver setting",
     "UnderRelaxationCriteria": "solver setting (GeoStudio defaults it)",
-    "SampleSettings": "probabilistic sampling — not written",
+    "SampleSettings": "probabilistic sampling — written only for a model with "
+                      "standard deviations",
     "ParentID": "analysis inheritance — we write one analysis",
     # Pure presentation, which GeoStudio regenerates or defaults.
     "View": "display preferences",
@@ -74,6 +82,36 @@ _EXPECTED_ABSENT = {
     "ExcludeInitDeformation": "SIGMA/W",
     "Description": "analysis description",
 }
+
+
+# The tags that name a kind of thing (a method, a type, an option). A value of ours
+# that no GeoStudio file gives the tag passes both path checks and is still wrong --
+# <Type>Tieback</Type> or a Bishop model's <Method>Morgenstern-Price</Method> -- so
+# the values are compared too: every value we write must be one the vendor files use.
+VALUE_PATHS = (
+    "Analyses/Analysis/Method",
+    "Materials/Material/SlopeModel",
+    "Materials/Material/StressStrain/SlopeCohesionModel",
+    "Reinforcements/Reinforcement/Type",
+    "Reinforcements/Reinforcement/ForceDistribution",
+    "Reinforcements/Reinforcement/ShearOption",
+    "WaterItems/WaterItem/Entry/ResultInputInfo/Option",
+    "StabilityItems/StabilityItem/Entry/TensionCrack/TensionOption",
+    "StabilityItems/StabilityItem/Entry/SlipSurface/Option",
+    "StabilityItems/StabilityItem/Entry/SlipSurface/DirectionOfSlip",
+    "StabilityItems/StabilityItem/Entry/Surcharges/Surcharge/Direction",
+)
+
+
+def values_of(root):
+    """``{path: {value, ...}}`` for the tags in VALUE_PATHS."""
+    out = {}
+    for path in VALUE_PATHS:
+        for el in root.findall("./" + path):
+            v = (el.text or "").strip()
+            if v:
+                out.setdefault(path, set()).add(v)
+    return out
 
 
 def paths_of(root):
@@ -108,6 +146,8 @@ def main():
     lost_counts = collections.Counter()
     lost_where = collections.defaultdict(set)
     scored = 0
+    theirs_values, ours_values = collections.defaultdict(set), collections.defaultdict(set)
+    ours_where = collections.defaultdict(set)
 
     for src in files:
         try:
@@ -125,8 +165,15 @@ def main():
 
         out = os.path.join(args.folder, "_roundtrip_tmp.gsz")
         try:
-            export_gsz(slope_data, out, analysis_name="roundtrip", method="Spencer")
-            theirs, ours = paths_of(xml_of(src)), paths_of(xml_of(out))
+            export_gsz(slope_data, out, analysis_name="roundtrip")
+            their_root, our_root = xml_of(src), xml_of(out)
+            theirs, ours = paths_of(their_root), paths_of(our_root)
+            for path, vals in values_of(their_root).items():
+                theirs_values[path] |= vals
+            for path, vals in values_of(our_root).items():
+                ours_values[path] |= vals
+                for v in vals:
+                    ours_where[(path, v)].add(os.path.basename(src))
         except Exception as e:
             print(f"{os.path.basename(src):<48} export failed: {e}")
             continue
@@ -164,6 +211,15 @@ def main():
             print("   ", p)
     else:
         print("\nEverything lost is accounted for in _EXPECTED_ABSENT.")
+
+    odd = [(p, v) for p in VALUE_PATHS for v in sorted(ours_values[p] - theirs_values[p])]
+    if odd:
+        print(f"\n*** {len(odd)} VALUE(S) we write that no GeoStudio file here gives "
+              f"the tag: ***")
+        for p, v in odd:
+            print(f"    {p} = {v}   (from {', '.join(sorted(ours_where[(p, v)])[:3])})")
+    else:
+        print("\nEvery value we write in a kind-naming tag is one GeoStudio's files use.")
 
     if args.verbose:
         print("\nfull loss list (path: files):")

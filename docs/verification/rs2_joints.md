@@ -869,7 +869,7 @@ million iterations: the section had stopped moving, but three contacts kept open
 every eight iterations, so the forces never balanced exactly. Under the rule given in the
 [Methodology](#methodology), a trial in that state counts as standing. The trial at 2.551 was
 still moving at nearly the same rate after 225,000 iterations, so it fails. The search took nearly
-five hours. In the figure the failure surface runs through the block walls as a curved path rather
+four hours. In the figure the failure surface runs through the block walls as a curved path rather
 than along any single plane; the paper reports the same for its Voronoi example, where every
 failure mechanism it found had a curved overall shape.
 

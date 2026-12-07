@@ -315,7 +315,7 @@ Solution (critical surface and factor of safety):
 |:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | n/a\* | 1.829 | 1.754 | 2.076 | 2.026 | 1.813 | 1.808 |
 
-\* OMS is not reported for this problem. Its base normal force is the Fellenius value $W\cos\alpha + D\cos(\alpha-\beta) - u\,\Delta\ell$, which under a full reservoir goes negative on the deepest slices — a quarter of them on the surface it settles on here — so the shear resistance it computes there is meaningless and the factor of safety it reports (0.897) sits far below every other method's. See the [OMS method note](oms.md).
+\* OMS is not reported for this problem. Its base normal force is the Fellenius value $W\cos\alpha + D\cos(\alpha-\beta) - u\,\Delta\ell$, which under a full reservoir goes negative on the deepest slices — 42% of them on the surface the search settles on here — so the shear resistance it computes there is meaningless and the factor of safety it reports is essentially zero (0.00002). See the [OMS method note](oms.md).
 <!-- /fs-table -->
 
 <!-- test: file=files/xslope_earth_dam_up.xlsx, type=circular_search, num_slices=40, fs_bishop=1.829, fs_janbu=1.754, fs_corps=2.076, fs_lowe=2.026, fs_spencer=1.813, fs_mprice=1.808 -->
@@ -487,22 +487,22 @@ both by the friction-circle method, which XSLOPE does not implement.
 
 <!-- test: file=files/xslope_hassiotis.xlsx, type=circular_search, num_slices=50, fs_oms=1.056, fs_bishop=1.106, fs_janbu=1.106, fs_corps=1.168, fs_lowe=1.135, fs_spencer=1.105, fs_mprice=1.104, benchmark=LEM-HASSIOTIS -->
 
-#### Pile row 13.7 m from the toe (FS = 1.855)
+#### Pile row 13.7 m from the toe (FS = 1.857)
 
 ![hassiotis_p1_results.png](sample_images/hassiotis_p1_results.png){width=1000}
 
-Bishop's method gives 1.859 against 1.82 (Hassiotis et al., friction circle, +2.1%).
+Bishop's method gives 1.860 against 1.82 (Hassiotis et al., friction circle, +2.2%).
 The row raises the factor of safety by 68%.
 
 #### Pile row 23.1 m from the toe (FS = 1.281)
 
 ![hassiotis_p2_results.png](sample_images/hassiotis_p2_results.png){width=1000}
 
-Bishop's method gives 1.289 against 1.64 (Hassiotis et al., −21%). The row sits
+Bishop's method gives 1.276 against 1.64 (Hassiotis et al., −22%). The row sits
 0.6 m short of the crest, so every surface that reaches it crosses it within a few
 meters of the pile head, where the soil column above the surface — and with it the
 Ito & Matsui force — is small. Moving the entry limit 2 m further behind the crest
-moves this factor of safety to 1.48, so for this row the result depends on where the
+moves this factor of safety to 1.42, so for this row the result depends on where the
 search is allowed to start.
 
 #### Search limits
@@ -517,12 +517,12 @@ through the row, and their searches are restricted in the same way.
 
 #### Ito & Matsui summary
 
-On the critical surface for the 13.7 m row, the surface crosses the pile 5.72 m
-below its head. At $D = 1.0$, $S = 2.5$ and $\phi = 10°$ the coefficients are
+On Spencer's critical surface for the 13.7 m row, the surface crosses the pile
+5.94 m below its head. At $D = 1.0$, $S = 2.5$ and $\phi = 10°$ the coefficients are
 $A_1 = 3.2298$ and $A_2 = 1.5695$, giving a pressure of 77.3 kN/m at the head
-rising to 253.4 kN/m at the surface, a force of 945.4 kN **per pile**, and
+rising to 260.2 kN/m at the surface, a force of 1001.9 kN **per pile**, and
 
-$$H = \frac{F_{\text{pile}}}{S} = \frac{945.4}{2.5} = 378.2 \ \text{kN/m of slope}$$
+$$H = \frac{F_{\text{pile}}}{S} = \frac{1001.9}{2.5} = 400.8 \ \text{kN/m of slope}$$
 
 which is the per-unit-width value the slice equations apply, horizontally, at the
 pile–surface intersection.
@@ -551,8 +551,8 @@ show the range of published results.
 
 | OMS | Bishop | Janbu | Corps | Lowe | Spencer | M-P |
 |:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| 1.822 | 1.859 | 1.788 | 1.885 | 1.871 | 1.855 | 1.855 |
+| 1.824 | 1.860 | 1.788 | 1.885 | 1.872 | 1.857 | 1.857 |
 <!-- /fs-table -->
 
-<!-- test: file=files/xslope_hassiotis_p1.xlsx, type=circular_search, num_slices=50, entry_range=54.0;75.0, exit_range=25.0;32.0, tangent_depth=11.01;33.7, fs_oms=1.822, fs_bishop=1.859, fs_janbu=1.788, fs_corps=1.884, fs_lowe=1.871, fs_spencer=1.855, fs_mprice=1.855, benchmark=LEM-HASSIOTIS -->
-<!-- test: file=files/xslope_hassiotis_p2.xlsx, type=circular_search, num_slices=50, entry_range=54.0;75.0, exit_range=25.0;32.0, tangent_depth=16.44;33.7, fs_oms=1.247, fs_bishop=1.289, fs_janbu=1.376, fs_corps=1.385, fs_lowe=1.338, fs_spencer=1.281, fs_mprice=1.290, benchmark=LEM-HASSIOTIS -->
+<!-- test: file=files/xslope_hassiotis_p1.xlsx, type=circular_search, num_slices=50, entry_range=54.0;75.0, exit_range=25.0;32.0, tangent_depth=11.01;33.7, fs_oms=1.824, fs_bishop=1.860, fs_janbu=1.788, fs_corps=1.885, fs_lowe=1.872, fs_spencer=1.857, fs_mprice=1.857, benchmark=LEM-HASSIOTIS -->
+<!-- test: file=files/xslope_hassiotis_p2.xlsx, type=circular_search, num_slices=50, entry_range=54.0;75.0, exit_range=25.0;32.0, tangent_depth=16.44;33.7, fs_oms=1.247, fs_bishop=1.276, fs_janbu=1.376, fs_corps=1.384, fs_lowe=1.327, fs_spencer=1.281, fs_mprice=1.276, benchmark=LEM-HASSIOTIS -->

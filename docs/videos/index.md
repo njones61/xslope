@@ -180,7 +180,7 @@ coefficient. Each load moves the critical circle, so each case gets its own sear
 
 **Completed model** — [xslope_video06_loads.xlsx](files/xslope_video06_loads.xlsx)
 
-<!-- test: file=files/xslope_video06_loads.xlsx, type=circular_search, method=spencer, num_slices=40, expected_fs=0.895, tolerance=0.005 -->
+<!-- test: file=files/xslope_video06_loads.xlsx, type=circular_search, method=spencer, num_slices=40, expected_fs=0.893, tolerance=0.005 -->
 
 **Related tutorial** — [LEM-2. Loads on the Crest](../tutorials/lem02_loads_on_the_crest.md)
 

@@ -175,8 +175,10 @@ The finer the soil the more of its pore water is held by capillarity and the low
 note the contrast with $S_s$, which *rises* for softer, finer materials. For van Genuchten
 materials $S_y$ doubles as the drainable water content $\theta_s - \theta_r$, so a
 retention-curve fit is the better source when one exists. $S_y$ enters only through the
-unsaturated model, so it is needed only on unconfined (exit-face) problems; an always-saturated
-confined transient problem may leave it blank.
+unsaturated model, so it matters wherever the water table moves through a material. A transient run
+requires it on every material of a model with an exit face, and otherwise on each material
+with an unsaturated law. A material held saturated, with its unsaturated settings blank, may
+leave it blank.
 
 ### The specific moisture capacity $C(\psi)$
 
@@ -444,11 +446,13 @@ rule, and a step that converges the ordinary way never reaches this path.
 
 Marching in time needs a head field at $t = 0$. By default XSLOPE computes it as a **steady
 solve at the $t = 0$ boundary configuration**: the series are evaluated at $t = 0$ and the
-ordinary steady solver is run — one linear solve for a confined problem, the steady unconfined
-iteration for an unconfined one. The transient run therefore begins from a genuine steady state
-rather than a guess. An explicit initial head field may be supplied instead when one is known.
+ordinary steady solver is run. That is the steady saturated–unsaturated iteration whenever an
+exit face can form or a material carries an unsaturated law, and one linear solve only on a model
+with nothing that can desaturate (see
+[Confined and unconfined problems](overview.md#confined-and-unconfined-problems)). The transient
+run therefore begins from a genuine steady state rather than a guess. An explicit initial head field may be supplied instead when one is known.
 
-The unconfined branch is an iteration and carries an iteration limit, `max_iter`, which defaults to
+The iteration carries an iteration limit, `max_iter`, which defaults to
 2000 — the one convergence parameter of the initial condition a caller sets, and the same key the
 steady runners take for the same solve. It is spent once, before the transient run starts, and has nothing to do
 with the time steps. Raising it is the remedy for a model whose steady state is slow to reach; a
@@ -461,11 +465,43 @@ condition that does not close within the budget leaves `converged` False on the 
 the same flag a force-accepted time step clears, so a transient run begun from a field that is not a
 steady state reports this in its result.
 
-Because of that rule, the way to start from a particular steady state — a full reservoir before
-drawdown, say — is simply to give the driving series that value at $t = 0$. To hold it briefly
-and then change it, use a **step** (a repeated time): the series sits at the initial value
-through $t = 0$, so the initial condition is unaffected, and then steps or ramps to the new
-value later. This is the standard drawdown setup.
+**Starting a drawdown.** To analyze a reservoir drawdown, the run should start from steady
+seepage with the reservoir at full pool. XSLOPE starts every transient run from steady seepage
+under the boundary values at time 0, so the reservoir series begins at full pool and falls from
+there. For a reservoir drawn down from 30 m to 10 m over 10 days, the series is:
+
+| Time (days) | pool (m) |
+|---|---|
+| 0 | 30 |
+| 10 | 10 |
+
+The run starts from steady seepage with the reservoir at 30 m, and the level falls at a
+constant rate to 10 m at day 10.
+
+**Starting a rainfall analysis.** To see how a storm affects a slope, the run should start from
+the slope as it is before the storm. Above the water table, how wet that is depends on how much
+water soaks in from the surface. XSLOPE starts every transient run from steady seepage under the
+boundary values at time 0. If the ground surface has no inflow at time 0, no water moves above
+the water table, and the suction grows with height: about 9.8 kPa per meter (62.4 psf per foot),
+or about 98 kPa at 10 m above the water table.
+
+Ground that gets rain every year is wetter than that. Water keeps soaking down through it, so its
+suction stops growing with height. It levels off where the soil's unsaturated conductivity equals
+the infiltration rate. A start that is too dry makes the factor of safety during the storm come
+out too high, for two reasons. Suction adds strength where the soil has φb. And dry soil wets
+slowly, because it conducts water poorly and more water must go in to wet it.
+
+To start from a wetter slope, give the ground surface its long-term average infiltration at
+time 0, and the storm's rate after that. For a storm of 50 mm a day on ground that takes in
+1 mm a day on average, the flux series is:
+
+| Time (days) | rain (m/day) |
+|---|---|
+| 0 | 0.001 |
+| 0 | 0.05 |
+
+The starting steady seepage uses the first row, and the storm's rate applies from the first time
+step on (a repeated time is a [step](#time-series)).
 
 ## Outputs {#outputs}
 

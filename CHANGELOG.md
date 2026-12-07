@@ -6,6 +6,137 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
 
 ## Unreleased
 
+### New
+
+- Slide2 and RS2 import: a model whose pore pressure comes from the program's
+  finite element groundwater analysis, steady or transient, arrives as XSLOPE's
+  own seepage model. It used to import with zero pore pressure, or with one
+  stage's water table. RS2's built-in Simple unsaturated curve, which the file
+  does not store, is approximated by a fitted curve. See
+  [Finite element groundwater](https://xslope.org/en/latest/usage/rocscience/#finite-element-groundwater).
+- GeoStudio import: a SEEP/W analysis, or a SLOPE/W analysis that reads one,
+  brings SEEP/W's seepage model across as XSLOPE's own. See
+  [SEEP/W's seepage model](https://xslope.org/en/latest/usage/geostudio/#seepw-model).
+- Seepage: a model may have several exit faces, such as a downstream slope and
+  a drain outlet. A specified head or an exit face may be a single point, such
+  as a toe drain or a well point. See
+  [Specified head](https://xslope.org/en/latest/seep/overview/#specified-head-dirichlet).
+
+### Fixed
+
+- A circular search with an entry or exit range could stop short of the
+  range's limit, at a higher factor of safety. See
+  [Search-Window Limits](https://xslope.org/en/latest/lem/search/#search-window-limits).
+- The search no longer skips a trial surface because more than a quarter of its
+  slices have a negative base normal force. In a rapid drawdown the rule could
+  skip the critical surface. See
+  [Interslice Tension](https://xslope.org/en/latest/lem/overview/#interslice-tension).
+- Two distributed loads meeting end to end, or within 0.01 of each other, were
+  counted wrongly on the slices beside the joint.
+- A tangent reinforcement force, such as a geogrid's, acts along the slip
+  surface where its line crosses it, not along the crossed slice's base, so the
+  factor of safety no longer jumps as the crossing moves from one slice to the
+  next. See
+  [Force Direction](https://xslope.org/en/latest/reinforcement/lem/#force-direction-dir).
+- A tension crack as deep as the slope is high could make the slicer face the
+  slope the wrong way. See
+  [tension cracks](https://xslope.org/en/latest/lem/overview/).
+- Morgenstern-Price could fail to find a solution that exists on a non-circular
+  surface. See [Morgenstern–Price](https://xslope.org/en/latest/lem/mprice/).
+- A polygon model whose base rises across the section could take the base for
+  the ground surface. See
+  [the polygon sheet](https://xslope.org/en/latest/usage/input_template/#worksheet-polygon).
+- Automatic water loads could drop the water on a seepage boundary that starts
+  where another ends. See
+  [Where the water load comes from](https://xslope.org/en/latest/usage/preflight/#where-the-water-load-comes-from).
+- A non-circular search stopped with an error when a trial surface gave no
+  slices.
+- The documentation and Studio's SSR exclusions tooltip said that RS2 holds the
+  elements outside its SSR Search Area at full strength. RS2 makes them elastic.
+  See [SSR exclusion zones](https://xslope.org/en/latest/fem/solver/#ssr-exclusion-zones).
+- GeoStudio (SLOPE/W) import:
+  - The unsaturated friction angle φb was never read. It now imports, with
+    SLOPE/W's suction cap.
+  - A circle cut off at its entry and exit points came in as the whole circle;
+    it now comes in as the arc between them.
+  - A pile came in with no force. Its shear now comes in as SLOPE/W applies it.
+  - A tension crack line starting on a vertical face came in at one depth with
+    no note; the note now gives the range. A crack saved under its older name
+    came in as no crack.
+  - The note on reinforcement sets said to enter their lines by hand, which
+    doubled them.
+  - A vertical surcharge on sloping ground pushed normal to the ground.
+  - A model with SIGMA/W pore pressure stopped the import with an error.
+  - Water standing on a slope above a SEEP/W analysis was read from the pore
+    pressure below the ground, which took a seepage face or a ditch for a pool.
+    It now comes from SEEP/W's head boundaries.
+
+  See [GeoStudio files](https://xslope.org/en/latest/usage/geostudio/).
+- GeoStudio (SLOPE/W) export: tension cracks, ru, piles, Hoek-Brown strengths,
+  normal loads on a slope and the force distribution of reinforcement were
+  dropped or written wrongly, and the method, number of slices, search window
+  and failure surface were not written. An exported model read back now gives
+  the same factor of safety. See
+  [Exporting to GeoStudio](https://xslope.org/en/latest/usage/geostudio/#exporting-to-geostudio).
+- Slide2 and RS2 import:
+  - Every water table and piezometric line came in with the phreatic
+    correction, which neither program applies by default, on the unsafe side.
+  - Slide2: ru came in as zero; φb and the unit weight below the water table
+    were not read; a Shear/Normal function strength came in as impenetrable; a
+    crack filled to the water table came in dry; and the seismic coefficient
+    pointed the wrong way in a finite element run.
+  - RS2: a model in MPa came in a thousand times too light; the seismic
+    coefficients, ponded water given as a total head and line loads were
+    dropped; and a staged model came in at its first stage.
+
+  See [Rocscience Import](https://xslope.org/en/latest/usage/rocscience/).
+
+### Changed
+
+- Seepage: a model with no exit face is solved as saturated–unsaturated flow,
+  as RS2, Slide2 and SEEP/W solve it. It used to be solved saturated
+  everywhere. A material with blank unsaturated settings stays saturated. See
+  [Confined and unconfined problems](https://xslope.org/en/latest/seep/overview/#confined-and-unconfined-problems).
+- Seepage: a transient run needs specific yield (Sy) on each material with an
+  unsaturated law. See
+  [Specific yield](https://xslope.org/en/latest/seep/transient/#specific-yield-s_y).
+- Seepage: the model checks accept heads that all hold one level when an exit
+  face reaches down to it, a still water table. See
+  [What is checked](https://xslope.org/en/latest/usage/preflight/#what-is-checked).
+- The input template is version 29. The seep bc sheet holds up to ten
+  boundaries per set, each with its type (head, flux, reservoir or exit face).
+  Studio's Seep BC editor is one list of typed boundaries. Workbooks on earlier versions still load. See
+  [Worksheet: seep bc](https://xslope.org/en/latest/usage/input_template/#worksheet-seep-bc).
+- Strength reduction on a model with rock joints runs faster, with the same
+  results to the last digit. See
+  [Running a Jointed Model](https://xslope.org/en/latest/fem/joints/#running-a-jointed-model).
+- GeoStudio (SLOPE/W) import:
+  - A Hoek-Brown material imports as XSLOPE's Hoek-Brown; it had no strength.
+  - The analysis's method and number of slices come across.
+  - A critical surface that is not a circle comes in as a non-circular
+    surface; it used to come in with none.
+  - SLOPE/W's search definition fills the search window.
+  - A shear-normal strength curve imports as a fitted power curve, and a
+    spatial pore-pressure function as a pore-pressure field.
+  - A High Strength material imports as `elastic`.
+  - SEEP/W lines with the same condition that meet end to end come in as one
+    boundary.
+  - The notes name what is left out and its likely effect on the factor of
+    safety.
+
+  See [GeoStudio files](https://xslope.org/en/latest/usage/geostudio/).
+- Slide2 import: supports, distributed loads, rapid drawdown, Hoek-Brown,
+  SHANSEP, weak layers, the methods, slope limits and slip-center grid, normal
+  random variables, material names and colors, and the number of slices come
+  across. See [Slide2](https://xslope.org/en/latest/usage/rocscience/#slide2).
+- RS2 import: strength-reduction search and exclusion areas, joints, liners,
+  bolts, Hoek-Brown and power-curve strengths, pore-pressure grids, the field
+  stress as K0, and Tension SRF come across. A Drucker-Prager material comes
+  in as its Mohr-Coulomb equivalent. See
+  [RS2](https://xslope.org/en/latest/usage/rocscience/#rs2).
+- Slide2 and RS2 import: the notes name what is left out and its likely effect
+  on the factor of safety, and no longer say XSLOPE lacks features it has.
+
 ## 1.1.1 — 2026-11-29
 
 ### New

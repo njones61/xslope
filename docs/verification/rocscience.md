@@ -91,7 +91,7 @@ Full bibliographic details for the author-year citations on this page are on the
 <!-- test: file=files/rocscience/vp049.xlsx, type=single_noncirc, num_slices=60, fs_janbu=1.469, fs_spencer=1.439, benchmark=VP49 -->
 <!-- test: file=files/rocscience/vp058.xlsx, type=single_circle, num_slices=60, fs_bishop=1.142, fs_spencer=1.140, fs_oms=1.120, benchmark=VP58 -->
 <!-- test: file=files/rocscience/vp059.xlsx, type=single_noncirc, num_slices=60, fs_janbu=0.579, fs_corps=0.577, benchmark=VP59 -->
-<!-- test: file=files/rocscience/vp060.xlsx, type=single_noncirc, num_slices=60, fs_spencer=1.009, fs_janbu=1.073, benchmark=VP60 -->
+<!-- test: file=files/rocscience/vp060.xlsx, type=single_noncirc, num_slices=60, fs_spencer=1.010, fs_janbu=1.074, benchmark=VP60 -->
 <!-- test: file=files/rocscience/vp050.xlsx, type=single_noncirc, num_slices=60, fs_janbu=1.448, fs_spencer=1.576, benchmark=VP50 -->
 <!-- test: file=files/rocscience/vp051.xlsx, type=single_circle, num_slices=100, fs_oms=1.069, fs_bishop=1.278, fs_janbu=1.202, fs_corps=1.404, fs_lowe=1.297, fs_spencer=1.294, fs_mprice=1.304, benchmark=VP51 -->
 <!-- test: file=files/rocscience/vp052a.xlsx, type=circular_search, num_slices=50, fs_spencer=1.794, fs_bishop=1.793, benchmark=VP52-dry -->
@@ -151,10 +151,10 @@ Full bibliographic details for the author-year citations on this page are on the
 <!-- test: file=files/rocscience/vp076a.xlsx, type=circular_search, num_slices=40, fs_bishop=1.066, fs_spencer=1.073, benchmark=VP76-seep -->
 <!-- test: file=files/rocscience/vp076b.xlsx, type=circular_search, num_slices=40, fs_bishop=1.071, fs_spencer=1.078, benchmark=VP76-piezo -->
 <!-- test: file=files/rocscience/vp072a.xlsx, type=single_circle, num_slices=60, fs_oms=1.071, fs_bishop=1.339, fs_spencer=1.341, fs_mprice=1.343, benchmark=VP72-seep-tan197 -->
-<!-- test: file=files/rocscience/vp072b.xlsx, type=single_circle, num_slices=60, fs_oms=1.349, fs_bishop=1.572, fs_spencer=1.563, fs_mprice=1.564, benchmark=VP72-piezo-tan197 -->
+<!-- test: file=files/rocscience/vp072b.xlsx, type=single_circle, num_slices=60, fs_oms=1.313, fs_bishop=1.545, fs_spencer=1.536, fs_mprice=1.538, benchmark=VP72-piezo-tan197 -->
 <!-- test: file=files/rocscience/vp073.xlsx, type=circular_search, num_slices=40, fs_bishop=1.766, fs_spencer=1.766, fs_janbu=1.733, benchmark=VP73 -->
 <!-- test: file=files/rocscience/vp102a.xlsx, type=circular_search, num_slices=40, fs_bishop=2.453, fs_spencer=2.451, benchmark=VP102-dry -->
-<!-- test: file=files/rocscience/vp102b.xlsx, type=circular_search, num_slices=40, fs_bishop=1.723, fs_spencer=1.731, benchmark=VP102-steady -->
+<!-- test: file=files/rocscience/vp102b.xlsx, type=circular_search, num_slices=40, fs_bishop=1.741, fs_spencer=1.749, benchmark=VP102-steady -->
 <!-- test: file=files/rocscience/vp103a.xlsx, type=noncircular_search, num_slices=40, fs_spencer=1.221, benchmark=VP103a-deep -->
 <!-- test: file=files/rocscience/vp103a.xlsx, type=noncircular_search, num_slices=40, fs_spencer=1.221, noncirc_order=reversed, benchmark=VP103a-deep-reversed -->
 <!-- test: file=files/rocscience/vp103b.xlsx, type=noncircular_search, num_slices=40, fs_spencer=1.298, benchmark=VP103b-deep -->
@@ -267,7 +267,7 @@ Full bibliographic details for the author-year citations on this page are on the
 | [57](#vp57) | 🟢 | Slope, (2) materials, water table, tension crack, composite surfaces | composite: Spencer 1.397 vs Slide 1.400 (−0.2%) · circles-only: Spencer 1.419 vs Slide 1.422 (−0.2%) |  |
 | [58](#vp58) | 🟢 | Retaining wall, (8) materials, water table, grouted tieback | Spencer 1.140 vs Slide 1.145 (−0.4%) · Spencer 1.140 vs UTEXAS4 1.14 (0.0%) |  |
 | [59](#vp59) | 🟢 | Retaining wall, homogenous, water table, grouted tieback | Corps / Lowe 0.577 vs Slide 0.588 (−1.9%) | force-equilibrium methods; Spencer has no solution on this surface |
-| [60](#vp60) | 🟢 | Retaining wall, (2) materials, tension crack, distributed load, soil nails | Spencer 1.009 vs Slide 1.009 (0.0%) |  |
+| [60](#vp60) | 🟢 | Retaining wall, (2) materials, tension crack, distributed load, soil nails | Spencer 1.010 vs Slide 1.009 (+0.1%) |  |
 | [61](#vp61) | 🟢 | Slope, homogenous, composite surfaces | power curve: Spencer 1.466 vs Slide 1.468 (−0.1%) · Mohr-Coulomb: Spencer 1.367 vs Slide 1.366 (+0.1%) |  |
 | [62](#vp62) | 🟢 | Slope, homogenous, ru pore pressure, seismic | dry, k<sub>c</sub> = 0.432: Spencer 1.001 vs Loukidis 1.000 (+0.1%) · r<sub>u</sub> = 0.5, k<sub>c</sub> = 0.132: Spencer 1.001 vs Loukidis 1.000 (+0.1%) | FS should be 1.0 at k<sub>c</sub> |
 | [63](#vp63) | 🟢 | Slope, (3) materials, seismic | Spencer 1.001 vs Loukidis 1.000 (+0.1%) · Spencer 1.001 vs Slide 0.991 (+1.0%) | noncircular search at the paper's k<sub>c</sub> = 0.155 |
@@ -279,7 +279,7 @@ Full bibliographic details for the author-year citations on this page are on the
 | [69](#vp69) | 🟢 | Embankment, (2) materials, water table, ponded water | Spencer 2.013 vs Slide 2.026 (−0.6%) · Bishop 1.999 vs USACE 2.01 (−0.5%) |  |
 | [70](#vp70) | 🟢 | Submerged slope, homogenous, water table, ponded water | pool +30 ft: Spencer 1.594 vs Slide 1.599 (−0.3%) · pool +60 ft: Spencer 1.593 vs Slide 1.599 (−0.4%) | FS at both pools to within 0.001 — the depth-independence reproduces |
 | [71](#vp71) | 🟢 | Slope, homogenous, finite element groundwater seepage analysis, water table | FE seepage: Spencer 1.135 vs Slide 1.141 (−0.5%) · piezometric line: Spencer 1.133 vs Slide 1.142 (−0.8%) | the two pore-pressure models agree with each other |
-| [72](#vp72) | 🟢 | Embankment dam, (4) materials, finite element groundwater seepage analysis, ponded water | FE seepage, tangent 197: Spencer 1.341 vs Slide 1.312 (+2.2%) · piezometric line: Spencer 1.563 vs Slide 1.557 (+0.4%) |  |
+| [72](#vp72) | 🟢 | Embankment dam, (4) materials, finite element groundwater seepage analysis, ponded water | FE seepage, tangent 197: Spencer 1.341 vs Slide 1.312 (+2.2%) · piezometric line: Spencer 1.536 vs Slide 1.557 (−1.3%) |  |
 | [73](#vp73) | 🟢 | Excavated slope, (4) materials, tension crack | Spencer 1.766 vs Slide 1.758 (+0.5%) · Spencer 1.766 vs D&W 1.76 (+0.3%) |  |
 | [74](#vp74) | 🟢 | Embankment, (2) materials | Spencer 1.195 vs Slide 1.201 (−0.5%) · Spencer 1.195 vs D&W 1.19 (+0.4%) |  |
 | [75](#vp75) | 🟢 | Dike, (4) materials | free search: Bishop 1.424 vs D&W 1.45 (−1.8%) | D&W report Bishop, so Bishop governs like-for-like |
@@ -309,7 +309,7 @@ Full bibliographic details for the author-year citations on this page are on the
 | [99](#vp99) | 🟢 | Embankment dam, (3) materials, rapid drawdown, water table | Spencer 1.527 vs Slide 1.534 (−0.5%) · Spencer 1.527 vs DWW 1.56 (−2.1%) | geometry re-pinned from the vendor GeoStudio model |
 | [100](#vp100) | 🟢 | Embankment dam, homogenous, rapid drawdown, water table | Bishop 1.201 vs Morgenstern chart 1.20 (+0.1%) · Bishop 1.201 vs Slide 1.212 (−0.9%) | runs single-stage |
 | [101](#vp101) | 🟢 | Embankment dam, homogenous, rapid drawdown, water table | Bishop 1.416 vs Slide 1.417 (−0.1%) · Bishop 1.416 vs Morgenstern chart 1.41 (+0.4%) |  |
-| [102](#vp102) | 🟢 | Embankment dam, homogenous, rapid drawdown | dry: Spencer 2.451 vs Slide 2.455 (−0.2%) · steady state (t = 0): Spencer 1.731 vs Slide 1.745 (−0.8%) · drawdown at 100 h: Spencer 1.817 vs Slide 1.867 (−2.7%) | the 100 h frame is the widest of the 60–1500 h transient series, which runs from −2.7% to +0.2% against the Slide2 Spencer column, and sets the dot. The unsaturated band width was tested as the cause of the early-frame shortfall and is worth a small fraction of it. |
+| [102](#vp102) | 🟢 | Embankment dam, homogenous, rapid drawdown | dry: Spencer 2.451 vs Slide 2.455 (−0.2%) · steady state (t = 0): Spencer 1.749 vs Slide 1.745 (+0.2%) · drawdown at 600 h: Spencer 2.266 vs Slide 2.242 (+1.1%) | the 600 h frame has the largest difference in the 60–1500 h transient series, which runs from −0.4% to +1.1% against the Slide2 Spencer column. The unsaturated curve approximates RS2's built-in Simple silt with a van Genuchten curve fitted to Slide2's published phreatic lines for this dam. |
 | [103](#vp103) | 🟢 | Undrained slope, multi-model optimization (MMO) | deep, P = 1.4: Spencer 1.221 vs Slide2 1.215 (+0.5%) · P = 1.5: Spencer 1.298 vs Slide2 1.290 (+0.6%) · P = 1.6: Spencer 1.374 vs Slide2 1.366 (+0.6%) · shallow: Spencer 1.322 vs Slide2 1.324 (−0.2%) | 4 files, both mechanisms; the deep→shallow switch lands in Slide2's own interval |
 | [104](#vp104) | 🟢 | Newmark analysis, seismic analysis, multi-modal optimization (MMO) | no seismic: Spencer 1.372 vs Slide2 uni-modal 1.360 (+0.9%) · k = 0.15: Spencer 0.989 vs Slide2 uni-modal 0.980 (+0.9%) · K<sub>y</sub> 0.1433 vs Slide2 uni-modal 0.140 (+2.4%) · Newmark D 5.036 cm vs Slide2 MMO 5.042 cm (−0.1%) | all 4 scenarios; the Newmark displacement is run at Slide2's own K<sub>y</sub> 0.139 |
 | [105](#vp105) | <span class="nodata">⊘</span> | Anisotropic surface, multi-modal optimization (MMO) |  | *blocked* — needs an orientation-dependent strength model |
@@ -1074,7 +1074,7 @@ own deterministic answer, 1.30, is Bishop's method with the band's pore pressure
 measured pore-pressure ratios; the vendor's model, which the file follows, carries a piezometric
 line with roughly half that pressure in the band under the upper slope, so the paper's 1.30 is
 shown beside and is not scored. The 1.31 the manual quotes is the mean of the paper's Monte Carlo
-run on another surface. The dot scores the deterministic factor of safety alone.*
+run on another surface. Only the deterministic factor of safety is scored.*
 
 *The paper publishes two probabilities of failure: 1.6×10⁻² from its simplified analysis, one
 standard deviation per material and no averaging along the slip surface, and 1.6×10⁻³ from its
@@ -1117,7 +1117,7 @@ Monte-Carlo 3.55×10⁻³ — so at a COV of 124% the sampling treatment of the 
 estimator choice. `reliability_mc` carries the case past that boundary, truncating the negative φ
 draws at zero as the published samplers do, and lands between the two published
 probabilities. It carries no match because they are 13× apart, so
-there is no single target to hold a sampled probability to; the row's dot scores the
+there is no single target to hold a sampled probability to; the row is rated on the
 deterministic factor of safety.*
 
 ![vp034: inputs and representative solution](images/vp034.png)
@@ -1718,8 +1718,8 @@ participate.
 
 | Method | XSLOPE | Slide | UTEXAS4 | SLOPE/W | WINSTABL |
 |---|:---:|:---:|:---:|:---:|:---:|
-| Spencer | 1.009 | 1.009 (0.0%) | 1.02 (−1.1%) | 1.02 (−1.1%) | 0.99 (+1.9%) |
-| Janbu (corrected) | 1.073 | 1.041 (simplified — cross-method) | 1.08 (simplified) | 1.07 (simplified) | 1.10 (simplified) |
+| Spencer | 1.010 | 1.009 (+0.1%) | 1.02 (−1.0%) | 1.02 (−1.0%) | 0.99 (+2.0%) |
+| Janbu (corrected) | 1.074 | 1.041 (simplified — cross-method) | 1.08 (simplified) | 1.07 (simplified) | 1.10 (simplified) |
 
 The nailed-wall codes and the limit-equilibrium codes disagree more with each other than the
 limit-equilibrium codes do among themselves:
@@ -1927,7 +1927,7 @@ Case 1 runs XSLOPE's own FE seepage solver (specified heads of 40 and 75 on the 
 Slide #72 / Duncan & Wright (2005) Figs. 6.39–6.40: a symmetric embankment dam (3:1 shell faces, 90 ft high, narrow 0.5H:1V clay core) on a **layered foundation** — 30 ft of clay over 15 ft of much more permeable sand — with pond at el. 302 and tailwater at the downstream ground. Elevations, slopes and properties come from D&W's figure, x-coordinates from vertex extraction of Slide's Figure 72.1. The example exists for the underseepage: flow through the sand pushes upward beneath the downstream shell, which a single piezometric line cannot represent, and D&W's FS with FE pore pressures is 14–19% lower than with the piezo line. One modeling detail matters enormously — Slide's boundary-condition markers show no-flow vertical edges, so the heads sit on the ground surface only and all underseepage is forced up through the clay. Giving the sand a fixed-head exit at the model edge instead guts the artesian pressures and reads ~13% high; with the correct conditions XSLOPE's field puts u at the toe 40% above hydrostatic, and 65% at 5 ft depth.
 
 Pore pressures are modeled both ways, as in the manual: FE seepage from XSLOPE's own solver, and
-Slide's piezometric line vertex-extracted from Figure 72.2. This dam is also
+Slide2's own piezometric line, read from its model file. This dam is also
 [LEM sample problem 4](../lem/samples.md#4-earth-dam-duncan-wright-and-brandon), built independently from Duncan & Wright's example; the
 corpus file follows Slide's slightly different crest and core-top dimensions rather than
 Duncan & Wright's, since Slide's published numbers are the benchmark here.
@@ -1938,14 +1938,14 @@ Duncan & Wright's, since Slide's published numbers are the benchmark here.
 |---|---|---|---|---|
 | FE seepage | Bishop | 1.339 | 1.312 (+2.1%) | 1.37 (−2.3%) |
 | FE seepage | Spencer | 1.341 | 1.312 (+2.2%) | 1.37 (−2.1%) |
-| Piezometric line | Bishop | 1.572 | 1.563 (+0.6%) | 1.57 (+0.1%) |
-| Piezometric line | Spencer | 1.563 | 1.557 (+0.4%) | 1.57 (−0.4%) |
+| Piezometric line | Bishop | 1.545 | 1.563 (−1.2%) | 1.57 (−1.6%) |
+| Piezometric line | Spencer | 1.536 | 1.557 (−1.3%) | 1.57 (−2.2%) |
 
 *The tagged benchmarks are the circles tangent to el. 197, the bottom of the foundation clay — D&W's own reported case, well-posed and reproducible. The global critical is deliberately not tagged: it is a shallow toe slough driven by the artesian exit gradient, so its factor of safety depends on the minimum admissible surface size, and Slide does not print its critical surface.*
 
 ![vp072a: inputs and representative solution](images/vp072a.png)
 
-The piezometric-line case for comparison (Slide's line from Figure 72.2, with its tangent-197 critical):
+The piezometric-line case for comparison (Slide2's own line, with the critical circle tangent to el. 197):
 
 ![vp072b: inputs and representative solution](images/vp072b.png)
 
@@ -2370,31 +2370,31 @@ Slide #102 / Huang & Jia (2008): a homogeneous earth dam (c' = 13.8 kPa, φ' = 3
 | Case | Method | XSLOPE | Slide | Huang & Jia |
 |---|---|---|---|---|
 | Dry | Bishop / Spencer | 2.453 / 2.451 | 2.455 (−0.1% / −0.2%) | 2.43 (+0.9% / +0.9%) |
-| Steady state (t = 0) | Bishop / Spencer | 1.723 / 1.731 | 1.745 (−1.3% / −0.8%) | 1.70 (+1.4% / +1.8%) |
+| Steady state (t = 0) | Bishop / Spencer | 1.741 / 1.749 | 1.745 (−0.2% / +0.2%) | 1.70 (+2.4% / +2.9%) |
 
-*Both critical surfaces are shallow wedges on the downstream face, the face whose slope the rounded labels change. Both sit about 1–2% above Huang & Jia's own values.*
+*Both critical surfaces are shallow wedges on the downstream face, the face whose slope the rounded labels change. Both sit about 1–3% above Huang & Jia's own values.*
 
-**Transient drawdown series (φ<sup>b</sup> = 0°).** After the reservoir drops the phreatic surface falls and the pore pressures dissipate, so the factor of safety rises monotonically: the governing minimum is the initial steady state above, and this series verifies the dissipation curve rather than a new critical minimum. One uncoupled transient solve (initial condition the steady full-pool field, isotropic *k* = 6×10⁻⁵ m/s, *S*<sub>s</sub> = 0.0196 /m, *S*<sub>y</sub> = 0.4) writes one *u* = 'seep' snapshot per save time, and the Spencer search runs on each. The vendor material selects RS2's built-in "Simple" conductivity and water-content functions, which XSLOPE does not implement, so the Gardner pair *a* = 0.1, *n* = 3 is substituted — the one input here not transcribed from the vendor's own model.
+**Transient drawdown series (φ<sup>b</sup> = 0°).** After the reservoir drops the phreatic surface falls and the pore pressures dissipate, so the factor of safety rises monotonically: the governing minimum is the initial steady state above, and this series verifies the dissipation curve rather than a new critical minimum. One uncoupled transient solve (initial condition the steady full-pool field, isotropic *k* = 6×10⁻⁵ m/s, *S*<sub>s</sub> = 0.0196 /m, *S*<sub>y</sub> = 0.4) writes one *u* = 'seep' snapshot per save time, and the Spencer search runs on each. The vendor material selects RS2's built-in "Simple" conductivity and water-content functions for a silt, which the file stores no parameters for, so XSLOPE cannot reproduce them. The curve here approximates them: the van Genuchten curve (*a* = 1 m⁻¹, *n* = 2) XSLOPE's [RS2 import](../usage/rocscience.md#water-and-loads) uses for a Simple silt. It is the one input here not transcribed from the vendor's own model. It was fitted to Slide2's published phreatic lines for this dam, so the agreement of the water levels is partly built in; the factors of safety played no part in the fit.
 
 | Stage | XSLOPE Spencer | Slide2 Spencer |
 |---|---|---|
-| 60 h | 1.765 | 1.804 (−2.2%) |
-| 100 h | 1.817 | 1.867 (−2.7%) |
-| 300 h | 2.053 | 2.092 (−1.9%) |
-| 600 h | 2.238 | 2.242 (−0.2%) |
-| 1500 h | 2.378 | 2.373 (+0.2%) |
+| 60 h | 1.796 | 1.804 (−0.4%) |
+| 100 h | 1.861 | 1.867 (−0.3%) |
+| 300 h | 2.105 | 2.092 (+0.6%) |
+| 600 h | 2.266 | 2.242 (+1.1%) |
+| 1500 h | 2.375 | 2.373 (+0.1%) |
 
-*The curve is reproduced end to end and every station sits within 3% of the Slide2 Spencer column. The early half runs low and the late half converges onto Slide2, a shortfall that closes as the dam drains — a drainage-rate difference rather than a flow-field error, since a wrong field would not vanish at the end of the series. Its direction matches the substituted retention curve, which holds water more tightly in the unsaturated zone and so drains this dam a little more slowly; priced against the section's own sensitivity to the phreatic surface, the worst station is about 0.4 m of head. Widening the unsaturated band was tested as the cause and is not it. The RS2 strength-reduction counterpart is [P4-VP102](rs2.md#p4-vp102), which rides the same flow solve.*
+*The curve is reproduced end to end, and every station sits within 1.1% of the Slide2 Spencer column. The RS2 strength-reduction counterpart is [P4-VP102](rs2.md#p4-vp102), which rides the same flow solve.*
 
 ![vp102a: inputs and representative solution](images/vp102a.png)
 ![vp102b: inputs and representative solution](images/vp102b.png)
 ![VP102 transient rapid-drawdown: factor of safety vs time, XSLOPE Spencer vs Slide2 Table 102.3](images/vp102t_curve.png){width=800px}
 
-<!-- test: file=files/rocscience/vp102t_60.xlsx, type=circular_search, num_slices=40, fs_spencer=1.765, benchmark=VP102-t-60 -->
-<!-- test: file=files/rocscience/vp102t_100.xlsx, type=circular_search, num_slices=40, fs_spencer=1.817, benchmark=VP102-t-100 -->
-<!-- test: file=files/rocscience/vp102t_300.xlsx, type=circular_search, num_slices=40, fs_spencer=2.053, benchmark=VP102-t-300 -->
-<!-- test: file=files/rocscience/vp102t_600.xlsx, type=circular_search, num_slices=40, fs_spencer=2.238, benchmark=VP102-t-600 -->
-<!-- test: file=files/rocscience/vp102t_1500.xlsx, type=circular_search, num_slices=40, fs_spencer=2.378, benchmark=VP102-t-1500 -->
+<!-- test: file=files/rocscience/vp102t_60.xlsx, type=circular_search, num_slices=40, fs_spencer=1.796, benchmark=VP102-t-60 -->
+<!-- test: file=files/rocscience/vp102t_100.xlsx, type=circular_search, num_slices=40, fs_spencer=1.861, benchmark=VP102-t-100 -->
+<!-- test: file=files/rocscience/vp102t_300.xlsx, type=circular_search, num_slices=40, fs_spencer=2.105, benchmark=VP102-t-300 -->
+<!-- test: file=files/rocscience/vp102t_600.xlsx, type=circular_search, num_slices=40, fs_spencer=2.266, benchmark=VP102-t-600 -->
+<!-- test: file=files/rocscience/vp102t_1500.xlsx, type=circular_search, num_slices=40, fs_spencer=2.375, benchmark=VP102-t-1500 -->
 
 ## 🟢 VP103: Two-layer undrained slope — deep vs shallow mechanism {#vp103}
 
@@ -2585,8 +2585,8 @@ the pile station x = 17.5 m.
 Three of the four spacings match, and the trend the paper reports — a shallower surface as
 the piles close up — comes out a little steeper: 3.488 m at six diameters to 3.094 m at
 three, against 3.50 m to 3.18 m. At S/D = 2 the two readings are two different mechanisms
-rather than a pairing, so no difference is given. The row's match dot is set by the factors
-of safety; the depths say which surface each factor belongs to.
+rather than a pairing, so no difference is given. The row is rated on the factors
+of safety; the depths show which surface each factor belongs to.
 
 ![vp106a: inputs and representative solution](images/vp106a.png)
 ![vp106b: inputs and representative solution](images/vp106b.png)

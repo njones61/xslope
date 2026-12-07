@@ -1,29 +1,32 @@
 ---
 title: "What's new in XSLOPE"
-description: "What's new in XSLOPE 1.1.1, the free slope stability program: an animated flow trace of steady seepage, reliability and reinforcement updates, more of GeoStudio imported, and the full changelog of every release."
+description: "What's new in XSLOPE 1.1.2, the free slope stability program: groundwater imported from Slide2 and RS2, more of each vendor model, seepage without an exit face, faster rock joints, and the full changelog of every release."
 ---
 
 # What's New
 
-## XSLOPE 1.1.1
+## XSLOPE 1.1.2
 
-- **Flow trace.** A steady seepage solution can be shown as an animation, with particles streaming
-  along the flow, so the paths through a filter or under a cutoff stand out at a glance. In Studio, tick
-  [Flow trace](studio/analysis.md#flow-trace) on the seepage Display panel; Save animation writes a GIF. In
-  Python, [`animate_flow_trace`](seep/overview.md#results) does the same, and a transient run can be saved
-  as a GIF with [`save_transient_animation`](seep/transient.md).
-- **Contour lines can be turned off** on a seepage plot, to show filled contours, flow lines, or the flow
-  trace on their own.
-- **Reliability.** The Taylor series reports the normal reliability index beside the lognormal one, and
-  Studio's Monte Carlo tab draws the probability of failure as the run converges. The
-  [reliability pages](reliability/index.md) are rewritten with XSLOPE's own examples.
-- **Reinforcement past the ground surface** develops bond only from where it enters the ground, in both
-  limit equilibrium and the finite element method ([Reinforcement](reinforcement/overview.md)).
-- **GeoStudio import** brings in more of SLOPE/W: Hoek-Brown strength curves, anchor shear, and pullout
-  per unit area, with surcharges that no longer press on vertical faces
-  ([GeoStudio files](usage/geostudio.md)).
-- **Fixes**, among them distributed loads counted twice at a vertical step (GitHub #11), a stray (0, 0)
-  point in a new profile line in Studio, and a circle that touches the ground only at a vertex.
+- **Groundwater from Slide2 and RS2.** A model whose pore pressure comes from Slide2's or RS2's
+  finite element groundwater analysis, steady or transient, now imports as XSLOPE's own seepage
+  model ([Rocscience files](usage/rocscience.md#finite-element-groundwater)). SEEP/W analyses import
+  the same way ([GeoStudio files](usage/geostudio.md#seepw-model)).
+- **More of each vendor model comes across.** Slide2 brings its supports, loads and rapid drawdown.
+  RS2 brings its strength-reduction search and exclusion areas, joints, liners and bolts. SLOPE/W
+  brings its piles, unsaturated strength, and the analysis's method and number of slices. An exported GeoStudio
+  file now carries the tension cracks, ru, piles and Hoek-Brown strengths it used to drop or
+  misstate.
+- **Seepage.** A model with no exit face is solved as saturated–unsaturated flow, as the other
+  programs solve it ([Seepage](seep/overview.md#confined-and-unconfined-problems)). A specified head
+  can be a single point, such as a toe drain. The input template is version 29: each seepage set
+  holds up to ten boundaries, each with its own type, and Studio edits them as one list
+  ([seep bc sheet](usage/input_template.md#worksheet-seep-bc)). A model can have several exit
+  faces, such as a downstream slope and a drain outlet.
+- **Faster rock joints.** Strength reduction on a jointed model runs faster, with answers unchanged
+  to the last digit ([Rock joints](fem/joints.md#running-a-jointed-model)).
+- **Fixes**, among them a search that stopped short of its entry or exit range limit, two loads
+  meeting end to end counted twice where they meet, and a geogrid force that jumped as its crossing
+  moved from one slice to the next.
 
 Installers for every release are on the [releases page](https://github.com/njones61/xslope/releases). The full
 changelog below lists every change.

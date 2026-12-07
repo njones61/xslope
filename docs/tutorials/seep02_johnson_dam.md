@@ -107,9 +107,12 @@ first and what is left is a thinner, more tortuous path. XSLOPE carries that as 
 That factor depends on the head, and the head is what is being solved for, so an
 unconfined problem is nonlinear and has to be iterated.
 
-XSLOPE reads which of the two it is solving off the boundary conditions rather
-than off a setting: a model with any exit-face nodes is unconfined and is
-iterated, and a model without them is confined and is solved directly.
+XSLOPE reads which of the two it is solving off the model rather than off a
+setting. Whenever a soil carries an unsaturated law, or the model has an exit
+face, it solves saturated–unsaturated flow and iterates, so the water table finds
+its own level. A soil whose unsaturated settings are left blank stays saturated
+at any pressure, so a model with no exit face whose soils are all blank is
+confined and is solved directly.
 
 ---
 
@@ -309,7 +312,7 @@ the [boundary-condition step](seep01_sheetpile.md#4-boundary-conditions) of
 SEEP-1 — and the set this problem needs is three entries. As with the profile
 lines, paste each table into the points grid, or **Add row** and type it.
 
-**Head 1 — the reservoir.** Press **Add head**, leave **Type:** at `head`, set
+**Head 1 — the reservoir.** Press **Add boundary**, leave **Type:** at `head`, set
 **Head value (ft):** to `160`, and enter (or copy-paste) the points:
 
 | x | y |
@@ -323,17 +326,17 @@ section to the embankment toe, then up the upstream face to elevation 160 — th
 vertex the shell line includes for this purpose. Everything on that
 polyline is under water, so holding it at a head of 160 is exact.
 
-**Head 2 — the tailwater.** Press **Add head** again, with **Head value (ft):**
-= `100`, applied along the downstream foundation surface from the toe of the dam
-out to the end of the section:
+**Head 2 — the tailwater.** Press **Add boundary** again, with **Type:** `head`
+and **Head value (ft):** = `100`, applied along the downstream foundation surface
+from the toe of the dam out to the end of the section:
 
 | x | y |
 | :---: | :---: |
 | 550 | 100 |
 | 750 | 100 |
 
-**Exit face.** Select the **Exit face** entry — it is already in the list, with
-no points — and enter its two:
+**Exit face.** Press **Add boundary**, set **Type:** to `exit face`, and enter
+its two points:
 
 | x | y |
 | :---: | :---: |

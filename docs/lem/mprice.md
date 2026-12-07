@@ -141,7 +141,7 @@ Summing the per-slice contributions:
 | Pile $H$ | $(H\cos\theta_p,\ H\sin\theta_p)$ | $(x_h,\ y_h)$ | $H\,(x_h\sin\theta_p - y_h\cos\theta_p)$ |
 | Line load $L$ | $(L\cos\delta,\ L\sin\delta)$ | $(x_f,\ y_f)$ | $L\,(x_f\sin\delta - y_f\cos\delta)$ |
 
-The reinforcement force angle is $\psi = \alpha$ with $(x_r, y_r)$ at the base center for Dir = Tangent (flexible, the default), or the line's own inclination at the actual crossing point for Dir = Axial. The line load $L$ acts at angle $\delta$ (default $-90°$, straight down) at point $f$ on the top of the slice.
+The reinforcement force acts at the point $(x_r, y_r)$ where the line crosses the slip surface, at the angle $\psi$ of the surface there for Dir = Tangent (flexible, the default), or of the line itself for Dir = Axial. The line load $L$ acts at angle $\delta$ (default $-90°$, straight down) at point $f$ on the top of the slice.
 
 The total base reaction is split into the effective normal $N'$ and the pore-water
 uplift $U = u\,\Delta\ell$, both acting in the $(-\sin\alpha, \cos\alpha)$ direction,

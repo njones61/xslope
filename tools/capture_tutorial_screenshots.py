@@ -1891,7 +1891,7 @@ def seep02_materials_unsat():
 
 def seep02_seep_bc():
     """The boundary set with the **exit face** selected — the entry that makes this
-    problem unconfined, and the one SEEP-1's confined model left empty."""
+    problem unconfined, and the one SEEP-1's confined model does without."""
     from studio.editors import SeepBcEditor
 
     dlg = SeepBcEditor().build(_load(SEEP02), None, select=(0, 2))
@@ -3225,10 +3225,10 @@ def combo02_seep_bc2():
     """The boundary editor on its **Set 2 (rapid drawdown)** tab, with the
     upstream entry selected.
 
-    Set 2 is the drawn-down steady problem: two heads at the elevation-100
-    tailwater datum and nothing else. It takes plain heads only — a reservoir
-    boundary and a series-bound value both belong on Set 1 — which is what the
-    help line above the tabs says.
+    Set 2 is the drawn-down steady problem: the residual pool, the tailwater and the
+    exit face. Its Type list has no reservoir — a reservoir boundary and a
+    series-bound value both belong on Set 1 — which is what the help line above the
+    tabs says.
     """
     from studio.editors import SeepBcEditor
 
@@ -4139,7 +4139,11 @@ def _main_window(model_or_builder, name, width=1500, height=950):
             d.hide()
     win.show()
     _settle()
-    win.canvas.render_inputs(win.doc.slope_data)
+    # Studio's own render, not the canvas's bare one: it passes the document's
+    # style, which is where an import keeps the source program's material colors.
+    # Drawn without it, an imported model comes out in the default palette, which
+    # is not what the reader sees.
+    win._render()
     _settle()
     win.canvas._render_timer.stop()
     win.canvas._render_current()

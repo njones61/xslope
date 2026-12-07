@@ -1,13 +1,13 @@
 {
  "_comment": "Content hash of each verification page as last certified by tools/verification_checks. A page whose hash differs is re-checked in full; see README.md.",
  "pages": {
-  "geostudio": "930c7f181c6c05d3ef84dd5973e39cfcfc5f83a8a962a4194916ba27651da145",
-  "published": "9c2bae1c380b58ef0d6a60c404b2d27133558a263db60275421f544e7b2bcea2",
-  "rocscience": "639a65940d921635edc8804ee230fd08dda4bfe001c59b77332fec5e36da2b10",
-  "rocscience_groundwater": "67100bb19446b42204ea9b0b7564ee69be3bf25fee127cebbd958674178f98ae",
-  "rs2": "2dd1b0b894c8d564192f7b99e391f85d0dffaa24b39bf9fb8f481bc325a7630e",
-  "rs2_joints": "623f2efeb2d51f7e8008f799daa0070e3fe06755c0cd530a19ba6138f0ce84f3",
+  "geostudio": "04a291ad6d94244edbba0d2b55ff57c1f13efcb7517a4cd8813cf7f66103a1e1",
+  "published": "632790a15a9590018135cf1720aa9fb8efe64a06ca9d7044455cd36fd788c3ee",
+  "rocscience": "febf44a2037c4e42109b87e7e8881394d34ee67b949980b9d3d2b3d9b1efe83c",
+  "rocscience_groundwater": "029600f7c8b21cd6441d1f477088420d36e12219f55239d810e92afea8de2d8d",
+  "rs2": "5bc538995b32396878f04edbd6939e20a7f97c4ef3c5b1afbfb8f1d645b72621",
+  "rs2_joints": "68d73378f5365b880a8e509452bd3d4a1e408895b5e359d195997700e44db76f",
   "seep": "cb7d1ded1c0e7a1ec3e6e676df2950bb20b2541cc0013024ffa992314adc64fd",
-  "ssrm": "dd5ad323d59c17e14402933b90cbf77f8988fdf732d7f640958ec94d4887a344"
+  "ssrm": "2c0224018d5d4560f02f489408d83831fbbaa0873ff769e9dab335897522cc78"
  }
 }

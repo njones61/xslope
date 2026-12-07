@@ -1512,10 +1512,10 @@ class MainWindow(QMainWindow):
 
         A .gsz needs no mapping wizard — its geometry, materials and water conditions
         are already identified — so the only prompt is which analysis to import, since
-        a file usually holds several and they can differ in materials. Whatever xslope
-        cannot represent (SLOPE/W's search definition, reinforcement sets, unsupported
-        strength or pore-pressure options) comes back as notes and is shown, not
-        dropped quietly. Left unsaved so the user reviews it and Saves As."""
+        a file usually holds several and they can differ in materials. Whatever the
+        import does not bring across (among others SLOPE/W's search definition and
+        strength or pore-pressure options XSLOPE does not have) comes back as notes
+        and is shown, not dropped quietly. Left unsaved so the user reviews it and Saves As."""
         if not self._confirm_discard():
             return
         start = os.path.dirname(self._recent[0]) if self._recent else ""
@@ -1570,10 +1570,10 @@ class MainWindow(QMainWindow):
         and water conditions are already identified — so the only prompt is which
         scenario to import, since a .slmd usually holds several (a base case plus
         variants) and they can differ in geometry and water as well as materials.
-        Whatever xslope cannot represent (supports/anchors, loads, Slide2's search
-        definition) comes back as caveats and is shown, not dropped quietly. Most
-        Slide2 tutorial models are search-only, so the import routinely arrives with
-        no failure circle — the document still opens for editing (the caveat says
+        Whatever the import does not bring across (Slide2's search itself, for
+        one, which arrives as a search window) comes back as caveats and is shown,
+        not dropped quietly. Most Slide2 tutorial models are search-only, so the
+        import routinely arrives with no failure circle — the document still opens for editing (the caveat says
         so) and the user defines circles afterward. Left unsaved so the user reviews
         it and Saves As."""
         if not self._confirm_discard():
@@ -1629,9 +1629,10 @@ class MainWindow(QMainWindow):
         A .fez holds exactly one model — RS2 has no notion of bundling several
         scenarios/analyses in one file the way a .gsz or .slmd does — so there is no
         scenario picker: the only prompt is which file to open. Geometry, materials
-        and water conditions import directly; what RS2 defines and xslope cannot
-        (its Shear-Strength-Reduction settings, joints, reinforcement, loads) comes
-        back as caveats and is shown, not dropped quietly. RS2's slope-stability
+        and water conditions import directly, and so do the strength-reduction search
+        areas, joints and supports; what the import does not bring across (a finite
+        element groundwater analysis, for one) comes back as caveats and is shown,
+        not dropped quietly. RS2's slope-stability
         result is a finite-element SSR field, not a limit-equilibrium search, so the
         import NEVER carries a failure surface — the document still opens for
         editing (the caveat says so) and the user defines circles afterward, same as
@@ -1668,12 +1669,14 @@ class MainWindow(QMainWindow):
 
     def export_gsz_dialog(self):
         """Export the current model to a GeoStudio SLOPE/W project (.gsz) — material
-        zones become regions, materials become Mohr-Coulomb materials, and a piezo
-        line becomes a piezometric surface.
+        zones become regions, materials become SLOPE/W materials, and the water,
+        loads, reinforcement, piles, tension crack and slip surface their SLOPE/W
+        counterparts. The analysis is written with the LEM method and slice count the
+        Run LEM dialog would use on this file.
 
-        A .gsz cannot carry everything xslope models: failure surfaces, reinforcement,
-        piles and loads have no mapping. Those come back as caveats and are shown, so
-        the user knows what to re-create on the GeoStudio side."""
+        A .gsz cannot carry everything xslope models. What does not cross comes back
+        as caveats and is shown, so the user knows what to re-create on the GeoStudio
+        side."""
         from xslope.geostudio import export_gsz
         stem = (os.path.splitext(os.path.basename(self.doc.path))[0]
                 if self.doc.path else "model")
@@ -1685,8 +1688,14 @@ class MainWindow(QMainWindow):
             return
         if not path.lower().endswith(".gsz"):
             path += ".gsz"
+        # The method and slice count a run of this file would use: the last Run LEM
+        # dialog choice on it, else the file's own, else the dialog's own defaults
+        # (Spencer, 40 slices; dialogs.py).
+        lem = self._file_defaults("lem")
         try:
-            caveats = export_gsz(self.doc.slope_data, path, analysis_name=stem)
+            caveats = export_gsz(self.doc.slope_data, path, analysis_name=stem,
+                                 method=lem.get("method") or "spencer",
+                                 num_slices=lem.get("num_slices") or 40)
         except Exception as exc:
             traceback.print_exc()
             QMessageBox.critical(self, "Could not export to GeoStudio", f"{exc}")
@@ -2341,15 +2350,18 @@ class MainWindow(QMainWindow):
             # inserted. That insertion is the ONLY way a load or boundary vertex
             # reaches the mesh: a vertex that falls part way along a zone edge
             # becomes a polygon vertex, so the mesh gets a node there; one that is
-            # already a vertex, or lies on no zone edge, changes nothing. Reading
-            # the result rather than the raw vertex lists keeps the mesh through a
-            # boundary block drawn over existing vertices (SEEP-4's rain blocks on
-            # the dam faces) and drops it for one that pins a new point.
+            # already a vertex, or lies on no zone edge, changes nothing. A head
+            # given as one point inside a zone is handed over as that zone's
+            # embed_points instead (mesh._place_bc_points), so they are read too.
+            # Reading the result rather than the raw vertex lists keeps the mesh
+            # through a boundary block drawn over existing vertices (SEEP-4's rain
+            # blocks on the dam faces) and drops it for one that pins a new point.
             from xslope.mesh import (extract_constraint_line_geometry,
                                      get_material_polygons)
             lines = extract_constraint_line_geometry(sd)[0]
             return [[clean(p.get("coords")), clean(p.get("mat_id")),
-                     clean(p.get("size"))] if isinstance(p, dict) else clean(p)
+                     clean(p.get("size")), clean(p.get("embed_points"))]
+                    if isinstance(p, dict) else clean(p)
                     for p in get_material_polygons(sd, reinf_lines=lines)]
 
         def mesher_view(zones):

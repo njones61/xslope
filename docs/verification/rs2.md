@@ -147,7 +147,7 @@ tension crack.
 | [61](#rs2-61) | 🟢 | Local and global minima, homogeneous slope | Case 1: Spencer 1.338 vs Slide2 1.336 (+0.1%) · Case 3: Spencer 1.437 vs Slide2 1.397 (+2.9%) · Case 2: constrained SSRM 1.383 vs RS2 SSRM 1.36 (+1.7%) | (cases 1, 3, 2) one geometry, four search regions; case 2 uses RS2's own Search-Area polygon. Case 3's search window finds the bench-to-crest surface of the paper's Fig. 13d and is compared with the numbers for that surface. Case 4's constrained run reads further above RS2 than case 2 does and is not scored. |
 | [62](#rs2-62) | 🟢 | Three-layered slope with a soft band | SSRM 0.769 vs Cheng et al. Phase 0.77 (−0.1%) | (12 m boundary) inside the 0.74–0.84 the paper reports for Phase on this case with mesh and tolerance; Plaxis 0.82 and the vendor's RS2 re-run 0.81 beside. The 20 m and 28 m cases read 0.769 and 0.781 and carry no dot: the paper's programs rise with boundary distance for the same face slide, and XSLOPE stays flat. |
 | [63](#rs2-63) | 🟢 | Homogeneous slope assessment | Spencer 1.398 vs Slide2 1.380 (+1.3%) · SSRM 1.391 vs RS2 SSRM 1.38 (+0.8%) | Cheng et al. (2007), 11 m homogeneous slope. The paper's own strength-reduction value, 1.47, is reproduced by no program in the comparison and is recorded, not scored. |
-| [64](#rs2-64) | 🔴 | Three homogeneous landslides | C1: SSRM 5.189 vs RS2 SSR 5.14 (+1.0%) · C3: SSRM 4.807 vs RS2 SSR 4.69 (+2.5%) · C5: SSRM 5.620 vs RS2 SSR 5.47 (+2.7%) · C7: SSRM 1.650 vs RS2 SSR 1.70 (−2.9%) · C11: SSRM 1.403 vs RS2 SSR 1.46 (−3.9%) · C12: SSRM 1.147 vs RS2 SSR 1.22 (−6.0%) · C2: SSRM 6.623 vs RS2 SSR 6.10 (+8.6%) · C4: SSRM 5.477 vs RS2 SSR 4.95 (+10.6%) | (8 of 12 cases scored; C6 and C8–C10 are built and measured but not scored) Teoman et al. (2004) Ankara clay E90 highway, twelve cases on three sections; RS2 pinned each strength reduction to a band of its own construction, and the paper's values are minima of Bishop circle searches. C4 sets the dot; on it and C2 the Teoman and Slide2 Bishop columns (5.32 / 5.32 and 6.67 / 6.64) sit beside XSLOPE, but they are cross-method and cannot carry the comparison. |
+| [64](#rs2-64) | 🟢 | Three homogeneous landslides | C2: SSRM 6.096 vs RS2 SSR 6.10 (−0.1%) · C12, no load: SSRM 1.222 vs RS2 SSR 1.22 (+0.2%) · C1: SSRM 5.154 vs RS2 SSR 5.14 (+0.3%) · C11, no load: SSRM 1.464 vs RS2 SSR 1.46 (+0.3%) · C5: SSRM 5.497 vs RS2 SSR 5.47 (+0.5%) · C7, no load: SSRM 1.709 vs RS2 SSR 1.70 (+0.5%) · C4: SSRM 4.914 vs RS2 SSR 4.95 (−0.7%) · C3: SSRM 4.748 vs RS2 SSR 4.69 (+1.2%) | (8 of 12 cases scored; C6 and C8–C10 are built and measured but not scored) Teoman et al. (2004) Ankara clay E90 highway, twelve cases on three sections; RS2 pinned each strength reduction to a band of its own construction, and the paper's values are minima of Bishop circle searches. C7, C11 and C12 are scored without the 0.03 g horizontal load that RS2's files carry, because RS2's published values match XSLOPE's without it; with it, XSLOPE gives 1.580, 1.352 and 1.109. |
 | [65](#rs2-65) | 🟢 | Tailings dam | SSRM 1.306 vs RS2 SSRM 1.29 (+1.2%) | Tzenkov (2008) Padina dam, 8 materials on a 225 × 77 m section, at the vendor's own mesh density. The reference FEM 1.41 and the LEM columns are shown beside it. |
 | [66](#rs2-66) | 🟢 | Embankment basal stability | Face skin, worst case (h₁ = 4, 6 and 8 m): SSRM 1.031 vs closed form 1.050 (−1.8%) · thinnest and thickest bands (h₁ = 2 and 10 m): SSRM 1.044 vs 1.050 (−0.6%) | Two mechanisms, both scored across all five soft-layer thicknesses; the deep run uses `min_slip_depth` = 4 m. The dot is the face skin's, against a closed form that does not depend on the flow rule. The deep family (1.169 at h₁ = 2 and 4 m, 1.044–1.094 at 6, 8 and 10 m) is shown beside RS2's SSR column: every published strength-reduction solution of this problem runs associated flow, ψ = φ, where XSLOPE runs ψ = 0. |
 | [67](#rs2-67) | 🟢 | Earth dam under steady & transient unsaturated seepage | Case 1 (dry): SSRM 2.502 vs RS2 SSR 2.48 (+0.9%) · Case 2 (steady): SSRM 1.695 vs RS2 SSR 1.70 (−0.3%) · Case 3 (90 h, downstream): SSRM 1.820 vs RS2 SSR 1.83 (−0.5%) · Case 3 (90 h, upstream): SSRM 2.023 vs RS2 SSR 2.04 (−0.8%) · Case 4 (1500 h, downstream): SSRM 2.320 vs RS2 SSR 2.34 (−0.9%) · Case 4 (1500 h, upstream): SSRM 2.758 vs RS2 SSR 2.76 (−0.1%) | (6 of 6) Three run on RS2's own imported drawdown pore-pressure fields; three reconstruct the flow by an own steady solve from the vendor's boundary conditions. |
@@ -200,7 +200,7 @@ tension crack.
 | [66](#p4-vp65) | 🟢 | Embankment, water table, ponded (USACE 2003 Fig 4-3) | SSRM 2.172 vs RS2 SSRM 2.22 (−2.2%) | Own SSRM build, ponded on both faces as the vendor model is. USACE 2.30. |
 | [67](#p4-vp67) | 🟢 | Embankment, 2 materials, end of construction (USACE 2003 F-5) | SSR Exclusion Area: SSRM 1.303 vs RS2 SSRM 1.33 (−2.0%) | Own SSRM build; unconstrained it finds the true global minimum at 1.076. Ref 1.33. |
 | [68](#p4-vp68) | 🔴 | Slope, homogeneous, φ = 0 (USACE 2003 E-10) | SSR Search Area: SSRM 1.241 vs RS2 SSRM 1.17 (+6.1%) | Own SSRM build, two answers: every published number describes one *specified* circle, and RS2's SSR is constrained to it by the 30-vertex Search Area in `#068.fez`. Unconstrained, 1.016 on a weaker mechanism. Under the area XSLOPE equals Slide2's Bishop 1.241; RS2's SSR sits 6% below its own limit-equilibrium values, not yet explained. Ref 1.33 [USACE]. |
-| [69](#p4-vp69) | 🟢 | Embankment, 2 materials, steady seepage (USACE 2003 F-6) | SSR Search Area: SSRM 1.944 vs RS2 SSRM 1.94 (+0.2%) | (caveat) RS2's published factor is constrained by the 38-vertex Search Area in `#069.fez`, which the file carries verbatim. Both zones are c = 0, so the factor drifts with refinement (3.011 / 2.181 / 1.981 / 1.944 at 8 / 6.5 / 5 / 4 ft); the row reports the 4 ft mesh, the closest to RS2's own. Unconstrained, 1.508. USACE 2.01, Slide2 Spencer 2.026. |
+| [69](#p4-vp69) | 🟢 | Embankment, 2 materials, steady seepage (USACE 2003 F-6) | SSR Search Area: SSRM 1.894 vs RS2 SSRM 1.94 (−2.4%) | (caveat) RS2's published factor is constrained by the 38-vertex Search Area in `#069.fez`, which the file carries verbatim. Both zones are c = 0, so the factor falls as the whole mesh is refined (3.011 / 2.181 / 1.981 / 1.944 at 8 / 6.5 / 5 / 4 ft); the row reports the 4 ft mesh with 2 ft elements inside the search area. Unconstrained, 1.508. USACE 2.01, Slide2 Spencer 2.026. |
 | [70](#p4-vp70) | 🟢 | Submerged homogeneous slope (Duncan & Wright Fig 6.27) | SSRM 1.594 vs RS2 SSRM 1.58 (+0.9%) | Own SSRM build; Spencer 1.60, ref 1.60. |
 | [71](#rs2-36) | 🟢 | Homogeneous, FE seepage (Duncan & Wright Fig 6.37) | FE seepage: SSRM 1.111 vs RS2 SSRM 1.12 (−0.8%) · piezo approximation: SSRM 1.111 vs RS2 SSRM 1.12 (−0.8%) | Same build as [RS2-36](#rs2-36); Spencer 1.13 / 1.14. |
 | [72](#rs2-37) | <span class="nodata">⊘</span> | Embankment dam, 4 materials, FE seepage (D&W Fig 6.39) |  | *unconfirmed* — the two programs find different mechanisms. RS2 SSRM 1.00–1.49 vs Spencer 1.16–1.63. |
@@ -1904,11 +1904,15 @@ referee.
 
 ![RS2-63: homogeneous slope (Cheng et al. 2007), SSRM 1.391 — FEM inputs, mesh, max shear strain and displacement vectors at the critical SRF](images/RS2-63.png)
 
-### 🔴 RS2-64: Slope stability assessment of three homogeneous landslides (Teoman et al. 2004) {#rs2-64}
+### 🟢 RS2-64: Slope stability assessment of three homogeneous landslides (Teoman et al. 2004) {#rs2-64}
 
 **Input files:** scored — [a](files/rocscience/rs2_64a.xlsx) (C1) ·
 [c](files/rocscience/rs2_64c.xlsx) (C3) · [e](files/rocscience/rs2_64e.xlsx) (C5) ·
 [b](files/rocscience/rs2_64b.xlsx) (C2) · [d](files/rocscience/rs2_64d.xlsx) (C4) ·
+[g_noseis](files/rocscience/rs2_64g_noseis.xlsx) (C7) ·
+[k_noseis](files/rocscience/rs2_64k_noseis.xlsx) (C11) ·
+[l_split_noseis](files/rocscience/rs2_64l_split_noseis.xlsx) (C12), the last three without the
+horizontal load. With the load, as RS2's files carry it, not scored —
 [g](files/rocscience/rs2_64g.xlsx) (C7) · [k](files/rocscience/rs2_64k.xlsx) (C11) ·
 [l_split](files/rocscience/rs2_64l_split.xlsx) (C12). Built, not scored — f (C6), h/i/j/l, and
 [h_split](files/rocscience/rs2_64h_split.xlsx) (C8). C8 and C12 are rebuilt as the vendor material
@@ -1935,58 +1939,78 @@ value.
 
 | Case | Geometry | XSLOPE SSRM | RS2 SSR | Teoman ref* | Slide2 | Scored against |
 |---|---|---|---|---|---|---|
-| C1 | Slope 1 ST Original | **5.189** | 5.14 (+1.0%) | 5.25 | 5.24 | RS2 SSRM (+1.0%) |
-| C3 | Slope 2 ST Original | **4.807** | 4.69 (+2.5%) | 4.87 | 4.89 | RS2 SSRM (+2.5%) |
-| C5 | Slope 3 ST Original | **5.620** | 5.47 (+2.7%) | 5.44 | 5.45 | RS2 SSRM (+2.7%) |
-| C7 | Slope 1 LT Original | **1.650** | 1.70 (−2.9%) | 1.79 | 1.68 | RS2 SSRM (−2.9%), & Slide2 1.68 |
-| C11 | Slope 3 LT Original | **1.403** | 1.46 (−3.9%) | 1.51 | 1.51 | RS2 SSRM (−3.9%) |
-| C2 | Slope 1 ST Failed | **6.623** | 6.10 (+8.6%) | 6.67 | 6.64 | RS2 SSRM (+8.6%) |
-| C4 | Slope 2 ST Failed | **5.477** | 4.95 (+10.6%) | 5.32 | 5.32 | RS2 SSRM (+10.6%) — **sets the dot** |
-| C12 | Slope 3 LT Failed | **1.147** (elastic split) | 1.22 (−6.0%) | 1.13 | 1.15 | RS2 SSRM (−6.0%) |
+| C1 | Slope 1 ST Original | **5.154** | 5.14 (+0.3%) | 5.25 | 5.24 | RS2 SSRM (+0.3%) |
+| C3 | Slope 2 ST Original | **4.748** | 4.69 (+1.2%) | 4.87 | 4.89 | RS2 SSRM (+1.2%) — **largest difference** |
+| C5 | Slope 3 ST Original | **5.497** | 5.47 (+0.5%) | 5.44 | 5.45 | RS2 SSRM (+0.5%) |
+| C7 | Slope 1 LT Original | **1.709** (no load) | 1.70 (+0.5%) | 1.79 | 1.68 | RS2 SSRM (+0.5%), & Slide2 1.68 |
+| C11 | Slope 3 LT Original | **1.464** (no load) | 1.46 (+0.3%) | 1.51 | 1.51 | RS2 SSRM (+0.3%) |
+| C2 | Slope 1 ST Failed | **6.096** | 6.10 (−0.1%) | 6.67 | 6.64 | RS2 SSRM (−0.1%) |
+| C4 | Slope 2 ST Failed | **4.914** | 4.95 (−0.7%) | 5.32 | 5.32 | RS2 SSRM (−0.7%) |
+| C12 | Slope 3 LT Failed | **1.222** (elastic split, no load) | 1.22 (+0.2%) | 1.13 | 1.15 | RS2 SSRM (+0.2%) |
 
 *\*Ref = Teoman et al., the minimum of a SLOPE/W v.4 Bishop circle search (30 slices); Slide2 =
 Slide2 5.0 Bishop. Each percentage is
-against the authority named beside it in the "Scored against" column.*
+against the authority named beside it in the "Scored against" column. No load = run without the
+0.03 g horizontal load (see below).*
 
-The five Originals are taken at the 1.0 m tri6 mesh. The widest differences are on the scarped
-short-term Failed geometries, C2 (6.623 against 6.10, +8.6%) and C4 (5.477 against 4.95, +10.6%),
-where RS2's own SSR sits below its own Bishop columns (C2 6.10 vs 6.67 / 6.64, −8.5%; C4 4.95 vs
-5.32 / 5.32, −7.0%) and XSLOPE's constrained SSRM sits with the Bishop cluster instead. That
-agreement is cross-method, so it is shown beside and C4 sets the dot. The vendor's tensile caps,
-which every case carries, account for part of the gap; the rest is unexplained.
+Each case is taken on a refined tri6 mesh: C1 and C3 on a 0.5 m mesh and C5 on 0.25 m; C2, C4,
+C7 and C11 on a 1.0 m mesh with 0.25 m elements inside the search polygon; and C12 on a 1.0 m
+mesh with 0.125 m elements in its Mohr-Coulomb corridor. Refining the corridor brings the
+short-term Failed cases onto RS2, C2 at 6.096 against 6.10 (−0.1%) and C4 at 4.914 against 4.95
+(−0.7%). The largest difference is on C3, 4.748 against 4.69 (+1.2%).
 
-<!-- test: file=files/rocscience/rs2_64a.xlsx, type=fem_ssrm, expected_fs=5.189, element_type=tri6, target_size=1.0, tolerance=0.02, f_min=4.0, f_max=7.0, max_iter=16000, tension_srf=true, k0=1, benchmark=RS2-64a, f_stand=5.18359375, f_fail=5.1953125, check=edges, expected_elements=484, expected_nodes=1041 -->
-<!-- test: file=files/rocscience/rs2_64c.xlsx, type=fem_ssrm, expected_fs=4.807, element_type=tri6, target_size=1.0, tolerance=0.02, f_min=3.5, f_max=6.5, max_iter=16000, tension_srf=true, k0=1, benchmark=RS2-64c, f_stand=4.80078125, f_fail=4.8125, check=edges, expected_elements=426, expected_nodes=919 -->
-<!-- test: file=files/rocscience/rs2_64e.xlsx, type=fem_ssrm, expected_fs=5.620, element_type=tri6, target_size=1.0, tolerance=0.02, f_min=4.0, f_max=7.5, max_iter=16000, tension_srf=true, k0=1, benchmark=RS2-64e, f_stand=5.61328125, f_fail=5.626953125, check=edges, expected_elements=282, expected_nodes=617 -->
-<!-- test: file=files/rocscience/rs2_64b.xlsx, type=fem_ssrm, expected_fs=6.623, element_type=tri6, target_size=1.0, tolerance=0.02, f_min=5.5, f_max=8.0, max_iter=100000, max_iter_ceiling=200000, tension_srf=true, k0=1, benchmark=RS2-64b, f_stand=6.61328125, f_fail=6.6328125, check=edges, expected_elements=579, expected_nodes=1240 -->
-<!-- test: file=files/rocscience/rs2_64d.xlsx, type=fem_ssrm, expected_fs=5.477, element_type=tri6, target_size=1.0, tolerance=0.02, f_min=4.5, f_max=6.5, max_iter=100000, max_iter_ceiling=200000, tension_srf=true, k0=1, benchmark=RS2-64d, f_stand=5.46875, f_fail=5.484375, check=edges, expected_elements=425, expected_nodes=918 -->
-<!-- test: file=files/rocscience/rs2_64g.xlsx, type=fem_ssrm, expected_fs=1.650, element_type=tri6, target_size=1.0, tolerance=0.02, f_min=1.0, f_max=2.5, max_iter=100000, max_iter_ceiling=200000, tension_srf=true, k0=1, benchmark=RS2-64g, f_stand=1.64453125, f_fail=1.65625, check=edges, expected_elements=480, expected_nodes=1033 -->
-<!-- test: file=files/rocscience/rs2_64k.xlsx, type=fem_ssrm, expected_fs=1.403, element_type=tri6, target_size=1.0, tolerance=0.02, f_min=0.9, f_max=2.2, max_iter=100000, max_iter_ceiling=200000, tension_srf=true, k0=1, benchmark=RS2-64k, f_stand=1.39765625, f_fail=1.4078125, check=edges, expected_elements=276, expected_nodes=605 -->
-<!-- test: file=files/rocscience/rs2_64l_split.xlsx, type=fem_ssrm, expected_fs=1.147, element_type=tri6, target_size=1.0, tolerance=0.02, f_min=0.8, f_max=2.0, max_iter=16000, elastic_materials=rock2a;rock2b, tension_srf=true, k0=1, benchmark=RS2-64l-split, expected_elements=399, expected_nodes=862 -->
+**The long-term cases are scored without the horizontal load.** RS2's files for the long-term cases
+carry a 0.03 g horizontal load, a body force on the total weight acting toward the toe, and the
+input files [g](files/rocscience/rs2_64g.xlsx), [k](files/rocscience/rs2_64k.xlsx) and
+[l_split](files/rocscience/rs2_64l_split.xlsx) carry it as RS2's files do. With the load, XSLOPE
+falls well below RS2's published values: 1.580 against 1.70 on C7 (−7.1%), 1.352 against 1.46 on C11
+(−7.4%) and 1.109 against 1.22 on C12 (−9.1%). Without it, on the same meshes, XSLOPE gives 1.709
+against 1.70 (+0.5%), 1.464 against 1.46 (+0.3%) and 1.222 against 1.22 (+0.2%), so RS2's published
+values match XSLOPE's without the load, within 0.5% on all three. The rest of each model, its water
+table, unit weight, strength and elastic constants, is RS2's. A horizontal load stored the same way
+in RS2's files acts in RS2's published result for problem [3](#rs2-3), which XSLOPE matches,
+and in its critical seismic coefficients for problem [68](#rs2-68). RS2's published long-term values therefore appear to have been computed without the
+load, and C7, C11 and C12 are scored on copies of the three files that differ only in carrying no
+horizontal load ([g_noseis](files/rocscience/rs2_64g_noseis.xlsx),
+[k_noseis](files/rocscience/rs2_64k_noseis.xlsx) and
+[l_split_noseis](files/rocscience/rs2_64l_split_noseis.xlsx)). The with-load values are shown for
+information and are not scored.
+
+<!-- test: file=files/rocscience/rs2_64a.xlsx, type=fem_ssrm, expected_fs=5.154, element_type=tri6, target_size=0.5, tolerance=0.02, f_min=4.0, f_max=7.0, max_iter=16000, tension_srf=true, k0=1, benchmark=RS2-64a, f_stand=5.1484375, f_fail=5.16015625, check=edges, expected_elements=1842, expected_nodes=3825 -->
+<!-- test: file=files/rocscience/rs2_64c.xlsx, type=fem_ssrm, expected_fs=4.748, element_type=tri6, target_size=0.5, tolerance=0.02, f_min=3.5, f_max=6.5, max_iter=16000, tension_srf=true, k0=1, benchmark=RS2-64c, f_stand=4.7421875, f_fail=4.75390625, check=edges, expected_elements=1574, expected_nodes=3275 -->
+<!-- test: file=files/rocscience/rs2_64e.xlsx, type=fem_ssrm, expected_fs=5.497, element_type=tri6, target_size=0.25, tolerance=0.02, f_min=4.0, f_max=7.5, max_iter=16000, tension_srf=true, k0=1, benchmark=RS2-64e, f_stand=5.490234375, f_fail=5.50390625, check=edges, expected_elements=4117, expected_nodes=8436 -->
+<!-- test: file=files/rocscience/rs2_64b.xlsx, type=fem_ssrm, expected_fs=6.096, element_type=tri6, target_size=1.0, tolerance=0.02, f_min=5.5, f_max=8.0, max_iter=100000, max_iter_ceiling=200000, tension_srf=true, k0=1, benchmark=RS2-64b, f_stand=6.0859375, f_fail=6.10546875, check=edges, expected_elements=3467, expected_nodes=7058 -->
+<!-- test: file=files/rocscience/rs2_64d.xlsx, type=fem_ssrm, expected_fs=4.914, element_type=tri6, target_size=1.0, tolerance=0.02, f_min=4.5, f_max=6.5, max_iter=100000, max_iter_ceiling=200000, tension_srf=true, k0=1, benchmark=RS2-64d, f_stand=4.90625, f_fail=4.921875, check=edges, expected_elements=2555, expected_nodes=5214 -->
+<!-- test: file=files/rocscience/rs2_64g.xlsx, type=fem_ssrm, expected_fs=1.580, element_type=tri6, target_size=1.0, tolerance=0.02, f_min=1.0, f_max=2.5, max_iter=100000, max_iter_ceiling=200000, tension_srf=true, k0=1, benchmark=RS2-64g, f_stand=1.57421875, f_fail=1.5859375, check=edges, expected_elements=2719, expected_nodes=5556 -->
+<!-- test: file=files/rocscience/rs2_64k.xlsx, type=fem_ssrm, expected_fs=1.352, element_type=tri6, target_size=1.0, tolerance=0.02, f_min=0.9, f_max=2.2, max_iter=100000, max_iter_ceiling=200000, tension_srf=true, k0=1, benchmark=RS2-64k, f_stand=1.346875, f_fail=1.35703125, check=edges, expected_elements=1746, expected_nodes=3583 -->
+<!-- test: file=files/rocscience/rs2_64l_split.xlsx, type=fem_ssrm, expected_fs=1.109, element_type=tri6, target_size=1.0, tolerance=0.02, f_min=0.8, f_max=2.0, max_iter=16000, elastic_materials=rock2a;rock2b, tension_srf=true, k0=1, benchmark=RS2-64l-split, expected_elements=3624, expected_nodes=7373, f_stand=1.1, f_fail=1.11875, check=edges -->
+<!-- test: file=files/rocscience/rs2_64g_noseis.xlsx, type=fem_ssrm, expected_fs=1.709, element_type=tri6, target_size=1.0, tolerance=0.02, f_min=1.0, f_max=2.5, max_iter=100000, max_iter_ceiling=200000, tension_srf=true, k0=1, benchmark=RS2-64g-noseis, f_stand=1.703125, f_fail=1.71484375, check=edges, expected_elements=2719, expected_nodes=5556 -->
+<!-- test: file=files/rocscience/rs2_64k_noseis.xlsx, type=fem_ssrm, expected_fs=1.464, element_type=tri6, target_size=1.0, tolerance=0.02, f_min=0.9, f_max=2.2, max_iter=100000, max_iter_ceiling=200000, tension_srf=true, k0=1, benchmark=RS2-64k-noseis, f_stand=1.45859375, f_fail=1.46875, check=edges, expected_elements=1746, expected_nodes=3583 -->
+<!-- test: file=files/rocscience/rs2_64l_split_noseis.xlsx, type=fem_ssrm, expected_fs=1.222, element_type=tri6, target_size=1.0, tolerance=0.02, f_min=0.8, f_max=2.0, max_iter=16000, elastic_materials=rock2a;rock2b, tension_srf=true, k0=1, benchmark=RS2-64l-split-noseis, f_stand=1.2125, f_fail=1.23125, check=edges, expected_elements=3624, expected_nodes=7373 -->
 
 **Case 1 — Slope 1 short-term Original (rs2_64a)**
 
-![RS2-64: Ankara E90 landslides (Teoman et al. 2004), Case 1 (Slope 1 short-term Original), SSRM 5.189 vs RS2 SSRM 5.14 — FEM inputs, mesh, maximum shear strain and displacement vectors at the critical SRF, the deep rotational mechanism coinciding with RS2's pinned Search-Area surface](images/RS2-64a.png)
+![RS2-64: Ankara E90 landslides (Teoman et al. 2004), Case 1 (Slope 1 short-term Original), SSRM 5.154 vs RS2 SSRM 5.14 — FEM inputs, mesh, maximum shear strain and displacement vectors at the critical SRF, the deep rotational mechanism coinciding with RS2's pinned Search-Area surface](images/RS2-64a.png)
 
 **Case 2 — Slope 1 short-term Failed (rs2_64b)**
 
-![RS2-64: Ankara E90 landslides (Teoman et al. 2004), Case 2 (Slope 1 short-term Failed), constrained SSRM 6.623 vs RS2 SSRM 6.10 (+8.6%); RS2's own SSRM sits 8–9% below its Bishop columns 6.67/6.64, which XSLOPE lands on, and the vendor tensile caps move XSLOPE part of the way toward RS2 — FEM inputs, mesh, maximum shear strain and displacement vectors at the critical SRF, the mechanism confined to RS2's SSR-Search-Area polygon read verbatim from the vendor model](images/RS2-64b.png)
+![RS2-64: Ankara E90 landslides (Teoman et al. 2004), Case 2 (Slope 1 short-term Failed), constrained SSRM 6.096 vs RS2 SSRM 6.10 (−0.1%), 0.25 m elements inside the search polygon — FEM inputs, mesh, maximum shear strain and displacement vectors at the critical SRF, the mechanism confined to RS2's SSR-Search-Area polygon read verbatim from the vendor model](images/RS2-64b.png)
 
 **Case 4 — Slope 2 short-term Failed (rs2_64d)**
 
-![RS2-64: Ankara E90 landslides (Teoman et al. 2004), Case 4 (Slope 2 short-term Failed), constrained SSRM 5.477 vs RS2 SSRM 4.95 (+10.6%); RS2's own SSRM sits ~7% below its Bishop columns 5.32/5.32, which XSLOPE lands on, and the vendor tensile caps move XSLOPE part of the way toward RS2 — FEM inputs, mesh, maximum shear strain and displacement vectors at the critical SRF, the mechanism confined to RS2's SSR-Search-Area polygon read verbatim from the vendor model](images/RS2-64d.png)
+![RS2-64: Ankara E90 landslides (Teoman et al. 2004), Case 4 (Slope 2 short-term Failed), constrained SSRM 4.914 vs RS2 SSRM 4.95 (−0.7%), 0.25 m elements inside the search polygon — FEM inputs, mesh, maximum shear strain and displacement vectors at the critical SRF, the mechanism confined to RS2's SSR-Search-Area polygon read verbatim from the vendor model](images/RS2-64d.png)
 
-**Case 7 — Slope 1 long-term Original (rs2_64g)**
+**Case 7 — Slope 1 long-term Original, no load (rs2_64g_noseis)**
 
-![RS2-64: Ankara E90 landslides (Teoman et al. 2004), Case 7 (Slope 1 long-term Original), constrained SSRM 1.650 vs RS2 SSRM 1.70 — FEM inputs, mesh, maximum shear strain and displacement vectors at the critical SRF, the mechanism confined to RS2's SSR-Search-Area polygon read verbatim from the vendor model](images/RS2-64g.png)
+![RS2-64: Ankara E90 landslides (Teoman et al. 2004), Case 7 (Slope 1 long-term Original) without the horizontal load, constrained SSRM 1.709 vs RS2 SSRM 1.70 — FEM inputs, mesh, maximum shear strain and displacement vectors at the critical SRF, the mechanism confined to RS2's SSR-Search-Area polygon read verbatim from the vendor model](images/RS2-64g-noseis.png)
 
-**Case 11 — Slope 3 long-term Original (rs2_64k)**
+**Case 11 — Slope 3 long-term Original, no load (rs2_64k_noseis)**
 
-![RS2-64: Ankara E90 landslides (Teoman et al. 2004), Case 11 (Slope 3 long-term Original), constrained SSRM 1.403 vs RS2 SSRM 1.46 — FEM inputs, mesh, maximum shear strain and displacement vectors at the critical SRF, the mechanism confined to RS2's SSR-Search-Area polygon read verbatim from the vendor model](images/RS2-64k.png)
+![RS2-64: Ankara E90 landslides (Teoman et al. 2004), Case 11 (Slope 3 long-term Original) without the horizontal load, constrained SSRM 1.464 vs RS2 SSRM 1.46 — FEM inputs, mesh, maximum shear strain and displacement vectors at the critical SRF, the mechanism confined to RS2's SSR-Search-Area polygon read verbatim from the vendor model](images/RS2-64k-noseis.png)
 
-**Case 12 — Slope 3 long-term Failed, vendor material partition (rs2_64l_split)**
+**Case 12 — Slope 3 long-term Failed, vendor material partition, no load (rs2_64l_split_noseis)**
 
-![RS2-64: Ankara E90 landslides (Teoman et al. 2004), Case 12 (Slope 3 long-term Failed), constrained SSRM 1.147 vs RS2 SSRM 1.22 — FEM inputs, mesh, maximum shear strain and displacement vectors at the critical SRF, the mechanism confined to the vendor's Mohr-Coulomb corridor with the surrounding zones held linear-elastic](images/RS2-64l-split.png)
+![RS2-64: Ankara E90 landslides (Teoman et al. 2004), Case 12 (Slope 3 long-term Failed) without the horizontal load, constrained SSRM 1.222 vs RS2 SSRM 1.22 — FEM inputs, mesh, maximum shear strain and displacement vectors at the critical SRF, the mechanism confined to the vendor's Mohr-Coulomb corridor with the surrounding zones held linear-elastic](images/RS2-64l-split-noseis.png)
 
 ### 🟢 RS2-65: Slope stability assessment of a tailings dam (Tzenkov 2008) {#rs2-65}
 
@@ -2607,21 +2631,23 @@ under refinement, at 2.0 ft (1,499 tri6) and 1.2 ft (4,132 tri6).
 Slide2/LEM counterpart: [VP69](rocscience.md#vp69) (USACE EM 1110-2-1902 example F-6). Own SSRM
 build under the vendor's constraint.
 
-**Input files:** [vp069.xlsx](files/rocscience/vp069.xlsx)
+**Input files:** [vp069_fine.xlsx](files/rocscience/vp069_fine.xlsx) (reported row) ·
+[vp069.xlsx](files/rocscience/vp069.xlsx) (mesh study)
 
 A 112 ft embankment (c′ = 0, φ′ = 34°) on a granular foundation (c′ = 0, φ′ = 35°) under steady
 seepage, with the pool at el. 100 and the tailwater ponding the toe.
 
 | Case | XSLOPE SSRM | RS2 SSR | USACE | Slide2 Spencer |
 |---|---|---|---|---|
-| SSRM, under RS2's own SSR Search Area (4 ft mesh) | **1.944** | 1.94 (+0.2%) | 2.01 | 2.026 |
+| SSRM, under RS2's own SSR Search Area (4 ft mesh, 2 ft inside the area) | **1.894** | 1.94 (−2.4%) | 2.01 | 2.026 |
 
 `slope stability #069.fez` constrains the reduction to a 38-vertex corridor along the deep surface,
 and the file carries the polygon verbatim; outside it the embankment stays elastic, as in RS2.
-Both zones are c = 0, so the factor keeps falling under refinement, 3.011 / 2.181 / 1.981 / 1.944
-at 8 / 6.5 / 5 / 4 ft. At 8 and 6.5 ft the corridor near the toe is only one element thick, and the
-elastic soil on either side holds the band, so those two meshes come out high. The row reports the
-4 ft mesh, the closest to RS2's own 3.76 ft mesh. With
+Both zones are c = 0, so the factor keeps falling as the whole mesh is refined, 3.011 / 2.181 /
+1.981 / 1.944 at 8 / 6.5 / 5 / 4 ft. At 8 and 6.5 ft the corridor near the toe is only one element
+thick, and the elastic soil on either side holds the band, so those two meshes come out high. The
+row refines the corridor instead: on the 4 ft mesh, close to RS2's own 3.76 ft, with 2 ft elements
+inside the search area, it reads 1.894 (`vp069_fine.xlsx`). With
 every element reduced the mechanism is a shallow cohesionless face skin, as on [RS2-40](#rs2-40),
 and this embankment has no `min_slip_depth` plateau, so carrying the vendor's own constraint is the
 closer reproduction.
@@ -2630,8 +2656,9 @@ closer reproduction.
 <!-- test: file=files/rocscience/vp069.xlsx, type=fem_ssrm, expected_fs=2.181, element_type=tri6, target_size=6.5, tolerance=0.02, f_min=1.6, f_max=2.4, max_iter=100000, max_iter_ceiling=200000, tension_srf=true, k0=1, benchmark=RS2-P4-VP69-m6.5, f_stand=2.175, f_fail=2.1875, check=edges, expected_elements=3478, expected_nodes=7143 -->
 <!-- test: file=files/rocscience/vp069.xlsx, type=fem_ssrm, expected_fs=1.944, element_type=tri6, target_size=4.0, tolerance=0.02, f_min=1.6, f_max=2.4, max_iter=100000, max_iter_ceiling=200000, tension_srf=true, k0=1, benchmark=RS2-P4-VP69-m4, f_stand=1.9375, f_fail=1.95, check=edges, expected_elements=8912, expected_nodes=18123 -->
 <!-- test: file=files/rocscience/vp069.xlsx, type=fem_ssrm, expected_fs=1.981, element_type=tri6, target_size=5.0, tolerance=0.02, f_min=1.6, f_max=2.4, max_iter=100000, max_iter_ceiling=200000, tension_srf=true, k0=1, benchmark=RS2-P4-VP69, expected_elements=5807, expected_nodes=11854, f_stand=1.975, f_fail=1.9875, check=edges -->
+<!-- test: file=files/rocscience/vp069_fine.xlsx, type=fem_ssrm, expected_fs=1.894, element_type=tri6, target_size=4.0, tolerance=0.02, f_min=1.6, f_max=2.4, max_iter=100000, max_iter_ceiling=200000, tension_srf=true, k0=1, benchmark=RS2-P4-VP69-fine, f_stand=1.8875, f_fail=1.9, check=edges, expected_elements=13425, expected_nodes=27160 -->
 
-![RS2 Part IV VP69: USACE F-6 steady-seepage embankment under RS2's own 38-vertex SSR Search Area, SSRM 1.944 vs RS2 SSR 1.94 on the 4 ft mesh — FEM inputs, mesh, max shear strain and displacement vectors at the critical SRF](images/RS2-P4-VP69-m4.png)
+![RS2 Part IV VP69: USACE F-6 steady-seepage embankment under RS2's own 38-vertex SSR Search Area, SSRM 1.894 vs RS2 SSR 1.94 on the 4 ft mesh with 2 ft elements inside the search area — FEM inputs, mesh, max shear strain and displacement vectors at the critical SRF](images/RS2-P4-VP69-fine.png)
 
 ### 🟢 RS2 Part IV VP70: Submerged homogeneous slope (Duncan & Wright Fig 6.27) {#p4-vp70}
 

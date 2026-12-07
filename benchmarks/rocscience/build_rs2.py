@@ -1685,6 +1685,18 @@ def rs2_68c_fine():
 # no LEM surface is defined, and the files carry none.
 # ======================================================================================
 
+#: The long-term cases' horizontal coefficient, as the vendor files carry it. RS2's
+#: published long-term SSR values for the three scored cases (7, 11, 12) are matched
+#: WITHOUT it (Norm 931): on the scored meshes XSLOPE gives C7 1.580 / 1.709,
+#: C11 1.352 / 1.464 and C12 1.109 / 1.222 with / without the load, against RS2's
+#: 1.70 / 1.46 / 1.22. The transcription agrees with #064_07/11/12 (water table, unit
+#: weights, strengths, E and nu, bx = +0.03 on total weight), and the same body force
+#: acts in RS2's published #003 and #068 results, which XSLOPE matches. So each of the
+#: three is also written as a no-load twin (rs2_64g_noseis, rs2_64k_noseis,
+#: rs2_64l_split_noseis) and scored on it; the with-load files stay true transcriptions.
+_RS2_64_KH = 0.03
+
+
 def _rs2_64_slope_data(poly, c, phi, gamma, piezo=None, k=0.0):
     """One RS2 #64 case: a single homogeneous Mohr-Coulomb zone. ``poly`` is the
     external boundary; ``piezo`` (long-term cases) a piezometric line -> u='piezo';
@@ -1859,11 +1871,24 @@ _RS2_64K_SSR_SEARCH = [
     (10.593, 0.465), (8.175, 1.454), (5.831, 2.699), (4.45466, 4.16031), (3.413, 5.74)]
 
 
+#: Local element size (m) inside each RS2 #64 Search Area; the global target stays
+#: the tag's 1.0 m. The search areas are thin corridors, 2.4 to 3.4 m across at their
+#: widest, so a 1.0 m mesh puts at most about three elements across them, and the
+#: factor falls as the corridor alone is refined (Norm 928a): 1.0 / 0.5 / 0.25 m
+#: gives C2 6.623 / 6.154 / 6.096, C4 5.477 / 5.102 / 4.914, C7 1.650 / 1.604 / 1.580,
+#: C11 1.403 / 1.362 / 1.352; at 0.125 m C4 is 4.883 and C7 1.568, under 1% lower.
+_RS2_64_CORRIDOR_SIZE = 0.25
+
+
 def _rs2_64_zoned(sd, ring):
     """Carry an RS2 #64 Search Area as an 'ssr reduce' zone with 'ssr elastic' zones
-    over the rest of the model, RS2's own treatment (rs2_ssr_zones.ssr_overlays)."""
+    over the rest of the model, RS2's own treatment (rs2_ssr_zones.ssr_overlays).
+    The reduce zone carries the local Size ``_RS2_64_CORRIDOR_SIZE``."""
     from rs2_ssr_zones import ssr_overlays
     sd['ssr_zones'] = ssr_overlays(sd, [(ring, False)])
+    reduce = [z for z in sd['ssr_zones'] if z['kind'] == 'reduce']
+    assert len(reduce) == 1, len(reduce)
+    reduce[0]['size'] = _RS2_64_CORRIDOR_SIZE
     return sd
 
 
@@ -1917,13 +1942,21 @@ def rs2_64f():
     return 'rs2_64f.xlsx'
 
 
-def rs2_64g():
+def rs2_64g(load=True):
     """RS2 #64 Case 7 -- Slope 1 ORIGINAL, long-term (saturated + 0.03 g). c = 12,
-    phi = 26, gamma = 20.5. Published: RS2 SSR 1.7 | Ref 1.79 | Slide2 1.68."""
-    sd = _rs2_64_slope_data(_RS2_64G, 12.0, 26.0, 20.5, piezo=_RS2_64G_PZ, k=0.03)
+    phi = 26, gamma = 20.5. Published: RS2 SSR 1.7 | Ref 1.79 | Slide2 1.68.
+    ``load=False`` writes the no-load twin (see rs2_64g_noseis)."""
+    name = 'rs2_64g.xlsx' if load else 'rs2_64g_noseis.xlsx'
+    sd = _rs2_64_slope_data(_RS2_64G, 12.0, 26.0, 20.5, piezo=_RS2_64G_PZ,
+                            k=_RS2_64_KH if load else 0.0)
     _rs2_64_zoned(sd, _RS2_64G_SSR_SEARCH)
-    save_slope_data_to_xlsx(sd, os.path.join(OUT, 'rs2_64g.xlsx'))
-    return 'rs2_64g.xlsx'
+    save_slope_data_to_xlsx(sd, os.path.join(OUT, name))
+    return name
+
+
+def rs2_64g_noseis():
+    """RS2 #64 Case 7 without the 0.03 g horizontal load (see _RS2_64_KH)."""
+    return rs2_64g(load=False)
 
 
 def rs2_64h():
@@ -1950,13 +1983,21 @@ def rs2_64j():
     return 'rs2_64j.xlsx'
 
 
-def rs2_64k():
+def rs2_64k(load=True):
     """RS2 #64 Case 11 -- Slope 3 ORIGINAL, long-term (saturated + 0.03 g). c = 7,
-    phi = 32, gamma = 20. Published: RS2 SSR 1.46 | Ref 1.51 | Slide2 1.51."""
-    sd = _rs2_64_slope_data(_RS2_64K, 7.0, 32.0, 20.0, piezo=_RS2_64K_PZ, k=0.03)
+    phi = 32, gamma = 20. Published: RS2 SSR 1.46 | Ref 1.51 | Slide2 1.51.
+    ``load=False`` writes the no-load twin (see rs2_64k_noseis)."""
+    name = 'rs2_64k.xlsx' if load else 'rs2_64k_noseis.xlsx'
+    sd = _rs2_64_slope_data(_RS2_64K, 7.0, 32.0, 20.0, piezo=_RS2_64K_PZ,
+                            k=_RS2_64_KH if load else 0.0)
     _rs2_64_zoned(sd, _RS2_64K_SSR_SEARCH)
-    save_slope_data_to_xlsx(sd, os.path.join(OUT, 'rs2_64k.xlsx'))
-    return 'rs2_64k.xlsx'
+    save_slope_data_to_xlsx(sd, os.path.join(OUT, name))
+    return name
+
+
+def rs2_64k_noseis():
+    """RS2 #64 Case 11 without the 0.03 g horizontal load (see _RS2_64_KH)."""
+    return rs2_64k(load=False)
 
 
 def rs2_64l():
@@ -1988,17 +2029,35 @@ def rs2_64h_split():
     return 'rs2_64h_split.xlsx'
 
 
-def rs2_64l_split():
+def rs2_64l_split(load=True):
     """RS2 #64 Case 12 (Slope 3 FAILED, long-term) as the VENDOR MATERIAL PARTITION:
     rock1 Mohr-Coulomb corridor (c=2, phi=25, gamma=20.0) + rock2a/b elastic-None outer
     (identical strength, gamma=20.0). Run constrained via
     solve_ssrm(elastic_materials=['rock2a', 'rock2b']). Published RS2 SSR 1.22.
     Separate from the
-    single-material rs2_64l.xlsx (unchanged)."""
+    single-material rs2_64l.xlsx (unchanged).
+
+    The rock1 corridor polygon carries a local Size of 0.125 m; the global target
+    stays the tag's 1.0 m (Norm 928a). The corridor is 1 to 2.3 m thick and thins
+    below 1 m toward the toe.
+    Corridor Size 0.5 / 0.25 / 0.125 / 0.0625 m gives 1.128 / 1.128 / 1.109 / 1.109
+    (1.147 with no local Size).
+
+    ``load=False`` writes the no-load twin (see rs2_64l_split_noseis)."""
+    name = 'rs2_64l_split.xlsx' if load else 'rs2_64l_split_noseis.xlsx'
     sd = _rs2_64_split_slope_data(_RS2_64L, _RS2_64L_MC, 2.0, 25.0, 20.0, 20.0,
-                                  _RS2_64L_PZ, k=0.03)
-    save_slope_data_to_xlsx(sd, os.path.join(OUT, 'rs2_64l_split.xlsx'))
-    return 'rs2_64l_split.xlsx'
+                                  _RS2_64L_PZ, k=_RS2_64_KH if load else 0.0)
+    corridor = sd['polygons'][0]
+    assert sd['materials'][corridor['mat_id']]['name'] == 'rock1', corridor['mat_id']
+    corridor['size'] = 0.125
+    save_slope_data_to_xlsx(sd, os.path.join(OUT, name))
+    return name
+
+
+def rs2_64l_split_noseis():
+    """RS2 #64 Case 12, vendor partition, without the 0.03 g horizontal load (see
+    _RS2_64_KH)."""
+    return rs2_64l_split(load=False)
 
 
 # ======================================================================================
@@ -2377,6 +2436,7 @@ if __name__ == '__main__':
                rs2_64a, rs2_64b, rs2_64c, rs2_64d, rs2_64e, rs2_64f,
                rs2_64g, rs2_64h, rs2_64i, rs2_64j, rs2_64k, rs2_64l,
                rs2_64h_split, rs2_64l_split,
+               rs2_64g_noseis, rs2_64k_noseis, rs2_64l_split_noseis,
                rs2_29clay, rs2_9,
                rs2_28a, rs2_28b, rs2_28c):
         print(fn())

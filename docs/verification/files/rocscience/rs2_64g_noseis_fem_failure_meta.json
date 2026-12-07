@@ -1,0 +1,16 @@
+{
+  "F": 1.9653320312499998,
+  "converged": false,
+  "iterations": 32737,
+  "max_displacement": 2.1477539499668348,
+  "algorithm": "Griffiths & Lane (1999) Viscoplastic",
+  "residual": 3.0586588831389614e-05,
+  "unbalanced_force_ratio": 7.000292612349338,
+  "plastic_fraction": 0.5240897388745862,
+  "capture_truncated": true,
+  "capture_truncated_at": 32736,
+  "capture_truncated_reason": "stopped once the section had moved 20% of the model height",
+  "capture_truncated_kind": "distance",
+  "capture_truncated_max_u": 2.1477539499668348,
+  "capture_fence": 2.1478
+}

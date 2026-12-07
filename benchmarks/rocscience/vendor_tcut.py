@@ -561,8 +561,16 @@ VENDOR_T_CUT = {
     'rs2_64g.xlsx': {
         'soil': 12.0,
     },
+    # RS2-64g-noseis (rs2_64g's model without the 0.03 g load; same vendor model)
+    'rs2_64g_noseis.xlsx': {
+        'soil': 12.0,
+    },
     # RS2-64k
     'rs2_64k.xlsx': {
+        'soil': 7.0,
+    },
+    # RS2-64k-noseis (rs2_64k's model without the 0.03 g load; same vendor model)
+    'rs2_64k_noseis.xlsx': {
         'soil': 7.0,
     },
     # RS2-65
@@ -743,6 +751,11 @@ VENDOR_T_CUT = {
         'Embankment': 0.0,
         'Foundation': 0.0,
     },
+    # RS2-P4-VP69-fine: vp069's model with a local Size on the search area (same vendor model)
+    'vp069_fine.xlsx': {
+        'Embankment': 0.0,
+        'Foundation': 0.0,
+    },
     # RS2-P4-VP70
     'vp070a.xlsx': {
         'Material 1': 100.0,
@@ -789,8 +802,12 @@ VENDOR_T_CUT = {
     'rs2_64h_split.xlsx': {
         'rock1': 3.0,
     },
-    # (no test tag — blocked row)
+    # RS2-64l-split
     'rs2_64l_split.xlsx': {
+        'rock1': 2.0,
+    },
+    # RS2-64l-split-noseis (rs2_64l_split's model without the 0.03 g load)
+    'rs2_64l_split_noseis.xlsx': {
         'rock1': 2.0,
     },
     # RS2-62a
@@ -1385,8 +1402,16 @@ VENDOR_E_NU = {
     'rs2_64g.xlsx': {
         'soil': (0.4, 50000.0),
     },
+    # RS2-64g-noseis (same vendor model as rs2_64g)
+    'rs2_64g_noseis.xlsx': {
+        'soil': (0.4, 50000.0),
+    },
     # RS2-64k
     'rs2_64k.xlsx': {
+        'soil': (0.3, 50000.0),
+    },
+    # RS2-64k-noseis (same vendor model as rs2_64k)
+    'rs2_64k_noseis.xlsx': {
         'soil': (0.3, 50000.0),
     },
     # RS2-64f / h / i / j / l and the two split builds. Every #064 .fea gives BOTH
@@ -1415,6 +1440,11 @@ VENDOR_E_NU = {
         'rock2c': (0.3, 50000.0),
     },
     'rs2_64l_split.xlsx': {
+        'rock1': (0.4, 50000.0),
+        'rock2a': (0.4, 50000.0),
+        'rock2b': (0.4, 50000.0),
+    },
+    'rs2_64l_split_noseis.xlsx': {
         'rock1': (0.4, 50000.0),
         'rock2a': (0.4, 50000.0),
         'rock2b': (0.4, 50000.0),
@@ -1568,6 +1598,11 @@ VENDOR_E_NU = {
     },
     # RS2-P4-VP69 — '#069' gives all eight of its materials the same pair, in psf.
     'vp069.xlsx': {
+        'Embankment': (0.4, 1000000.0),
+        'Foundation': (0.4, 1000000.0),
+    },
+    # RS2-P4-VP69-fine (same vendor model as vp069)
+    'vp069_fine.xlsx': {
         'Embankment': (0.4, 1000000.0),
         'Foundation': (0.4, 1000000.0),
     },

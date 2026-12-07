@@ -4846,7 +4846,7 @@ _VP069_SSR_SEARCH = [
     (44.2956, 89.6767), (36.6461, 102.583)]
 
 
-def vp069():
+def _vp069_slope_data():
     """Slide #69 / USACE EM 1110-2-1902 example F-6: steady-seepage embankment
     on a granular foundation. Geometry read off Slide's Figure 69.1 (the
     figure has axis ticks and vertex markers, so the vertices are exact):
@@ -4871,7 +4871,7 @@ def vp069():
     verbatim), a 38-vertex corridor along the deep surface, as an 'ssr reduce'
     zone with 'ssr elastic' zones over the rest of the model, RS2's own treatment
     (rs2_ssr_zones.ssr_overlays). The overlays are finite element only: they are
-    never meshed and never sliced."""
+    never meshed and never sliced. Shared by vp069() and vp069_fine()."""
     from rs2_ssr_zones import ssr_overlays
     sd = load_slope_data(ACADS_1A)
     base = dict(sd['materials'][0])
@@ -4900,8 +4900,34 @@ def vp069():
     sd['circles'] = [{'Xo': 269.0, 'Yo': 248.0, 'Depth': -32.0, 'R': 280.0}]
     sd['non_circ'] = []
     sd['ssr_zones'] = ssr_overlays(sd, [(_VP069_SSR_SEARCH, False)])
+    return sd
+
+
+def vp069():
+    """RS2 Part IV VP69 / Slide #69 (USACE F-6) under RS2's own SSR Search Area: see
+    _vp069_slope_data. Carries the VP69 limit-equilibrium row and the RS2-P4-VP69
+    mesh study (8 / 6.5 / 5 / 4 ft global meshes, no local Size)."""
+    sd = _vp069_slope_data()
     save_slope_data_to_xlsx(sd, os.path.join(OUT, 'vp069.xlsx'))
     return 'vp069.xlsx'
+
+
+def vp069_fine():
+    """RS2 Part IV VP69, the reported SSRM row: vp069's model with a local Size of
+    2.0 ft on the 'ssr reduce' zone (the global target stays the tag's 4.0 ft). A
+    sibling of vp069.xlsx rather than a change to it, because vp069.xlsx carries the
+    global-mesh study rows and the VP69 limit-equilibrium row (Norm 928a).
+
+    Both fills are c = 0, so the factor keeps falling as the global mesh is refined
+    (3.011 / 2.181 / 1.981 / 1.944 at 8 / 6.5 / 5 / 4 ft). Refining the corridor
+    alone settles it: 1.894 at 4 ft with a 2 ft corridor and at 5 ft with a 1.5 ft
+    corridor (1.906 at 5 ft with 2.5 ft). RS2's own #069 mesh is 3.76 ft."""
+    sd = _vp069_slope_data()
+    reduce = [z for z in sd['ssr_zones'] if z['kind'] == 'reduce']
+    assert len(reduce) == 1, len(reduce)
+    reduce[0]['size'] = 2.0
+    save_slope_data_to_xlsx(sd, os.path.join(OUT, 'vp069_fine.xlsx'))
+    return 'vp069_fine.xlsx'
 
 
 def _vp071_slope_data():
@@ -5690,7 +5716,8 @@ BUILDERS = [
     vp039b, vp039c, vp039d, vp040, vp041, vp042, vp043, vp044a, vp044b, vp044c, vp045a,
     vp045b, vp046, vp047, vp048, vp049, vp050, vp051, vp052a, vp052b, vp053, vp054a, vp054b,
     vp055, vp056, vp057, vp058, vp059, vp060, vp061a, vp061b, vp062a, vp062b, vp063, vp064,
-    vp065, vp066, vp067, vp067c, vp068, vp068_zone, vp069, vp070a, vp070b, vp071a, vp071b, vp072a,
+    vp065, vp066, vp067, vp067c, vp068, vp068_zone, vp069, vp069_fine, vp070a, vp070b,
+    vp071a, vp071b, vp072a,
     vp072b, vp073, vp074, vp075, vp076a, vp076b, vp077a, vp077b, vp078, vp078b, vp078c,
     vp079, vp080a, vp080b, vp081, vp082, vp083a, vp083b, vp084a, vp084b, vp084c, vp084d,
     vp085a, vp085b, vp086, vp087, vp087_fem, vp088, vp088_fem, vp089, vp089_fem,

@@ -384,11 +384,10 @@ def gw005():
     flowrate and total-head field are locked and the Fig 5-4 comparison is
     documented in the page.  Two independent checks: the flow is essentially
     one-dimensional through the 4 m below the lens, so k*b*i = 1e-10*4*(6/30) =
-    8.0e-11 m3/s per m, and xslope reads 8.19/8.17/8.14e-11 over a tri3 1.0 ->
-    tri3 0.5 -> tri6 0.5 ladder (+1.8% at the finest, 0.6% spread); against the
-    vendor, the solved pressure head lands inside Fig 5-4's own 1 m band at 46
-    of 49 grid points, the three exceptions missing a band edge by 0.003, 0.008
-    and 0.025 m.
+    8.0e-11 m3/s per m, and xslope reads 8.200e-11 (+2.5%); against the vendor,
+    the solved pressure head lands inside Fig 5-4's own 1 m band at all 49 points
+    of a 3 m x 2 m grid (x 3..39, y 1..9), read inside the element or by the
+    four-node average (re-checked 2026-12-07).
 
     WATER LOADS STAY MANUAL — a recorded exception. Two pools at different levels
     (10 m upstream, 4 m on the shelf) meet at the vertical step face at x = 30, and

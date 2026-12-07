@@ -70,7 +70,7 @@ CONFIG = PageConfig(
         # y₁, x₁ and Q; the four probes guard the solved field.
         ('benchmark=GW4-h', 0),
         # chart target: the lock is XSLOPE's own field, published as a band
-        # comparison (46 of Fig 5-4's 49 grid points).
+        # comparison (all 49 points of a 3 m x 2 m grid inside Fig 5-4's bands).
         ('benchmark=GW5-h', 0),
         # "the three-station regression that guards the solved field".
         ('benchmark=GW7-h', 0),

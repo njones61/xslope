@@ -6,6 +6,8 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
 
 ## Unreleased
 
+## 1.1.2 — 2026-12-07
+
 ### New
 
 - Slide2 and RS2 import: a model whose pore pressure comes from the program's

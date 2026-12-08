@@ -558,7 +558,7 @@ back ends of most of the layers:
 
 The gray bars stop well short of the surface in the middle of the face: only two
 of the six lines are crossed at all, and both crossings are caught within 1.5 ft
-of a tip, inside the pullout ramp, where they mobilize 174 and 295 lb/ft instead
+of a tip, inside the pullout ramp, where they mobilize 174 and 294 lb/ft instead
 of 800. At 1.270 that section is barely better than the 1.168 of no reinforcement at
 all. Between the two regimes — 15 ft, four crossings, 1,504 lb/ft — added length
 both reaches more crossings and anchors them better, and it is the only part of

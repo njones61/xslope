@@ -662,9 +662,9 @@ little cover the law allows almost nothing there, where the stated ramp allowed
 that the weak end moved from the tail to the face.
 
 Both answers move, and by comparable amounts: the finite element one by 2.5%,
-and the limit equilibrium one by 1.9%, to **1.559** when the search is run again
+and the limit equilibrium one by 1.8%, to **1.560** when the search is run again
 with the law entered. Spencer's move is not a loss of capacity. On the critical circle from the
-stated-length search, every one of the five crossings sits 8.2 ft or more from
+stated-length search, every one of the five crossings sits 8.5 ft or more from
 the nearer end, out where both laws allow the full 800 lb/ft, so on that surface
 the two laws give the same forces.
 Instead, the critical circle shifts slightly — it now daylights

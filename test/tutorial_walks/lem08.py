@@ -223,7 +223,8 @@ def walk(w):
 
     with w.step("Effect of the reinforcement (engine)"):
         bare = w.lem(dict(sd, reinforcement_lines=[]), "spencer")
-        w.expect("unreinforced FS", bare["results"]["FS"], r"\*\*FS = (1\.\d+)\*\* against 1\.589")
+        w.expect("unreinforced FS", bare["results"]["FS"],
+                 r"\*\*FS = (1\.\d+)\*\* against \d\.\d+: the six layers raise")
         w.expect("unreinforced mass", float(bare["slice_df"]["w"].sum()), r"sliver behind the face, ([\d,]+) lb/ft")
         crit = searched["search"]["fs_cache"][0]
         held_c = dict(sd["circles"][0], Xo=crit["Xo"], Yo=crit["Yo"], Depth=crit["Depth"],

@@ -235,23 +235,28 @@ def walk(w):
         w.expect("lag, day 180", lag[180.0], r"and (\d\.\d) m on day 180")
 
     with w.step("The head history inside the core and the shell"):
-        nn = np.asarray(st.data["mesh"]["nodes"], float)
+        # Read at the named points, inside the element that holds each, as the
+        # page's table, its figure and its tseep_head tag read them; the
+        # pressure head is the total head less the point's own elevation.
+        from benchmarks._seep_head import head_in_element
+        mesh = st.data["mesh"]
         pts = {"core": (54.5, 8.9), "shell": (30.7, 8.9)}
-        idx = {k: int(np.argmin(np.hypot(nn[:, 0] - x, nn[:, 1] - y))) for k, (x, y) in pts.items()}
         anchor = r"The table gives the values at four instants:"
         tbl = p.table(anchor)
         start = p.find(anchor).end()
         for r in tbl[1:]:
             f = frame(float(r[0]))
             at = r"\| %s \| [\d.]+ \| " % re.escape(r[0])
-            hc = float(np.asarray(f["head"])[idx["core"]])
-            hs = float(np.asarray(f["head"])[idx["shell"]])
+            hc = head_in_element(mesh, np.asarray(f["head"], float), *pts["core"])
+            hs = head_in_element(mesh, np.asarray(f["head"], float), *pts["shell"])
+            w.require(hc is not None and hs is not None,
+                      "a history point lies in no element of the mesh")
             kw = dict(nth=0, start=start)
             w.expect("core h at t = %s" % r[0], hc, at + r"(\d+\.\d+) \|", **kw)
             w.expect("shell h at t = %s" % r[0], hs, at + r"\d+\.\d+ \| (\d+\.\d+) \|", **kw)
-            w.expect("core ψ at t = %s" % r[0], hc - nn[idx["core"], 1],
+            w.expect("core ψ at t = %s" % r[0], hc - pts["core"][1],
                      at + r"\d+\.\d+ \| \d+\.\d+ \| ([+−]\d+\.\d+) \|", **kw)
-            w.expect("shell ψ at t = %s" % r[0], hs - nn[idx["shell"], 1],
+            w.expect("shell ψ at t = %s" % r[0], hs - pts["shell"][1],
                      at + r"\d+\.\d+ \| \d+\.\d+ \| [+−]\d+\.\d+ \| ([+−]\d+\.\d+) \|", **kw)
 
     with w.step("Inflow, outflow, and the water released from storage"):

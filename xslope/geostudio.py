@@ -615,7 +615,11 @@ def read_gsz(path):
             # along the slice base, anything between, in between (Slope Stability
             # Modeling, section 7.2.1).
             "orientation": _num(rf, "ForceOrientation", None),
-            "shear": _num(rf, "Shear", None),              # anchor/nail/pile shear force
+            # An anchor's, nail's or pile's shear force. GeoStudio 2025.2 files write
+            # it as <Shear>; earlier versions (GSIData Version 11.08 and before) write
+            # the same value as <ShearForce>, as they write the tensile capacity under
+            # its older name above.
+            "shear": _num(rf, "Shear", _num(rf, "ShearForce", None)),
             "shear_option": _text(rf, "ShearOption", ""),
             # The ALTERNATIVE pullout law, and xslope's Adhesion/Delta columns:
             # bond from soil adhesion + friction on the interface, growing with the

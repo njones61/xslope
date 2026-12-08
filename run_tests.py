@@ -15712,6 +15712,59 @@ def run_gsz_import_test(test):
                 problems.append(f"reinforcement did not survive the export round trip: "
                                 f"{want} came back as {got}")
 
+            # GeoStudio's older name for a product's shear force. Files saved before
+            # GeoStudio 2025.2 (GSIData Version 11.08 and earlier) write it as
+            # <ShearForce>, not <Shear> (GitHub issue #12). The same files rewritten
+            # with the older name must import the same: the anchor's shear line, and
+            # a pile, whose shear is the only force it carries and which is dropped
+            # when the import finds none.
+            _xm = 0.5 * (r5["x1"] + r5["x2"])
+            _ym = 0.5 * (r5["y1"] + r5["y2"])
+            _pile = {"x1": _xm, "y1": _ym + 1.0, "x2": _xm, "y2": _ym - 8.0,
+                     "H": 40.0, "theta_p": None, "D_pile": None, "S": None,
+                     "E": None, "I": None, "area": None, "V_cap": None,
+                     "M_cap": None, "head_fixity": "free", "tip_fixity": "free",
+                     "appl": "active", "label": "pile"}
+            psd = dict(sd5, reinforcement_lines=[], reinforce_lines=[],
+                       pile_lines=[_pile])
+            pout = os.path.join(td, "pile.gsz")
+            export_gsz(psd, pout, analysis_name="pile")
+
+            def _older_name(src):
+                dst = src[:-4] + "_shearforce.gsz"
+                with _zip.ZipFile(src) as zi, \
+                        _zip.ZipFile(dst, "w", _zip.ZIP_DEFLATED) as zo:
+                    for n in zi.namelist():
+                        data = zi.read(n)
+                        if n.lower().endswith(".xml"):
+                            data = (data.replace(b"<Shear>", b"<ShearForce>")
+                                    .replace(b"</Shear>", b"</ShearForce>"))
+                        zo.writestr(n, data)
+                return dst
+
+            def _piles(path):
+                back, _ = gsz_to_slope_data(read_gsz(path), 1)
+                return [(p["label"], round(p["H"], 8), p["x1"], p["y1"], p["x2"],
+                         p["y2"]) for p in (back.get("pile_lines") or [])]
+            want_piles = [("pile", 40.0, _pile["x1"], _pile["y1"], _pile["x2"],
+                           _pile["y2"])]
+            for label, path in (("<Shear>", pout), ("<ShearForce>", _older_name(pout))):
+                got_piles = _piles(path)
+                if len(got_piles) != 1 or got_piles[0][:2] != want_piles[0][:2] or any(
+                        abs(a - b) > 1e-8 * max(1.0, abs(b))
+                        for a, b in zip(got_piles[0][2:], want_piles[0][2:])):
+                    problems.append(f"a pile with its shear force under {label} "
+                                    f"imported as {got_piles}, expected {want_piles}")
+            rold, _ = gsz_to_slope_data(read_gsz(_older_name(rout)), 1)
+            got_old = sorted((rold.get("reinforcement_lines") or []), key=_rkey)
+            got_new = sorted((rback.get("reinforcement_lines") or []), key=_rkey)
+            if ([(_rkey(r), _rnums(r)) for r in got_old]
+                    != [(_rkey(r), _rnums(r)) for r in got_new]):
+                problems.append(
+                    f"the reinforcement with its shear force under <ShearForce> "
+                    f"imported as {[_rkey(r) for r in got_old]}, not as the same "
+                    f"file with <Shear> does: {[_rkey(r) for r in got_new]}")
+
     if problems:
         return None, "GeoStudio import: " + "; ".join(problems[:5])
     return 0.0, None

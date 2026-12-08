@@ -6,6 +6,13 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
 
 ## Unreleased
 
+### Fixed
+
+- GeoStudio (SLOPE/W) import: piles in files saved before GeoStudio 2025.2
+  came in with no force and were left out. Those files store a pile's shear
+  force under an older name, which the import now reads. See
+  [Reinforcement](https://xslope.org/en/latest/usage/geostudio/#reinforcement).
+
 ## 1.1.2 — 2026-12-07
 
 ### New

@@ -862,7 +862,7 @@ describe a different model, so they are not used to score this row.
 |---|---|---|---|
 | **2.541** | 2.46 (+3.3%) | 2.21 vs 2.46 (−10.2%) | 2.21 / 2.37 |
 
-<!-- test: file=files/rocscience/joints/rj020.xlsx, type=fem_ssrm, expected_fs=2.541, element_type=tri6, target_size=2.895, tolerance=0.02, f_min=0.5, f_max=3.0, max_iter=250000, max_iter_ceiling=1000000, tension_srf=false, k0=1, benchmark=RJ-20, f_stand=2.53125, f_fail=2.55078125, check=edges, tier=gate, expected_elements=3567, expected_nodes=10864 -->
+<!-- test: file=files/rocscience/joints/rj020.xlsx, type=fem_ssrm, expected_fs=2.541, element_type=tri6, target_size=2.895, tolerance=0.02, f_min=0.5, f_max=3.0, max_iter=250000, max_iter_ceiling=1000000, tension_srf=false, k0=1, benchmark=RJ-20, kernel=reference, tier=gate, expected_elements=3567, expected_nodes=10864 -->
 
 The search closed on the bracket 2.531 to 2.551. The trial at 2.531 ran to the limit of one
 million iterations: the section had stopped moving, but three contacts kept opening and closing

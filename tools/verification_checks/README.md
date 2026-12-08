@@ -259,6 +259,12 @@ it writes a pair. `tools/ssrm_trial_audit.py` reads the same records
 for the other question they answer: which locks were cut at the iteration
 ceiling rather than at a mechanism.
 
+On one point the edges check is deliberately stricter than the bisection: a
+trial that used its whole iteration budget never confirms an edge unless the
+Newton corrector certified it, even when the bisection counts it as standing
+because only a repeating contact cycle is left (RJ-20 at 2.53125). A row whose
+edge reads that way falls back to the bisection, which decides it.
+
 ## Tutorial restatements
 
 `tutorials.py` sweeps the 31 tutorial pages under `docs/tutorials`, which carry

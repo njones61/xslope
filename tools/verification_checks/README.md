@@ -224,7 +224,7 @@ list reaches `solve_ssrm` through one function — `run_tests.build_fem_ssrm_cas
 — which is also what the figure producers call, so a figure and its lock cannot
 solve different problems.
 
-Four keys say how the row is RUN rather than what it solves:
+Five keys say how the row is RUN rather than what it solves:
 
 * **`check=edges`** checks the lock with the two trials its bisection closed on
   instead of re-running the bisection. It requires both of the next two.
@@ -242,6 +242,13 @@ Four keys say how the row is RUN rather than what it solves:
   back a row that also carries an edge pair, since two trials is cheap enough to
   run routinely and holding it back would leave the lock unchecked between
   releases.
+* **`kernel=reference`** runs the row on the reference kernel alone, as
+  `--reference-only` does for a whole run. It is for a row the fast kernel
+  cannot decide: there every fast-kernel solve is time spent before the
+  reference solve that settles the row. RJ-20 carries it: its fast-kernel trial
+  at the standing edge is still creeping at the iteration ceiling, so its fast
+  bisection ends on a lower bound and only the reference bisection gives the
+  lock. Any other value is a broken tag and fails the row.
 
 The `lock_edges` suite row re-checks every `check=edges` tag: both factors
 present, `f_stand < expected_fs <= f_fail`, the pair no wider than twice the

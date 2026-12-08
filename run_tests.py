@@ -2034,20 +2034,44 @@ def _fast_kernel_available():
         return False
 
 
-def _ssrm_mode_notice(n_ssrm, reference_only):
+def _ssrm_mode_notice(n_ssrm, reference_only, n_tagged=0):
     """One-line startup notice describing how the run's ``n_ssrm`` fem_ssrm rows
     will be verified. ``--reference-only`` wins; otherwise the compiled fast kernel
-    being built (or not) decides between fast-first and reference-only. Returns the
-    message string (the caller prints it)."""
+    being built (or not) decides between fast-first and reference-only, and the
+    ``n_tagged`` rows whose own tag says ``kernel=reference`` are named apart.
+    Returns the message string (the caller prints it)."""
     if reference_only:
         return (f"FEM SSRM: {n_ssrm} row(s) verified reference-only "
                 f"(--reference-only; fast-first disabled)")
     if _fast_kernel_available():
-        return (f"FEM SSRM: {n_ssrm} row(s) run fast-first — the fast kernel passes "
+        n_fast = n_ssrm - n_tagged
+        tagged = (f"; {n_tagged} row(s) verified reference-only "
+                  f"(kernel=reference on the tag)") if n_tagged else ""
+        return (f"FEM SSRM: {n_fast} row(s) run fast-first — the fast kernel passes "
                 f"a row only by reproducing its lock exactly, and any miss is "
-                f"re-solved on the reference kernel")
+                f"re-solved on the reference kernel{tagged}")
     return (f"FEM SSRM: {n_ssrm} row(s) verified reference-only "
             f"(compiled fast kernel not built)")
+
+
+def _reference_kernel_only(test):
+    """Why this ``fem_ssrm`` row runs on the reference kernel alone, or None when
+    it runs fast-first.
+
+    ``--reference-only`` sets it for every row in the run. ``kernel=reference``
+    on a row's own tag sets it for that row: it is for a row the fast kernel
+    cannot decide, where every fast-kernel solve is time spent before the
+    reference solve that settles the row. Any other ``kernel`` value is a broken
+    tag and raises ``ValueError`` rather than quietly running fast-first."""
+    if test.get('_reference_only'):
+        return '--reference-only'
+    kernel = str(test.get('kernel', '')).strip().lower()
+    if kernel == 'reference':
+        return 'kernel=reference'
+    if kernel:
+        raise ValueError(f"kernel={test.get('kernel')} on the tag: the only value "
+                         f"is kernel=reference")
+    return None
 
 
 def _lock_exact_window(expected):
@@ -2458,9 +2482,9 @@ def _run_fem_ssrm_edges(test, pair):
     row that reaches (3) reports what the bracket measured, and nothing about
     the edges is read for its verdict."""
     f_stand, f_fail = pair
-    reference_only = bool(test.get('_reference_only', False))
     ceiling = _trial_ceiling(test)
     try:
+        reference_only = _reference_kernel_only(test) is not None
         lower = _fs_bound_lower(test)
     except ValueError as exc:
         return None, str(exc), None
@@ -2782,10 +2806,14 @@ def _run_fem_ssrm_bracket(test):
         do not want a fast pass masking a reference change before kernel_xcheck runs.
     ================================================================================
 
-    When the compiled kernel is absent, or ``--reference-only`` is set, this is a
-    single pure-reference solve — exactly today's behavior."""
+    When the compiled kernel is absent, or ``--reference-only`` is set, or the
+    row's tag says ``kernel=reference``, this is a single pure-reference solve —
+    exactly today's behavior."""
     default_tol = float(test.get('_default_tol', 0.01))
-    reference_only = bool(test.get('_reference_only', False))
+    try:
+        reference_only = _reference_kernel_only(test)
+    except ValueError as exc:
+        return None, str(exc), None
     expected, tol = _expected_and_tol(test, default_tol)
 
     # Reference-only, or the compiled kernel isn't built: today's behavior exactly —
@@ -2798,7 +2826,7 @@ def _run_fem_ssrm_bracket(test):
         # kernel — the exact opposite of what the flag promises, and it would
         # dissolve the drift fence. Every tier of this runner pins its kernel.
         computed, err = run_fem_test(test, fast_kernel=False)
-        why = '--reference-only' if reference_only else 'fast kernel not built'
+        why = reference_only or 'fast kernel not built'
         return computed, err, ('direct', f'via reference ({why})')
 
     # Tier 1 — fast kernel. A pass here requires an EXACT reproduction of the lock:
@@ -21504,6 +21532,7 @@ def main():
     # see _lock_exact_window).
     _n_ssrm = 0
     _n_edges = 0
+    _n_tagged_ref = 0
     for t in tests:
         if t.get('type') == 'fem_ssrm':
             t['_default_tol'] = args.tolerance
@@ -21511,8 +21540,10 @@ def main():
             _n_ssrm += 1
             if _edges_pair(t) is not None and not t.get('_force_bracket'):
                 _n_edges += 1
+            if str(t.get('kernel', '')).strip().lower() == 'reference':
+                _n_tagged_ref += 1
     if _n_ssrm:
-        print(_ssrm_mode_notice(_n_ssrm, args.reference_only))
+        print(_ssrm_mode_notice(_n_ssrm, args.reference_only, _n_tagged_ref))
     if gate_run:
         print("Tier: gate — every row, full bisection forced on every SSRM lock "
               "(check=edges ignored)")

@@ -39,14 +39,18 @@ Patch releases skip this.
 
 ## Before every release
 
-- [ ] Run the gate: `python run_tests.py --gate`. It runs every row, including
-      the ones the standard tier holds back, and re-proves every strength-
-      reduction lock with its full bisection instead of checking it on the two
-      bracket edges. It is hours, and it is the only run that covers the rows a
-      `tier=gate` tag holds — the RS2 joint corpus and anything this machine has
-      timed over the threshold. The standard run (`python run_tests.py`, or one
-      of `--lem` / `--fem` / `--seep`) is what a change is checked against
-      between releases; it is not a substitute for this one.
+- [ ] Run the release check, three runs:
+      ```
+      python run_tests.py --jobs 3
+      python run_tests.py --benchmark RJ-1a,RJ-7 --jobs 3
+      python test/tutorial_walk_check.py
+      ```
+      The standard run checks every row except the ones a `tier=gate` tag holds
+      back or this machine has timed over the threshold. RJ-1a and RJ-7 cover the
+      two kinds of rock-joint failure that the standard run's jointed rows don't
+      reach. The tutorial walks do every step of every tutorial page as written,
+      in about two hours. The other held rows, and the full `--gate`, run only
+      when a change is aimed at them.
 
 - [ ] Rebuild the generated indexes the wheel carries, so the assistant ships the
       documentation of the version being released rather than of the last build:

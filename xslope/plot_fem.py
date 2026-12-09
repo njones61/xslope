@@ -3707,7 +3707,7 @@ def _material_edges(fem_data):
 
 
 def plot_pore_pressure(ax, fem_data, show_mesh=False, show_piezo=True, levels=20,
-                       colormap="Blues", draw_cbar=True, vmax=None):
+                       colormap="Blues", draw_cbar=True, vmax=None, zero_color="white"):
     """Filled contours of the pore pressure the solver gives each element.
 
     The field comes from :func:`xslope.fem.pore_pressure_by_material` and is
@@ -3737,6 +3737,15 @@ def plot_pore_pressure(ax, fem_data, show_mesh=False, show_piezo=True, levels=20
     if top > 0:
         lv = np.linspace(0.0, top, levels + 1)
         cmap = plt.get_cmap(colormap)
+        # Each material's field is contoured as the solver interpolates it
+        # (pore_pressure_by_material's u_interp) and everything at or below zero
+        # is drawn as "under" -- dry -- so the edge of the wet zone is where the
+        # solver's own pressure reaches zero: the piezometric line itself, or,
+        # for seepage, the element edges past the phreatic surface.
+        lv[0] = top * 1e-9
+        cmap = cmap.copy()
+        cmap.set_under(zero_color if zero_color is not None else cmap(0.0))
+        extend = "min"
         for p in by_mat:
             tris = []
             for e in p["elements"]:
@@ -3745,7 +3754,7 @@ def plot_pore_pressure(ax, fem_data, show_mesh=False, show_piezo=True, levels=20
                 for sub in _SUBTRIANGLES.get(t, _SUBTRIANGLES[3]):
                     tris.append([en[k] for k in sub])
             triang = mtri.Triangulation(nodes[:, 0], nodes[:, 1], np.asarray(tris, dtype=int))
-            cs = ax.tricontourf(triang, p["u"], levels=lv, cmap=cmap, extend="neither")
+            cs = ax.tricontourf(triang, p["u_interp"], levels=lv, cmap=cmap, extend=extend)
             cs.set_gid("PORE_PRESSURE_CONTOURS")
             mappable = cs
     else:
@@ -3753,7 +3762,9 @@ def plot_pore_pressure(ax, fem_data, show_mesh=False, show_piezo=True, levels=20
         for e in range(len(elements)):
             n_corner = 3 if element_types[e] in (3, 6) else 4
             ax.add_patch(Polygon(nodes[elements[e][:n_corner]],
-                                 facecolor=plt.get_cmap(colormap)(0.0), edgecolor="none"))
+                                 facecolor=(zero_color if zero_color is not None
+                                            else plt.get_cmap(colormap)(0.0)),
+                                 edgecolor="none"))
 
     if show_mesh:
         plot_mesh_lines(ax, fem_data, color="lightgray", alpha=0.6)

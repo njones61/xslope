@@ -2416,7 +2416,8 @@ def pore_pressure_by_material(fem_data):
     One entry per material that has elements, in material order::
 
         {"material": mat_id, "source": "piezo" | "seep" | "ru" | "none",
-         "elements": element indices, "u": pore pressure at every node}
+         "elements": element indices, "u": pore pressure at every node,
+         "u_interp": the nodal values the solver interpolates inside an element}
 
     ``u`` is indexed like ``fem_data["nodes"]`` and is meaningful only on the nodes
     of that material's elements. It is the rule ``_prepare_fem_model`` applies at
@@ -2431,6 +2432,15 @@ def pore_pressure_by_material(fem_data):
     sources has one value in each material's entry, which is why the field is
     returned per material: averaged across the boundary it would describe water
     neither material is given.
+
+    ``u_interp`` is what to interpolate between nodes, by the solver's own rule
+    for each source. A piezometric line is read at every point, so the edge of
+    the wet zone is the line itself: ``u_interp`` keeps the negative side, and
+    interpolating it then setting a negative result to zero puts the edge where
+    the line is. Seepage pressures are set to zero at the nodes FIRST and then
+    interpolated, so in an element the phreatic surface cuts the solver gives a
+    small positive pressure right up to the element's edge; ``u_interp`` is the
+    zeroed nodal field and a plot shows that edge as the solver has it.
     """
     nodes = np.asarray(fem_data["nodes"], dtype=float)
     elements = fem_data["elements"]
@@ -2444,6 +2454,7 @@ def pore_pressure_by_material(fem_data):
         elem_idx = np.nonzero(em == mat_id)[0]
         src = str(pp_by_elem[elem_idx[0]])
         u = np.zeros(len(nodes))
+        u_signed = None
         if src == "piezo":
             coords = fem_data.get("piezo_line_coords") or []
             if len(coords) < 2:
@@ -2453,9 +2464,10 @@ def pore_pressure_by_material(fem_data):
             order = np.argsort(px)
             px, py = px[order], py[order]
             gw = require_gamma_water(fem_data, "FEM pore-pressure plot")
-            u = np.maximum(0.0, gw * (np.interp(x, px, py) - y))
+            u_signed = gw * (np.interp(x, px, py) - y)
             if fem_data.get("piezo_phreatic", False):
-                u = u * _piezo_cos2(x, px, py)
+                u_signed = np.where(u_signed > 0.0, u_signed * _piezo_cos2(x, px, py), u_signed)
+            u = np.maximum(0.0, u_signed)
         elif src == "seep":
             u_seep = fem_data.get("u_seep")
             if u_seep is None:
@@ -2466,8 +2478,8 @@ def pore_pressure_by_material(fem_data):
             ru_by_mat = fem_data.get("ru_by_mat")
             if sv is not None and ru_by_mat is not None:
                 u = np.maximum(0.0, float(ru_by_mat[mat_id - 1]) * np.asarray(sv, dtype=float))
-        out.append({"material": int(mat_id), "source": src,
-                    "elements": elem_idx, "u": u})
+        out.append({"material": int(mat_id), "source": src, "elements": elem_idx,
+                    "u": u, "u_interp": u if u_signed is None else u_signed})
     return out
 
 

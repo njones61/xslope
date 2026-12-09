@@ -117,6 +117,12 @@ class MplCanvas(QWidget):
         self._click_pick_enabled = False  # single-click emits `clicked` (preview panes)
         self._press_vp = None         # viewport point of the last left-press, so a
                                       # click can be told apart from a pan/box drag
+        self._cursor_hook = None      # optional () -> cursor|None from a tool that
+                                      # edits on this canvas (the vertex editor)
+        self._transparent = False     # raster the figure with no background (the
+                                      # vertex editor's grid dots show through)
+        self._content_dirty = False   # new content waiting to replace the current
+                                      # raster with the user's zoom and pan kept
 
         self.scene = QGraphicsScene(self)
         self.view = QGraphicsView(self.scene)
@@ -350,7 +356,7 @@ class MplCanvas(QWidget):
             ssrm_record=opts.get("ssrm_record"),
             legend_ncol=opts.get("legend_ncol", "auto"), legend_frame=opts.get("legend_frame", False), show_title=opts.get("show_title", True), show_legend=opts.get("show_legend", True), fig=fig))
 
-    def render_axes(self, plot_fn, dxf=False):
+    def render_axes(self, plot_fn, dxf=False, keep_view=False):
         """Render a single-axes figure by calling ``plot_fn(ax)`` — a lightweight
         entry point for property plots (e.g. the Materials list view's strength /
         kr panels) that want one Axes rather than a full engine figure. Rides the
@@ -364,7 +370,7 @@ class MplCanvas(QWidget):
                 fig.tight_layout()
             except Exception:
                 pass
-        self._draw(_draw, dxf=dxf)
+        self._draw(_draw, dxf=dxf, keep_view=keep_view)
 
     def render_figure(self, draw_fn, dxf=False):
         """Render a whole-figure plot by calling ``draw_fn(fig)`` — the entry point
@@ -481,7 +487,7 @@ class MplCanvas(QWidget):
             return bb.width * bb.height
         return max(axs, key=area)
 
-    def _draw(self, draw_fn, dxf=True):
+    def _draw(self, draw_fn, dxf=True, keep_view=False):
         """Store ``draw_fn(fig)`` as this canvas's content and schedule a render.
 
         ``dxf`` records whether this view's geometry can be exported to DXF (every
@@ -493,11 +499,59 @@ class MplCanvas(QWidget):
         the canvas is hidden or still laying out when the timer fires, the render
         stays pending until it's shown/settled — so the figure is never rasterized at
         the wrong size and then visibly re-fitted (the "loads wrong, flashes, refits"
-        flash)."""
+        flash).
+
+        ``keep_view`` (the editor previews, redrawn after every edit) keeps the
+        user's zoom and pan across the new content, when there is any to keep: a
+        view still at its fitted 1:1 is re-fitted as before, so a section that grew
+        is shown whole. Fit, and a resize, re-fit either way."""
         self._dxf_supported = dxf
         self._draw_fn = draw_fn          # remembered so a resize can re-layout it
-        self._rendered_vp = None         # new content: render/fit afresh
+        if keep_view and self._rendered_vp is not None and not self._at_fit():
+            self._content_dirty = True   # same size, new content: keep the view
+        else:
+            self._content_dirty = False
+            self._rendered_vp = None     # new content: render/fit afresh
         self._schedule_render()
+
+    def _at_fit(self):
+        """True while the view is the fitted 1:1 render: no zoom, no pan."""
+        t = self.view.transform()
+        if abs(t.m11() - 1.0) > 1e-9 or abs(t.m22() - 1.0) > 1e-9:
+            return False
+        h, v = self.view.horizontalScrollBar(), self.view.verticalScrollBar()
+        return h.value() == h.minimum() and v.value() == v.minimum()
+
+    def _view_anchor(self):
+        """The data point at the middle of the viewport and the screen pixels per
+        data unit, from the raster on screen — what a redraw must keep so the same
+        part of the section stays under the user's eye at the same size, even when
+        the new content moves the axes' limits."""
+        m = self.scene_transform()
+        if m is None:
+            return None
+        vp = self.view.viewport()
+        mid = self._viewport_to_data(QPoint(vp.width() // 2, vp.height() // 2),
+                                     clip=False)
+        scale = abs(float(m[0][0, 0])) * self.view.transform().m11()
+        if mid is None or not scale > 0:
+            return None
+        return mid, scale
+
+    def _apply_view_anchor(self, anchor):
+        from PySide6.QtGui import QTransform
+        m = self.scene_transform()
+        if m is None or anchor is None:
+            return
+        (x, y), scale = anchor
+        A, b, _rect = m
+        s_new = abs(float(A[0, 0]))
+        if not s_new > 0:
+            return
+        k = scale / s_new
+        self.view.setTransform(QTransform.fromScale(k, k))
+        self.view.centerOn(QPointF(float(A[0, 0] * x + A[0, 1] * y + b[0]),
+                                   float(A[1, 0] * x + A[1, 1] * y + b[1])))
 
     def _schedule_render(self):
         """(Re)start the debounce so a burst of layout changes coalesces into one
@@ -518,14 +572,23 @@ class MplCanvas(QWidget):
         w, h = vp.width(), vp.height()
         if not self.isVisible() or w <= 1 or h <= 1:
             return                       # can't render yet; show/resize will retry
-        if self._rendered_vp == (w, h):
+        keep = self._content_dirty and self._rendered_vp == (w, h)
+        if self._rendered_vp == (w, h) and not keep:
             return                       # unchanged size: keep the pixmap and any zoom
-        # Reset the view to 1:1 BEFORE rasterizing so (a) the pixmap lands at the
-        # fitted transform from its first frame — not briefly at the previous view's
-        # zoom/pan — and (b) _target_dpi() reads scale 1.0, so the first raster is
-        # already at the final DPI and the refine pass doesn't swap it. Both of those
-        # single-frame swaps would read as a flash.
-        self.view.resetTransform()
+        self._content_dirty = False
+        anchor = None
+        if keep:
+            # New content under the user's zoom and pan: note where the view is in
+            # DATA terms before the figure is replaced, and put it back after.
+            anchor = self._view_anchor()
+        else:
+            # Reset the view to 1:1 BEFORE rasterizing so (a) the pixmap lands at
+            # the fitted transform from its first frame — not briefly at the
+            # previous view's zoom/pan — and (b) _target_dpi() reads scale 1.0, so
+            # the first raster is already at the final DPI and the refine pass
+            # doesn't swap it. Both of those single-frame swaps would read as a
+            # flash.
+            self.view.resetTransform()
         self.figure.set_size_inches(w / BASE_DPI, h / BASE_DPI, forward=False)
         self.figure.clear()
         try:
@@ -533,6 +596,8 @@ class MplCanvas(QWidget):
         except Exception:
             return
         self._rasterize(self._target_dpi())
+        if anchor is not None:
+            self._apply_view_anchor(anchor)
         self._restore_pan_cursor()
         self._rendered_vp = (w, h)
         self._schedule_refine()
@@ -545,7 +610,7 @@ class MplCanvas(QWidget):
         never shown — would otherwise write empty axes. This forces the pending
         render, and falls back to drawing straight into the figure at its
         declared size when the widget has no viewport to render against."""
-        if self._render_timer.isActive() or (
+        if self._render_timer.isActive() or self._content_dirty or (
                 self._draw_fn is not None and self._rendered_vp is None):
             self._render_timer.stop()
             self._render_current()
@@ -579,7 +644,20 @@ class MplCanvas(QWidget):
         for the same on-screen size rather than changing the layout."""
         dpi = max(MIN_DPI, min(MAX_DPI, int(dpi)))
         self.figure.set_dpi(dpi)
-        self._agg.draw()
+        if self._transparent:
+            # The figure and axes backgrounds are left out of the on-screen raster
+            # only (they are put back at once, so Save… still writes them).
+            patches = [self.figure.patch] + [a.patch for a in self.figure.get_axes()]
+            alphas = [pt.get_alpha() for pt in patches]
+            for pt in patches:
+                pt.set_alpha(0.0)
+            try:
+                self._agg.draw()
+            finally:
+                for pt, a in zip(patches, alphas):
+                    pt.set_alpha(a)
+        else:
+            self._agg.draw()
         w, h = self._agg.get_width_height()
         img = QImage(bytes(self._agg.buffer_rgba()), w, h, QImage.Format_RGBA8888)
         pix = QPixmap.fromImage(img)  # fromImage copies, so the buffer can be freed
@@ -661,9 +739,15 @@ class MplCanvas(QWidget):
         / scale otherwise leave it as a plain arrow until the next mouse press.
         Box-zoom → cross; a pick-enabled view (Inputs) → a standard arrow (select)
         rather than the pan grab; otherwise pan → open hand when there's room to
-        pan (a fully-fitted view shows the normal arrow instead)."""
+        pan (a fully-fitted view shows the normal arrow instead). A tool's cursor
+        hook (:meth:`set_cursor_hook`) outranks all but box-zoom."""
+        override = None
+        if self._cursor_hook is not None and not self._zoom_box_mode:
+            override = self._cursor_hook()
         if self._zoom_box_mode:
             cursor = Qt.CrossCursor
+        elif override is not None:
+            cursor = override
         elif self._pick_enabled:
             cursor = Qt.ArrowCursor
         elif self._can_pan():
@@ -684,6 +768,28 @@ class MplCanvas(QWidget):
         a click that isn't part of a pan/zoom-box drag emits `clicked`. Panning
         (drag-to-scroll) and box-zoom still work — only a stationary click picks."""
         self._click_pick_enabled = bool(on)
+
+    def set_cursor_hook(self, hook):
+        """Let a tool that edits on this canvas choose the cursor: ``hook()`` returns
+        a cursor shape, or None for the canvas's own choice. Asked wherever the
+        canvas re-asserts its cursor (after a zoom, a render, a pan), so a tool's
+        cross or move cursor is not lost to the pan hand the view puts back."""
+        self._cursor_hook = hook
+        self._restore_pan_cursor()
+
+    def set_transparent_background(self, on):
+        """Raster the figure with no background, so an item drawn UNDER the pixmap
+        (the vertex editor's grid dots) shows through behind the plot. The view's
+        white shows wherever nothing is drawn, so the picture looks the same."""
+        self._transparent = bool(on)
+
+    def refresh_cursor(self):
+        """Re-assert the cursor for the current mode (and the cursor hook's say)."""
+        self._restore_pan_cursor()
+
+    def zoom_box_active(self):
+        """True while the zoom-to-box tool has the drag."""
+        return self._zoom_box_mode
 
     def _update_hint(self):
         """The double-click hint is shown only when picking is active — i.e. on
@@ -830,11 +936,14 @@ class MplCanvas(QWidget):
         tol = math.hypot(x - off[0], y - off[1]) if off else 0.0
         self.clicked.emit(x, y, tol)
 
-    def _viewport_to_data(self, vp_point):
+    def _viewport_to_data(self, vp_point, clip=True):
         """Map a point in viewport pixels to (x, y) in the main axes' data coords,
         or None if there's no figure or the click falls outside the axes. Goes
         viewport → scene → figure fraction → display px → data; the transFigure /
-        transData pair is DPI-independent so it works at the current render DPI."""
+        transData pair is DPI-independent so it works at the current render DPI.
+
+        ``clip=False`` maps a point outside the axes too, for a vertex being dragged
+        past the plot's edge: the drag has to keep following the pointer there."""
         ax = self._main_axes()
         if ax is None or self._pixitem is None:
             return None
@@ -846,16 +955,30 @@ class MplCanvas(QWidget):
         # scene origin is top-left, y down; Matplotlib figure fraction is y up.
         disp = self.figure.transFigure.transform(
             (scene_pt.x() / W, 1.0 - scene_pt.y() / H))
-        try:
-            bb = ax.get_window_extent()
-            pad = 6.0
-            if not (bb.x0 - pad <= disp[0] <= bb.x1 + pad
-                    and bb.y0 - pad <= disp[1] <= bb.y1 + pad):
-                return None
-        except Exception:
-            pass
+        if clip:
+            try:
+                bb = ax.get_window_extent()
+                pad = 6.0
+                if not (bb.x0 - pad <= disp[0] <= bb.x1 + pad
+                        and bb.y0 - pad <= disp[1] <= bb.y1 + pad):
+                    return None
+            except Exception:
+                pass
         x, y = ax.transData.inverted().transform(disp)
         return float(x), float(y)
+
+    def data_to_viewport(self, x, y):
+        """The viewport pixel (QPoint) where data point (x, y) of the main axes is
+        drawn at the current zoom and pan, or None before the first render. The
+        inverse of :meth:`_viewport_to_data`, through the same scene map the
+        overlays use (:meth:`scene_transform`)."""
+        m = self.scene_transform()
+        if m is None:
+            return None
+        A, b, _rect = m
+        sx = A[0, 0] * x + A[0, 1] * y + b[0]
+        sy = A[1, 0] * x + A[1, 1] * y + b[1]
+        return self.view.mapFromScene(QPointF(float(sx), float(sy)))
 
 
 class PreviewPane(QWidget):
@@ -899,6 +1022,12 @@ class PreviewPane(QWidget):
         self._timer.setInterval(debounce_ms)
         self._timer.timeout.connect(self._render)
 
+    def add_top_bar(self, widget):
+        """Put an editor's own tool row (the vertex editor's Select / Add point bar)
+        above the canvas, so the tools sit over the picture they act on."""
+        self.layout().insertWidget(0, widget)
+        return widget
+
     def reserve_caption(self, width):
         """Reserve the caption's full wrapped height at ``width``, and return it.
 
@@ -926,4 +1055,5 @@ class PreviewPane(QWidget):
         self._render()
 
     def _render(self):
-        self.canvas.render_axes(self._draw_fn, dxf=self._dxf)
+        # Every redraw after an edit keeps the user's zoom and pan; Fit re-frames.
+        self.canvas.render_axes(self._draw_fn, dxf=self._dxf, keep_view=True)

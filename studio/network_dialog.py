@@ -165,6 +165,7 @@ class BuildNetworkDialog(QDialog):
         split.setStretchFactor(0, 0)
         split.setStretchFactor(1, 1)
         layout.addWidget(split, 1)
+        self._split = split
 
         self._status = QLabel("")
         self._status.setWordWrap(True)
@@ -197,12 +198,10 @@ class BuildNetworkDialog(QDialog):
         self._name.setText(self._next_name())
         self._on_kind()
         self._refresh()
-        # Opened at the size its own contents ask for rather than at a
-        # remembered one: the form's measured height, and a preview wide enough
-        # to show the whole section at that height — a cross section is wide and
-        # short, and an equal-aspect picture of one in a narrow pane is mostly
-        # empty. Capped by the screen, which is the only limit that is not a
-        # number somebody chose.
+        # First the size its own contents ask for: the form's measured height,
+        # and a preview wide enough to show the whole section at that height — a
+        # cross section is wide and short, and an equal-aspect picture of one in a
+        # narrow pane is mostly empty. Capped by the screen.
         self.adjustSize()
         try:
             x0, y0, x1, y1 = self._sd["domain_polygon"].bounds
@@ -212,9 +211,28 @@ class BuildNetworkDialog(QDialog):
         screen = self.screen() or QGuiApplication.primaryScreen()
         want = self._form_scroll.minimumWidth() + int(
             aspect * self._form_scroll.minimumHeight())
+        # Capped as every editor with a preview is (Norm: the window "doesn't need
+        # to fill the entire screen"): a wide section on a wide screen asked for
+        # nearly 3,000 px.
+        from .editors import _EDITOR_OPEN_MAX, _EDITOR_OPEN_SHARE
+        cap = _EDITOR_OPEN_MAX[0]
         if screen is not None:
-            want = min(want, int(0.9 * screen.availableGeometry().width()))
+            cap = min(cap, int(_EDITOR_OPEN_SHARE * screen.availableGeometry().width()))
+        want = min(want, cap)
         self.resize(max(want, self.width()), self.height())
+        # Then as every editor with a preview opens: up to the editors' size (or as
+        # the user last left it), never smaller than the above, the preview taking
+        # the extra width.
+        from .editors import _EditorGeometry, _split_rest
+
+        def _layout(width):
+            m = layout.contentsMargins()
+            _split_rest(split, [self._form_scroll.minimumWidth()], width,
+                        (m.left(), m.right()))
+
+        self._geometry = _EditorGeometry(self, self.windowTitle(),
+                                         lambda: {"main": split})
+        self._geometry.open(parent, (self.width(), self.height()), _layout)
 
     # -- construction ------------------------------------------------------
     def _edit(self, key, tooltip):

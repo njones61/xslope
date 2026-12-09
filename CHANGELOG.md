@@ -6,6 +6,14 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
 
 ## Unreleased
 
+### New
+
+- FEM results: a Pore pressure plot shows the pore pressure each element is
+  given, from the piezometric line, the seepage solution or a pore pressure
+  ratio, with dry ground white and the water table drawn over it. It is in
+  Studio's FEM Results view and in the Analysis Report. See
+  [Pore pressure](https://xslope.org/en/latest/fem/overview/#pore-pressure).
+
 ### Fixed
 
 - GeoStudio (SLOPE/W) import: piles in files saved before GeoStudio 2025.2

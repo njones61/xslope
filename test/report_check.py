@@ -15309,16 +15309,20 @@ def test_the_field_state_toggles():
               ["fem run1 shear_strain failure",
                "fem run1 shear_strain converged"], 2 * n),
              ("neither", {"fem_state_failure": False}, [], 0)]
+    water = {}
     for label, extra, wanted, panels in cases:
         report, planned = built(extra)
         sources = [f.source for f in report.figures()]
-        # The state panels are what the toggles select. The model, the mesh and
-        # the displacement-vs-F curve are drawn once per run whatever state is
-        # asked for — the curve appears for any run whose trials carry their
-        # displacements, and it is still there when both states are switched off.
+        # The state panels are what the toggles select. The model, the mesh, the
+        # displacement-vs-F curve and the pore pressure are drawn once per run
+        # whatever state is asked for — the curve appears for any run whose
+        # trials carry their displacements, the pore pressure for any model that
+        # carries water, and both are still there when both states are off.
         panel_figures = [s for s in sources
                          if s not in ("fem model", "fem mesh")
-                         and not s.endswith(" ssrm_curve")]
+                         and not s.endswith(" ssrm_curve")
+                         and not s.endswith(" pore_pressure")]
+        water[label] = sum(1 for s in sources if s.endswith(" pore_pressure"))
         if len(panel_figures) != panels:
             fails.append(f"{label}: {len(panel_figures)} result panels, expected "
                          f"{panels}: {panel_figures}")
@@ -15328,6 +15332,10 @@ def test_the_field_state_toggles():
         for source in wanted:
             if source not in sources:
                 fails.append(f"{label}: no {source!r} figure: {sources}")
+    # The pore pressure is an input: one figure at most, the same whichever
+    # states are drawn.
+    if len(set(water.values())) != 1 or max(water.values()) > 1:
+        fails.append(f"the pore-pressure figure follows the state toggles: {water}")
 
         said = " ".join(_prose(report))
         captions = [f.caption for f in report.figures()]

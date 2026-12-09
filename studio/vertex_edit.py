@@ -28,16 +28,19 @@ Gestures, by mode:
   item's vertex alone. The press is kept from the view, so the drag does not pan. A
   press anywhere else is the view's: a drag pans and a click selects the line, zone
   or vertex under it. Esc during a drag puts the vertex back.
-* **Add point** — a click near an edge of the selected item inserts a point on that
-  edge (a polygon's closing edge, last point to first, included), and into the same
-  edge of every other edited item that shares it; a click near one of its vertices
-  selects that row; a click anywhere else inserts a point after the selected row
-  (or at the end), and the new row is selected, so successive clicks trace an
-  outline. A drag still pans. Enter, Esc or a double-click goes back to Select.
+* **Add point** (crosshair cursor) — a click near an edge of the selected item
+  inserts a point on that edge (a polygon's closing edge, last point to first,
+  included), and into the same edge of every other edited item that shares it; the
+  edge is lit while the pointer is near it. A click near one of its vertices selects
+  that row. A click anywhere else inserts a point after the selected row (or at the
+  end), shown before the click as rubber-band lines of the new outline, and the new
+  row is selected, so successive clicks trace an outline. A drag still pans. Enter,
+  Esc or a double-click goes back to Select.
+* The selected vertex keeps a filled marker of its own through hover, pans, zooms
+  and redraws, until another is selected.
 * Delete or Backspace on the preview (or the Delete button) removes the selected
-  vertex, and the same point from every other edited item, unless that would leave
-  the other item too few points to be a polygon (three) or a line (two). The arrow
-  keys move the selected vertex by the grid step (Shift: ten steps).
+  vertex from the selected item only: another item with a vertex at the same point
+  keeps it. The arrow keys move the selected vertex by the grid step (Shift: ten).
 
 Snapping, in priority order: **Points** (a vertex of any input within
 :data:`TOL_PX` screen pixels: a square marks it), **Lines** (the nearest point on
@@ -55,11 +58,13 @@ import sys
 from contextlib import contextmanager
 
 import numpy as np
-from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QBrush, QColor, QPainter, QPen, QPolygonF
+from PySide6.QtCore import (QEvent, QObject, QPoint, QPointF, QRectF, QSize, Qt, QTimer,
+                            Signal)
+from PySide6.QtGui import (QAction, QActionGroup, QBrush, QColor, QFont, QFontMetrics,
+                           QPainter, QPen, QPolygonF)
 from PySide6.QtWidgets import (
-    QButtonGroup, QCheckBox, QComboBox, QGraphicsItem, QHBoxLayout, QLabel,
-    QSizePolicy, QToolButton, QVBoxLayout, QWidget,
+    QButtonGroup, QCheckBox, QGraphicsItem, QHBoxLayout, QLabel, QMenu, QToolButton,
+    QWidget,
 )
 
 #: Pick and snap radius, in screen pixels: the preview's own click-pick radius, so
@@ -91,10 +96,18 @@ _HOVER_COLOR = "#0d47a1"
 _SNAP_COLOR = "#2e7d32"
 #: Grid dots: light enough to sit behind the section without competing with it.
 _GRID_COLOR = "#b4b4b4"
-#: Marker sizes, in screen pixels (they keep their size at any zoom).
-_RING_PX = 7
+#: The selected vertex: the selection color of a standard blue, filled.
+_SEL_COLOR = "#1e63d6"
+#: The edge an Add point click would insert on: a wide amber stroke over the
+#: selected item's own orange, so the edge reads as lit.
+_EDGE_COLOR = "#ffc61a"
+#: Marker sizes, in screen pixels (they keep their size at any zoom). The hover
+#: ring is drawn wider than the selection marker, so a hovered selected vertex
+#: shows both.
+_RING_PX = 10
 _SNAP_PX = 6
 _DOT_PX = 4.5
+_SEL_PX = 6.0
 
 #: The modifier key that turns snapping off for one placement, by the name the
 #: keyboard in front of the user prints on it.
@@ -396,7 +409,8 @@ class EditHistory(QObject):
     """Undo and redo for an editor dialog, as snapshots of everything it edits.
 
     ``capture() -> (data, selection)`` reads the dialog's whole pending state and
-    ``restore(data, selection)`` puts it back. :meth:`record` is called after every
+    ``restore(data, selection, fallback)`` puts it back, selecting ``fallback``
+    where ``selection`` no longer exists. :meth:`record` is called after every
     change; a call that finds the data unchanged (a selection moved, a redraw) adds
     nothing, so the history holds edits only. Consecutive changes that share a
     ``merge`` key (keystrokes in one field, arrow-key nudges of one vertex) are one
@@ -471,10 +485,11 @@ class EditHistory(QObject):
         if not self.can_undo():
             return False
         # The step undone is shown where it happened: its selection, not the
-        # older one, so the vertex that moved back is the one selected.
+        # older one, so the vertex that moved back is the one selected. Where that
+        # selection is gone with the step (an item that was added), the older one.
         sel = self._states[self._i][1]
         self._i -= 1
-        self._apply(self._states[self._i][0], sel)
+        self._apply(self._states[self._i][0], sel, self._states[self._i][1])
         return True
 
     def redo(self):
@@ -484,10 +499,10 @@ class EditHistory(QObject):
         self._apply(*self._states[self._i])
         return True
 
-    def _apply(self, data, sel):
+    def _apply(self, data, sel, fallback=None):
         self._restoring = True
         try:
-            self._restore(data, sel)
+            self._restore(data, sel, fallback)
         finally:
             self._restoring = False
         self._merge = None
@@ -535,10 +550,15 @@ class _Affine:
 
 class _VertexOverlay(QGraphicsItem):
     """The vertex editor's live marks, drawn over the plot's pixmap in scene
-    coordinates: the ring on the vertex under the pointer, the snap marker (square
-    for a point, diamond for a line, cross for the grid), and, during a drag, the
-    moving vertex with the segments that meet at it (red when the ring it belongs
-    to would cross itself).
+    coordinates. In Select mode: the ring on the vertex under the pointer, and
+    during a drag the moving vertex with the segments that meet at it (red when the
+    ring it belongs to would cross itself). In Add point mode, a preview of what a
+    click would do: the edge it would insert on, highlighted; or the new outline as
+    rubber-band lines (solid from the last point while an item is being traced,
+    dashed otherwise); and a hollow marker where the point would go, its shape
+    saying which snap put it there (square a point, diamond a line, cross the grid,
+    circle none). The selected vertex has its own item (:class:`_SelectionMark`),
+    so nothing drawn here can hide it.
 
     Points are held in DATA coordinates and mapped through the axes' affine map
     (:meth:`MplCanvas.scene_transform`) as they are painted, so the marks follow the
@@ -550,9 +570,11 @@ class _VertexOverlay(QGraphicsItem):
         self.setZValue(20)
         self.affine = _Affine()
         self._ring = None
-        self._snap = None           # (kind, (x, y))
+        self._snap = None           # (kind, (x, y)); kind point | line | grid | free
         self._dot = None
-        self._lines = []
+        self._lines = []            # drag: segments meeting at the moving vertex
+        self._edge = None           # Add point: the edge a click would insert on
+        self._rubber = []           # Add point: [(polyline, dashed)]
         self._bad = False
         self._rect = QRectF()
 
@@ -560,9 +582,12 @@ class _VertexOverlay(QGraphicsItem):
         self.affine.set(m)
         self._refresh()
 
-    def set_marks(self, ring=None, snap=None, dot=None, lines=(), bad=False):
+    def set_marks(self, ring=None, snap=None, dot=None, lines=(), bad=False,
+                  edge=None, rubber=()):
         self._ring, self._snap, self._dot, self._bad = ring, snap, dot, bool(bad)
         self._lines = [list(ln) for ln in lines if len(ln) >= 2]
+        self._edge = tuple(edge) if edge is not None else None
+        self._rubber = [(list(ln), bool(d)) for ln, d in rubber if len(ln) >= 2]
         self._refresh()
 
     def drag_marks(self):
@@ -572,7 +597,9 @@ class _VertexOverlay(QGraphicsItem):
     def marks(self):
         """What is drawn, in data coordinates (for checks)."""
         return {"ring": self._ring, "snap": self._snap, "dot": self._dot,
-                "lines": [list(ln) for ln in self._lines], "bad": self._bad}
+                "lines": [list(ln) for ln in self._lines], "bad": self._bad,
+                "edge": self._edge,
+                "rubber": [(list(ln), d) for ln, d in self._rubber]}
 
     def _refresh(self):
         """Re-bound the item around what it draws, padded by the markers' size in
@@ -580,7 +607,11 @@ class _VertexOverlay(QGraphicsItem):
         pts = [p for p in (self._ring, self._dot) if p is not None]
         if self._snap is not None:
             pts.append(self._snap[1])
+        if self._edge is not None:
+            pts.extend(self._edge)
         for ln in self._lines:
+            pts.extend(ln)
+        for ln, _d in self._rubber:
             pts.extend(ln)
         self.prepareGeometryChange()
         if self.affine.A is None or not pts:
@@ -602,49 +633,117 @@ class _VertexOverlay(QGraphicsItem):
     def boundingRect(self):
         return self._rect
 
+    def _pen(self, color, width, dashed=False):
+        pen = QPen(QColor(color))
+        pen.setCosmetic(True)
+        pen.setWidthF(width)
+        pen.setCapStyle(Qt.RoundCap)
+        if dashed:
+            pen.setStyle(Qt.CustomDashLine)
+            pen.setDashPattern([3.0, 3.0])
+        return pen
+
     def paint(self, painter, option, widget=None):
         if self.affine.A is None:
             return
         painter.setRenderHint(QPainter.Antialiasing, True)
+        painter.setBrush(Qt.NoBrush)
+        sc = self.affine.scene
+        if self._edge is not None:
+            painter.setPen(self._pen(_EDGE_COLOR, 7.0))
+            painter.drawLine(sc(self._edge[0]), sc(self._edge[1]))
         if self._lines:
-            pen = QPen(QColor(_BAD_COLOR if self._bad else _DRAG_COLOR))
-            pen.setCosmetic(True)
-            pen.setWidthF(2.0)
-            painter.setPen(pen)
-            painter.setBrush(Qt.NoBrush)
+            painter.setPen(self._pen(_BAD_COLOR if self._bad else _DRAG_COLOR, 2.0))
             for ln in self._lines:
-                painter.drawPolyline(QPolygonF([self.affine.scene(p) for p in ln]))
+                painter.drawPolyline(QPolygonF([sc(p) for p in ln]))
+        for ln, dashed in self._rubber:
+            painter.setPen(self._pen(_DRAG_COLOR, 2.0, dashed))
+            painter.drawPolyline(QPolygonF([sc(p) for p in ln]))
         # Markers in device pixels: map each point through the painter's transform,
         # then draw with none, so a ring is the same size at every zoom.
         world = painter.worldTransform()
         painter.save()
         painter.resetTransform()
         if self._dot is not None:
-            c = world.map(self.affine.scene(self._dot))
+            c = world.map(sc(self._dot))
             painter.setPen(QPen(QColor("white"), 1.5))
             painter.setBrush(QBrush(QColor(_BAD_COLOR if self._bad else _DRAG_COLOR)))
             painter.drawEllipse(c, _DOT_PX, _DOT_PX)
         painter.setBrush(Qt.NoBrush)
         if self._ring is not None:
-            c = world.map(self.affine.scene(self._ring))
+            c = world.map(sc(self._ring))
             for color, width in (("white", 4.0), (_HOVER_COLOR, 2.0)):
                 painter.setPen(QPen(QColor(color), width))
                 painter.drawEllipse(c, _RING_PX, _RING_PX)
         if self._snap is not None:
             kind, xy = self._snap
-            c = world.map(self.affine.scene(xy))
+            c = world.map(sc(xy))
             s = _SNAP_PX
-            for color, width in (("white", 4.0), (_SNAP_COLOR, 2.0)):
-                painter.setPen(QPen(QColor(color), width))
+            color = _DRAG_COLOR if kind == "free" else _SNAP_COLOR
+            for pen_color, width in (("white", 4.0), (color, 2.0)):
+                painter.setPen(QPen(QColor(pen_color), width))
                 if kind == "point":
                     painter.drawRect(QRectF(c.x() - s, c.y() - s, 2 * s, 2 * s))
                 elif kind == "line":
                     painter.drawPolygon(QPolygonF([
                         QPointF(c.x(), c.y() - s - 1), QPointF(c.x() + s + 1, c.y()),
                         QPointF(c.x(), c.y() + s + 1), QPointF(c.x() - s - 1, c.y())]))
-                else:
+                elif kind == "grid":
                     painter.drawLine(QPointF(c.x() - s, c.y()), QPointF(c.x() + s, c.y()))
                     painter.drawLine(QPointF(c.x(), c.y() - s), QPointF(c.x(), c.y() + s))
+                else:
+                    painter.drawEllipse(c, s - 1, s - 1)
+        painter.restore()
+
+
+class _SelectionMark(QGraphicsItem):
+    """The selected vertex: a filled marker, larger than the preview's vertex dots,
+    in the selection color. An item of its own, above every other mark, so the
+    hover ring, a drag or an Add point preview can never hide or clear it; it
+    follows the plot through a pan, a zoom and a redraw like the other marks."""
+
+    def __init__(self):
+        super().__init__()
+        self.setZValue(22)
+        self.affine = _Affine()
+        self.point = None
+        self._rect = QRectF()
+
+    def set_affine(self, m):
+        self.affine.set(m)
+        self._refresh()
+
+    def set_point(self, xy):
+        self.point = None if xy is None else (float(xy[0]), float(xy[1]))
+        self._refresh()
+
+    def _refresh(self):
+        self.prepareGeometryChange()
+        if self.affine.A is None or self.point is None:
+            self._rect = QRectF()
+        else:
+            c = self.affine.scene(self.point)
+            scale = 1.0
+            sc = self.scene()
+            if sc is not None and sc.views():
+                scale = sc.views()[0].transform().m11() or 1.0
+            pad = (_SEL_PX + 4) / scale
+            self._rect = QRectF(c.x() - pad, c.y() - pad, 2 * pad, 2 * pad)
+        self.update()
+
+    def boundingRect(self):
+        return self._rect
+
+    def paint(self, painter, option, widget=None):
+        if self.affine.A is None or self.point is None:
+            return
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        c = painter.worldTransform().map(self.affine.scene(self.point))
+        painter.save()
+        painter.resetTransform()
+        painter.setPen(QPen(QColor("white"), 2.0))
+        painter.setBrush(QBrush(QColor(_SEL_COLOR)))
+        painter.drawEllipse(c, _SEL_PX, _SEL_PX)
         painter.restore()
 
 
@@ -733,112 +832,492 @@ class _GridDots(QGraphicsItem):
 
 
 # --------------------------------------------------------------------------- #
-# The tool rows above the preview
+# The toolbar over the preview
 # --------------------------------------------------------------------------- #
-def _tool(text, tip, checkable=False):
-    b = QToolButton()
-    b.setText(text)
-    b.setToolTip(tip)
-    b.setCheckable(checkable)
-    return b
+#: A figure space is as wide as a digit in a font with tabular figures: the
+#: readout pads its numbers with it, so a coordinate never moves sideways as its
+#: digits change.
+_FIGSP = " "
+_MINUS = "−"
+#: Characters in each readout number (sign, digits, point and decimals): room for
+#: -12345.67 or 1234.567, the longest a section's coordinates usually print.
+_READOUT_CHARS = 9
+
+
+def _icon_pixmap(kind, px, color):
+    """One of the toolbar's line icons, drawn at ``px`` logical pixels in ``color``
+    (2x backing, so it stays crisp on Retina), in the stroke the preview's zoom-box
+    magnifier is drawn with, so the row's icons read as one set."""
+    from PySide6.QtGui import QPainterPath, QPixmap
+    dpr = 2
+    pm = QPixmap(px * dpr, px * dpr)
+    pm.setDevicePixelRatio(dpr)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing, True)
+    pen = QPen(QColor(color))
+    pen.setWidthF(px * 0.11)
+    pen.setCapStyle(Qt.RoundCap)
+    pen.setJoinStyle(Qt.RoundJoin)
+    p.setPen(pen)
+    s = float(px)
+
+    def pt(x, y):
+        return QPointF(x * s, y * s)
+
+    if kind in ("undo", "redo"):
+        if kind == "redo":
+            p.translate(s, 0)
+            p.scale(-1, 1)
+        path = QPainterPath(pt(0.80, 0.82))
+        path.cubicTo(pt(0.92, 0.48), pt(0.66, 0.26), pt(0.40, 0.30))
+        path.lineTo(pt(0.20, 0.30))
+        p.drawPath(path)
+        p.drawPolyline([pt(0.34, 0.14), pt(0.17, 0.30), pt(0.34, 0.46)])
+    elif kind == "delete":
+        p.drawPolygon([pt(0.06, 0.50), pt(0.30, 0.22), pt(0.92, 0.22),
+                       pt(0.92, 0.78), pt(0.30, 0.78)])
+        p.drawLine(pt(0.48, 0.38), pt(0.72, 0.62))
+        p.drawLine(pt(0.72, 0.38), pt(0.48, 0.62))
+    elif kind == "select":
+        p.setBrush(QBrush(QColor(color)))
+        pen.setWidthF(px * 0.06)
+        p.setPen(pen)
+        p.drawPolygon([pt(0.28, 0.10), pt(0.28, 0.80), pt(0.44, 0.65), pt(0.56, 0.90),
+                       pt(0.66, 0.85), pt(0.54, 0.61), pt(0.75, 0.61)])
+    elif kind == "add":
+        p.drawLine(pt(0.50, 0.16), pt(0.50, 0.84))
+        p.drawLine(pt(0.16, 0.50), pt(0.84, 0.50))
+    elif kind == "zoom":
+        r = 0.27
+        p.drawEllipse(pt(0.40, 0.40), r * s, r * s)
+        p.drawLine(pt(0.40 + r * 0.72, 0.40 + r * 0.72), pt(0.86, 0.86))
+    p.end()
+    return pm
+
+
+def _row_icon(kind, px, normal, on=None, disabled=None):
+    """A QIcon in the row's colors: ``normal``; ``on`` for a checked button (drawn
+    on the selection fill); ``disabled`` for Undo/Redo with nothing to do."""
+    from PySide6.QtGui import QIcon
+    icon = QIcon()
+    icon.addPixmap(_icon_pixmap(kind, px, normal), QIcon.Normal, QIcon.Off)
+    if on is not None:
+        icon.addPixmap(_icon_pixmap(kind, px, on), QIcon.Normal, QIcon.On)
+        icon.addPixmap(_icon_pixmap(kind, px, on), QIcon.Active, QIcon.On)
+    if disabled is not None:
+        icon.addPixmap(_icon_pixmap(kind, px, disabled), QIcon.Disabled, QIcon.Off)
+    return icon
+
+
+class _Separator(QWidget):
+    """A thin vertical rule between the toolbar's groups, as tall as the row's
+    controls with the line drawn over its middle part."""
+
+    def __init__(self, height, color, parent=None):
+        super().__init__(parent)
+        self.setFixedSize(7, height)
+        self._color = QColor(color)
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setPen(QPen(self._color, 1))
+        x = self.width() // 2
+        h = self.height()
+        p.drawLine(x, int(h * 0.15), x, int(h * 0.85))
+
+
+def _key_text(std):
+    """The platform's own name for a standard key ("⌘Z" on macOS)."""
+    from PySide6.QtGui import QKeySequence
+    return QKeySequence(std).toString(QKeySequence.NativeText)
 
 
 class VertexEditBar(QWidget):
-    """Two rows over the preview: the edit tools (Select / Add point, Delete,
-    Undo / Redo, and the pointer's coordinates) and the snaps (Points, Lines, Grid
-    and its step). Two rows rather than one, so the tools do not hold the preview
-    pane — and with it the dialog — wider than the picture needs."""
+    """The one row of tools over an editor's preview, in four groups:
 
-    def __init__(self, item_label="item", undo=False, grid_step=1.0, parent=None):
+    * edit — Select / Add point as one segmented switch (the main window's mode
+      switch, drawn the same way), then Delete, Undo and Redo as icon buttons;
+    * snap — Points, Lines, Grid and the grid step;
+    * view — the preview's own Fit, zoom in, zoom out and zoom-to-box tools, taken
+      out of the row the canvas drew them in;
+    * and, pushed right, the pointer's coordinates and Save….
+
+    Every control is the same height and the row is drawn by its own stylesheet,
+    as the main window's mode switch is, so it is the same row on macOS and on
+    Windows rather than whatever each native style makes of a tool button.
+
+    It never wraps. When the preview pane is too narrow for the whole row it folds,
+    one stage at a time and only as far as the width needs: first the snap group
+    into one "Snap ▾" menu button, then the mode switch to its icons (the names stay
+    in the tooltips), then the coordinate readout. Each comes back as soon as there
+    is room for it. The fully folded row is the row's minimum width, so the dialog
+    can still be made as narrow as it could before the row was there."""
+
+    stepChanged = Signal(float)
+
+    def __init__(self, item_label="item", undo=False, grid_step=1.0, canvas=None,
+                 parent=None):
         super().__init__(parent)
+        self.setObjectName("vertex_toolbar")
         noun = item_label.lower()
-        rows = QVBoxLayout(self)
-        rows.setContentsMargins(0, 0, 0, 0)
-        rows.setSpacing(2)
-        top = QHBoxLayout()
-        top.setContentsMargins(0, 0, 0, 0)
-        self.btn_select = _tool(
-            "Select",
-            f"Click a {noun} or a vertex to select it. Drag a vertex of the selected "
-            f"{noun} to move it, with every vertex of the other {noun}s at the same "
-            f"point; Shift-drag moves this {noun}'s alone. Esc during the drag puts "
-            f"it back. The arrow keys move the selected vertex one grid step (Shift: "
-            f"ten). Drag anywhere else to pan.", checkable=True)
+        pal = self.palette()
+        text = pal.buttonText().color().name()
+        dim = pal.color(pal.ColorGroup.Disabled, pal.ColorRole.ButtonText).name()
+        on = pal.highlightedText().color().name()
+        fm = self.fontMetrics()
+        #: The height of every control in the row.
+        self.control_height = H = max(24, fm.height() + 10)
+        icon_px = max(14, H - 10)
+
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 2, 0, 2)
+        row.setSpacing(4)
+
+        # --- edit group -----------------------------------------------------
+        seg = QWidget()
+        seg.setObjectName("vertex_modes")
+        sl = QHBoxLayout(seg)
+        sl.setContentsMargins(0, 0, 0, 0)
+        sl.setSpacing(0)
+        self.btn_select = self._button(
+            "Select", f"Select and move: click a {noun} or a vertex to select it; drag "
+            f"a vertex to move it, with every vertex at the same point (Shift: this "
+            f"{noun}'s alone); the arrow keys nudge the selected vertex one grid "
+            f"step (Shift: ten). Esc, Enter or a double-click in Add point comes back "
+            f"here.", checkable=True,
+            icon=_row_icon("select", icon_px, text, on))
+        self.btn_add = self._button(
+            "Add point", f"Add points: click near an edge of the selected {noun} to "
+            f"insert a point on it (and on the same edge of any {noun} sharing it), "
+            f"or anywhere else to add one after the selected vertex — successive "
+            f"clicks trace an outline.", checkable=True,
+            icon=_row_icon("add", icon_px, text, on))
+        self._seg = seg
+        self.btn_select.setProperty("segment", "first")
+        self.btn_add.setProperty("segment", "last")
         self.btn_select.setChecked(True)
-        self.btn_add = _tool(
-            "Add point",
-            f"Click near an edge of the selected {noun} to insert a point on it (and "
-            f"on the same edge of any other {noun} that shares it), or anywhere else "
-            f"to add a point after the selected vertex, so successive clicks trace an "
-            f"outline. Enter, Esc, or a double-click returns to Select.",
-            checkable=True)
         self.mode_group = QButtonGroup(self)
         self.mode_group.setExclusive(True)
-        self.mode_group.addButton(self.btn_select)
-        self.mode_group.addButton(self.btn_add)
-        self.btn_delete = _tool(
-            "Delete",
-            f"Delete the selected vertex, from every {noun} that shares it (Delete "
-            f"or Backspace with the preview focused). A {noun} left too few points "
-            f"keeps its own.")
-        top.addWidget(self.btn_select)
-        top.addWidget(self.btn_add)
-        top.addSpacing(8)
-        top.addWidget(self.btn_delete)
+        for b in (self.btn_select, self.btn_add):
+            b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+            self.mode_group.addButton(b)
+            sl.addWidget(b)
+        row.addWidget(seg)
+        row.addSpacing(4)
+        self.btn_delete = self._button(
+            "", f"Delete the selected vertex from this {noun} (Delete or "
+            f"{_key_text('Backspace')})",
+            icon=_row_icon("delete", icon_px, text, disabled=dim), square=True)
+        row.addWidget(self.btn_delete)
         self.btn_undo = self.btn_redo = None
         if undo:
-            self.btn_undo = _tool("Undo", "Undo the last change in this dialog "
-                                          "(Cmd/Ctrl-Z).")
-            self.btn_redo = _tool("Redo", "Redo the change undone (Shift-Cmd/Ctrl-Z).")
-            top.addSpacing(8)
-            top.addWidget(self.btn_undo)
-            top.addWidget(self.btn_redo)
-        self.readout = QLabel("")
-        self.readout.setStyleSheet("color: gray;")
-        self.readout.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        # The readout takes the rest of the row rather than asking for a width of
-        # its own: the numbers change length as the pointer moves, and a label sized
-        # to its text would shift the row, and would hold the preview pane (and so
-        # the dialog) wider than its tools need.
-        self.readout.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-        top.addWidget(self.readout, 1)
-        rows.addLayout(top)
+            from PySide6.QtGui import QKeySequence
+            self.btn_undo = self._button(
+                "", f"Undo the last change in this dialog "
+                f"({_key_text(QKeySequence.Undo)})",
+                icon=_row_icon("undo", icon_px, text, disabled=dim), square=True)
+            self.btn_redo = self._button(
+                "", f"Redo the change undone ({_key_text(QKeySequence.Redo)})",
+                icon=_row_icon("redo", icon_px, text, disabled=dim), square=True)
+            row.addWidget(self.btn_undo)
+            row.addWidget(self.btn_redo)
+        row.addWidget(_Separator(H, pal.mid().color().name()))
 
-        bottom = QHBoxLayout()
-        bottom.setContentsMargins(0, 0, 0, 0)
-        bottom.addWidget(QLabel("Snap to:"))
+        # --- snap group (folds into a menu button when the row is short) ------
+        self._snap_group = QWidget()
+        gl = QHBoxLayout(self._snap_group)
+        gl.setContentsMargins(0, 0, 0, 0)
+        gl.setSpacing(0)
+        snap_label = QLabel("Snap:")
+        gl.addWidget(snap_label)
+        gl.addSpacing(6)
         self.snap_points = QCheckBox("Points")
-        self.snap_points.setChecked(True)
         self.snap_points.setToolTip(
-            f"A point within {TOL_PX} screen pixels of a vertex of any input takes "
-            f"that vertex's exact coordinates (square marker). Hold {_FREE_KEY} to "
-            f"place freely.")
+            f"Snap to points: a point within {TOL_PX} screen pixels of a vertex of "
+            f"any input takes its exact coordinates (square marker). Hold "
+            f"{_FREE_KEY} to place freely.")
         self.snap_lines = QCheckBox("Lines")
-        self.snap_lines.setChecked(True)
         self.snap_lines.setToolTip(
-            f"A point within {TOL_PX} screen pixels of an input's line lands exactly "
-            f"on it, or where two lines cross (diamond marker). Points take "
-            f"priority. Hold {_FREE_KEY} to place freely.")
+            f"Snap to lines: a point within {TOL_PX} screen pixels of an input's line "
+            f"lands exactly on it, or where two lines cross (diamond marker). Points "
+            f"come first.")
         self.snap_grid = QCheckBox("Grid")
-        self.snap_grid.setChecked(False)
         self.snap_grid.setToolTip(
-            f"A point goes to the nearest node of a grid at this step (cross "
-            f"marker), shown as dots behind the section. Points and lines take "
-            f"priority. The arrow keys move a vertex by this step. Hold {_FREE_KEY} "
-            f"to place freely.")
-        self.grid_step = QComboBox()
+            "Snap to the grid at this step (cross marker), shown as dots behind the "
+            "section. Points and lines come first. The arrow keys move a vertex by "
+            "the step.")
+        self.snap_points.setChecked(True)
+        self.snap_lines.setChecked(True)
+        for i, cb in enumerate((self.snap_points, self.snap_lines, self.snap_grid)):
+            if i:
+                gl.addSpacing(12)      # a label's width apart, not touching
+            gl.addWidget(cb)
+        gl.addSpacing(6)
+        self._step_actions = []
+        steps = QActionGroup(self)
+        steps.setExclusive(True)
         for s in GRID_STEPS:
-            self.grid_step.addItem(f"{s:g}", s)
+            act = QAction(f"{s:g}", self, checkable=True)
+            act.setData(s)
+            act.triggered.connect(lambda _c=False, a=act: self._on_step(a))
+            steps.addAction(act)
+            self._step_actions.append(act)
+        self.grid_step = self._button("", "Grid step, in model units")
+        self.grid_step.setPopupMode(QToolButton.InstantPopup)
+        step_menu = QMenu(self.grid_step)
+        step_menu.addActions(self._step_actions)
+        self.grid_step.setMenu(step_menu)
+        gl.addWidget(self.grid_step)
+        row.addWidget(self._snap_group)
+
+        self._snap_menu_btn = self._button("Snap ▾", "Snap to points, lines or the "
+                                           "grid")
+        self._snap_menu_btn.setPopupMode(QToolButton.InstantPopup)
+        menu = QMenu(self._snap_menu_btn)
+        for cb in (self.snap_points, self.snap_lines, self.snap_grid):
+            act = QAction(cb.text(), self, checkable=True)
+            act.setChecked(cb.isChecked())
+            act.toggled.connect(cb.setChecked)
+            cb.toggled.connect(act.setChecked)
+            menu.addAction(act)
+        sub = menu.addMenu("Grid step")
+        sub.addActions(self._step_actions)
+        self._snap_menu_btn.setMenu(menu)
+        self._snap_menu_btn.setVisible(False)
+        row.addWidget(self._snap_menu_btn)
+        row.addWidget(_Separator(H, pal.mid().color().name()))
+
+        # --- view group: the canvas's own tools -----------------------------
+        self._canvas_tools = canvas.take_tool_buttons() if canvas is not None else {}
+        for key in ("fit", "zoom_in", "zoom_out", "zoom_box"):
+            b = self._canvas_tools.get(key)
+            if b is None:
+                continue
+            if key == "zoom_box":
+                b.setIcon(_row_icon("zoom", icon_px, text, on))
+                b.setIconSize(QSize(icon_px, icon_px))
+                b.setText("")
+                b.setMinimumHeight(0)
+                b.setFixedSize(H, H)
+                b.setProperty("square", True)
+            else:
+                b.setFixedHeight(H)
+                if key != "fit":
+                    b.setFixedWidth(H)
+                    b.setProperty("square", True)
+            row.addWidget(b)
+        row.addStretch(1)
+
+        # --- the readout and Save… ------------------------------------------
+        self.readout = QLabel("")
+        self.readout.setObjectName("vertex_readout")
+        f = QFont(self.font())
+        try:
+            f.setFeature(QFont.Tag("tnum"), 1)        # tabular figures
+        except Exception:
+            pass
+        self.readout.setFont(f)
+        self.readout.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        widest = "x " + "0" * _READOUT_CHARS + "   y " + "0" * _READOUT_CHARS
+        self.readout.setFixedSize(QFontMetrics(f).horizontalAdvance(widest) + 2, H)
+        self._readout_plain = ""
+        row.addWidget(self.readout)
+        save = self._canvas_tools.get("save")
+        if save is not None:
+            save.setFixedHeight(H)
+            row.addSpacing(4)
+            row.addWidget(save)
+
+        for b in (self.btn_select, self.btn_add, self.btn_delete, self.btn_undo,
+                  self.btn_redo, self.grid_step, self._snap_menu_btn):
+            if b is not None:
+                b.setFixedHeight(H)
+                b.setIconSize(QSize(icon_px, icon_px))
+                b.setFocusPolicy(Qt.NoFocus)
+        for w in (snap_label, self.snap_points, self.snap_lines, self.snap_grid):
+            w.setFixedHeight(H)
+            w.setFocusPolicy(Qt.NoFocus)
+        for b in self._canvas_tools.values():
+            b.setFocusPolicy(Qt.NoFocus)
+        self.setStyleSheet(self._css())
         k = min(range(len(GRID_STEPS)), key=lambda i: abs(GRID_STEPS[i] - grid_step))
-        self.grid_step.setCurrentIndex(k)
-        self.grid_step.setToolTip("Grid step, in model units.")
-        for w in (self.snap_points, self.snap_lines, self.snap_grid, self.grid_step):
-            bottom.addWidget(w)
-        bottom.addStretch(1)
-        rows.addLayout(bottom)
+        self.set_step_index(k)
+        self._stage = 0
+        self._parts = None                 # widths the folding needs (see _measure)
+        if canvas is not None:
+            canvas.adopt_toolbar(self)
+
+    # --- construction -------------------------------------------------------
+    def _button(self, text, tip, checkable=False, icon=None, square=False):
+        b = QToolButton(self)
+        b.setText(text)
+        b.setToolTip(tip)
+        b.setCheckable(checkable)
+        if icon is not None:
+            b.setIcon(icon)
+            if not text:
+                b.setToolButtonStyle(Qt.ToolButtonIconOnly)
+        if square:
+            b.setFixedWidth(self.control_height)
+            b.setProperty("square", True)
+        return b
+
+    def _css(self):
+        """The row's stylesheet: flat, bordered, joined where the mode switch is,
+        the checked state filled with the selection color — the main window's mode
+        switch (``MainWindow._mode_segment_css``), so the two read as one design.
+        Font size spelled out: macOS draws a text-only tool button in a larger font
+        than a label unless told."""
+        pal = self.palette()
+        line = pal.mid().color().name()
+        text = pal.buttonText().color().name()
+        hover = pal.midlight().color().name()
+        down = pal.mid().color().name()
+        sel = pal.highlight().color().name()
+        sel_text = pal.highlightedText().color().name()
+        pt = self.font().pointSizeF()
+        size = f"font-size: {pt:g}pt;" if pt > 0 else ""
+        return f"""
+        QWidget#vertex_toolbar QToolButton {{
+            {size} padding: 0px 8px; margin: 0px;
+            border: 1px solid {line}; border-radius: 4px;
+            background: transparent; color: {text};
+        }}
+        QWidget#vertex_toolbar QToolButton[square="true"] {{ padding: 0px; }}
+        QWidget#vertex_toolbar QToolButton::menu-indicator {{ image: none; width: 0px; }}
+        QWidget#vertex_toolbar QToolButton:hover:!checked {{ background: {hover}; }}
+        QWidget#vertex_toolbar QToolButton:pressed {{ background: {down}; }}
+        QWidget#vertex_toolbar QToolButton:checked {{
+            background: {sel}; color: {sel_text}; border-color: {sel};
+        }}
+        QWidget#vertex_modes QToolButton {{ border-radius: 0px; padding: 0px 7px; }}
+        QWidget#vertex_modes QToolButton[square="true"] {{ padding: 0px; }}
+        QWidget#vertex_modes QToolButton[segment="first"] {{
+            border-top-left-radius: 4px; border-bottom-left-radius: 4px;
+        }}
+        QWidget#vertex_modes QToolButton[segment="last"] {{
+            border-left-width: 0px;
+            border-top-right-radius: 4px; border-bottom-right-radius: 4px;
+        }}
+        QWidget#vertex_toolbar QLabel#vertex_readout {{ color: gray; }}
+        """
+
+    # --- the grid step ------------------------------------------------------
+    def _on_step(self, act):
+        self.grid_step.setText(f"{act.data():g} ▾")
+        self.stepChanged.emit(float(act.data()))
+
+    def set_step_index(self, i):
+        act = self._step_actions[i]
+        act.setChecked(True)
+        self._on_step(act)
 
     def step(self):
-        return float(self.grid_step.currentData())
+        for act in self._step_actions:
+            if act.isChecked():
+                return float(act.data())
+        return 1.0
+
+    # --- the readout --------------------------------------------------------
+    def set_readout(self, x=None, y=None, message=None):
+        """Show the coordinates ``x`` and ``y`` (already formatted), a short
+        ``message`` in their place, or nothing."""
+        if message:
+            self._readout_plain = message
+            self.readout.setText(message)
+            return
+        if x is None or y is None:
+            self._readout_plain = ""
+            self.readout.setText("")
+            return
+        self._readout_plain = f"x {x}   y {y}"
+
+        def field(letter, v):
+            # The padding goes in front of the letter, so each number keeps its
+            # letter beside it and its right edge (and decimal point) in place.
+            v = v.replace("-", _MINUS)
+            return _FIGSP * max(0, _READOUT_CHARS - len(v)) + f"{letter} {v}"
+        self.readout.setText(f"{field('x', x)}   {field('y', y)}")
+
+    def readout_plain(self):
+        """The readout without its padding (for checks)."""
+        return self._readout_plain
+
+    # --- folding ---------------------------------------------------------------
+    def _measure(self):
+        """The widths the folding trades, measured once the row is styled: what
+        each stage gives back — the snap group over its menu button, the mode
+        switch's labels over its icons, and the readout with its spacing."""
+        if self._parts is None:
+            self.ensurePolished()
+            for w in (self._snap_group, self._snap_menu_btn, self._seg, self.readout):
+                w.ensurePolished()
+            H = self.control_height
+            self._parts = [
+                self._snap_group.sizeHint().width() - self._snap_menu_btn.sizeHint().width(),
+                self._seg.sizeHint().width() - 2 * H,
+                self.readout.width() + self.layout().spacing(),
+            ]
+        return self._parts
+
+    def _full_width(self):
+        """The row's width with nothing folded."""
+        self.layout().activate()
+        return self.layout().minimumSize().width() + sum(self._measure()[:self._stage])
+
+    def minimumSizeHint(self):
+        sh = super().minimumSizeHint()
+        return QSize(self._full_width() - sum(self._measure()), sh.height())
+
+    def sizeHint(self):
+        sh = super().sizeHint()
+        return QSize(self._full_width(), sh.height())
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._fit()
+
+    def _fit(self):
+        """Fold just as far as this width needs (see the class docstring)."""
+        need = self._full_width()
+        stage = 0
+        for d in self._measure():
+            if self.width() >= need:
+                break
+            need -= d
+            stage += 1
+        if stage != self._stage:
+            self._set_stage(stage)
+
+    def _set_stage(self, stage):
+        self._stage = stage
+        self._snap_group.setVisible(stage < 1)
+        self._snap_menu_btn.setVisible(stage >= 1)
+        H = self.control_height
+        for b in (self.btn_select, self.btn_add):
+            if stage >= 2:
+                b.setToolButtonStyle(Qt.ToolButtonIconOnly)
+                b.setFixedWidth(H)
+            else:
+                b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+                b.setMinimumWidth(0)
+                b.setMaximumWidth(16777215)
+            # An icon-only segment drops its side padding, which would otherwise
+            # squeeze the icon inside the square (re-polished to take the rule).
+            b.setProperty("square", stage >= 2)
+            b.style().unpolish(b)
+            b.style().polish(b)
+        self.readout.setVisible(stage < 3)
+        self.layout().invalidate()
+
+    def fold_stage(self):
+        """0: the whole row; 1: snaps in a menu; 2: mode switch as icons; 3: no
+        readout."""
+        return self._stage
+
+    def is_snap_folded(self):
+        return self._stage >= 1
 
 
 def default_grid_step(extent):
@@ -880,7 +1359,7 @@ class VertexEditController(QObject):
         self.host = host
         self.closed = bool(closed)
         self.order = order
-        self.min_points = 3 if closed else 2
+        self.item_label = item_label
         pts, segs = model
         self.model_points = [p for p in (_finite_xy(*q) for q in pts or ()) if p is not None]
         self.model_segs = np.array([[a[0], a[1], b[0], b[1]] for a, b in segs or ()],
@@ -893,16 +1372,18 @@ class VertexEditController(QObject):
         self._hover_vertex = False  # pointer is over a grab-able vertex (cursor)
         self._pending_fn = None     # the figure a dropped vertex is waiting to be in
 
+        # The row takes the canvas's own Fit / zoom / Save tools into it and takes
+        # the place of the canvas's row, so the preview has one row of tools.
         self.bar = VertexEditBar(item_label, undo=history is not None,
-                                 grid_step=default_grid_step(self._extent()))
-        preview.add_top_bar(self.bar)
+                                 grid_step=default_grid_step(self._extent()),
+                                 canvas=self.canvas)
         self.bar.btn_select.clicked.connect(lambda: self.set_mode("select"))
         self.bar.btn_add.clicked.connect(lambda: self.set_mode("add"))
         self.bar.btn_delete.clicked.connect(self.delete_selected)
         for cb in (self.bar.snap_points, self.bar.snap_lines):
             cb.toggled.connect(lambda _on: self._rehover())
         self.bar.snap_grid.toggled.connect(self._on_grid_toggled)
-        self.bar.grid_step.currentIndexChanged.connect(self._on_grid_step)
+        self.bar.stepChanged.connect(self._on_grid_step)
         if history is not None:
             self.bar.btn_undo.clicked.connect(history.undo)
             self.bar.btn_redo.clicked.connect(history.redo)
@@ -910,10 +1391,12 @@ class VertexEditController(QObject):
             self._sync_history_buttons()
 
         self.overlay = _VertexOverlay()
+        self.selection = _SelectionMark()
         self.grid = _GridDots()
         self.grid.set_step(self.bar.step())
         self.grid.setVisible(False)
         self.canvas.scene.addItem(self.overlay)
+        self.canvas.scene.addItem(self.selection)
         self.canvas.scene.addItem(self.grid)
         # The figure's background is left transparent, so the grid dots under the
         # pixmap show through behind the plot; the view's own white is what the
@@ -958,30 +1441,48 @@ class VertexEditController(QObject):
         self._pending_fn = None
         self._hover_vertex = False
         self.overlay.set_marks()
+        self.refresh_selection()
         self._rehover()
 
+    def refresh_selection(self, *_):
+        """Put the selection marker on the selected vertex (or the vertex being
+        dragged, which is the selected one), or take it away when none is. Called
+        whenever the selection or the geometry under it may have changed."""
+        try:
+            items, cur = self._items()
+            row = self.host.vertex_edit_selected_row()
+        except RuntimeError:
+            return
+        xy = None
+        if self._grab is not None and self._grab.get("place") is not None:
+            xy = self._grab["place"]
+        elif 0 <= cur < len(items) and row is not None and 0 <= row < len(items[cur]):
+            p = items[cur][row]
+            if math.isfinite(p[0]) and math.isfinite(p[1]):
+                xy = p
+        self.selection.set_point(xy)
+
     def delete_selected(self):
-        """Remove the selected vertex row, and the same point from every other
-        edited item that keeps enough points without it (no-op with none)."""
+        """Remove the selected vertex from the selected item only — never from
+        another item that has a vertex at the same point (that item's outline is
+        its own to change), and select the vertex before it."""
         if self._grab is not None:
             return
         items, cur = self._items()
         row = self.host.vertex_edit_selected_row()
         if not (0 <= cur < len(items)) or row is None or not (0 <= row < len(items[cur])):
             return
-        ops = [("delete", cur, row)]
-        for item, rows in self._group(items, items[cur][row], skip_item=cur).items():
-            if len(items[item]) - len(rows) < self.min_points:
-                continue            # too few points left: that item keeps its own
-            ops.extend(("delete", item, r) for r in sorted(rows, reverse=True))
         left = len(items[cur]) - 1
-        self.host.vertex_edit_apply(ops, select=max(0, row - 1) if left else None)
+        self.host.vertex_edit_apply([("delete", cur, row)],
+                                    select=max(0, row - 1) if left else None)
+        self.refresh_selection()
         self._rehover()
 
     def cancel_drag(self):
         """Esc during a drag: the vertex goes back where it was, nothing written."""
         self._grab = None
         self.overlay.set_marks()
+        self.refresh_selection()
         self._rehover()
         self.canvas.refresh_cursor()
 
@@ -1004,6 +1505,7 @@ class VertexEditController(QObject):
             return True
         ops = [("move", i, r, x, y) for i, r in members]
         self.host.vertex_edit_apply(ops, select=row, merge=("nudge", cur, row))
+        self.refresh_selection()
         self._rehover()
         return True
 
@@ -1242,6 +1744,7 @@ class VertexEditController(QObject):
             # The same edge of every other edited item that shares it gets the
             # same point, so a boundary two zones share stays shared.
             ops += self._shared_edge_inserts(items, cur, a, b, where)
+            info = {"edge": (a, b)}
         else:
             r = self.host.vertex_edit_selected_row()
             at = r + 1 if r is not None and 0 <= r < n else n
@@ -1250,7 +1753,14 @@ class VertexEditController(QObject):
             bounds = _x_bounds(coords, at - 1, at, sign)
             where, snap = self._place(raw, mods, px, items, bounds=bounds)
             ops = [("insert", cur, at, where[0], where[1])]
-        return ("insert", ops, at, where, snap)
+            # The outline the click would make: from the point before to the new
+            # one, and on to the point after (round the ring for a polygon, from
+            # its second point on). Appending at the end is tracing.
+            prev = coords[at - 1] if at >= 1 else None
+            nxt = (coords[at] if at < n
+                   else coords[0] if self.closed and n >= 2 else None)
+            info = {"prev": prev, "next": nxt, "tracing": at == n}
+        return ("insert", ops, at, where, snap, info)
 
     def _shared_edge_inserts(self, items, cur, a, b, where):
         tol = self._same_tol()
@@ -1271,7 +1781,7 @@ class VertexEditController(QObject):
     # --- readout -------------------------------------------------------------
     def _show(self, xy, step=None, exact=False):
         if xy is None:
-            self.bar.readout.setText("")
+            self.bar.set_readout()
             return
         from .editors import _display_number
         if exact or not step:
@@ -1279,7 +1789,7 @@ class VertexEditController(QObject):
         else:
             places = max(0, -int(math.floor(math.log10(step) + 1e-9)))
             fx, fy = f"{xy[0]:.{places}f}", f"{xy[1]:.{places}f}"
-        self.bar.readout.setText(f"x {fx}   y {fy}")
+        self.bar.set_readout(fx, fy)
 
     # --- hover ---------------------------------------------------------------
     def _kept(self):
@@ -1314,16 +1824,25 @@ class VertexEditController(QObject):
             px = self._pixel(vp)
             if plan is None:
                 self.overlay.set_marks(**keep)
-                raw = self._data(vp)
-                step = round_step(px)
-                self._show(None if raw is None else
-                           (round_to(raw[0], step), round_to(raw[1], step)), step)
+                # Nothing to add to: say what to do rather than show coordinates
+                # a click would not use.
+                self.bar.set_readout(message=f"Select a {self.item_label.lower()} "
+                                             f"first")
             elif plan[0] == "select":
                 self.overlay.set_marks(ring=plan[2], **keep)
                 self._show(plan[2], exact=True)
             else:
-                _kind, _ops, _at, where, snap = plan
-                self.overlay.set_marks(snap=(snap, where) if snap else None, **keep)
+                _kind, _ops, _at, where, snap, info = plan
+                rubber = []
+                if "edge" not in info:
+                    if info["prev"] is not None:
+                        # Solid from the last point while tracing; dashed where
+                        # the click would go between two existing points.
+                        rubber.append(([info["prev"], where], not info["tracing"]))
+                    if info["next"] is not None:
+                        rubber.append(([where, info["next"]], True))
+                self.overlay.set_marks(snap=(snap or "free", where),
+                                       edge=info.get("edge"), rubber=rubber, **keep)
                 self._show(where, round_step(px), exact=snap is not None)
         else:
             row = self._own_vertex(vp)
@@ -1420,6 +1939,7 @@ class VertexEditController(QObject):
         self.overlay.set_marks(snap=(snap, where) if snap else None, dot=where,
                                lines=self._drag_lines(items, members, where),
                                bad=self._would_cross(items, members, where))
+        self.refresh_selection()
         self._show(where, self._grab.get("step"), exact=snap is not None)
 
     def _commit_drag(self):
@@ -1427,6 +1947,7 @@ class VertexEditController(QObject):
         where = grab.get("place")
         if where is None or tuple(where) == tuple(grab["origin"]):
             self.overlay.set_marks()
+            self.refresh_selection()
             return
         # The moved geometry stays drawn over the old picture until the preview has
         # been redrawn from the table, so the vertex does not jump back for the
@@ -1436,6 +1957,7 @@ class VertexEditController(QObject):
                for i, r in grab["members"]]
         self.host.vertex_edit_apply(ops, select=grab["row"])
         self.overlay.set_marks(**self.overlay.drag_marks())
+        self.refresh_selection()
 
     # --- add -----------------------------------------------------------------
     def _add_click(self, vp, mods):
@@ -1445,8 +1967,9 @@ class VertexEditController(QObject):
         if plan[0] == "select":
             self.host.vertex_edit_select_row(plan[1])
         else:
-            _kind, ops, at, _where, _snap = plan
+            _kind, ops, at, _where, _snap, _info = plan
             self.host.vertex_edit_apply(ops, select=at)
+        self.refresh_selection()
         self._hover(vp, mods)
 
     # --- grid ----------------------------------------------------------------
@@ -1454,7 +1977,7 @@ class VertexEditController(QObject):
         self.grid.setVisible(bool(on))
         self._rehover()
 
-    def _on_grid_step(self, _i):
+    def _on_grid_step(self, *_):
         self.grid.set_step(self.grid_step())
         self._rehover()
 
@@ -1469,7 +1992,9 @@ class VertexEditController(QObject):
     def _on_rasterized(self):
         m = self.canvas.scene_transform()
         self.overlay.set_affine(m)
+        self.selection.set_affine(m)
         self.grid.set_affine(m)
+        self.refresh_selection()
         if self._pending_fn is not None and self.canvas._draw_fn is not self._pending_fn:
             # The figure now carries the edit: the overlay's copy of it can go.
             self._pending_fn = None
@@ -1522,6 +2047,7 @@ class VertexEditController(QObject):
                 self.host.vertex_edit_select_row(row)
                 self._grab = {"row": row, "press": vp, "origin": items[cur][row],
                               "dragging": False, "place": None, "members": []}
+                self.refresh_selection()
                 # Kept from the view: a press it saw would start a pan.
                 return True
         self._press = vp

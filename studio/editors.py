@@ -2989,6 +2989,8 @@ class TableEditorDialog(QDialog):
                     model=vertex_edit.get("model") or ((), ()),
                     item_label=vertex_edit.get("item_label", "item"),
                     history=self._history)
+                self._editable.table.currentCellChanged.connect(
+                    self._vertex_edit.refresh_selection)
             split = QSplitter(Qt.Vertical if preview_below else Qt.Horizontal)
             split.addWidget(self._editable)
             split.addWidget(self._preview)
@@ -3060,13 +3062,15 @@ class TableEditorDialog(QDialog):
         self._schedule_preview()
         if self._history is not None:
             self._history.record()
+        if self._vertex_edit is not None:
+            self._vertex_edit.refresh_selection()
 
     def _capture(self):
         rows = self._editable.result_rows()
         return (tuple(tuple(sorted(r.items())) for r in rows),
                 self._editable.selected_row())
 
-    def _restore(self, data, sel):
+    def _restore(self, data, sel, fallback=None):
         self._editable.replace_rows([dict(r) for r in data])
         if sel is not None and 0 <= sel < len(data):
             self._editable.select_row(sel)
@@ -3670,6 +3674,9 @@ class TabbedTableEditorDialog(QDialog):
                     history=self._history)
                 self._tabs.currentChanged.connect(
                     lambda *_: self._vertex_edit.item_changed())
+                for et in self._editables:
+                    et.table.currentCellChanged.connect(
+                        self._vertex_edit.refresh_selection)
             split = QSplitter(Qt.Horizontal)
             split.addWidget(self._tabs)
             split.addWidget(self._preview)
@@ -3712,6 +3719,8 @@ class TabbedTableEditorDialog(QDialog):
         self._schedule_preview()
         if self._history is not None:
             self._history.record()
+        if self._vertex_edit is not None:
+            self._vertex_edit.refresh_selection()
 
     def _capture(self):
         data = (tuple(tuple(tuple(sorted(r.items())) for r in et.result_rows())
@@ -3722,7 +3731,7 @@ class TabbedTableEditorDialog(QDialog):
         row = self._editables[tab].selected_row() if 0 <= tab < len(self._editables) else -1
         return data, (tab, row)
 
-    def _restore(self, data, sel):
+    def _restore(self, data, sel, fallback=None):
         rows_per_tab, combos = data
         for et, rows in zip(self._editables, rows_per_tab):
             et.replace_rows([dict(r) for r in rows])
@@ -8421,6 +8430,10 @@ class MatGeometryDialog(QDialog):
         self._holder.addWidget(self.table)
         self._wire_help()
         if self._vertex_edit is not None:
+            # The preview's selection marker follows the table's current row,
+            # whether it moved by a click in the preview or in the table.
+            self.table.table.currentCellChanged.connect(
+                self._vertex_edit.refresh_selection)
             self._vertex_edit.item_changed()
         if not valid:
             return
@@ -8502,6 +8515,8 @@ class MatGeometryDialog(QDialog):
     def _on_table_edit(self, *_):
         self._schedule_preview()
         self._record()
+        if self._vertex_edit is not None:
+            self._vertex_edit.refresh_selection()     # a typed value moves it
 
     def _record(self, merge=None):
         """Add the change just made to the dialog's undo history (keystrokes in one
@@ -8527,8 +8542,10 @@ class MatGeometryDialog(QDialog):
         row = self.table.selected_row() if self.table is not None else -1
         return (tuple(items), md), (self._cur, row)
 
-    def _restore(self, data, sel):
+    def _restore(self, data, sel, fallback=None):
         items, md = data
+        if not (0 <= sel[0] < len(items)) and fallback is not None:
+            sel = fallback
         self._lines = [{"mat_id": m, "kind": k, "size": z, "label": lab,
                         "stray_mat_id": st, "coords": [tuple(c) for c in coords]}
                        for (m, k, z, lab, st, coords) in items]

@@ -170,18 +170,20 @@ class MplCanvas(QWidget):
         self._render_timer.timeout.connect(self._render_current)
 
         bar = QHBoxLayout()
-        for text, tip, slot in [
+        self._view_buttons = {}
+        for key, text, tip, slot in [
             # The figure is sized to the viewport, so "Fit" shows the whole plot at
             # an exact 1:1 (crisp); a separate "100%" would be identical, so it's gone.
-            ("Fit", "Fit plot to window", self.fit),
-            ("+", "Zoom in", self.zoom_in),
-            ("−", "Zoom out", self.zoom_out),
+            ("fit", "Fit", "Fit plot to window", self.fit),
+            ("zoom_in", "+", "Zoom in", self.zoom_in),
+            ("zoom_out", "−", "Zoom out", self.zoom_out),
         ]:
             btn = QToolButton()
             btn.setText(text)
             btn.setToolTip(tip)
             btn.clicked.connect(slot)
             bar.addWidget(btn)
+            self._view_buttons[key] = btn
         # Zoom-to-box: a checkable mode that swaps drag-to-pan for drag-a-rectangle.
         self._zoom_box_btn = QToolButton()
         self._zoom_box_btn.setIcon(_magnifier_icon())
@@ -209,6 +211,7 @@ class MplCanvas(QWidget):
         save_btn.setToolTip("Export this view to a PNG / PDF / SVG / DXF file")
         save_btn.clicked.connect(self.save_image)
         bar.addWidget(save_btn)
+        self._save_btn = save_btn
         self._toolbar = bar          # so a view can add its own tool (add_tool_button)
 
         layout = QVBoxLayout(self)
@@ -394,6 +397,36 @@ class MplCanvas(QWidget):
         btn.clicked.connect(slot)
         self._toolbar.insertWidget(self._toolbar.count() - 1, btn)
         return btn
+
+    def tool_buttons(self):
+        """This canvas's own tools, by name: ``fit``, ``zoom_in``, ``zoom_out``,
+        ``zoom_box`` and ``save``."""
+        return dict(self._view_buttons, zoom_box=self._zoom_box_btn,
+                    save=self._save_btn)
+
+    def take_tool_buttons(self):
+        """:meth:`tool_buttons`, taken out of this canvas's own row, for an editor
+        that lays them out in a toolbar of its own (:meth:`adopt_toolbar`).
+
+        Taken out explicitly: adding a widget to another layout moves it out of
+        its old one only if it has already been laid out, and an editor builds its
+        row before the dialog is ever shown. Left in both rows, a button would be
+        deleted with one while the other still pointed at it."""
+        tools = self.tool_buttons()
+        for b in tools.values():
+            self._toolbar.removeWidget(b)
+        return tools
+
+    def adopt_toolbar(self, row):
+        """Put ``row`` where this canvas's own toolbar row was, and take that row
+        out. The editor's row holds the canvas's tools already
+        (:meth:`take_tool_buttons`), so the preview has one row of tools, not
+        two."""
+        lay = self.layout()
+        self._hint_label.setVisible(False)
+        lay.removeItem(self._toolbar)
+        lay.insertWidget(0, row)
+        return row
 
     def add_bottom_bar(self, widget):
         """Add a view-specific bar below the plot (the steady seepage view's flow

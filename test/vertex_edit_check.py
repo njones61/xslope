@@ -24,8 +24,10 @@ Cancel, on the model itself. What is guarded:
      the selected row; a click on the item's own vertex only selects it.
   E. SHARED VERTICES. A drag moves the point in every polygon that shares it, and
      Shift-drag only the selected polygon's; an insert on a shared edge goes into
-     both polygons' edges; Delete removes the point from every polygon that keeps
-     three points without it, and a polygon that would not keeps its own.
+     both polygons' edges; Delete removes the vertex from the selected polygon
+     only (the polygons sharing it keep theirs), Backspace on a traced point that
+     snapped onto another polygon's vertex leaves that polygon alone, and undo
+     restores the deleted vertex.
   F. NUDGE. Arrow keys move the selected vertex (and its shared copies) one grid
      step, Shift ten; consecutive nudges are one undo step; a profile line's point
      stops at its neighbor's x.
@@ -49,9 +51,24 @@ Cancel, on the model itself. What is guarded:
   N. PAN. Dragging empty space still pans a zoomed view.
   O. SIZE. On a 1920x1080 and a 3440x1440 screen (child processes), every input
      editor with a preview opens at min(1600 x 1000, 75% of the usable screen),
-     never smaller than its old size, with the preview its widest pane; one with
-     no preview keeps its size. A size and splitter the user leaves are remembered
-     per editor and restored; a dialog closed untouched writes nothing.
+     never smaller than its old size, with the preview its widest pane, and at
+     1600 px the four editors show the whole toolbar row; one with no preview
+     keeps its size. A size and splitter the user leaves are remembered per editor
+     and restored; a dialog closed untouched writes nothing.
+  P. THE TOOLBAR. One row in all four editors, at 1600 px and at the dialog's
+     minimum width: every control's top within 2 px and the same height, nothing
+     cut off, the preview's own Fit / zoom / Save tools in it (the canvas's row
+     gone, and holding none of them even in a dialog never shown), the snap group
+     folded into Snap ▾ at the minimum. The readout is a
+     fixed slot that never moves, blank off the plot.
+  Q. SELECTION AND PREVIEWS. The selected vertex keeps its marker through a hover
+     over another vertex, a move in Add point and a redraw. In Add point (crosshair
+     cursor) an edge in reach is lit with a hollow marker where the click would
+     put the point, and the click puts it there and selects it; away from edges
+     dashed lines preview the new outline; with nothing selected there is no
+     rubber band and the readout says to select. Tracing draws a solid line from
+     the last point after the first click and a dashed closing line after the
+     second; back in Select every preview is gone and the selection stays.
 
 Models are copies of shipped samples in a temp folder; Studio's settings store is a
 scratch file for the length of the run (tools/studio_settings), and the size legs
@@ -283,7 +300,7 @@ def check_select_move_snap(tmp):
         check("A: hovering a vertex of the selected polygon rings it",
               ve.overlay.marks()["ring"] == v1, str(ve.overlay.marks()))
         check("A: the readout shows that vertex's coordinates",
-              ve.bar.readout.text() == "x 26.4   y 14", repr(ve.bar.readout.text()))
+              ve.bar.readout_plain() == "x 26.4   y 14", repr(ve.bar.readout_plain()))
         _click(dlg, p1)
         check("A: a click on the vertex selects its row and changes nothing",
               dlg.table.selected_row() == 1 and _rows(dlg) == before)
@@ -448,7 +465,7 @@ def check_select_move_snap(tmp):
               ve.grid.isVisible() and ve.grid.drawn_count > 0
               and ve.grid.zValue() < pix.zValue() and c._transparent,
               f"{ve.grid.drawn_count} dots, z {ve.grid.zValue()} vs {pix.zValue()}")
-        ve.bar.grid_step.setCurrentIndex(0)          # 0.1, far finer than a pixel
+        ve.bar.set_step_index(0)                     # 0.1, far finer than a pixel
         c.view.viewport().grab()
         check("C: a step too fine for the zoom is thinned (fewer, wider-spaced dots)",
               ve.grid.drawn_spacing is not None and ve.grid.drawn_spacing > 0.1
@@ -543,24 +560,44 @@ def check_insert_shared_delete_nudge(tmp):
         dlg._history.undo()
         _rerender(dlg)
 
-        # E. Delete removes the point from every polygon that keeps three points.
+        # E. Delete removes the vertex from the SELECTED polygon only: the polygons
+        # sharing the point keep their copies (Norm, 2026-12-09).
         items = _items(dlg)
-        dlg.table.select_row(items[0].index((26.0, 10.0)))
+        r = items[0].index((26.0, 10.0))
+        dlg.table.select_row(r)
         _key(dlg, Qt.Key_Delete)
         items2 = _items(dlg)
-        check("E: Delete takes a shared vertex out of every polygon that shares it",
-              all((26.0, 10.0) not in it for it in items2[:3])
-              and [len(it) for it in items2[:3]] == [len(it) - 1 for it in items[:3]],
+        check("E: Delete takes a shared vertex out of the selected polygon only; the "
+              "polygons sharing it keep theirs, row counts unchanged",
+              (26.0, 10.0) not in items2[0] and len(items2[0]) == len(items[0]) - 1
+              and items2[1:] == items[1:],
               f"{[len(it) for it in items]} -> {[len(it) for it in items2]}")
-        dlg.table.select_row(items2[0].index((32.0, 10.0)))
-        _key(dlg, Qt.Key_Delete)
+        check("E: ... the vertex before it is selected and marked",
+              dlg.table.selected_row() == r - 1
+              and ve.selection.point == items2[0][r - 1], str(ve.selection.point))
+        dlg._history.undo()
+        check("E: undo restores the deleted vertex", _items(dlg) == items)
+        _rerender(dlg)
+
+        # E. Backspace on a traced point that snapped onto another polygon's vertex
+        # leaves that polygon alone.
+        from PySide6.QtWidgets import QPushButton
+        n_items = dlg.list.count()
+        next(b for b in dlg.findChildren(QPushButton)
+             if b.text() == "Add polygon").click()
+        _settle()
+        _click(dlg, _vp(dlg, 0.0, 10.0, dx=2, dy=-2))         # polygon 2's corner
+        traced = _rows(dlg)
+        _key(dlg, Qt.Key_Backspace)
         items3 = _items(dlg)
-        check("E: a polygon the delete would leave with two points keeps its own",
-              (32.0, 10.0) not in items3[0] and (32.0, 10.0) not in items3[3]
-              and (32.0, 10.0) in items3[2] and len(items3[2]) == 3,
-              f"polygon 3: {items3[2]}")
+        check("E: Backspace on a traced point snapped onto another polygon's vertex "
+              "leaves that polygon untouched",
+              traced == [(0.0, 10.0)] and _rows(dlg) == [] and items3[:n_items] == items,
+              f"traced {traced}")
         dlg._history.undo()
         dlg._history.undo()
+        dlg._history.undo()
+        ve.set_mode("select")
         _rerender(dlg)
 
         # F. Nudge.
@@ -981,6 +1018,202 @@ def check_other_preview_keeps_zoom(tmp):
 
 
 # --------------------------------------------------------------------------- #
+# P. The toolbar: one row, every control the same height, folding, readout
+# --------------------------------------------------------------------------- #
+def _row_controls(bar):
+    """Every control the toolbar shows, with its top and height in the bar."""
+    from PySide6.QtCore import QPoint
+    from PySide6.QtWidgets import QCheckBox, QLabel, QToolButton, QWidget
+    from studio.vertex_edit import _Separator
+    kinds = (QToolButton, QCheckBox, QLabel, _Separator)
+    out = []
+    for w in bar.findChildren(QWidget):
+        if isinstance(w, kinds) and w.isVisibleTo(bar):
+            p = w.mapTo(bar, QPoint(0, 0))
+            out.append((w, p.x(), p.y(), w.width(), w.height()))
+    return out
+
+
+def _four_editors(tmp):
+    from studio.editors import CATEGORY_EDITORS, PolygonEditor, ProfileEditor
+    poly = _load(POLY_FILE, tmp)
+    prof = _load(PROFILE_FILE, tmp)
+    nonc = _load(NONCIRC_FILE, tmp)
+    return [("Polygons", lambda: PolygonEditor().build(poly, None)),
+            ("Profile lines", lambda: ProfileEditor().build(prof, None)),
+            ("Piezometric lines", lambda: CATEGORY_EDITORS["piezo"].build(prof, None)),
+            ("Non-circular surface",
+             lambda: CATEGORY_EDITORS["non_circ"].build(nonc, None))]
+
+
+def check_toolbar_row(tmp):
+    # Built and never shown (as a dialog opened by another check is): the
+    # canvas's own row must have let go of the tools the editor's row took, or the
+    # two rows both hold them and one is left pointing at deleted buttons when the
+    # other goes (a crash at the main window's close, seen as a stale wrapper).
+    for name, build in _four_editors(tmp):
+        dlg = build()
+        canvas = dlg._preview.canvas
+        check(f"P ({name}): built unshown, the canvas's old row holds none of the "
+              f"tools the editor's row took",
+              all(canvas._toolbar.indexOf(b) == -1
+                  for b in canvas.tool_buttons().values()))
+        dlg.deleteLater()
+    _settle(5)
+    for name, build in _four_editors(tmp):
+        dlg = _open(build())
+        bar = dlg._vertex_edit.bar
+        canvas = dlg._preview.canvas
+        try:
+            tools = canvas.tool_buttons()
+            check(f"P ({name}): the preview's Fit / zoom / Save tools are in the "
+                  f"editor's row, and the canvas's own row is gone",
+                  all(b.parentWidget() is bar for b in tools.values())
+                  and canvas.layout().itemAt(0).widget() is bar)
+            H = bar.control_height
+            for label, width in (("1600 px", 1600), ("minimum", None)):
+                if width is None:
+                    width = dlg.minimumSizeHint().width()
+                dlg.resize(width, max(dlg.height(), 700))
+                _settle(10)
+                ctl = _row_controls(bar)
+                tops = [c[2] for c in ctl]
+                heights = {c[4] for c in ctl}
+                check(f"P ({name}, {label}): the toolbar is one row — every control's "
+                      f"top within 2 px of the others' and the same height",
+                      ctl and max(tops) - min(tops) <= 2 and heights == {H},
+                      f"tops {min(tops)}..{max(tops)}, heights {sorted(heights)}")
+                right = max(c[1] + c[3] for c in ctl)
+                check(f"P ({name}, {label}): nothing in the row is cut off",
+                      right <= bar.width(), f"controls end at {right} in a "
+                                            f"{bar.width()} px row")
+                if label == "minimum":
+                    check(f"P ({name}): at the dialog's minimum width the snap group "
+                          f"has folded into Snap ▾ (no second row)",
+                          bar.fold_stage() >= 1 and bar._snap_menu_btn.isVisibleTo(bar))
+        finally:
+            dlg.reject()
+            dlg.deleteLater()
+
+    # The readout: blank off the plot, a fixed slot that does not move.
+    from PySide6.QtCore import QPoint
+    sd, dlg = _poly_dialog(tmp)
+    try:
+        dlg.resize(1600, 900)
+        _settle(20)
+        bar = dlg._vertex_edit.bar
+        widths, lefts = set(), set()
+        for pt in [(30.8, 14.5), (5.123, -12.5), (57.0, 24.25), (0.0, 0.0)]:
+            _mouse(dlg, "move", _vp(dlg, *pt))
+            _settle(2)
+            widths.add(bar.readout.width())
+            lefts.add(bar.readout.mapTo(bar, QPoint(0, 0)).x())
+        shown = bar.readout_plain()
+        _mouse(dlg, "move", QPoint(2, 2))
+        check("P: the readout is a fixed slot that never moves as its digits change",
+              len(widths) == 1 and len(lefts) == 1 and shown.startswith("x "))
+        check("P: the readout is blank (not 'x  y') when the pointer is off the plot",
+              bar.readout_plain() == "" and bar.readout.text() == "")
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+
+# --------------------------------------------------------------------------- #
+# Q. Selection marker, Add point previews, tracing rubber band
+# --------------------------------------------------------------------------- #
+def check_overlays(tmp):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QPushButton
+    sd, dlg = _poly_dialog(tmp)
+    ve = dlg._vertex_edit
+    try:
+        rows = _rows(dlg)
+        _click(dlg, _vp(dlg, *rows[1]))
+        check("Q: a clicked vertex gets the selection marker",
+              ve.selection.point == rows[1], str(ve.selection.point))
+        _mouse(dlg, "move", _vp(dlg, *rows[3], dx=2))
+        check("Q: hovering another vertex rings it and leaves the selection marker",
+              ve.overlay.marks()["ring"] == rows[3] and ve.selection.point == rows[1])
+        ve.set_mode("add")
+        _mouse(dlg, "move", _vp(dlg, 22.0, 20.0))
+        check("Q: a mouse move in Add point leaves the selection marker",
+              ve.selection.point == rows[1])
+        check("Q: Add point shows the crosshair cursor",
+              ve._cursor() == Qt.CrossCursor
+              and dlg._preview.canvas.view.viewport().cursor().shape() == Qt.CrossCursor)
+        dlg._preview.refresh_now()
+        _rerender(dlg)
+        check("Q: a redraw leaves the selection marker (and keeps it on its vertex)",
+              ve.selection.point == rows[1] and ve.selection.affine.A is not None
+              and ve.selection.isVisible())
+
+        # Near an edge: the edge lit and a hollow marker on it.
+        a, b = rows[2], rows[3]
+        _mouse(dlg, "move", _vp(dlg, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, dy=3))
+        m = ve.overlay.marks()
+        check("Q: in Add point near an edge, the edge is lit and a hollow (line) "
+              "marker shows where the point would go",
+              m["edge"] == (a, b) and m["snap"] is not None and m["snap"][0] == "line"
+              and _seg_dist(m["snap"][1], a, b) < 1e-9 and not m["rubber"], str(m))
+        where = m["snap"][1]
+        _click(dlg, _vp(dlg, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, dy=3))
+        check("Q: the click places the point the marker showed, and it becomes the "
+              "selection", _rows(dlg)[3] == where and ve.selection.point == where)
+
+        # Away from the edges: the dashed outline preview.
+        rows = _rows(dlg)
+        dlg.table.select_row(1)
+        _mouse(dlg, "move", _vp(dlg, 22.0, 20.0))
+        m = ve.overlay.marks()
+        rub = m["rubber"]
+        check("Q: in Add point away from edges, dashed lines preview the new outline "
+              "(selected vertex -> pointer -> the vertex after it)",
+              m["edge"] is None and len(rub) == 2 and all(d for _ln, d in rub)
+              and rub[0][0][0] == rows[1] and rub[1][0][1] == rows[2]
+              and rub[0][0][1] == rub[1][0][0] == m["snap"][1], str(rub))
+
+        # Nothing selected: no rubber band, and the readout says what to do.
+        dlg.list.setCurrentRow(-1)
+        _settle(5)
+        _mouse(dlg, "move", _vp(dlg, 22.0, 21.0))
+        check("Q: with nothing selected there is no rubber band, and the readout says "
+              "to select a polygon", not ve.overlay.marks()["rubber"]
+              and "Select a polygon" in ve.bar.readout_plain(), ve.bar.readout_plain())
+        dlg.list.setCurrentRow(0)
+        _rerender(dlg)
+
+        # Tracing a new polygon.
+        next(bb for bb in dlg.findChildren(QPushButton)
+             if bb.text() == "Add polygon").click()
+        _settle()
+        _click(dlg, _vp(dlg, 4.0, 18.0))
+        p0 = _rows(dlg)[0]
+        _mouse(dlg, "move", _vp(dlg, 12.0, 18.5))
+        rub = ve.overlay.marks()["rubber"]
+        check("Q: after the first traced click a solid line follows the pointer from it",
+              len(rub) == 1 and rub[0][1] is False and rub[0][0][0] == p0, str(rub))
+        _click(dlg, _vp(dlg, 12.0, 18.0))
+        p1 = _rows(dlg)[1]
+        _mouse(dlg, "move", _vp(dlg, 10.0, 24.0))
+        rub = ve.overlay.marks()["rubber"]
+        check("Q: after the second, the solid line from the last point and a dashed "
+              "closing line back to the first",
+              len(rub) == 2 and rub[0][1] is False and rub[0][0][0] == p1
+              and rub[1][1] is True and rub[1][0][1] == p0, str(rub))
+        _key(dlg, Qt.Key_Return)
+        _mouse(dlg, "move", _vp(dlg, 30.0, 22.0))
+        m = ve.overlay.marks()
+        check("Q: back in Select every Add point overlay is gone (the selection "
+              "marker stays)",
+              m["edge"] is None and not m["rubber"] and m["snap"] is None
+              and ve.selection.point == p1)
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+
+# --------------------------------------------------------------------------- #
 # O. Size (child processes on configured screens, each with its own settings)
 # --------------------------------------------------------------------------- #
 SCREENS = ((1920, 1080), (3440, 1440))
@@ -1025,6 +1258,9 @@ def _size_leg(ini):
             rec = {"name": name, "w": dlg.width(), "h": dlg.height()}
             if split_attr is not None:
                 rec["sizes"] = getattr(dlg, split_attr).sizes()
+            ve = getattr(dlg, "_vertex_edit", None)
+            if ve is not None:
+                rec["fold"] = ve.bar.fold_stage()
             out["dialogs"].append(rec)
             dlg.reject()
             dlg.deleteLater()
@@ -1106,6 +1342,9 @@ def check_default_size():
             if "sizes" in d:
                 check(f"O ({tag}): {d['name']}'s preview takes the extra width",
                       d["sizes"][-1] == max(d["sizes"]), str(d["sizes"]))
+            if "fold" in d and d["w"] >= 1600:
+                check(f"O ({tag}): at {d['w']} px {d['name']} shows the whole toolbar "
+                      f"row, nothing folded", d["fold"] == 0, f"stage {d['fold']}")
         check(f"O ({tag}): a table editor without a preview keeps its size",
               res["plain"] == [min(1200, 160 + 110 * 2), 460], str(res["plain"]))
         check(f"O ({tag}): dialogs opened and closed untouched remember nothing",
@@ -1136,7 +1375,8 @@ def run():
             for fn in (check_select_move_snap, check_insert_shared_delete_nudge,
                        check_undo_and_crossing, check_trace_new_polygon,
                        check_profile, check_piezo, check_noncirc,
-                       check_cancel_and_pan, check_other_preview_keeps_zoom):
+                       check_cancel_and_pan, check_other_preview_keeps_zoom,
+                       check_toolbar_row, check_overlays):
                 try:
                     fn(tmp)
                 except Exception as exc:

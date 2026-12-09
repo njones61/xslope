@@ -419,6 +419,45 @@ def fig_displacement_curves():
     print("wrote", path, "from saved record; no solve", flush=True)
 
 
+def fig_pore_pressure():
+    """The pore-pressure view on two shipped models: the non-circular sample,
+    whose soft clay carries no pore pressure between layers below the
+    piezometric line, and the Johnson dam, whose water comes from its seepage
+    solution. Inputs only; no solve."""
+    from xslope.fem import build_fem_data
+    from xslope.fileio import load_slope_data
+    from xslope.mesh import (build_mesh_from_polygons,
+                             extract_constraint_line_geometry,
+                             get_material_polygons)
+    from xslope.plot_fem import plot_fem_results
+
+    for model, name in (
+            (os.path.join(HERE, "..", "docs", "fem", "files",
+                          "xslope_noncircular_fem.xlsx"),
+             "fem_ov_pore_pressure_layers.png"),
+            (os.path.join(HERE, "..", "docs", "seep", "files",
+                          "xslope_johnson_res.xlsx"),
+             "fem_ov_pore_pressure_seepage.png")):
+        slope_data = load_slope_data(model)
+        mesh = slope_data.get("mesh")
+        if mesh is None:
+            # The mesh main_fem.py builds: tri6 at a fiftieth of the ground's
+            # x-range.
+            lines, _n_reinf, _n_pile = extract_constraint_line_geometry(slope_data)
+            xs = [x for x, _y in slope_data["ground_surface"].coords]
+            mesh = build_mesh_from_polygons(
+                get_material_polygons(slope_data, reinf_lines=lines),
+                target_size=(max(xs) - min(xs)) / 50, element_type="tri6",
+                lines=lines)
+        fem_data = build_fem_data(slope_data, mesh)
+        fig, _axes = plot_fem_results(fem_data, {}, plot_type=["pore_pressure"],
+                                      figsize=(10, 6))
+        path = os.path.abspath(os.path.join(OUT, name))
+        fig.savefig(path, dpi=150, facecolor="white")
+        plt.close(fig)
+        print("wrote", path, "from the model's inputs; no solve", flush=True)
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["run-fem1-curve"]:
         run_fem1_curve()
@@ -426,9 +465,12 @@ if __name__ == "__main__":
         fig_displacement_curves()
     elif sys.argv[1:] == ["capture-comparison"]:
         fig_capture_comparison()
+    elif sys.argv[1:] == ["pore-pressure"]:
+        fig_pore_pressure()
     elif sys.argv[1:]:
         raise SystemExit("usage: make_fem_overview_figures.py "
-                         "[run-fem1-curve|displacement-curves|capture-comparison]")
+                         "[run-fem1-curve|displacement-curves|capture-comparison|"
+                         "pore-pressure]")
     else:
         fig_viscoplastic_loop()
         fig_k0_initial()

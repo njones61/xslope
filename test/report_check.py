@@ -16183,7 +16183,7 @@ def test_fem_panels_mirror_the_fem_view():
     row_title = labels.get("fem_figure") or ""
     words = {"shear_strain": "shear strain", "deformation": "deformed mesh",
              "displace_vector": "displacement"}
-    fields = [p for p in printed if p != "ssrm_curve"]
+    fields = [p for p in printed if p not in ("ssrm_curve", "pore_pressure")]
     if set(words) != set(fields):
         fails.append(f"the row-title words cover {sorted(words)}, not the "
                      f"field panels printed: {fields}")
@@ -16195,6 +16195,18 @@ def test_fem_panels_mirror_the_fem_view():
     if rows.get("fem_convergence_figure") != "fem":
         fails.append("the displacement curve's row is not under the finite "
                      "element section that prints it")
+    # The fifth, the pore pressure, is an input drawn once per run, with a row of
+    # its own named for the plot, under the same section, on by default.
+    water_title = labels.get("fem_pore_pressure_figure") or ""
+    water_name = dict(FEM_PLOT_TYPES).get("pore_pressure") or ""
+    if not water_name or water_name.lower() not in water_title.lower():
+        fails.append(f"the pore-pressure row is titled {water_title!r}, which "
+                     f"does not name the plot {water_name!r}")
+    if rows.get("fem_pore_pressure_figure") != "fem":
+        fails.append("the pore-pressure row is not under the finite element "
+                     "section that prints it")
+    if DEFAULT_OPTIONS.get("fem_pore_pressure_figure") is not True:
+        fails.append("'fem_pore_pressure_figure' is off by default")
     positions = [row_title.lower().find(words[p]) for p in printed
                  if p in words]
     if -1 in positions:

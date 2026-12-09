@@ -741,8 +741,9 @@ settings that control both.
 
 ## Visualization of results
 
-Results are drawn as panels of the deformed mesh, strain and stress fields, displacement vectors
-and the displacement-vs-F curve; `plot_fem_results()` stacks the ones named in `plot_type`:
+Results are drawn as panels of the deformed mesh, strain and stress fields, displacement vectors,
+the displacement-vs-F curve and the pore pressure the solver used; `plot_fem_results()` stacks the
+ones named in `plot_type`:
 
 | Plot Type | Description |
 |-----------|-------------|
@@ -754,6 +755,7 @@ and the displacement-vs-F curve; `plot_fem_results()` stacks the ones named in `
 | `strain` | Von Mises equivalent strain contours from total strains. |
 | `yield` | Mohr-Coulomb yield function contours; positive values are yielding. |
 | `ssrm_curve` | Displacement vs F: the maximum displacement of every strength reduction trial against its factor, drawn from the run record passed as `ssrm_record` (see [Displacement vs F](#displacement-vs-f)). |
+| `pore_pressure` | The pore pressure each element is given, from the piezometric line, the seepage solution or a pore pressure ratio. It is an input, the same at every $F$ (see [Pore pressure](#pore-pressure)). |
 
 The default is `['deformation', 'shear_strain', 'displace_vector']`. The example below is the
 non-circular problem from [FEM Samples](samples.md) Problem 1, where a thin weak clay layer controls
@@ -833,6 +835,33 @@ example shows.
 A top trial still slowing when the iteration limit comes is left undecided, and the plot reports
 "FS ≥" the last standing trial because no failure was shown. Raise the iteration limit with the
 [Continue option](solver.md#creep-trend) to decide it.
+
+### Pore pressure
+
+The `pore_pressure` panel shows the pore pressure each element is given, so the water can be
+checked before the result is trusted. It is also available as
+`xslope.plot_fem.plot_pore_pressure(ax, fem_data)`, and needs no solution.
+
+Each material takes its pore pressure from its own source: the piezometric line, the seepage
+solution or a pore pressure ratio $r_u$, or it carries none. The plot contours each material on its
+own, so where a material with water meets one without, the plot shows the step instead of a ramp
+across the boundary. Pressures below zero are used as zero, and ground with no pore pressure is
+white. The default color ramp is BGYR.
+
+In the [non-circular sample](samples.md) the soft clay is analyzed with its undrained strength, so it
+carries no pore pressure, between two sand layers below the piezometric line (blue):
+
+![Pore pressure in the non-circular sample](images/fem_ov_pore_pressure_layers.png){width=800}
+
+With a seepage solution the plot stops at the phreatic surface, drawn in black as in the seepage
+results. In the Johnson Reservoir dam the water drops through the core to a low phreatic surface in
+the downstream shell:
+
+![Pore pressure in the Johnson Reservoir dam](images/fem_ov_pore_pressure_seepage.png){width=800}
+
+In an element the phreatic surface cuts, the solver interpolates nodal pressures that were already
+set to zero above the surface, so it gives a small pressure just above it. On this dam's mesh that
+is at most about 1 ft of water.
 
 ## Exported files
 

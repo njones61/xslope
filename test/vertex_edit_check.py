@@ -20,8 +20,12 @@ Cancel, on the model itself. What is guarded:
      points take priority over it. Option/Alt and unticked snaps place freely.
      Grid dots are drawn under the plot when Grid is on, thinned when the step is
      too fine for the zoom, and absent when it is off.
-  D. INSERT. On an edge (the closing edge included) and, in Add point mode, after
-     the selected row; a click on the item's own vertex only selects it.
+  D. INSERT (one tool, no modes). Hovering an edge of the selected polygon lights
+     it and shows a + at the snapped point; a click there inserts the point and
+     keeps it (exactly at the +, selected); press-and-drag inserts one and moves
+     it, and one undo step takes it back; a click on the polygon's own vertex only
+     selects it; Cmd-click (Ctrl-click) away from the edges adds points after the
+     selected one, in order, and a plain click there adds nothing.
   E. SHARED VERTICES. A drag moves the point in every polygon that shares it, and
      Shift-drag only the selected polygon's; an insert on a shared edge goes into
      both polygons' edges; Delete removes the vertex from the selected polygon
@@ -37,13 +41,17 @@ Cancel, on the model itself. What is guarded:
   H. SELF-CROSSING. A ring dragged into a bow-tie is drawn red (live during the
      drag and in the redrawn preview); OK refuses it, naming the polygon, with the
      dialog open and the edit kept; after Undo, OK goes through.
-  I. TRACE. Add polygon switches to Add point; clicks trace; a double-click and
-     Enter return to Select without closing the dialog; OK saves the ring.
+  I. DRAW. Add polygon makes a new polygon and starts drawing it (the caption
+     says how); clicks place points; a double-click or Enter finishes without
+     closing the dialog; Esc cancels and removes the new polygon, and Undo puts it
+     back; OK saves the drawn ring.
   J. PROFILE LINES. A point is held between its neighbors' x; a snap target
-     outside that range is passed over.
-  K. PIEZOMETRIC LINES. The active tab's line is edited; the other line is a snap
-     target; a line runs one way in x, either way (a line traced right to left is
-     held right to left); undo.
+     outside that range is passed over; Cmd-click past the selected end vertex
+     extends the line, and a later point left of the new end is held at it.
+  K. PIEZOMETRIC LINES. The active tab's line is edited; the empty line 2 starts
+     drawing when its tab is chosen; the other line is a snap target; a line runs
+     one way in x, either way (a line drawn right to left is held right to left);
+     Esc takes the points drawn away and Undo puts them back.
   L. NON-CIRCULAR SURFACE. An inserted point takes the sheet's default Movement (a
      blank) and leaves the other points' types alone; a point is held between its
      neighbors' x; undo.
@@ -61,14 +69,15 @@ Cancel, on the model itself. What is guarded:
      gone, and holding none of them even in a dialog never shown), the snap group
      folded into Snap ▾ at the minimum. The readout is a
      fixed slot that never moves, blank off the plot.
-  Q. SELECTION AND PREVIEWS. The selected vertex keeps its marker through a hover
-     over another vertex, a move in Add point and a redraw. In Add point (crosshair
-     cursor) an edge in reach is lit with a hollow marker where the click would
-     put the point, and the click puts it there and selects it; away from edges
-     dashed lines preview the new outline; with nothing selected there is no
-     rubber band and the readout says to select. Tracing draws a solid line from
-     the last point after the first click and a dashed closing line after the
-     second; back in Select every preview is gone and the selection stays.
+  Q. SELECTION, THE +, PICKING, DRAWING. The selected vertex keeps its marker
+     through a hover over another vertex, a hover over an edge (crosshair, the edge
+     lit, the + shown) and a redraw; a + that snaps keeps its snap shape; a click
+     on an unselected polygon's edge selects it and inserts nothing; Cmd held away
+     from the edges previews the point after the selected one with dashed lines,
+     and nothing shows without it. Drawing shows a solid line from the last point
+     after the first click and a dashed closing line after the second; a click on
+     the first point finishes without repeating it; then every drawing overlay is
+     gone and the selection stays.
 
 Models are copies of shipped samples in a temp folder; Studio's settings store is a
 scratch file for the length of the run (tools/studio_settings), and the size legs
@@ -291,7 +300,7 @@ def check_select_move_snap(tmp):
     c = dlg._preview.canvas
     try:
         check("A: the Polygons editor has the vertex tools over its preview",
-              ve is not None and ve.mode == "select" and ve.snap_points()
+              ve is not None and not ve.drawing and ve.snap_points()
               and ve.snap_lines() and not ve.snap_grid())
         before = _rows(dlg)
         v1 = before[1]                               # (26.4, 14) on the embankment
@@ -482,44 +491,84 @@ def check_select_move_snap(tmp):
 # D-F. Insert, shared vertices, delete, nudge
 # --------------------------------------------------------------------------- #
 def check_insert_shared_delete_nudge(tmp):
-    from PySide6.QtCore import Qt
+    from PySide6.QtCore import QPoint, Qt
     from studio.vertex_edit import round_step
     sd, dlg = _poly_dialog(tmp)
     ve = dlg._vertex_edit
     try:
-        # D. Insert on an edge, then after the selected row.
-        ve.bar.btn_add.click()
+        # D. The "+" on an edge of the selected polygon: hover shows it, a click
+        # inserts there and keeps it.
         before = _rows(dlg)
         n = len(before)
         a, b = before[2], before[3]                  # the crest
         mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
         p = _vp(dlg, *mid, dy=3)
+        _mouse(dlg, "move", p)
+        m = ve.overlay.marks()
+        plus = m["plus"][0] if m["plus"] else None
+        check("D: hovering an edge of the selected polygon lights it and shows the + "
+              "at the snapped point, exactly on the edge",
+              m["edge"] == (a, b) and plus is not None and plus[1] == 14.5
+              and _seg_dist(plus, a, b) < 1e-9 and _near(plus, mid, 2 * _pixel(dlg, p)),
+              str(m["plus"]))
         _click(dlg, p)
         after = _rows(dlg)
-        new = after[3] if len(after) == n + 1 else None
-        check("D: a click near an edge inserts a point exactly on that edge",
-              new is not None and after[2] == a and after[4] == b and new[1] == 14.5
-              and _near(new, mid, 2 * _pixel(dlg, p)), f"{new} between {a} and {b}")
-        check("D: the inserted point's row is selected", dlg.table.selected_row() == 3)
+        check("D: a click on the + inserts the point there and keeps it (one row more, "
+              "at exactly the +, and selected)",
+              len(after) == n + 1 and after[3] == plus and after[2] == a
+              and after[4] == b and dlg.table.selected_row() == 3
+              and ve.selection.point == plus, f"{after[3]} vs {plus}")
         _rerender(dlg)
+
+        # D. Press on the + and drag: insert and move, one undo step.
+        before = _rows(dlg)
+        a, b = before[4], before[5]                  # (30.8, 14.5)-(38, 10)
+        mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+        start = _vp(dlg, *mid)
+        _mouse(dlg, "move", start)
+        _mouse(dlg, "press", start)
+        _mouse(dlg, "move", start + QPoint(20, -30), held=True)
+        mid_drag = ve.overlay.marks()
+        _mouse(dlg, "release", start + QPoint(20, -30))
+        after = _rows(dlg)
+        new = after[5] if len(after) == len(before) + 1 else None
+        check("D: press-drag on the + inserts a point and moves it with the pointer "
+              "(drawn with the two segments it makes while dragged)",
+              new is not None and _seg_dist(new, a, b) > 1.0
+              and after[4] == a and after[6] == b and dlg.table.selected_row() == 5
+              and mid_drag["lines"] and mid_drag["lines"][0][0] == a
+              and mid_drag["lines"][0][-1] == b, f"{new}")
+        dlg._history.undo()
+        check("D: one undo step takes the drag-inserted point back",
+              _rows(dlg) == before)
+        _rerender(dlg)
+
+        # D. A click on one of the polygon's vertices selects it, adds nothing.
         before = _rows(dlg)
         _click(dlg, _vp(dlg, *before[3]))
-        check("D: in Add point a click on a vertex selects it and adds nothing",
+        check("D: a click on a vertex selects it and adds nothing",
               _rows(dlg) == before and dlg.table.selected_row() == 3)
+
+        # D. Cmd-click (Ctrl-click) away from the edges: points after the selected
+        # one, in order.
         pts = [(10.0, 22.0), (14.0, 24.0)]
         for q in pts:
-            _click(dlg, _vp(dlg, *q))
+            _click(dlg, _vp(dlg, *q), Qt.ControlModifier)
         after = _rows(dlg)
-        check("D: clicks away from the edges insert after the selected row, in order",
+        check("D: Cmd-click away from the edges adds points after the selected one, "
+              "in order",
               len(after) == len(before) + 2 and after[:4] == before[:4]
               and after[6:] == before[4:]
               and _near(after[4], pts[0], 2 * _pixel(dlg, _vp(dlg, *pts[0])))
               and _near(after[5], pts[1], 2 * _pixel(dlg, _vp(dlg, *pts[1])))
               and dlg.table.selected_row() == 5, str(after[3:7]))
+        _click(dlg, _vp(dlg, 12.0, 30.0))
+        check("D: a plain click in open space adds nothing", len(_rows(dlg)) == len(after))
         _key(dlg, Qt.Key_Backspace)
         _key(dlg, Qt.Key_Delete)
-        check("D: Backspace and Delete take the two traced points back",
+        check("D: Backspace and Delete take the two points back",
               _rows(dlg) == before and dlg.table.selected_row() == 3)
+        dlg._history.undo()                         # the + click from the first leg
         _rerender(dlg)
 
         # E. An insert on an edge two polygons share goes into both.
@@ -535,7 +584,6 @@ def check_insert_shared_delete_nudge(tmp):
               and items2[1][k1 + 1] == new0 and len(items2[1]) == len(items[1]) + 1,
               f"{new0}; polygon 2 {items2[1]}")
         dlg._history.undo()
-        ve.set_mode("select")
         _rerender(dlg)
 
         # E. A drag moves the point in every polygon that shares it.
@@ -597,7 +645,7 @@ def check_insert_shared_delete_nudge(tmp):
         dlg._history.undo()
         dlg._history.undo()
         dlg._history.undo()
-        ve.set_mode("select")
+        check("E: undoing the Add polygon ends its drawing", not ve.drawing)
         _rerender(dlg)
 
         # F. Nudge.
@@ -653,11 +701,9 @@ def check_undo_and_crossing(tmp):
         check("G: the Undo button is live after an edit", ve.bar.btn_undo.isEnabled())
 
         def insert():
-            ve.set_mode("add")
             a, b = _rows(dlg)[2], _rows(dlg)[3]
             _click(dlg, _vp(dlg, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, dy=2))
-            ve.set_mode("select")
-        step("an insert", insert)
+        step("an insert (a click on the +)", insert)
 
         def delete():
             dlg.table.select_row(2)
@@ -681,7 +727,7 @@ def check_undo_and_crossing(tmp):
         add.click()
         for q in [(4.0, 18.0), (12.0, 18.0), (12.0, 24.0)]:
             _click(dlg, _vp(dlg, *q))
-        ve.set_mode("select")
+        _key(dlg, Qt.Key_Return)
         traced = dlg._capture()[0]
         for _ in range(4):
             hist.undo()
@@ -766,12 +812,36 @@ def check_trace_new_polygon(tmp):
     ve = dlg._vertex_edit
     try:
         n_items, n_polys = dlg.list.count(), len(sd["polygons"])
-        next(b for b in dlg.findChildren(QPushButton)
-             if b.text() == "Add polygon").click()
+        add = next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add polygon")
+        caption = dlg._preview.caption_text()
+
+        # Esc cancels a drawing and takes the new polygon away; Undo brings it back.
+        add.click()
         _settle()
-        check("I: Add polygon makes an empty item and switches to Add point",
-              dlg.list.count() == n_items + 1 and _rows(dlg) == []
-              and ve.mode == "add" and ve.bar.btn_add.isChecked())
+        for q in [(4.0, 18.0), (12.0, 18.0)]:
+            _click(dlg, _vp(dlg, *q))
+        drawn = _rows(dlg)
+        _key(dlg, Qt.Key_Escape)
+        check("I: Esc while drawing cancels it and removes the new polygon (the "
+              "dialog stays open)",
+              len(drawn) == 2 and dlg.list.count() == n_items and not ve.drawing
+              and dlg.isVisible() and dlg.result() == 0
+              and dlg._preview.caption_text() == caption)
+        dlg._history.undo()
+        check("I: ... and Undo puts it back, with its points",
+              dlg.list.count() == n_items + 1 and _rows(dlg) == drawn)
+        dlg._history.undo()
+        dlg._history.undo()
+        dlg._history.undo()
+        check("I: (undone back to before it)", dlg.list.count() == n_items)
+
+        add.click()
+        _settle()
+        check("I: Add polygon makes an empty item and starts drawing it, the "
+              "caption saying how",
+              dlg.list.count() == n_items + 1 and _rows(dlg) == [] and ve.drawing
+              and dlg._preview.caption_text() == "Click to place points — Enter or "
+                                                 "double-click to finish, Esc to cancel")
         ring = [(4.0, 18.0), (12.0, 18.0), (12.0, 24.0), (4.0, 24.0)]
         for q in ring:
             _click(dlg, _vp(dlg, *q))
@@ -783,12 +853,13 @@ def check_trace_new_polygon(tmp):
         _click(dlg, last)
         _mouse(dlg, "dbl", last)
         _mouse(dlg, "release", last)
-        check("I: a double-click places its point and returns to Select",
-              ve.mode == "select" and len(_rows(dlg)) == 5)
-        ve.set_mode("add")
+        check("I: a double-click places its point and finishes the drawing",
+              not ve.drawing and len(_rows(dlg)) == 5
+              and dlg._preview.caption_text() == caption)
+        ve.start_drawing()
         _key(dlg, Qt.Key_Return)
-        check("I: Enter in Add point returns to Select and does not close the dialog",
-              ve.mode == "select" and dlg.isVisible() and dlg.result() == 0)
+        check("I: Enter finishes a drawing and does not close the dialog",
+              not ve.drawing and dlg.isVisible() and dlg.result() == 0)
         traced = _rows(dlg)
         dlg.accept()
         PolygonEditor().apply(sd, dlg)
@@ -830,11 +901,26 @@ def check_profile(tmp):
               _rows(dlg)[1] == (50.0, 10.0) and 30.0 + 10 * g <= 50.0, str(_rows(dlg)))
         dlg._history.undo()
         dlg.table.select_row(0)
-        dlg._vertex_edit.set_mode("add")
-        _click(dlg, _vp(dlg, 40.0, 4.0))
+        _click(dlg, _vp(dlg, 40.0, 4.0), Qt.ControlModifier)
         rows = _rows(dlg)
-        check("J: a point inserted after row 1 is held between rows 1 and 2's x",
+        check("J: a Cmd-clicked point after row 1 is held between rows 1 and 2's x",
               len(rows) == 4 and rows[1][0] == 30.0, str(rows))
+        dlg._history.undo()
+
+        # Cmd-click past the end vertex extends the line; a later one left of the
+        # new end is held at it (a line runs left to right).
+        dlg.table.select_row(2)
+        before = _rows(dlg)
+        _click(dlg, _vp(dlg, 52.5, 11.0), Qt.ControlModifier)
+        rows = _rows(dlg)
+        px = _pixel(dlg, _vp(dlg, 52.5, 11.0))
+        check("J: Cmd-click past the end of the selected end vertex extends the line",
+              len(rows) == 4 and rows[:3] == before and _near(rows[3], (52.5, 11.0), 2 * px)
+              and dlg.table.selected_row() == 3, str(rows))
+        _click(dlg, _vp(dlg, 45.0, 12.0), Qt.ControlModifier)
+        rows = _rows(dlg)
+        check("J: ... and a point Cmd-clicked left of the new end is held at its x",
+              len(rows) == 5 and rows[4][0] == rows[3][0], str(rows))
     finally:
         dlg.reject()
         dlg.deleteLater()
@@ -857,12 +943,10 @@ def check_piezo(tmp):
         check("K: the Piezometric lines editor has the vertex tools and an undo "
               "history", ve is not None and dlg._history is not None
               and ve.bar.btn_undo is not None)
-        ve.set_mode("add")
         _click(dlg, _vp(dlg, 15.0, -2.0, dy=2))
         line = _piezo_rows(dlg, 0)
-        check("K: a click on line 1 inserts a point exactly on it",
+        check("K: a click on the + on line 1 inserts a point exactly on it",
               len(line) == 3 and line[1][1] == -2.0 and 13 < line[1][0] < 17, str(line))
-        ve.set_mode("select")
         _rerender(dlg)
         _drag(dlg, _vp(dlg, *line[1]), _vp(dlg, 62.0, 0.0))
         check("K: a point is held between its neighbors' x",
@@ -871,10 +955,10 @@ def check_piezo(tmp):
         check("K: undo puts it back", _piezo_rows(dlg, 0) == line)
         _rerender(dlg)
 
-        # Line 2, traced right to left, snapping to line 1's end.
+        # Line 2 (empty) is drawn: traced right to left, snapping to line 1's end.
         dlg._tabs.setCurrentIndex(1)
         _rerender(dlg)
-        ve.set_mode("add")
+        check("K: switching to the empty line 2 starts drawing it", ve.drawing)
         _click(dlg, _vp(dlg, 50.0, -2.0, dx=2, dy=-2))
         first = _piezo_rows(dlg, 1)
         check("K: line 1's points are snap targets while line 2 is edited",
@@ -886,6 +970,11 @@ def check_piezo(tmp):
               "is kept at or left of the one before it)",
               len(line2) == 3 and line2[2][0] <= line2[1][0] < line2[0][0], str(line2))
         check("K: line 1 is left alone", _piezo_rows(dlg, 0) == line)
+        _key(dlg, Qt.Key_Escape)
+        check("K: Esc cancels the drawing and takes the points placed away again",
+              _piezo_rows(dlg, 1) == [] and not ve.drawing and dlg.isVisible())
+        dlg._history.undo()
+        check("K: ... and Undo puts them back", _piezo_rows(dlg, 1) == line2)
     finally:
         dlg.reject()
         dlg.deleteLater()
@@ -904,8 +993,7 @@ def check_noncirc(tmp):
         moves = [r.get("Movement") for r in rows]
         pts = [(r["X"], r["Y"]) for r in rows]
         check("L: the Non-circular surface editor has the vertex tools",
-              ve is not None and dlg._history is not None)
-        ve.set_mode("add")
+              ve is not None and dlg._history is not None and not ve.drawing)
         a, b = pts[1], pts[2]
         _click(dlg, _vp(dlg, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, dy=2))
         rows2 = dlg.result_rows()
@@ -914,7 +1002,6 @@ def check_noncirc(tmp):
               and rows2[2]["Y"] == -5.8, str(rows2[2]))
         check("L: the other points keep their Movement",
               [r.get("Movement") for r in rows2[:2] + rows2[3:]] == moves)
-        ve.set_mode("select")
         _rerender(dlg)
         p = (rows2[2]["X"], rows2[2]["Y"])
         _drag(dlg, _vp(dlg, *p), _vp(dlg, 34.0, -8.0))
@@ -959,8 +1046,7 @@ def check_cancel_and_pan(tmp):
         rows = _rows(dlg)
         _drag(dlg, _vp(dlg, 20.0, 10.0), _vp(dlg, *PIEZO_PT, dx=2))     # shared
         _rerender(dlg)
-        ve.set_mode("add")
-        _click(dlg, _vp(dlg, 10.0, 20.0))
+        _click(dlg, _vp(dlg, 10.0, 20.0), Qt.ControlModifier)
         _key(dlg, Qt.Key_Delete)
         dlg.type_combo.setCurrentIndex(2)
         next(b for b in dlg.findChildren(QPushButton)
@@ -1070,6 +1156,11 @@ def check_toolbar_row(tmp):
                   f"editor's row, and the canvas's own row is gone",
                   all(b.parentWidget() is bar for b in tools.values())
                   and canvas.layout().itemAt(0).widget() is bar)
+            from PySide6.QtWidgets import QToolButton
+            texts = {b.text() for b in bar.findChildren(QToolButton)}
+            check(f"P ({name}): no mode switch in the row (one tool)",
+                  not ({"Select", "Add point"} & texts)
+                  and not hasattr(bar, "btn_select"), str(sorted(texts)))
             H = bar.control_height
             for label, width in (("1600 px", 1600), ("minimum", None)):
                 if width is None:
@@ -1120,7 +1211,7 @@ def check_toolbar_row(tmp):
 
 
 # --------------------------------------------------------------------------- #
-# Q. Selection marker, Add point previews, tracing rubber band
+# Q. Selection marker, the + on an edge, picking, drawing
 # --------------------------------------------------------------------------- #
 def check_overlays(tmp):
     from PySide6.QtCore import Qt
@@ -1135,12 +1226,13 @@ def check_overlays(tmp):
         _mouse(dlg, "move", _vp(dlg, *rows[3], dx=2))
         check("Q: hovering another vertex rings it and leaves the selection marker",
               ve.overlay.marks()["ring"] == rows[3] and ve.selection.point == rows[1])
-        ve.set_mode("add")
-        _mouse(dlg, "move", _vp(dlg, 22.0, 20.0))
-        check("Q: a mouse move in Add point leaves the selection marker",
-              ve.selection.point == rows[1])
-        check("Q: Add point shows the crosshair cursor",
-              ve._cursor() == Qt.CrossCursor
+        a, b = rows[2], rows[3]
+        _mouse(dlg, "move", _vp(dlg, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, dy=3))
+        m = ve.overlay.marks()
+        check("Q: hovering an edge lights it and shows the + (the selection marker "
+              "stays), with the crosshair cursor",
+              m["edge"] == (a, b) and m["plus"] is not None
+              and ve.selection.point == rows[1] and ve._cursor() == Qt.CrossCursor
               and dlg._preview.canvas.view.viewport().cursor().shape() == Qt.CrossCursor)
         dlg._preview.refresh_now()
         _rerender(dlg)
@@ -1148,42 +1240,37 @@ def check_overlays(tmp):
               ve.selection.point == rows[1] and ve.selection.affine.A is not None
               and ve.selection.isVisible())
 
-        # Near an edge: the edge lit and a hollow marker on it.
-        a, b = rows[2], rows[3]
-        _mouse(dlg, "move", _vp(dlg, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, dy=3))
+        # A snapped "+": near the piezometric line's vertex, which sits a pixel off
+        # the toe edge (20, 10)-(26.4, 14), the + takes its point and its square.
+        _mouse(dlg, "move", _vp(dlg, *PIEZO_PT, dx=-2, dy=2))
         m = ve.overlay.marks()
-        check("Q: in Add point near an edge, the edge is lit and a hollow (line) "
-              "marker shows where the point would go",
-              m["edge"] == (a, b) and m["snap"] is not None and m["snap"][0] == "line"
-              and _seg_dist(m["snap"][1], a, b) < 1e-9 and not m["rubber"], str(m))
-        where = m["snap"][1]
-        _click(dlg, _vp(dlg, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, dy=3))
-        check("Q: the click places the point the marker showed, and it becomes the "
-              "selection", _rows(dlg)[3] == where and ve.selection.point == where)
+        check("Q: a + that snaps shows the snap (square round a point snap)",
+              m["plus"] == (PIEZO_PT, "point"), str(m["plus"]))
 
-        # Away from the edges: the dashed outline preview.
-        rows = _rows(dlg)
-        dlg.table.select_row(1)
-        _mouse(dlg, "move", _vp(dlg, 22.0, 20.0))
-        m = ve.overlay.marks()
-        rub = m["rubber"]
-        check("Q: in Add point away from edges, dashed lines preview the new outline "
-              "(selected vertex -> pointer -> the vertex after it)",
-              m["edge"] is None and len(rub) == 2 and all(d for _ln, d in rub)
-              and rub[0][0][0] == rows[1] and rub[1][0][1] == rows[2]
-              and rub[0][0][1] == rub[1][0][0] == m["snap"][1], str(rub))
-
-        # Nothing selected: no rubber band, and the readout says what to do.
-        dlg.list.setCurrentRow(-1)
-        _settle(5)
-        _mouse(dlg, "move", _vp(dlg, 22.0, 21.0))
-        check("Q: with nothing selected there is no rubber band, and the readout says "
-              "to select a polygon", not ve.overlay.marks()["rubber"]
-              and "Select a polygon" in ve.bar.readout_plain(), ve.bar.readout_plain())
+        # Click on an unselected polygon's edge: selects it, inserts nothing.
+        items = _items(dlg)
+        _click(dlg, _vp(dlg, 13.0, 0.0))             # polygon 2's base, unselected
+        check("Q: a click on an unselected polygon's edge selects it and adds no "
+              "point anywhere",
+              dlg.list.currentRow() == 1 and _items(dlg) == items)
         dlg.list.setCurrentRow(0)
         _rerender(dlg)
 
-        # Tracing a new polygon.
+        # Cmd held away from the edges: the dashed outline of the point after the
+        # selected one.
+        dlg.table.select_row(1)
+        rows = _rows(dlg)
+        _mouse(dlg, "move", _vp(dlg, 22.0, 20.0), Qt.ControlModifier)
+        rub = ve.overlay.marks()["rubber"]
+        check("Q: with Cmd held away from the edges, dashed lines preview the point "
+              "after the selected one (selected -> pointer -> the next)",
+              len(rub) == 2 and all(d for _ln, d in rub)
+              and rub[0][0][0] == rows[1] and rub[1][0][1] == rows[2], str(rub))
+        _mouse(dlg, "move", _vp(dlg, 22.0, 20.0))
+        check("Q: without Cmd, no preview in open space",
+              not ve.overlay.marks()["rubber"] and ve.overlay.marks()["plus"] is None)
+
+        # Drawing a new polygon.
         next(bb for bb in dlg.findChildren(QPushButton)
              if bb.text() == "Add polygon").click()
         _settle()
@@ -1191,7 +1278,7 @@ def check_overlays(tmp):
         p0 = _rows(dlg)[0]
         _mouse(dlg, "move", _vp(dlg, 12.0, 18.5))
         rub = ve.overlay.marks()["rubber"]
-        check("Q: after the first traced click a solid line follows the pointer from it",
+        check("Q: drawing: after the first click a solid line follows the pointer",
               len(rub) == 1 and rub[0][1] is False and rub[0][0][0] == p0, str(rub))
         _click(dlg, _vp(dlg, 12.0, 18.0))
         p1 = _rows(dlg)[1]
@@ -1201,13 +1288,18 @@ def check_overlays(tmp):
               "closing line back to the first",
               len(rub) == 2 and rub[0][1] is False and rub[0][0][0] == p1
               and rub[1][1] is True and rub[1][0][1] == p0, str(rub))
-        _key(dlg, Qt.Key_Return)
+        _click(dlg, _vp(dlg, 10.0, 24.0))
+        _mouse(dlg, "move", _vp(dlg, *p0))
+        check("Q: over the first point of a polygon being drawn, the point is ringed "
+              "(a click there finishes)", ve.overlay.marks()["ring"] == p0)
+        _click(dlg, _vp(dlg, *p0))
+        check("Q: a click on the first point finishes without placing it again",
+              not ve.drawing and len(_rows(dlg)) == 3)
         _mouse(dlg, "move", _vp(dlg, 30.0, 22.0))
         m = ve.overlay.marks()
-        check("Q: back in Select every Add point overlay is gone (the selection "
-              "marker stays)",
+        check("Q: once drawing ends its overlays are gone (the selection marker stays)",
               m["edge"] is None and not m["rubber"] and m["snap"] is None
-              and ve.selection.point == p1)
+              and m["plus"] is None and ve.selection.point is not None)
     finally:
         dlg.reject()
         dlg.deleteLater()

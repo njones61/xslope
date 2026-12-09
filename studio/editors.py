@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import copy
 import math
+import sys
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtGui import QColor, QIcon, QKeySequence, QPixmap
@@ -2988,7 +2989,7 @@ class TableEditorDialog(QDialog):
                     self._preview, self._ve_host, order=vertex_edit.get("order"),
                     model=vertex_edit.get("model") or ((), ()),
                     item_label=vertex_edit.get("item_label", "item"),
-                    history=self._history)
+                    history=self._history, draw_empty=True)
                 self._editable.table.currentCellChanged.connect(
                     self._vertex_edit.refresh_selection)
             split = QSplitter(Qt.Vertical if preview_below else Qt.Horizontal)
@@ -3051,6 +3052,7 @@ class TableEditorDialog(QDialog):
             self._history.start()
             from .vertex_edit import install_undo_shortcuts
             install_undo_shortcuts(self, self._history)
+            self._vertex_edit.item_changed()    # an empty surface opens drawing
 
     def _summary_reserve(self):
         """The height a generator's summary line takes when it appears: three
@@ -3532,9 +3534,10 @@ class TableEditorDialog(QDialog):
     def _on_preview_click(self, x, y, tol):
         """A click in the preview: resolve it to a table row and select that row
         (the selection-changed path then re-renders the preview with the new
-        emphasis). Beyond tolerance the resolver returns None → no-op. In Add point
-        mode the click places a point instead (the vertex editor's)."""
-        if self._vertex_edit is not None and self._vertex_edit.mode == "add":
+        emphasis). Beyond tolerance the resolver returns None → no-op. While the
+        surface is being drawn a click places its next point instead (the vertex
+        editor's)."""
+        if self._vertex_edit is not None and self._vertex_edit.drawing:
             return
         row = self._pick_resolve(x, y, tol, self._editable.result_rows())
         if row is not None:
@@ -3671,7 +3674,7 @@ class TabbedTableEditorDialog(QDialog):
                     self._preview, self._ve_host, order=vertex_edit.get("order"),
                     model=vertex_edit.get("model") or ((), ()),
                     item_label=vertex_edit.get("item_label", "item"),
-                    history=self._history)
+                    history=self._history, draw_empty=True)
                 self._tabs.currentChanged.connect(
                     lambda *_: self._vertex_edit.item_changed())
                 for et in self._editables:
@@ -3713,6 +3716,7 @@ class TabbedTableEditorDialog(QDialog):
             self._history.start()
             from .vertex_edit import install_undo_shortcuts
             install_undo_shortcuts(self, self._history)
+            self._vertex_edit.item_changed()    # an empty line opens drawing
 
     # --- vertex editing and undo (the piezometric lines) -----------------------
     def _on_table_edit(self, *_):
@@ -3778,8 +3782,9 @@ class TabbedTableEditorDialog(QDialog):
         """A click in the preview: resolve to (tab, row), switch to that tab (its
         line 'becomes active') and select the row. The tab-change / selection paths
         re-render the preview. Beyond tolerance the resolver returns None → no-op.
-        In Add point mode the click places a point instead (the vertex editor's)."""
-        if self._vertex_edit is not None and self._vertex_edit.mode == "add":
+        While a line is being drawn a click places its next point instead (the
+        vertex editor's)."""
+        if self._vertex_edit is not None and self._vertex_edit.drawing:
             return
         hit = self._pick_resolve(x, y, tol,
                                  [et.result_rows() for et in self._editables])
@@ -6831,8 +6836,10 @@ class NonCircEditor(CategoryEditor):
             preview_draw=preview,
             preview_caption="Preview shows the non-circular surface on the section "
                             "(selected vertex enlarged; ○ Free, ◇ Horiz-only, □ Fixed, "
-                            "× not a Movement). "
-                            "Click a vertex or the surface to select it.",
+                            "× not a Movement). Drag a point to move it; click or drag "
+                            "the + on the surface to add a point; Delete removes the "
+                            f"selected point; {_EXTEND_CLICK} past an end extends the "
+                            "surface. With no points, click to draw it.",
             pick_resolve=lambda x, y, tol, rows: _pick_noncirc(rows, x, y, tol),
             field_help=NONCIRC_HELP,
             generate=_noncirc_generate_spec(slope_data),
@@ -6892,7 +6899,11 @@ class PiezoEditor(CategoryEditor):
             preview_draw=preview,
             preview_caption="Preview shows both piezometric lines on the section (the "
                             "active tab's line bold with its points; the other dimmed). "
-                            "Click a line to switch to its tab; click a vertex to select it.",
+                            "Click a line to switch to its tab; drag a point to move it; "
+                            "click or drag the + on the active line to add a point; "
+                            "Delete removes the selected point; "
+                            f"{_EXTEND_CLICK} past an end extends the line. An empty "
+                            "line is drawn by clicking its points.",
             pick_resolve=lambda x, y, tol, rpt: _pick_piezo(rpt, x, y, tol),
             field_help=PIEZO_HELP,
             tab_props=[{"label": "Type", "items": PIEZO_TYPES,
@@ -8030,6 +8041,11 @@ def _resync_geometry(slope_data):
         _set_derived_geometry(slope_data, [_normalize_polygon(p) for p in raw])
 
 
+#: The click that adds a point after the selected one, by the name the keyboard in
+#: front of the user prints on its modifier.
+_EXTEND_CLICK = "Cmd-click" if sys.platform == "darwin" else "Ctrl-click"
+
+
 def _snap_model(slope_data, skip=()):
     """The other inputs' vertices and segments a point placed in an editor's
     preview snaps to: (points, segments), see studio.vertex_edit.model_geometry."""
@@ -8317,9 +8333,9 @@ class MatGeometryDialog(QDialog):
         list (switching feature loads its vertex table via _on_select); if the hit was
         on a vertex, also select that vertex row. Selection re-renders the preview.
 
-        In Add point mode a click places a point on the selected item instead (the
+        While a new item is being drawn a click places its next point instead (the
         vertex editor handles it), so it does not switch items here."""
-        if self._vertex_edit is not None and self._vertex_edit.mode == "add":
+        if self._vertex_edit is not None and self._vertex_edit.drawing:
             return
         hit = self._pick_resolve(x, y, tol, self._pending_lines())
         if hit is None:
@@ -8544,7 +8560,11 @@ class MatGeometryDialog(QDialog):
 
     def _restore(self, data, sel, fallback=None):
         items, md = data
-        if not (0 <= sel[0] < len(items)) and fallback is not None:
+        # An undo that adds or removes an item shows the restored state's own
+        # selection (the item that came back, or the one selected before it was
+        # added); otherwise the step's, so the vertex that moved back is selected.
+        if fallback is not None and (len(items) != len(self._lines)
+                                     or not (0 <= sel[0] < len(items))):
             sel = fallback
         self._lines = [{"mat_id": m, "kind": k, "size": z, "label": lab,
                         "stray_mat_id": st, "coords": [tuple(c) for c in coords]}
@@ -8587,9 +8607,13 @@ class MatGeometryDialog(QDialog):
         self._schedule_preview()
         self._record()
         # A new item has no points yet, and the next thing to do is place them:
-        # each click in the preview now adds one.
+        # each click in the preview now adds one, until Enter (Esc takes it away).
         if self._vertex_edit is not None:
-            self._vertex_edit.set_mode("add")
+            self._vertex_edit.start_drawing(new=True)
+
+    def vertex_edit_remove_item(self):
+        """Esc while drawing a new item: remove it again (one undoable change)."""
+        self._remove_line()
 
     # --- vertex editing in the preview (studio/vertex_edit.py) ------------------
     # The selected item's writes go through its vertex table, as a typed edit does,
@@ -8820,8 +8844,10 @@ class ProfileEditor(CategoryEditor):
             preview_draw=preview,
             preview_caption="Preview shows the pending profile lines over the current "
                             "model (selected line highlighted). Material zones aren't "
-                            "re-filled until you save. Click a line or vertex to select "
-                            "it; drag a vertex of the selected line to move it.",
+                            "re-filled until you save. Click a line to select it; drag a "
+                            "point to move it; click or drag the + on the selected line "
+                            "to add a point; Delete removes the selected point. Add line "
+                            f"draws a new line; {_EXTEND_CLICK} past an end extends one.",
             slope_data=slope_data, style=style,
             pick_resolve=lambda x, y, tol, lines: _pick_matgeom_lines(
                 lines, x, y, tol, closed=False),
@@ -8912,8 +8938,11 @@ class PolygonEditor(CategoryEditor):
             "Polygon", items, slope_data.get("materials") or [], parent, select=select,
             preview_draw=preview,
             preview_caption="Preview shows the pending zones (selected zone filled and "
-                            "outlined, others dimmed). Click a zone or vertex to select "
-                            "it; drag a vertex of the selected zone to move it.",
+                            "outlined, others dimmed). Click a zone to select it; drag a "
+                            "point to move it; click or drag the + on an edge of the "
+                            "selected zone to add a point; Delete removes the selected "
+                            "point. Add polygon draws a new zone; "
+                            f"{_EXTEND_CLICK} adds a point after the selected one.",
             slope_data=slope_data, style=style,
             pick_resolve=lambda x, y, tol, lines: _pick_matgeom_lines(
                 lines, x, y, tol, closed=True),

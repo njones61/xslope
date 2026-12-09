@@ -1055,11 +1055,18 @@ class PreviewPane(QWidget):
         self._timer.setInterval(debounce_ms)
         self._timer.timeout.connect(self._render)
 
-    def add_top_bar(self, widget):
-        """Put an editor's own tool row (the vertex editor's Select / Add point bar)
-        above the canvas, so the tools sit over the picture they act on."""
-        self.layout().insertWidget(0, widget)
-        return widget
+    def set_caption_override(self, text):
+        """Show ``text`` in place of the caption (the vertex editor's line while a
+        new item is drawn), or put the caption back with None."""
+        if self._caption is None:
+            return
+        if not hasattr(self, "_caption_text"):
+            self._caption_text = self._caption.text()
+        self._caption.setText(self._caption_text if text is None else text)
+
+    def caption_text(self):
+        """The caption as it reads now."""
+        return self._caption.text() if self._caption is not None else ""
 
     def reserve_caption(self, width):
         """Reserve the caption's full wrapped height at ``width``, and return it.

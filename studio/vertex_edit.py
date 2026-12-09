@@ -20,22 +20,25 @@ host, so a point placed with the mouse lands exactly where a typed one does: in 
 table, pending until OK, and discarded by Cancel. Each gesture is one change in the
 dialog's :class:`EditHistory`.
 
-Gestures, by mode:
+One tool, no modes:
 
-* **Select** — hovering a vertex of the selected item rings it; pressing on one
-  selects its row, and dragging moves it, together with every vertex of the other
-  items this dialog edits that sits at the same point. Shift-drag moves the selected
-  item's vertex alone. The press is kept from the view, so the drag does not pan. A
-  press anywhere else is the view's: a drag pans and a click selects the line, zone
-  or vertex under it. Esc during a drag puts the vertex back.
-* **Add point** (crosshair cursor) — a click near an edge of the selected item
-  inserts a point on that edge (a polygon's closing edge, last point to first,
-  included), and into the same edge of every other edited item that shares it; the
-  edge is lit while the pointer is near it. A click near one of its vertices selects
-  that row. A click anywhere else inserts a point after the selected row (or at the
-  end), shown before the click as rubber-band lines of the new outline, and the new
-  row is selected, so successive clicks trace an outline. A drag still pans. Enter,
-  Esc or a double-click goes back to Select.
+* Hovering a vertex of the selected item rings it; pressing on one selects its row,
+  and dragging moves it, together with every vertex of the other items this dialog
+  edits that sits at the same point (Shift-drag: the selected item's alone). The
+  press is kept from the view, so the drag does not pan. Esc during a drag puts the
+  vertex back.
+* Hovering an edge of the selected item lights it and shows a "+" where a point
+  would go (after snapping). A click inserts the point there; press-and-drag
+  inserts it and moves it with the pointer. A shared edge gets the point in every
+  item sharing it, and the new vertex is selected.
+* Cmd-click (Ctrl-click elsewhere) away from the item adds a point after the
+  selected vertex: how a line is extended past its end or an outline continued.
+* Any other press is the view's: a click on another item selects it, a drag pans.
+* A new item (the dialog's Add button), or a piezometric line or non-circular
+  surface with no points, is drawn: each click places a point at the end, with a
+  rubber band from the last one (and a dashed closing line for a polygon); Enter, a
+  double-click or a click on a polygon's first point finishes; Esc cancels and
+  takes the new item (or the points placed) away again.
 * The selected vertex keeps a filled marker of its own through hover, pans, zooms
   and redraws, until another is selected.
 * Delete or Backspace on the preview (or the Delete button) removes the selected
@@ -98,14 +101,15 @@ _SNAP_COLOR = "#2e7d32"
 _GRID_COLOR = "#b4b4b4"
 #: The selected vertex: the selection color of a standard blue, filled.
 _SEL_COLOR = "#1e63d6"
-#: The edge an Add point click would insert on: a wide amber stroke over the
-#: selected item's own orange, so the edge reads as lit.
+#: The edge of the selected item under the pointer, where a click would insert a
+#: point: a wide amber stroke over the item's own orange, so the edge reads as lit.
 _EDGE_COLOR = "#ffc61a"
 #: Marker sizes, in screen pixels (they keep their size at any zoom). The hover
 #: ring is drawn wider than the selection marker, so a hovered selected vertex
 #: shows both.
 _RING_PX = 10
 _SNAP_PX = 6
+_PLUS_PX = 7.5
 _DOT_PX = 4.5
 _SEL_PX = 6.0
 
@@ -550,15 +554,16 @@ class _Affine:
 
 class _VertexOverlay(QGraphicsItem):
     """The vertex editor's live marks, drawn over the plot's pixmap in scene
-    coordinates. In Select mode: the ring on the vertex under the pointer, and
-    during a drag the moving vertex with the segments that meet at it (red when the
-    ring it belongs to would cross itself). In Add point mode, a preview of what a
-    click would do: the edge it would insert on, highlighted; or the new outline as
-    rubber-band lines (solid from the last point while an item is being traced,
-    dashed otherwise); and a hollow marker where the point would go, its shape
-    saying which snap put it there (square a point, diamond a line, cross the grid,
-    circle none). The selected vertex has its own item (:class:`_SelectionMark`),
-    so nothing drawn here can hide it.
+    coordinates: the ring on the vertex under the pointer; on an edge of the
+    selected item, the edge lit with the "+" where a click would add a point (a
+    square or diamond round it when it has snapped to another input's vertex or
+    line); during a drag, the moving vertex with the segments that meet at it (red
+    when the ring it belongs to would cross itself); and, while drawing or
+    extending, the new outline as rubber-band lines (solid from the last point
+    while drawing, dashed otherwise) with a hollow marker where the point would go,
+    its shape saying which snap put it there (square a point, diamond a line, cross
+    the grid, circle none). The selected vertex has its own item
+    (:class:`_SelectionMark`), so nothing drawn here can hide it.
 
     Points are held in DATA coordinates and mapped through the axes' affine map
     (:meth:`MplCanvas.scene_transform`) as they are painted, so the marks follow the
@@ -573,8 +578,9 @@ class _VertexOverlay(QGraphicsItem):
         self._snap = None           # (kind, (x, y)); kind point | line | grid | free
         self._dot = None
         self._lines = []            # drag: segments meeting at the moving vertex
-        self._edge = None           # Add point: the edge a click would insert on
-        self._rubber = []           # Add point: [(polyline, dashed)]
+        self._edge = None           # the edge a click would insert on, lit
+        self._rubber = []           # drawing / extending: [(polyline, dashed)]
+        self._plus = None           # ((x, y), snap kind): the "+" on an edge
         self._bad = False
         self._rect = QRectF()
 
@@ -583,8 +589,9 @@ class _VertexOverlay(QGraphicsItem):
         self._refresh()
 
     def set_marks(self, ring=None, snap=None, dot=None, lines=(), bad=False,
-                  edge=None, rubber=()):
+                  edge=None, rubber=(), plus=None):
         self._ring, self._snap, self._dot, self._bad = ring, snap, dot, bool(bad)
+        self._plus = plus
         self._lines = [list(ln) for ln in lines if len(ln) >= 2]
         self._edge = tuple(edge) if edge is not None else None
         self._rubber = [(list(ln), bool(d)) for ln, d in rubber if len(ln) >= 2]
@@ -598,7 +605,7 @@ class _VertexOverlay(QGraphicsItem):
         """What is drawn, in data coordinates (for checks)."""
         return {"ring": self._ring, "snap": self._snap, "dot": self._dot,
                 "lines": [list(ln) for ln in self._lines], "bad": self._bad,
-                "edge": self._edge,
+                "edge": self._edge, "plus": self._plus,
                 "rubber": [(list(ln), d) for ln, d in self._rubber]}
 
     def _refresh(self):
@@ -607,6 +614,8 @@ class _VertexOverlay(QGraphicsItem):
         pts = [p for p in (self._ring, self._dot) if p is not None]
         if self._snap is not None:
             pts.append(self._snap[1])
+        if self._plus is not None:
+            pts.append(self._plus[0])
         if self._edge is not None:
             pts.extend(self._edge)
         for ln in self._lines:
@@ -693,13 +702,32 @@ class _VertexOverlay(QGraphicsItem):
                     painter.drawLine(QPointF(c.x(), c.y() - s), QPointF(c.x(), c.y() + s))
                 else:
                     painter.drawEllipse(c, s - 1, s - 1)
+        if self._plus is not None:
+            xy, kind = self._plus
+            c = world.map(sc(xy))
+            s = _PLUS_PX
+            color = _DRAG_COLOR if kind is None else _SNAP_COLOR
+            for pen_color, width in (("white", 5.0), (color, 2.5)):
+                pen = QPen(QColor(pen_color), width)
+                pen.setCapStyle(Qt.RoundCap)
+                painter.setPen(pen)
+                painter.drawLine(QPointF(c.x() - s, c.y()), QPointF(c.x() + s, c.y()))
+                painter.drawLine(QPointF(c.x(), c.y() - s), QPointF(c.x(), c.y() + s))
+                # A real snap keeps its shape round the "+", so the snap shows.
+                r = s + 2.5
+                if kind == "point":
+                    painter.drawRect(QRectF(c.x() - r, c.y() - r, 2 * r, 2 * r))
+                elif kind == "line":
+                    painter.drawPolygon(QPolygonF([
+                        QPointF(c.x(), c.y() - r - 1), QPointF(c.x() + r + 1, c.y()),
+                        QPointF(c.x(), c.y() + r + 1), QPointF(c.x() - r - 1, c.y())]))
         painter.restore()
 
 
 class _SelectionMark(QGraphicsItem):
     """The selected vertex: a filled marker, larger than the preview's vertex dots,
     in the selection color. An item of its own, above every other mark, so the
-    hover ring, a drag or an Add point preview can never hide or clear it; it
+    hover ring, a drag or a drawing preview can never hide or clear it; it
     follows the plot through a pan, a zoom and a redraw like the other marks."""
 
     def __init__(self):
@@ -879,15 +907,6 @@ def _icon_pixmap(kind, px, color):
                        pt(0.92, 0.78), pt(0.30, 0.78)])
         p.drawLine(pt(0.48, 0.38), pt(0.72, 0.62))
         p.drawLine(pt(0.72, 0.38), pt(0.48, 0.62))
-    elif kind == "select":
-        p.setBrush(QBrush(QColor(color)))
-        pen.setWidthF(px * 0.06)
-        p.setPen(pen)
-        p.drawPolygon([pt(0.28, 0.10), pt(0.28, 0.80), pt(0.44, 0.65), pt(0.56, 0.90),
-                       pt(0.66, 0.85), pt(0.54, 0.61), pt(0.75, 0.61)])
-    elif kind == "add":
-        p.drawLine(pt(0.50, 0.16), pt(0.50, 0.84))
-        p.drawLine(pt(0.16, 0.50), pt(0.84, 0.50))
     elif kind == "zoom":
         r = 0.27
         p.drawEllipse(pt(0.40, 0.40), r * s, r * s)
@@ -936,8 +955,8 @@ def _key_text(std):
 class VertexEditBar(QWidget):
     """The one row of tools over an editor's preview, in four groups:
 
-    * edit — Select / Add point as one segmented switch (the main window's mode
-      switch, drawn the same way), then Delete, Undo and Redo as icon buttons;
+    * edit — Delete, Undo and Redo as icon buttons (the editing itself is one tool
+      on the preview, with no mode to switch: see VertexEditController);
     * snap — Points, Lines, Grid and the grid step;
     * view — the preview's own Fit, zoom in, zoom out and zoom-to-box tools, taken
       out of the row the canvas drew them in;
@@ -949,10 +968,10 @@ class VertexEditBar(QWidget):
 
     It never wraps. When the preview pane is too narrow for the whole row it folds,
     one stage at a time and only as far as the width needs: first the snap group
-    into one "Snap ▾" menu button, then the mode switch to its icons (the names stay
-    in the tooltips), then the coordinate readout. Each comes back as soon as there
-    is room for it. The fully folded row is the row's minimum width, so the dialog
-    can still be made as narrow as it could before the row was there."""
+    into one "Snap ▾" menu button, then the coordinate readout. Each comes back as
+    soon as there is room for it. The fully folded row is the row's minimum width,
+    so the dialog can still be made as narrow as it could before the row was
+    there."""
 
     stepChanged = Signal(float)
 
@@ -974,37 +993,7 @@ class VertexEditBar(QWidget):
         row.setContentsMargins(0, 2, 0, 2)
         row.setSpacing(4)
 
-        # --- edit group -----------------------------------------------------
-        seg = QWidget()
-        seg.setObjectName("vertex_modes")
-        sl = QHBoxLayout(seg)
-        sl.setContentsMargins(0, 0, 0, 0)
-        sl.setSpacing(0)
-        self.btn_select = self._button(
-            "Select", f"Select and move: click a {noun} or a vertex to select it; drag "
-            f"a vertex to move it, with every vertex at the same point (Shift: this "
-            f"{noun}'s alone); the arrow keys nudge the selected vertex one grid "
-            f"step (Shift: ten). Esc, Enter or a double-click in Add point comes back "
-            f"here.", checkable=True,
-            icon=_row_icon("select", icon_px, text, on))
-        self.btn_add = self._button(
-            "Add point", f"Add points: click near an edge of the selected {noun} to "
-            f"insert a point on it (and on the same edge of any {noun} sharing it), "
-            f"or anywhere else to add one after the selected vertex — successive "
-            f"clicks trace an outline.", checkable=True,
-            icon=_row_icon("add", icon_px, text, on))
-        self._seg = seg
-        self.btn_select.setProperty("segment", "first")
-        self.btn_add.setProperty("segment", "last")
-        self.btn_select.setChecked(True)
-        self.mode_group = QButtonGroup(self)
-        self.mode_group.setExclusive(True)
-        for b in (self.btn_select, self.btn_add):
-            b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
-            self.mode_group.addButton(b)
-            sl.addWidget(b)
-        row.addWidget(seg)
-        row.addSpacing(4)
+        # --- edit group: Delete, Undo, Redo ---------------------------------
         self.btn_delete = self._button(
             "", f"Delete the selected vertex from this {noun} (Delete or "
             f"{_key_text('Backspace')})",
@@ -1129,8 +1118,8 @@ class VertexEditBar(QWidget):
             row.addSpacing(4)
             row.addWidget(save)
 
-        for b in (self.btn_select, self.btn_add, self.btn_delete, self.btn_undo,
-                  self.btn_redo, self.grid_step, self._snap_menu_btn):
+        for b in (self.btn_delete, self.btn_undo, self.btn_redo, self.grid_step,
+                  self._snap_menu_btn):
             if b is not None:
                 b.setFixedHeight(H)
                 b.setIconSize(QSize(icon_px, icon_px))
@@ -1164,9 +1153,9 @@ class VertexEditBar(QWidget):
         return b
 
     def _css(self):
-        """The row's stylesheet: flat, bordered, joined where the mode switch is,
-        the checked state filled with the selection color — the main window's mode
-        switch (``MainWindow._mode_segment_css``), so the two read as one design.
+        """The row's stylesheet: flat, bordered, the checked state (the zoom box)
+        filled with the selection color — the main window's mode switch
+        (``MainWindow._mode_segment_css``), so the two read as one design.
         Font size spelled out: macOS draws a text-only tool button in a larger font
         than a label unless told."""
         pal = self.palette()
@@ -1190,15 +1179,6 @@ class VertexEditBar(QWidget):
         QWidget#vertex_toolbar QToolButton:pressed {{ background: {down}; }}
         QWidget#vertex_toolbar QToolButton:checked {{
             background: {sel}; color: {sel_text}; border-color: {sel};
-        }}
-        QWidget#vertex_modes QToolButton {{ border-radius: 0px; padding: 0px 7px; }}
-        QWidget#vertex_modes QToolButton[square="true"] {{ padding: 0px; }}
-        QWidget#vertex_modes QToolButton[segment="first"] {{
-            border-top-left-radius: 4px; border-bottom-left-radius: 4px;
-        }}
-        QWidget#vertex_modes QToolButton[segment="last"] {{
-            border-left-width: 0px;
-            border-top-right-radius: 4px; border-bottom-right-radius: 4px;
         }}
         QWidget#vertex_toolbar QLabel#vertex_readout {{ color: gray; }}
         """
@@ -1247,16 +1227,14 @@ class VertexEditBar(QWidget):
     # --- folding ---------------------------------------------------------------
     def _measure(self):
         """The widths the folding trades, measured once the row is styled: what
-        each stage gives back — the snap group over its menu button, the mode
-        switch's labels over its icons, and the readout with its spacing."""
+        each stage gives back — the snap group over its menu button, and the
+        readout with its spacing."""
         if self._parts is None:
             self.ensurePolished()
-            for w in (self._snap_group, self._snap_menu_btn, self._seg, self.readout):
+            for w in (self._snap_group, self._snap_menu_btn, self.readout):
                 w.ensurePolished()
-            H = self.control_height
             self._parts = [
                 self._snap_group.sizeHint().width() - self._snap_menu_btn.sizeHint().width(),
-                self._seg.sizeHint().width() - 2 * H,
                 self.readout.width() + self.layout().spacing(),
             ]
         return self._parts
@@ -1294,26 +1272,11 @@ class VertexEditBar(QWidget):
         self._stage = stage
         self._snap_group.setVisible(stage < 1)
         self._snap_menu_btn.setVisible(stage >= 1)
-        H = self.control_height
-        for b in (self.btn_select, self.btn_add):
-            if stage >= 2:
-                b.setToolButtonStyle(Qt.ToolButtonIconOnly)
-                b.setFixedWidth(H)
-            else:
-                b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
-                b.setMinimumWidth(0)
-                b.setMaximumWidth(16777215)
-            # An icon-only segment drops its side padding, which would otherwise
-            # squeeze the icon inside the square (re-polished to take the rule).
-            b.setProperty("square", stage >= 2)
-            b.style().unpolish(b)
-            b.style().polish(b)
-        self.readout.setVisible(stage < 3)
+        self.readout.setVisible(stage < 2)
         self.layout().invalidate()
 
     def fold_stage(self):
-        """0: the whole row; 1: snaps in a menu; 2: mode switch as icons; 3: no
-        readout."""
+        """0: the whole row; 1: snaps in a menu; 2: no readout."""
         return self._stage
 
     def is_snap_folded(self):
@@ -1334,7 +1297,27 @@ def default_grid_step(extent):
 # The controller
 # --------------------------------------------------------------------------- #
 class VertexEditController(QObject):
-    """Vertex editing for one host dialog on one preview pane.
+    """Vertex editing for one host dialog on one preview pane: one tool, no modes.
+
+    * Press on a vertex of the selected item and drag: move it (with every vertex
+      of the other edited items at the same point; Shift: this item's alone). A
+      click on it selects it.
+    * Hover over an edge of the selected item: the edge lights and a "+" follows
+      the pointer along it, where a point would go (after snapping). Click: insert
+      a point there. Press and drag: insert one and move it with the pointer. A
+      shared edge gets the point in every item sharing it; the new vertex is
+      selected.
+    * Cmd-click (Ctrl-click elsewhere) away from the item: a new point after the
+      selected vertex — how a line is extended past its end or an outline
+      continued.
+    * A click anywhere else is the view's: on another item it selects that item;
+      a drag pans.
+    * Drawing — a new item (the host's Add button), or a piezometric line or
+      non-circular surface with no points: each click places a point at the end,
+      with a rubber band from the last point (and, for a polygon, a dashed closing
+      line back to the first); Enter, a double-click, or a click on a polygon's
+      first point finishes; Esc cancels and takes the new item (or the points
+      placed) away.
 
     ``host`` provides the pending geometry and the writes:
     ``vertex_edit_items()`` (every edited item's vertex list, live),
@@ -1342,17 +1325,20 @@ class VertexEditController(QObject):
     ``vertex_edit_selected_row()``, ``vertex_edit_select_row(row)`` and
     ``vertex_edit_apply(ops, select=None, merge=None)``, which applies a list of
     ``("move", item, row, x, y)``, ``("insert", item, at, x, y)`` and
-    ``("delete", item, row)`` in order as ONE change of the dialog's history.
+    ``("delete", item, row)`` in order as ONE change of the dialog's history; and,
+    for a host with an Add button, ``vertex_edit_remove_item()`` (Esc while drawing
+    a new item).
 
     ``closed`` makes the last-to-first edge an edge (polygons). ``order`` is the
     items' ordering rule: None, "ascending" (profile lines) or "monotone"
     (piezometric lines, the non-circular surface) — a moved or inserted point's x
     is held between its neighbors'. ``model`` is ``(points, segments)`` of the
     inputs the dialog does not edit (:func:`model_geometry`), for snapping.
-    ``history`` (an :class:`EditHistory`) gets the Undo / Redo buttons."""
+    ``history`` (an :class:`EditHistory`) gets the Undo / Redo buttons.
+    ``draw_empty`` starts drawing whenever the active item has no points."""
 
     def __init__(self, preview, host, closed=False, order=None, model=((), ()),
-                 item_label="item", history=None):
+                 item_label="item", history=None, draw_empty=False):
         super().__init__(preview)
         self.preview = preview
         self.canvas = preview.canvas
@@ -1360,16 +1346,17 @@ class VertexEditController(QObject):
         self.closed = bool(closed)
         self.order = order
         self.item_label = item_label
+        self.draw_empty = bool(draw_empty)
         pts, segs = model
         self.model_points = [p for p in (_finite_xy(*q) for q in pts or ()) if p is not None]
         self.model_segs = np.array([[a[0], a[1], b[0], b[1]] for a, b in segs or ()],
                                    dtype=float).reshape(-1, 4)
         self.history = history
-        self.mode = "select"
+        self._drawing = None        # {"item", "new", "start"} while drawing an item
         self._press = None          # viewport point of a left press the view also got
-        self._grab = None           # the vertex being dragged (see _on_press)
+        self._grab = None           # a vertex being moved or inserted (_on_press)
         self._hover_vp = None       # last pointer position over the viewport
-        self._hover_vertex = False  # pointer is over a grab-able vertex (cursor)
+        self._hover_cursor = None   # the cursor the pointer's hover asks for
         self._pending_fn = None     # the figure a dropped vertex is waiting to be in
 
         # The row takes the canvas's own Fit / zoom / Save tools into it and takes
@@ -1377,8 +1364,6 @@ class VertexEditController(QObject):
         self.bar = VertexEditBar(item_label, undo=history is not None,
                                  grid_step=default_grid_step(self._extent()),
                                  canvas=self.canvas)
-        self.bar.btn_select.clicked.connect(lambda: self.set_mode("select"))
-        self.bar.btn_add.clicked.connect(lambda: self.set_mode("add"))
         self.bar.btn_delete.clicked.connect(self.delete_selected)
         for cb in (self.bar.snap_points, self.bar.snap_lines):
             cb.toggled.connect(lambda _on: self._rehover())
@@ -1409,9 +1394,15 @@ class VertexEditController(QObject):
         self._viewport = self.canvas.view.viewport()
         self._viewport.installEventFilter(self)
         self._view.installEventFilter(self)
+        self._viewport.setToolTip(gesture_help(item_label, closed))
         self.canvas.set_cursor_hook(self._cursor)
 
     # --- public -------------------------------------------------------------
+    @property
+    def drawing(self):
+        """True while a new item is being drawn (each click places a point)."""
+        return self._drawing is not None
+
     def snap_points(self):
         return self.bar.snap_points.isChecked()
 
@@ -1424,37 +1415,84 @@ class VertexEditController(QObject):
     def grid_step(self):
         return self.bar.step()
 
-    def set_mode(self, mode):
-        """Switch between "select" and "add" (Add point)."""
-        mode = "add" if mode == "add" else "select"
+    def start_drawing(self, new=False):
+        """Draw the active item: each click places a point at its end. ``new`` for
+        an item the host has just added, which Esc takes away again."""
+        items, cur = self._items()
+        if not (0 <= cur < len(items)):
+            return
         if self._grab is not None:
             self.cancel_drag()
-        self.mode = mode
-        (self.bar.btn_add if mode == "add" else self.bar.btn_select).setChecked(True)
+        self._drawing = {"item": cur, "new": bool(new), "start": len(items[cur])}
+        self.preview.set_caption_override(
+            "Click to place points — Enter or double-click to finish, Esc to cancel")
+        self._rehover()
+        self.canvas.refresh_cursor()
+
+    def finish_drawing(self):
+        """Keep what has been drawn and go back to the one tool."""
+        if self._drawing is None:
+            return
+        self._drawing = None
+        self.preview.set_caption_override(None)
+        self.overlay.set_marks()
+        self._rehover()
+        self.canvas.refresh_cursor()
+
+    def cancel_drawing(self):
+        """Esc while drawing: a new item is taken away again, and on an item that
+        was already there (an empty line) the points placed are; one change, which
+        Undo puts back."""
+        d = self._drawing
+        if d is None:
+            return
+        self._drawing = None
+        self.preview.set_caption_override(None)
+        self.overlay.set_marks()
+        items, cur = self._items()
+        if d["new"] and cur == d["item"] and hasattr(self.host, "vertex_edit_remove_item"):
+            self.host.vertex_edit_remove_item()
+        elif cur == d["item"] and 0 <= cur < len(items):
+            placed = list(range(d["start"], len(items[cur])))
+            if placed:
+                self.host.vertex_edit_apply(
+                    [("delete", cur, r) for r in reversed(placed)],
+                    select=d["start"] - 1 if d["start"] else None)
+        self.refresh_selection()
         self._rehover()
         self.canvas.refresh_cursor()
 
     def item_changed(self):
         """The host selected another item (or none), or its geometry was replaced
-        (an undo): drop any drag and hover marks, which belong to what was there."""
+        (an undo): drop any drag and hover marks, which belong to what was there.
+        Drawing ends when the item drawn is no longer the active one; with
+        ``draw_empty``, an active item with no points starts it."""
         self._grab = None
         self._pending_fn = None
-        self._hover_vertex = False
         self.overlay.set_marks()
+        items, cur = self._items()
+        if self._drawing is not None and self._drawing["item"] != cur:
+            self._drawing = None
+            self.preview.set_caption_override(None)
+        if (self._drawing is None and self.draw_empty and 0 <= cur < len(items)
+                and not items[cur]):
+            self.start_drawing(new=False)
         self.refresh_selection()
         self._rehover()
 
     def refresh_selection(self, *_):
         """Put the selection marker on the selected vertex (or the vertex being
-        dragged, which is the selected one), or take it away when none is. Called
-        whenever the selection or the geometry under it may have changed."""
+        dragged or inserted, which is the selected one), or take it away when none
+        is. Called whenever the selection or the geometry under it may have
+        changed."""
         try:
             items, cur = self._items()
             row = self.host.vertex_edit_selected_row()
         except RuntimeError:
             return
         xy = None
-        if self._grab is not None and self._grab.get("place") is not None:
+        if (self._grab is not None and self._grab.get("place") is not None
+                and self._grab.get("dragging")):
             xy = self._grab["place"]
         elif 0 <= cur < len(items) and row is not None and 0 <= row < len(items[cur]):
             p = items[cur][row]
@@ -1479,7 +1517,8 @@ class VertexEditController(QObject):
         self._rehover()
 
     def cancel_drag(self):
-        """Esc during a drag: the vertex goes back where it was, nothing written."""
+        """Esc during a drag: the vertex goes back where it was (an inserted one
+        is not inserted), nothing written."""
         self._grab = None
         self.overlay.set_marks()
         self.refresh_selection()
@@ -1682,7 +1721,7 @@ class VertexEditController(QObject):
                                 and math.hypot(c[0] - a[0], c[1] - a[1]) > 0 \
                                 and math.hypot(c[0] - b[0], c[1] - b[1]) > 0:
                             return c, "line"
-                return _on_segment(foot, a, b, round_step(px)), "line"
+                return _on_segment(foot, a, b, round_step(px)), "edge"
             if self.snap_lines():
                 p = self._line_snap(self._segment_array(items, moving), raw[0], raw[1],
                                     tol, round_step(px))
@@ -1713,54 +1752,76 @@ class VertexEditController(QObject):
             return None
         return _nearest(items[cur], raw[0], raw[1], TOL_PX * px)
 
-    def _add_plan(self, vp, mods):
-        """What an Add point click at ``vp`` would do: ("select", row, (x, y)) on a
-        vertex of the selected item; ("insert", ops, at, (x, y), snap) otherwise; or
-        None when there is no selected item or no plot."""
+    def _edge_plan(self, vp, mods):
+        """The "+" on an edge of the selected item under ``vp``: {"a", "b", "at",
+        "where", "snap", "ops", "bounds"} for a point inserted where the pointer is
+        on that edge (after snapping), or None when no edge is in reach."""
+        items, cur = self._items()
+        if not (0 <= cur < len(items)) or len(items[cur]) < 2:
+            return None
+        raw, px = self._data(vp), self._pixel(vp)
+        if raw is None or px is None:
+            return None
+        coords = items[cur]
+        seg, seg_d = None, TOL_PX * px
+        for s, a, b in _segments(coords, self.closed):
+            _foot, d = _project(raw[0], raw[1], a, b)
+            if d <= seg_d:
+                seg, seg_d = (s, a, b), d
+        if seg is None:
+            return None
+        s, a, b = seg
+        n = len(coords)
+        bounds = _x_bounds(coords, s, (s + 1) % n, _direction(coords, self.order))
+        where, snap = self._place(raw, mods, px, items, edge=(a, b), bounds=bounds)
+        return {"a": a, "b": b, "at": s + 1, "where": where, "snap": snap,
+                "bounds": bounds, "ops": self._insert_ops(items, cur, s + 1, a, b, where)}
+
+    def _insert_ops(self, items, cur, at, a, b, where):
+        """The insert of ``where`` at row ``at`` of the selected item, and into the
+        same edge of every other edited item that shares edge a-b, so a boundary two
+        zones share stays shared."""
+        return ([("insert", cur, at, where[0], where[1])]
+                + self._shared_edge_inserts(items, cur, a, b, where))
+
+    def _end_plan(self, vp, mods, append=False):
+        """A point placed after the selected vertex (``append``: after the last, as
+        while drawing) at ``vp``: {"at", "where", "snap", "prev", "next", "ops"}, or
+        None with no active item or no plot."""
         items, cur = self._items()
         if not (0 <= cur < len(items)):
             return None
         raw, px = self._data(vp), self._pixel(vp)
         if raw is None or px is None:
             return None
-        tol = TOL_PX * px
         coords = items[cur]
-        k = _nearest(coords, raw[0], raw[1], tol)
-        if k is not None:
-            return ("select", k, coords[k])
-        seg, seg_d = None, tol
-        for s, a, b in _segments(coords, self.closed):
-            _foot, d = _project(raw[0], raw[1], a, b)
-            if d <= seg_d:
-                seg, seg_d = (s, a, b), d
         n = len(coords)
-        sign = _direction(coords, self.order)
-        if seg is not None:
-            s, a, b = seg
-            at = s + 1
-            where, snap = self._place(raw, mods, px, items, edge=(a, b),
-                                      bounds=_x_bounds(coords, s, (s + 1) % n, sign))
-            ops = [("insert", cur, at, where[0], where[1])]
-            # The same edge of every other edited item that shares it gets the
-            # same point, so a boundary two zones share stays shared.
-            ops += self._shared_edge_inserts(items, cur, a, b, where)
-            info = {"edge": (a, b)}
-        else:
-            r = self.host.vertex_edit_selected_row()
-            at = r + 1 if r is not None and 0 <= r < n else n
-            # Past the last point the bounds are one-sided: a line with an ordering
-            # rule keeps its direction, so a new end is held beyond the old one.
-            bounds = _x_bounds(coords, at - 1, at, sign)
-            where, snap = self._place(raw, mods, px, items, bounds=bounds)
-            ops = [("insert", cur, at, where[0], where[1])]
-            # The outline the click would make: from the point before to the new
-            # one, and on to the point after (round the ring for a polygon, from
-            # its second point on). Appending at the end is tracing.
-            prev = coords[at - 1] if at >= 1 else None
-            nxt = (coords[at] if at < n
-                   else coords[0] if self.closed and n >= 2 else None)
-            info = {"prev": prev, "next": nxt, "tracing": at == n}
-        return ("insert", ops, at, where, snap, info)
+        r = self.host.vertex_edit_selected_row()
+        at = n if append or r is None or not (0 <= r < n) else r + 1
+        # Past the last point the bounds are one-sided: a line with an ordering
+        # rule keeps its direction, so a new end is held beyond the old one.
+        bounds = _x_bounds(coords, at - 1, at, _direction(coords, self.order))
+        where, snap = self._place(raw, mods, px, items, bounds=bounds)
+        prev = coords[at - 1] if at >= 1 else None
+        nxt = (coords[at] if at < n
+               else coords[0] if self.closed and n >= 2 else None)
+        return {"at": at, "where": where, "snap": snap, "prev": prev, "next": nxt,
+                "ops": [("insert", cur, at, where[0], where[1])]}
+
+    def _closes_drawing(self, vp):
+        """True when ``vp`` is on the first point of a polygon being drawn that
+        has three or more: a click there finishes it (the ring closes by itself, so
+        the first point is not placed again)."""
+        if self._drawing is None or not self.closed:
+            return False
+        items, cur = self._items()
+        if not (0 <= cur < len(items)) or len(items[cur]) < 3:
+            return False
+        raw, px = self._data(vp), self._pixel(vp)
+        if raw is None or px is None:
+            return False
+        p = items[cur][0]
+        return math.hypot(p[0] - raw[0], p[1] - raw[1]) <= TOL_PX * px
 
     def _shared_edge_inserts(self, items, cur, a, b, where):
         tol = self._same_tol()
@@ -1800,8 +1861,8 @@ class VertexEditController(QObject):
         return self.overlay.drag_marks()
 
     def _rehover(self):
-        """Redraw the hover marks for where the pointer last was (after a mode,
-        snap or Option change, which the pointer has not moved to report)."""
+        """Redraw the hover marks for where the pointer last was (after a snap,
+        drawing or modifier change, which the pointer has not moved to report)."""
         if self._grab is not None:
             return
         if self._hover_vp is None:
@@ -1814,70 +1875,83 @@ class VertexEditController(QObject):
     def _hover(self, vp, mods):
         self._hover_vp = vp
         keep = self._kept()
-        was = self._hover_vertex
-        self._hover_vertex = False
+        was = self._hover_cursor
+        self._hover_cursor = None
+        px = self._pixel(vp)
         if self.canvas.zoom_box_active() or not self._on_axes(vp):
             self.overlay.set_marks(**keep)
             self._show(None)
-        elif self.mode == "add":
-            plan = self._add_plan(vp, mods)
-            px = self._pixel(vp)
-            if plan is None:
-                self.overlay.set_marks(**keep)
-                # Nothing to add to: say what to do rather than show coordinates
-                # a click would not use.
-                self.bar.set_readout(message=f"Select a {self.item_label.lower()} "
-                                             f"first")
-            elif plan[0] == "select":
-                self.overlay.set_marks(ring=plan[2], **keep)
-                self._show(plan[2], exact=True)
+        elif self._drawing is not None:
+            if self._closes_drawing(vp):
+                items, cur = self._items()
+                self.overlay.set_marks(ring=items[cur][0], **keep)
+                self._show(items[cur][0], exact=True)
             else:
-                _kind, _ops, _at, where, snap, info = plan
-                rubber = []
-                if "edge" not in info:
-                    if info["prev"] is not None:
-                        # Solid from the last point while tracing; dashed where
-                        # the click would go between two existing points.
-                        rubber.append(([info["prev"], where], not info["tracing"]))
-                    if info["next"] is not None:
-                        rubber.append(([where, info["next"]], True))
-                self.overlay.set_marks(snap=(snap or "free", where),
-                                       edge=info.get("edge"), rubber=rubber, **keep)
-                self._show(where, round_step(px), exact=snap is not None)
+                plan = self._end_plan(vp, mods, append=True)
+                self._show_end_plan(plan, px, keep, tracing=True)
         else:
             row = self._own_vertex(vp)
+            edge = self._edge_plan(vp, mods) if row is None else None
             if row is not None:
                 items, cur = self._items()
                 xy = items[cur][row]
                 self.overlay.set_marks(ring=xy, **keep)
                 self._show(xy, exact=True)
-                self._hover_vertex = True
+                self._hover_cursor = Qt.SizeAllCursor
+            elif edge is not None:
+                # The edge lit, and the "+" where a click would put the point.
+                self.overlay.set_marks(edge=(edge["a"], edge["b"]),
+                                       plus=(edge["where"], edge["snap"]), **keep)
+                self._show(edge["where"], round_step(px), exact=True)
+                self._hover_cursor = Qt.CrossCursor
+            elif mods & Qt.ControlModifier:
+                plan = self._end_plan(vp, mods)
+                self._show_end_plan(plan, px, keep, tracing=False)
+                if plan is not None:
+                    self._hover_cursor = Qt.CrossCursor
             else:
                 self.overlay.set_marks(**keep)
-                raw, px = self._data(vp), self._pixel(vp)
+                raw = self._data(vp)
                 step = round_step(px)
                 self._show(None if raw is None else
                            (round_to(raw[0], step), round_to(raw[1], step)), step)
-        if was != self._hover_vertex:
+        if was != self._hover_cursor:
             self.canvas.refresh_cursor()
+
+    def _show_end_plan(self, plan, px, keep, tracing):
+        """The rubber band for a point placed at an end or after the selected
+        vertex: solid from the last point while drawing, dashed where the point
+        would go between two others; a dashed closing line back to the first point
+        for a polygon."""
+        if plan is None:
+            self.overlay.set_marks(**keep)
+            self._show(None)
+            return
+        where = plan["where"]
+        rubber = []
+        if plan["prev"] is not None:
+            rubber.append(([plan["prev"], where], not tracing))
+        if plan["next"] is not None:
+            rubber.append(([where, plan["next"]], True))
+        self.overlay.set_marks(snap=(plan["snap"] or "free", where), rubber=rubber,
+                               **keep)
+        self._show(where, round_step(px), exact=plan["snap"] is not None)
 
     def _leave(self):
         self._hover_vp = None
         if self._grab is None:
             self.overlay.set_marks(**self._kept())
             self._show(None)
-        if self._hover_vertex:
-            self._hover_vertex = False
+        if self._hover_cursor is not None:
+            self._hover_cursor = None
             self.canvas.refresh_cursor()
 
     def _cursor(self):
         if self._grab is not None and self._grab["dragging"]:
             return Qt.SizeAllCursor
-        if self.mode == "add":
+        if self._drawing is not None:
             return Qt.CrossCursor
-        if self._hover_vertex:
-            return Qt.SizeAllCursor
-        return None
+        return self._hover_cursor
 
     # --- drag ----------------------------------------------------------------
     def _drag_place(self, vp, mods):
@@ -1931,6 +2005,8 @@ class VertexEditController(QObject):
         return False
 
     def _update_drag(self, vp, mods):
+        if self._grab.get("insert") is not None:
+            return self._update_insert_drag(vp, mods)
         where, snap, members, items = self._drag_place(vp, mods)
         if where is None:
             return
@@ -1942,9 +2018,42 @@ class VertexEditController(QObject):
         self.refresh_selection()
         self._show(where, self._grab.get("step"), exact=snap is not None)
 
+    def _update_insert_drag(self, vp, mods):
+        """A point pulled off an edge with the press that inserted it: it follows
+        the pointer (snapping as a drag does), drawn with the two segments it makes
+        of the edge, before anything is written."""
+        plan = self._grab["insert"]
+        items, cur = self._items()
+        raw, px = self._data(vp), self._pixel(vp)
+        if raw is None or px is None or not (0 <= cur < len(items)):
+            return
+        where, snap = self._place(raw, mods, px, items, bounds=plan["bounds"])
+        self._grab["place"] = where
+        a, b = plan["a"], plan["b"]
+        bad = False
+        if self.closed:
+            coords = list(items[cur])
+            coords.insert(plan["at"], where)
+            bad = ring_crossing(coords) is not None
+        self.overlay.set_marks(snap=(snap, where) if snap else None, dot=where,
+                               lines=[[a, where, b]], bad=bad)
+        self.refresh_selection()
+        self._show(where, round_step(px), exact=snap is not None)
+
     def _commit_drag(self):
         grab, self._grab = self._grab, None
         where = grab.get("place")
+        if grab.get("insert") is not None:
+            # One change: the point inserted at the press and moved to the drop.
+            plan = grab["insert"]
+            items, cur = self._items()
+            self._pending_fn = self.canvas._draw_fn
+            self.host.vertex_edit_apply(
+                self._insert_ops(items, cur, plan["at"], plan["a"], plan["b"], where),
+                select=plan["at"])
+            self.overlay.set_marks(**self.overlay.drag_marks())
+            self.refresh_selection()
+            return
         if where is None or tuple(where) == tuple(grab["origin"]):
             self.overlay.set_marks()
             self.refresh_selection()
@@ -1959,17 +2068,21 @@ class VertexEditController(QObject):
         self.overlay.set_marks(**self.overlay.drag_marks())
         self.refresh_selection()
 
-    # --- add -----------------------------------------------------------------
-    def _add_click(self, vp, mods):
-        plan = self._add_plan(vp, mods)
-        if plan is None:
+    # --- placing points --------------------------------------------------------
+    def _apply_plan(self, plan):
+        if plan is not None:
+            self.host.vertex_edit_apply(plan["ops"], select=plan["at"])
+            self.refresh_selection()
+
+    def _draw_click(self, vp, mods):
+        """A click while drawing: the next point at the end, or, on the first
+        point of a polygon with three or more, the drawing finished."""
+        if self._closes_drawing(vp):
+            self.finish_drawing()
             return
-        if plan[0] == "select":
-            self.host.vertex_edit_select_row(plan[1])
-        else:
-            _kind, ops, at, _where, _snap, _info = plan
-            self.host.vertex_edit_apply(ops, select=at)
-        self.refresh_selection()
+        if self._own_vertex(vp) is not None:
+            return                       # never the same point twice in a row
+        self._apply_plan(self._end_plan(vp, mods, append=True))
         self._hover(vp, mods)
 
     # --- grid ----------------------------------------------------------------
@@ -2000,7 +2113,9 @@ class VertexEditController(QObject):
             self._pending_fn = None
             if self._grab is None:
                 marks = self.overlay.marks()
-                self.overlay.set_marks(ring=marks["ring"], snap=marks["snap"])
+                self.overlay.set_marks(ring=marks["ring"], snap=marks["snap"],
+                                       edge=marks["edge"], plus=marks["plus"],
+                                       rubber=marks["rubber"])
 
     def eventFilter(self, obj, event):
         try:
@@ -2019,8 +2134,9 @@ class VertexEditController(QObject):
             if t == QEvent.MouseButtonRelease and event.button() == Qt.LeftButton:
                 return self._on_release(event)
             if t == QEvent.MouseButtonDblClick and event.button() == Qt.LeftButton:
-                if self.mode == "add" and not self.canvas.zoom_box_active():
-                    self.set_mode("select")
+                if self._drawing is not None and not self.canvas.zoom_box_active():
+                    # Its first click has placed the last point; the second ends.
+                    self.finish_drawing()
                     return True
                 return False
             if t == QEvent.Leave:
@@ -2029,7 +2145,8 @@ class VertexEditController(QObject):
         if obj is view or obj is vp_widget:
             if t == QEvent.KeyPress:
                 return self._on_key(event)
-            if t == QEvent.KeyRelease and event.key() in (Qt.Key_Alt, Qt.Key_Shift):
+            if t == QEvent.KeyRelease and event.key() in (
+                    Qt.Key_Alt, Qt.Key_Shift, Qt.Key_Control, Qt.Key_Meta):
                 self._rehover()
         return False
 
@@ -2037,19 +2154,30 @@ class VertexEditController(QObject):
         if self.canvas.zoom_box_active():
             return False
         vp = event.position().toPoint()
+        mods = event.modifiers()
         self.canvas.view.setFocus(Qt.MouseFocusReason)
-        if self.mode == "select":
-            row = self._own_vertex(vp)
-            if row is not None:
-                items, cur = self._items()
-                # Selecting the row at once is the click's existing meaning, and it
-                # names the vertex the drag is moving.
-                self.host.vertex_edit_select_row(row)
-                self._grab = {"row": row, "press": vp, "origin": items[cur][row],
-                              "dragging": False, "place": None, "members": []}
-                self.refresh_selection()
-                # Kept from the view: a press it saw would start a pan.
-                return True
+        if self._drawing is not None:
+            # A click places a point (on release); a drag still pans.
+            self._press = vp
+            return False
+        row = self._own_vertex(vp)
+        if row is not None:
+            items, cur = self._items()
+            # Selecting the row at once is the click's existing meaning, and it
+            # names the vertex the drag is moving.
+            self.host.vertex_edit_select_row(row)
+            self._grab = {"row": row, "press": vp, "origin": items[cur][row],
+                          "dragging": False, "place": None, "members": []}
+            self.refresh_selection()
+            return True                  # kept from the view: it would start a pan
+        edge = None if mods & Qt.ControlModifier else self._edge_plan(vp, mods)
+        if edge is not None:
+            self._grab = {"insert": edge, "press": vp, "dragging": False,
+                          "place": edge["where"]}
+            return True
+        if mods & Qt.ControlModifier and self._end_plan(vp, mods) is not None:
+            self._grab = {"extend": True, "press": vp, "dragging": False}
+            return True
         self._press = vp
         return False
 
@@ -2057,6 +2185,8 @@ class VertexEditController(QObject):
         vp = event.position().toPoint()
         mods = event.modifiers()
         if self._grab is not None:
+            if self._grab.get("extend"):
+                return True
             if not self._grab["dragging"]:
                 if (vp - self._grab["press"]).manhattanLength() <= DRAG_PX:
                     return True
@@ -2072,19 +2202,29 @@ class VertexEditController(QObject):
         vp = event.position().toPoint()
         mods = event.modifiers()
         if self._grab is not None:
-            if self._grab["dragging"]:
+            grab = self._grab
+            if grab.get("extend"):
+                self._grab = None
+                self._apply_plan(self._end_plan(vp, mods))
+            elif grab["dragging"]:
                 self._update_drag(vp, mods)
                 self._commit_drag()
+            elif grab.get("insert") is not None:
+                # A click on the "+": the point goes where the "+" showed.
+                self._grab = None
+                plan = grab["insert"]
+                self.host.vertex_edit_apply(plan["ops"], select=plan["at"])
+                self.refresh_selection()
             else:
                 self._grab = None
             self.canvas.refresh_cursor()
             self._hover(vp, mods)
             return True
         press, self._press = self._press, None
-        if (self.mode == "add" and press is not None
+        if (self._drawing is not None and press is not None
                 and not self.canvas.zoom_box_active()
                 and (vp - press).manhattanLength() <= DRAG_PX):
-            self._add_click(vp, mods)
+            self._draw_click(vp, mods)
         # The view's pan puts its open hand back on release; this tool's cursor is
         # re-asserted after it.
         QTimer.singleShot(0, self.canvas.refresh_cursor)
@@ -2096,10 +2236,18 @@ class VertexEditController(QObject):
     def _on_key(self, event):
         key = event.key()
         mods = event.modifiers()
-        if self._grab is not None and key == Qt.Key_Escape:
+        if key == Qt.Key_Escape and self._grab is not None:
             # Kept from the dialog too, which would take Esc as Cancel with the
             # mouse button still down on the vertex.
             self.cancel_drag()
+            return True
+        if self._drawing is not None and key == Qt.Key_Escape:
+            # Kept from the dialog, which would take Esc as Cancel.
+            self.cancel_drawing()
+            return True
+        if self._drawing is not None and key in (Qt.Key_Return, Qt.Key_Enter):
+            # Kept from the dialog, which would take Enter as OK.
+            self.finish_drawing()
             return True
         if (key in (Qt.Key_Delete, Qt.Key_Backspace)
                 and mods in (Qt.NoModifier, Qt.KeypadModifier)):
@@ -2110,13 +2258,22 @@ class VertexEditController(QObject):
             # Consumed only when there is a vertex to move: otherwise the arrows
             # scroll the view, as they always have.
             return self.nudge(dx, dy, fast=bool(mods & Qt.ShiftModifier))
-        if self.mode == "add" and key in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Escape):
-            # Kept from the dialog, which would take Enter as OK and Esc as Cancel
-            # and close with the outline half traced.
-            self.set_mode("select")
-            return True
-        if key in (Qt.Key_Alt, Qt.Key_Shift):
+        if key in (Qt.Key_Alt, Qt.Key_Shift, Qt.Key_Control, Qt.Key_Meta):
             from PySide6.QtGui import QGuiApplication
             if self._hover_vp is not None and self._grab is None:
                 self._hover(self._hover_vp, QGuiApplication.keyboardModifiers() | mods)
         return False
+
+
+def gesture_help(item_label, closed):
+    """How the one tool is used, in a sentence per gesture: the preview's tooltip."""
+    noun = item_label.lower()
+    ext = "Cmd-click" if sys.platform == "darwin" else "Ctrl-click"
+    shape = "outline" if closed else noun
+    return (f"Click a {noun} to select it.\n"
+            f"Drag a point of the selected {noun} to move it (Shift: this {noun}'s "
+            f"point alone).\n"
+            f"Click the + on an edge to add a point there, or drag it to add one and "
+            f"move it.\n"
+            f"{ext} to add a point after the selected one (extend the {shape}).\n"
+            f"Delete or Backspace removes the selected point.")

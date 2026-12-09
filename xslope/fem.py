@@ -2455,6 +2455,7 @@ def pore_pressure_by_material(fem_data):
         src = str(pp_by_elem[elem_idx[0]])
         u = np.zeros(len(nodes))
         u_signed = None
+        u_phreatic = None
         if src == "piezo":
             coords = fem_data.get("piezo_line_coords") or []
             if len(coords) < 2:
@@ -2473,13 +2474,19 @@ def pore_pressure_by_material(fem_data):
             if u_seep is None:
                 u_seep = fem_data.get("u", np.zeros(len(nodes)))
             u = np.maximum(0.0, np.asarray(u_seep, dtype=float))
+            # The seepage solution's own signed pressures (negative above the
+            # phreatic surface), where the model carries them: their zero line IS
+            # the phreatic surface.
+            if fem_data.get("u_signed") is not None:
+                u_phreatic = np.asarray(fem_data["u_signed"], dtype=float)
         elif src == "ru":
             sv = fem_data.get("sigma_v")
             ru_by_mat = fem_data.get("ru_by_mat")
             if sv is not None and ru_by_mat is not None:
                 u = np.maximum(0.0, float(ru_by_mat[mat_id - 1]) * np.asarray(sv, dtype=float))
         out.append({"material": int(mat_id), "source": src, "elements": elem_idx,
-                    "u": u, "u_interp": u if u_signed is None else u_signed})
+                    "u": u, "u_interp": u if u_signed is None else u_signed,
+                    "u_phreatic": u_phreatic})
     return out
 
 

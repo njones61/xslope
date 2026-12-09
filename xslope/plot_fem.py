@@ -3707,7 +3707,8 @@ def _material_edges(fem_data):
 
 
 def plot_pore_pressure(ax, fem_data, show_mesh=False, show_piezo=True, levels=20,
-                       colormap="Blues", draw_cbar=True, vmax=None, zero_color="white"):
+                       colormap="Blues", draw_cbar=True, vmax=None, zero_color="white",
+                       clip_at_phreatic=False):
     """Filled contours of the pore pressure the solver gives each element.
 
     The field comes from :func:`xslope.fem.pore_pressure_by_material` and is
@@ -3754,7 +3755,14 @@ def plot_pore_pressure(ax, fem_data, show_mesh=False, show_piezo=True, levels=20
                 for sub in _SUBTRIANGLES.get(t, _SUBTRIANGLES[3]):
                     tris.append([en[k] for k in sub])
             triang = mtri.Triangulation(nodes[:, 0], nodes[:, 1], np.asarray(tris, dtype=int))
-            cs = ax.tricontourf(triang, p["u_interp"], levels=lv, cmap=cmap, extend=extend)
+            field = p["u_interp"]
+            if clip_at_phreatic and p.get("u_phreatic") is not None:
+                field = p["u_phreatic"]
+            cs = ax.tricontourf(triang, field, levels=lv, cmap=cmap, extend=extend)
+            if clip_at_phreatic and p.get("u_phreatic") is not None:
+                ph = ax.tricontour(triang, field, levels=[0.0], colors="black",
+                                   linewidths=2.0, zorder=4)
+                ph.set_gid("PHREATIC")
             cs.set_gid("PORE_PRESSURE_CONTOURS")
             mappable = cs
     else:

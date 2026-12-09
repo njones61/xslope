@@ -69,7 +69,7 @@ Full bibliographic details for the author-year citations on this page are on the
 | [2.33](#gs-2-33) | 🟢 | Priest – Rigid Blocks | M-P 1.049 vs SLOPE/W 1.049 (0.0%) · Janbu 1.049 vs Priest's hand calculation 1.049 (0.0%) | |
 | [2.34](#gs-2-34) | 🟢 | Yamagami – Stabilizing Piles | Unreinforced Bishop 1.101 vs SLOPE/W 1.102 (−0.1%) · with piles 1.186 vs Yamagami 1.20 (−1.2%) | pile-force conventions differ program to program |
 | [2.35](#gs-2-35) | 🟢 | Pockoski & Duncan – Tie-Back Wall | Bishop 1.142 vs Slide 1.147 (−0.4%) · Spencer 1.140 vs Slide 1.145 (−0.4%) · Spencer 1.140 vs SLOPE/W 1.135 (+0.4%) | *covered* — [Slide2 VP58](rocscience.md#vp58); SLOPE/W's own file solves Spencer only, so the SLOPE/W Bishop value is the one Pockoski & Duncan report |
-| [2.36](#gs-2-36) | 🟢 | Pockoski & Duncan – Reinforcement | Janbu 0.579 vs SLOPE/W's own Janbu 0.575 (+0.7%) · Corps / Lowe 0.577 vs SLOPE/W's Lowe 0.587 (−1.7%) | *covered* — [Slide2 VP59](rocscience.md#vp59); under-designed, so every published factor of safety is below 1 |
+| [2.36](#gs-2-36) | 🟢 | Pockoski & Duncan – Reinforcement | Lowe-Karafiath 0.596 vs Slide 0.588 (+1.4%) | *covered* — [Slide2 VP59](rocscience.md#vp59); under-designed, so every published factor of safety is below 1; SLOPE/W's own values are not paired (see the section) |
 | [2.37](#gs-2-37) | 🟢 | Pockoski & Duncan – Soil Nails | Spencer 1.010 vs SLOPE/W's own 1.000 (+1.0%) · vs Slide 1.009 (+0.1%) | *covered* — [Slide2 VP60](rocscience.md#vp60) |
 | [2.38](#gs-2-38) | 🟢 | Loukidis – Seismic Coefficient | Spencer 1.001 in both cases vs SLOPE/W 1.00 (+0.1%) | |
 | [2.39](#gs-2-39) | 🟢 | Loukidis – Seismic Coefficient #2 | Spencer FS 1.001 at the paper's k꜀ = 0.155 vs Loukidis 1.000 (+0.1%) | *covered* — [Slide2 VP63](rocscience.md#vp63); the `critical_kc` analysis also solves k꜀ directly, landing inside the paper's rigorous bounds |
@@ -693,19 +693,23 @@ published factor of safety is below 1.
 
 ![vp059: inputs and representative solution](images/vp059.png)
 
-| Method | XSLOPE | SLOPE/W (own solve) | Slide | P&D's SLOPE/W | Note |
+| Method | XSLOPE | SLOPE/W (own circular search) | Slide | P&D's SLOPE/W | Note |
 |---|---|---|---|---|---|
-| Janbu simplified | 0.579 | 0.575 (+0.7%) | 0.583 (−0.7%) | 0.61 (−5.1%) | published Bishop values alone span 0.56–0.74 |
-| Corps / Lowe-Karafiath | 0.577 | 0.587 (Lowe, −1.7%) | 0.588 (−1.9%) | — | — |
-| Spencer, SLOPE/W's own circular search | — | 0.564 | — | — | a different (circular) surface — not comparable to the prescribed one |
-| Bishop, SLOPE/W's own circular search | — | 0.531 | — | — | as above |
+| Lowe-Karafiath | 0.596 | 0.587 | 0.588 (+1.4%) | — | — |
+| Janbu (corrected) | 0.579 | 0.575 (simplified) | 0.583 (simplified) | 0.61 (simplified) | cross-method; published Bishop values alone span 0.56–0.74 |
+| Corps of Engineers | 0.577 | — | — | — | no source publishes it |
+| Spencer | — | 0.564 | — | — | no solution on the prescribed surface |
+| Bishop | — | 0.531 | — | — | applies only to circles, and the prescribed surface is not one |
 
-XSLOPE's force-family value matches SLOPE/W's own current solve more closely than the
+XSLOPE's Lowe-Karafiath value matches Slide's, on the same surface, more closely than the
 historical inter-program spread this problem was built to expose. Spencer has no solution
 on the prescribed non-circular surface in XSLOPE — its force and moment residuals stay
 bounded away from zero over the whole admissible range of F and θ — so the
-force-equilibrium methods carry the comparison,
-where SLOPE/W's own search rides a circular critical surface instead. The P&D (2000)
+force-equilibrium methods carry the comparison. SLOPE/W's own values are not paired with
+XSLOPE's: they come from its own search on circular surfaces, and SLOPE/W spreads the
+anchor's force equally over the slices between the wall and the slip surface, where XSLOPE
+applies it where the anchor crosses the slip surface. XSLOPE reports Janbu's
+corrected factor of safety; the other programs publish the simplified one. The P&D (2000)
 report supplies the sand strengths, drawn-down water table and anchor layout.
 
 **Sources:** GeoStudio SLOPE/W Verification Manual §2.36; Pockoski & Duncan (2000).

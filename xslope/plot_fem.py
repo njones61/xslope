@@ -179,6 +179,14 @@ def _fs_title(base, F, fs=None, at_failure=False, lower=False, undecided=False):
 #: strain".
 SHEAR_STRAIN_LABEL = "Viscoplastic shear strain"
 
+#: The pore-pressure view's name -- its colorbar, the FEM results view's plot list
+#: and the report's caption (xslope.report.FEM_PANELS) all say it.
+PORE_PRESSURE_LABEL = "Pore pressure"
+
+#: The pore-pressure view's default ramp (Norm 978a): every band its own hue, and
+#: its blue low end stands apart from the white of dry ground.
+PORE_PRESSURE_CMAP = "BGYR"
+
 #: What the same panel is called on a model that has no viscoplastic strain to
 #: draw — see :func:`_joint_slip_panel`.
 JOINT_SLIP_PANEL_LABEL = "Joint slip"
@@ -956,6 +964,9 @@ def plot_fem_results(fem_data, solution, plot_type=['deformation', 'shear_strain
             'ssrm_curve' - the maximum displacement of every strength reduction
                 trial against its F, drawn from ``ssrm_record`` on its own axes
                 (no section, no colorbar); see :func:`plot_ssrm_curve`
+            'pore_pressure' - the pore pressure each element is given (an input:
+                the same at every F), contoured one material at a time with
+                dry ground white and the water table drawn over it
         ssrm_record: The strength reduction run the 'ssrm_curve' panel is drawn
             from — :func:`xslope.fem.solve_ssrm`'s result, or the meta sidecar
             a saved run was written with (:func:`xslope.fem.import_fem_meta`).
@@ -1000,8 +1011,9 @@ def plot_fem_results(fem_data, solution, plot_type=['deformation', 'shear_strain
             convention (black arrows, no field colorbar) unchanged.
         vector_cmap: Colormap for displace_vector's color_by_magnitude (default
             'viridis').
-        cmap: Color ramp for the shear-strain contours (matplotlib colormap name).
-            None keeps the default ('coolwarm').
+        cmap: Color ramp for the shear-strain or pore-pressure contours
+            (matplotlib colormap name). None keeps each panel's default
+            ('coolwarm' for shear strain, 'BGYR' for pore pressure).
         cbar_shrink: Colorbar length as a fraction of the axes height (0–1).
             None keeps the automatic size (depends on the number of panels).
         save_png: Save figure to PNG file
@@ -1127,7 +1139,7 @@ def plot_fem_results(fem_data, solution, plot_type=['deformation', 'shear_strain
     else:
         plot_types = [pt.strip().lower() for pt in plot_type]
     valid_types = ['displace_mag', 'displace_vector', 'deformation', 'stress', 'strain', 'shear_strain', 'yield',
-                   'ssrm_curve']
+                   'ssrm_curve', 'pore_pressure']
     
     # Validate plot types
     for pt in plot_types:
@@ -1340,6 +1352,15 @@ def plot_fem_results(fem_data, solution, plot_type=['deformation', 'shear_strain
         elif pt == 'yield':
             plot_yield_function_contours(ax, fem_data, contour_field, mesh_on_fields, show_reinforcement,
                                         cbar_shrink=cb_shrink, cbar_labelpad=cbar_labelpad, label_elements=label_elements)
+        elif pt == 'pore_pressure':
+            # An input, not a result: the same at every F and in every field state.
+            mappable = plot_pore_pressure(ax, fem_data, show_mesh=mesh_on_fields,
+                                          colormap=cmap or PORE_PRESSURE_CMAP,
+                                          draw_cbar=not defer_panel_cbar)
+            if defer_panel_cbar:
+                single_mappable = mappable
+                single_cbar_label = _fem_cbar_label(fem_data, PORE_PRESSURE_LABEL, "stress")
+            ax.set_title(PORE_PRESSURE_LABEL)
 
         # Set consistent axis limits for all plots (including single plots)
         ax.set_xlim(x_min - x_margin, x_max + x_margin)
@@ -3676,6 +3697,132 @@ def plot_ssrm_curve(ax, record, fs=None, final_interval=None, fem_data=None,
                  if endings else None)
         _ssrm_curve_legend(ax, handles, labels, title)
     return ax
+
+
+#: Each element type's sub-triangles over its corner AND midside nodes, so a
+#: quadratic element's contours follow its own nodes rather than its corners only.
+_SUBTRIANGLES = {
+    3: ((0, 1, 2),),
+    4: ((0, 1, 2), (0, 2, 3)),
+    6: ((0, 3, 5), (3, 1, 4), (5, 4, 2), (3, 4, 5)),
+    8: ((0, 4, 7), (4, 1, 5), (5, 2, 6), (6, 3, 7), (4, 5, 6), (4, 6, 7)),
+    9: ((0, 4, 8), (4, 1, 8), (1, 5, 8), (5, 2, 8), (2, 6, 8), (6, 3, 8), (3, 7, 8), (7, 0, 8)),
+}
+
+
+def _material_edges(fem_data):
+    """Corner-to-corner element edges that lie on a material boundary or on the
+    outside of the mesh, as an (n, 2, 2) array of segments."""
+    nodes = np.asarray(fem_data["nodes"], dtype=float)
+    em = np.asarray(fem_data["element_materials"], dtype=int)
+    seen = {}
+    for i, elem in enumerate(fem_data["elements"]):
+        n_corner = 3 if fem_data["element_types"][i] in (3, 6) else 4
+        c = [int(k) for k in elem[:n_corner]]
+        for a, b in zip(c, c[1:] + c[:1]):
+            key = (a, b) if a < b else (b, a)
+            seen.setdefault(key, []).append(int(em[i]))
+    segs = [nodes[list(k)] for k, mats in seen.items()
+            if len(mats) == 1 or len(set(mats)) > 1]
+    return np.array(segs) if segs else np.zeros((0, 2, 2))
+
+
+def plot_pore_pressure(ax, fem_data, show_mesh=False, show_water_table=True,
+                       levels=20, colormap=PORE_PRESSURE_CMAP, draw_cbar=True,
+                       vmax=None, dry_color="white"):
+    """Filled contours of the pore pressure the solver gives each element.
+
+    The field comes from :func:`xslope.fem.pore_pressure_by_material` and is
+    contoured one material at a time, so a boundary between materials whose water
+    comes from different sources stays a sharp step instead of a ramp averaged
+    across it. Each material's signed field is contoured and everything at or
+    below zero is drawn in ``dry_color``, apart from the ramp, so dry ground reads
+    as dry with any ramp and the edge of the wet zone is the water table itself.
+
+    Material boundaries are drawn as thin dark lines. With ``show_water_table``,
+    the piezometric line is drawn as the inputs plot draws it, where a material
+    reads it, and a seepage solution's phreatic surface as the seepage view draws
+    it, a black line, where a material takes its water from seepage.
+
+    Returns the contour mappable (None when the whole model is dry), so a caller
+    can place the colorbar itself with ``draw_cbar=False``.
+    """
+    import matplotlib.tri as mtri
+    from .fem import pore_pressure_by_material
+
+    nodes = np.asarray(fem_data["nodes"], dtype=float)
+    elements = fem_data["elements"]
+    element_types = fem_data["element_types"]
+    by_mat = pore_pressure_by_material(fem_data)
+
+    def own_nodes(p):
+        return np.unique(np.concatenate([np.asarray(elements[e][:element_types[e]])
+                                         for e in p["elements"]]))
+
+    top = max((float(p["u"][own_nodes(p)].max()) for p in by_mat), default=0.0)
+    if vmax is not None:
+        top = float(vmax)
+    mappable = None
+    if top > 0:
+        # The first level sits just above zero, so zero and below -- dry -- is the
+        # ramp's "under" color.
+        lv = np.linspace(0.0, top, levels + 1)
+        lv[0] = top * 1e-9
+        cmap = plt.get_cmap(colormap).copy()
+        cmap.set_under(dry_color)
+        for p in by_mat:
+            tris = [[elements[e][k] for k in sub]
+                    for e in p["elements"]
+                    for sub in _SUBTRIANGLES.get(int(element_types[e]), _SUBTRIANGLES[3])]
+            triang = mtri.Triangulation(nodes[:, 0], nodes[:, 1],
+                                        np.asarray(tris, dtype=int))
+            cs = ax.tricontourf(triang, p["u_signed"], levels=lv, cmap=cmap,
+                                extend="min")
+            cs.set_gid("PORE_PRESSURE_CONTOURS")
+            mappable = cs
+            if (show_water_table and p["source"] == "seep"
+                    and p["u_signed"][own_nodes(p)].min() < 0.0
+                    < p["u_signed"][own_nodes(p)].max()):
+                ph = ax.tricontour(triang, p["u_signed"], levels=[0.0],
+                                   colors="black", linewidths=2.0, zorder=4)
+                ph.set_gid("PHREATIC")
+    else:
+        # A dry model: every element is the dry color.
+        for e in range(len(elements)):
+            n_corner = 3 if element_types[e] in (3, 6) else 4
+            ax.add_patch(Polygon(nodes[elements[e][:n_corner]],
+                                 facecolor=dry_color, edgecolor="none"))
+
+    if show_mesh:
+        plot_mesh_lines(ax, fem_data, color="lightgray", alpha=0.6)
+    ax.add_collection(LineCollection(_material_edges(fem_data), colors="0.25",
+                                     linewidths=0.8, zorder=3))
+
+    if show_water_table and any(p["source"] == "piezo" for p in by_mat):
+        # Drawn as the inputs plot draws it (xslope.plot.plot_piezo_line): the
+        # style's piezometric-line color, with the water-level symbol at its middle.
+        from .plot import draw_water_level_symbol
+        from .style import feature_style, resolve_style
+        f1 = feature_style(resolve_style(None), "piezo_line")
+        coords = sorted(fem_data.get("piezo_line_coords") or [])
+        if len(coords) >= 2:
+            xs = np.array([c[0] for c in coords], dtype=float)
+            ys = np.array([c[1] for c in coords], dtype=float)
+            color = f1.get("color", "b")
+            ax.plot(xs, ys, color=color, linewidth=f1.get("linewidth", 2),
+                    linestyle=f1.get("linestyle", "-"), zorder=4, gid="PIEZO")
+            mid_x = 0.5 * (xs[0] + xs[-1])
+            draw_water_level_symbol(ax, mid_x, float(np.interp(mid_x, xs, ys)),
+                                    color=color, markersize=8, extra_gap_points=2.0)
+
+    ax.set_aspect("equal")
+    ax.autoscale_view()
+    if draw_cbar and mappable is not None:
+        cbar = ax.figure.colorbar(mappable, ax=ax, pad=0.02)
+        cbar.set_label(_fem_cbar_label(fem_data, PORE_PRESSURE_LABEL, "stress"),
+                       rotation=270, labelpad=20)
+        adaptive_colorbar_ticks(ax.figure, cbar)
+    return mappable
 
 
 def plot_strain_contours(ax, fem_data, solution, show_mesh=True, show_reinforcement=True,

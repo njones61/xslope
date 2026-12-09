@@ -870,6 +870,9 @@ DEFAULT_OPTIONS = {
                                       # with the factor of safety and the final
                                       # bracket — drawn only where the run's
                                       # trial record carries displacements
+    "fem_pore_pressure_figure": True, # the pore pressure each element is given,
+                                      # once per run — only where some element
+                                      # carries any
     "fem_state_failure": True,        # which field state the result panels draw:
     "fem_state_converged": False,     # the mechanism at failure, the last
                                       # converged trial, or both, on one scale
@@ -8924,12 +8927,15 @@ FEM_PANELS = (
     ("ssrm_curve", "Displacement vs F",
      "the maximum displacement of every trial against its strength reduction "
      "factor"),
+    ("pore_pressure", "Pore pressure",
+     "the pore pressure each element is given"),
 )
 
 #: The panels drawn from a solved FIELD, once per field state: every entry of
-#: :data:`FEM_PANELS` but the displacement curve, which is drawn from the trials.
+#: :data:`FEM_PANELS` but the displacement curve, which is drawn from the trials,
+#: and the pore pressure, an input the same in every state, each drawn once.
 FEM_FIELD_PANELS = tuple(entry for entry in FEM_PANELS
-                         if entry[0] != "ssrm_curve")
+                         if entry[0] not in ("ssrm_curve", "pore_pressure"))
 
 #: The published page each kind of one-dimensional member is modelled after.
 #: Both formulations differ from the limit equilibrium treatment of the same
@@ -9963,6 +9969,14 @@ def _fem_results_section(slope_data, bundle, title, tag, opts, counter,
         sub.blocks.append(search[0])
         sub.blocks.append(search[1])
 
+    # The fifth: the pore pressure the run gave each element, once — it is an
+    # input, the same at every F and in either field state.
+    water = _fem_pore_pressure_figure(slope_data, bundle, tag, opts, counter,
+                                      figure_dir, progress)
+    if water is not None:
+        sub.blocks.append(water[0])
+        sub.blocks.append(water[1])
+
     # The members the run carries, after the fields it solved: what a bar or a
     # pile ended up holding is read off the same solution the fields are.
     _saw_reinforcement = False
@@ -10001,6 +10015,80 @@ def _fem_search_drawn(bundle, opts):
         return ssrm_curve_unavailable(ssrm_record(bundle)) is None
     except Exception:
         return False
+
+
+def _fem_pore_pressure_drawn(bundle, opts):
+    """Will this run's block carry the pore-pressure figure? The option, and
+    whether any element is given a pore pressure at all: a dry model's figure
+    would be white. Asked by the builder and by :func:`planned_figures`."""
+    if not opts.get("fem_pore_pressure_figure", True):
+        return False
+    fem_data = bundle.get("fem_data")
+    if not fem_data or fem_data.get("nodes") is None:
+        return False
+    try:
+        from .fem import pore_pressure_by_material
+        return any(float(p["u"].max()) > 0.0
+                   for p in pore_pressure_by_material(fem_data))
+    except Exception:
+        return False
+
+
+#: How the pore-pressure figure's sentence says where each material's water
+#: comes from.
+_PP_SOURCE_WORDS = {
+    "piezo": "from the piezometric line, drawn in blue",
+    "seep": "from the seepage solution, whose phreatic surface is drawn in black",
+    "ru": "from a pore pressure ratio",
+}
+
+
+def _fem_pore_pressure_figure(slope_data, bundle, tag, opts, counter, figure_dir,
+                              progress=None):
+    """``(sentence, figure)`` for the pore pressure each element is given, or
+    ``None`` when the option is off or no element carries any."""
+    if not _fem_pore_pressure_drawn(bundle, opts):
+        return None
+    from .fem import pore_pressure_by_material
+    from .plot_fem import plot_fem_results
+    fem_data = bundle["fem_data"]
+    path = os.path.join(figure_dir, f"fem_{tag}_pore_pressure.png")
+    caption, shows = next((c, s) for p, c, s in FEM_PANELS if p == "pore_pressure")
+
+    def draw(fig):
+        plot_fem_results(fem_data, bundle.get("solution") or {},
+                         plot_type=["pore_pressure"], fig=fig, show_title=False)
+
+    if progress:
+        progress(f"the {caption.lower()} plot")
+    if not _render(draw, path, opts):
+        return None
+    figure = Figure(path, f"{caption} — the finite element model",
+                    counter.next_figure(), source=f"fem {tag} pore_pressure")
+    where, links = cite("Figure", figure.number)
+
+    # Where each material's water comes from, by name, grouped by source.
+    names = [m.get("name") or f"material {i + 1}"
+             for i, m in enumerate(slope_data.get("materials") or [])]
+    by_source = {}
+    for p in pore_pressure_by_material(fem_data):
+        i = p["material"] - 1
+        by_source.setdefault(p["source"], []).append(
+            names[i] if 0 <= i < len(names) else f"material {p['material']}")
+    parts = []
+    for src in ("piezo", "seep", "ru", "none"):
+        mats = by_source.get(src)
+        if not mats:
+            continue
+        many = len(mats) > 1
+        if src == "none":
+            parts.append(f"{_join(mats)} {'carry' if many else 'carries'} none")
+        else:
+            parts.append(f"{_join(mats)} {'take' if many else 'takes'} it "
+                         f"{_PP_SOURCE_WORDS[src]}")
+    said = (f"{where} shows {shows}: {'; '.join(parts)}. Ground with no pore "
+            f"pressure is white.")
+    return Prose(said, links=links), figure
 
 
 def _fem_search_figure(bundle, tag, opts, counter, figure_dir, progress=None):
@@ -10784,6 +10872,7 @@ def planned_figures(slope_data, solutions, opts):
             if opts["fem_figure"]:
                 n += len(FEM_FIELD_PANELS) * len(_fem_states(bundle, opts))
             n += 1 if _fem_search_drawn(bundle, opts) else 0
+            n += 1 if _fem_pore_pressure_drawn(bundle, opts) else 0
             state = _fem_primary_state(bundle, opts)
             for kind, spec in DETAIL_KINDS.items():
                 if (opts[spec["option"]] and opts[spec["figure_option"]]

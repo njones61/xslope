@@ -769,8 +769,8 @@ The Results [Display panel](#display-options-per-view) redraws the saved solutio
 | Control | Description |
 |---|---|
 | Title | Show or hide the plot title. |
-| Plot type | Choose Deformed mesh, Viscoplastic shear strain, Displacement vectors or Displacement vs F. |
-| Color ramp | Choose the shear-strain colors. |
+| Plot type | Choose Deformed mesh, Viscoplastic shear strain, Displacement vectors, Displacement vs F or Pore pressure. |
+| Color ramp | Choose the colors for the shear strain or the pore pressure; each keeps its own. |
 | Field state | Choose At failure (default when captured) or Last converged for deformation, shear strain and vectors. |
 | Original mesh | Draw the undeformed reference as a dashed Outline, Full mesh or Off. |
 | Deformed color | Choose Black or Blue for the displaced grid. |
@@ -789,6 +789,8 @@ The Results [Display panel](#display-options-per-view) redraws the saved solutio
 | Color by magnitude | Color arrows by displacement magnitude with a colorbar, instead of solid black. |
 
 **Displacement vs F** shows the run's trials, with filled markers for equilibrium, open markers for stopped trials, and the factor of safety over the shaded bracket; section controls are dimmed. A single trial or older results without displacement records show a note instead; see [Displacement vs F](../fem/overview.md#displacement-vs-f).
+
+**Pore pressure** shows the pore pressure each element was given, from the piezometric line, the seepage solution or a pore pressure ratio, so you can check the water the result rests on. Each material is contoured on its own, ground with no pore pressure is white, and the piezometric line (blue) or the phreatic surface (black) is drawn over it. It is the same in either field state; see [Pore pressure](../fem/overview.md#pore-pressure).
 
 On a jointed model the deformation plot draws the blocks and their joints colored by slip. **Show joints**, **Joint width** and **Color by block** shape that drawing; see [What the results show](../fem/joints.md#what-the-results-show).
 

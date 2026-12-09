@@ -210,6 +210,13 @@ CONTENT_TREE = [
           "against its factor, marked by whether the section stood under it, "
           "with the factor of safety and the final bracket. Only where the run's "
           "trial record carries the displacements."),
+         ("fem_pore_pressure_figure", "Pore pressure plot",
+          "The fifth plot the finite element results view offers: the pore "
+          "pressure each element is given, from the piezometric line, the "
+          "seepage solution or a pore pressure ratio, contoured one material at "
+          "a time with dry ground white. Drawn once per run, since it is the "
+          "same at every factor. Only where some element carries a pore "
+          "pressure."),
          ("fem_reinforcement", "Reinforcement forces",
           "Declared capacity, and the axial force and utilization at the point "
           "each reinforcement line is most utilized. Only where the model "

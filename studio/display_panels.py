@@ -21,7 +21,8 @@ from PySide6.QtWidgets import (
 )
 
 from xslope.colormaps import RAMP_CHOICES
-from xslope.plot_fem import SHEAR_STRAIN_LABEL, SSRM_CURVE_LABEL
+from xslope.plot_fem import (PORE_PRESSURE_CMAP, PORE_PRESSURE_LABEL,
+                              SHEAR_STRAIN_LABEL, SSRM_CURVE_LABEL)
 from .dialogs import SEEP_VARIABLES
 
 # Size of the gradient preview swatch shown beside each colormap name.
@@ -36,7 +37,9 @@ _CMAP_ICON_SIZE = QSize(72, 14)
 # The fourth is not a field: it is the strength reduction run's own trials, the
 # maximum displacement of each against its F, drawn from the run record
 # (SSRM_CURVE_LABEL, the one name the plot, this list and the report use).
-# The report prints these same four plots, under these same names, in this same
+# The fifth is not a result either: the pore pressure each element is given, an
+# input the same at every F (PORE_PRESSURE_LABEL), last so the results lead.
+# The report prints these same five plots, under these same names, in this same
 # order (xslope.report.FEM_PANELS) — held together by
 # test_fem_panels_mirror_the_fem_view. The deformation entry read "Deformation"
 # while the report captioned the same plot "Deformed mesh".
@@ -45,6 +48,7 @@ FEM_PLOT_TYPES = [
     ("deformation", "Deformed mesh"),
     ("displace_vector", "Displacement vectors"),
     ("ssrm_curve", SSRM_CURVE_LABEL),
+    ("pore_pressure", PORE_PRESSURE_LABEL),
 ]
 
 
@@ -586,10 +590,10 @@ class SeepDisplayPanel(QWidget):
 class FemResultsDisplayPanel(QWidget):
     """Display options for an FEM results plot: plot type, deformation scale, and
     the mesh/reinforcement/vector toggles. Controls dim to the active plot type —
-    color ramp + colorbar for shear strain, deform scale for deformation, and the
-    boundary/node/vector controls for displacement vectors, and every section
-    control for the displacement-vs-F curve, which draws the run's trials rather
-    than the mesh. A single "Element edges" toggle drives the mesh overlay in
+    color ramp + colorbar for shear strain and pore pressure, deform scale for
+    deformation, the boundary/node/vector controls for displacement vectors, and
+    every section control for the displacement-vs-F curve, which draws the run's
+    trials rather than the mesh. A single "Element edges" toggle drives the mesh overlay in
     every section plot (the undeformed mesh on the deformation plot)."""
 
     changed = Signal()
@@ -632,7 +636,13 @@ class FemResultsDisplayPanel(QWidget):
             "percent of mesh height; a value pins it explicitly.")
 
         self.cmap = _make_cmap_combo("coolwarm")
-        self.cmap.setToolTip("Color ramp for the shear-strain contours.")
+        self.cmap.setToolTip("Color ramp for the shear-strain or pore-pressure "
+                             "contours. Each of the two plots keeps its own.")
+        # Each contoured plot keeps its own ramp, starting from its own default,
+        # the way Element edges keeps its own state: the strain field opens in
+        # coolwarm and the pore pressure in BGYR (dry ground is white in it).
+        self._cmap_state = {"shear_strain": "coolwarm",
+                            "pore_pressure": PORE_PRESSURE_CMAP}
         # (No "Colorbar size" control: the colorbar now tracks the plot height
         # automatically via make_axes_locatable, so there's nothing to tune.)
 
@@ -662,7 +672,8 @@ class FemResultsDisplayPanel(QWidget):
         # of the user's choice): off for the contour/vector plots (keep them
         # clean), on for the deformation plot (the undeformed reference).
         self._edges_state = {"shear_strain": False, "deformation": True,
-                               "displace_vector": False, "ssrm_curve": False}
+                               "displace_vector": False, "ssrm_curve": False,
+                               "pore_pressure": False}
         self._current_pt = self.plot_type.currentData()
         self.element_edges = QCheckBox("Element edges")
         self.element_edges.setChecked(self._edges_state.get(self._current_pt, False))
@@ -840,6 +851,13 @@ class FemResultsDisplayPanel(QWidget):
             self.element_edges.blockSignals(True)
             self.element_edges.setChecked(self._edges_state.get(new_pt, False))
             self.element_edges.blockSignals(False)
+            # The color ramp too, on the two contoured plots.
+            if self._current_pt in self._cmap_state:
+                self._cmap_state[self._current_pt] = self.cmap.currentData()
+            if new_pt in self._cmap_state:
+                self.cmap.blockSignals(True)
+                self.cmap.setCurrentIndex(self.cmap.findData(self._cmap_state[new_pt]))
+                self.cmap.blockSignals(False)
             # Show joints keeps its own state per plot the same way.
             if self._current_pt in self._joints_state:
                 self._joints_state[self._current_pt] = self.show_joints.isChecked()
@@ -863,12 +881,12 @@ class FemResultsDisplayPanel(QWidget):
         # Vector-only controls.
         for w in self._vector_widgets:
             w.setEnabled(pt == "displace_vector")
-        # Color ramp: shear-strain only. Field state: universal — deformation,
-        # shear-strain, AND displace_vector all read the same at-failure/converged
-        # switch (every plot type FEM_PLOT_TYPES currently offers). Deformation-only
-        # controls: percent, explicit multiplier, original-mesh tri-state, and
-        # deformed-grid color.
-        self.cmap.setEnabled(pt == "shear_strain")
+        # Color ramp: the two contoured plots, shear strain and pore pressure.
+        # Field state: deformation, shear-strain AND displace_vector all read the
+        # same at-failure/converged switch; the pore pressure is an input, the
+        # same in either state. Deformation-only controls: percent, explicit
+        # multiplier, original-mesh tri-state, and deformed-grid color.
+        self.cmap.setEnabled(pt in self._cmap_state)
         self.field_state.setEnabled(
             pt in ("shear_strain", "deformation", "displace_vector"))
         # The displacement curve draws the run's trials, not the section: none of
@@ -877,6 +895,12 @@ class FemResultsDisplayPanel(QWidget):
         for w in (self.element_edges, self.show_reinforcement, self.show_joints,
                   self.joint_width, self.label_elements):
             w.setEnabled(section)
+        # The pore-pressure plot draws the water on the section: the element
+        # edges are its only overlay (no members, joints or numbers on it).
+        if pt == "pore_pressure":
+            for w in (self.show_reinforcement, self.show_joints,
+                      self.joint_width, self.label_elements):
+                w.setEnabled(False)
         for w in (self.deform_percent, self.deform_scale,
                   self.show_original, self.deformed_color):
             w.setEnabled(pt == "deformation")
@@ -891,7 +915,8 @@ class FemResultsDisplayPanel(QWidget):
     def options(self):
         # One universal "Element edges" toggle drives the mesh overlay in every
         # plot type: show_mesh for the deformation plot (grid is the content),
-        # mesh_on_fields for the filled-field contour plots (shear_strain / stress /
+        # mesh_on_fields for the filled-field contour plots (shear_strain /
+        # pore_pressure / stress /
         # strain / displace_mag / yield — edges are opt-in there so the fill reads
         # clean), and plot_elements for the vector plot.
         edges = self.element_edges.isChecked()

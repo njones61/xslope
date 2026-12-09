@@ -11699,6 +11699,15 @@ MODULE_CHECKS = {
         "displacement-vs-F plot draws them, and the closing summary says how "
         "each bracket edge was decided, including when the failing edge was "
         "only the sweep budget's verdict."),
+    'pore_pressure': (
+        'pore_pressure_check.py',
+        "The finite element pore-pressure view: each material's pore pressure "
+        "reproduces the solver's own integration-point values for a piezometric "
+        "line, a seepage solution and a model mixing a dry material with wet "
+        "ones; it is never averaged across a material boundary; its zero line "
+        "is the water table; the plot draws dry ground white in the BGYR ramp "
+        "with the water table over it; and Studio's FEM results panel offers "
+        "it last with a ramp of its own."),
     'ssrm_resume': (
         'ssrm_resume_check.py',
         "Continuing a strength reduction run with a higher iteration limit: "
@@ -20052,7 +20061,7 @@ _COST_RANK = {'fem_reliability': 6, 'reliability_mc': 6, 'reliability_rs': 6, 'f
               'joint_junction': 5, 'joint_junction_mesh': 3,
               'joint_element': 5, 'joint_surfaces': 4, 'joint_network': 3,
               'joint_network_dialog': 2, 'joint_verdict': 1,
-              'corrector_certified': 1, 'ssrm_curve': 2,
+              'corrector_certified': 1, 'ssrm_curve': 2, 'pore_pressure': 2,
               'ssrm_resume': 2, 'ssrm_resume_slow': 6,
               'gamma_sat_fem': 4,
               'transient_studio_smoke': 4, 'assistant_capture': 2,
@@ -21444,6 +21453,11 @@ def main():
         tests.append({'type': 'ssrm_curve',
                       'file': 'the displacement curve and the closing summary',
                       'method': '-', 'source': 'ssrm_curve'})
+        # The pore-pressure view: the solver's own values on three small models,
+        # the plot, and Studio's results panel (seconds).
+        tests.append({'type': 'pore_pressure',
+                      'file': 'the FEM pore-pressure view',
+                      'method': '-', 'source': 'pore_pressure'})
         # The solver's own guards: a prepared model that no longer matches its
         # options, a seed of the wrong size, a continuation from another model,
         # a non-monotone search — each raised, never worked around. Seconds.

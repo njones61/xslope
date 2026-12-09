@@ -2181,6 +2181,12 @@ else:
     print(f"SSRM failed: {result.get('error', 'Unknown error')}")
 ```
 
+**Checking the water.** `plot_fem_results(fem_data, solution, plot_type='pore_pressure')`
+draws the pore pressure each element is given — from the piezometric line, the seepage
+solution or r_u, each material contoured on its own, dry ground white, the water table drawn
+over it. It needs no solve (`plot_pore_pressure(ax, fem_data)` takes the model alone); show it
+when a user asks whether an FEM model's pore pressures are right.
+
 **Trials at the iteration limit.** At `max_iterations`
 (default 12000) a trial that has not converged is classified by how its movement changed over
 the second half of its iterations. Movement dying away at a steady rate is handed to the Newton

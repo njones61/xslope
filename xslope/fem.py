@@ -2410,6 +2410,67 @@ def _pp_option_by_elem(fem_data):
     return by_mat[em - 1]
 
 
+def pore_pressure_by_material(fem_data):
+    """The pore pressure the solver gives each material, at that material's nodes.
+
+    One entry per material that has elements, in material order::
+
+        {"material": mat_id, "source": "piezo" | "seep" | "ru" | "none",
+         "elements": element indices, "u": pore pressure at every node}
+
+    ``u`` is indexed like ``fem_data["nodes"]`` and is meaningful only on the nodes
+    of that material's elements. It is the rule ``_prepare_fem_model`` applies at
+    the integration points, evaluated at the nodes: from the piezometric line
+    (γw times the depth below it, times the phreatic-inclination factor where the
+    model asks for it), from the seepage solution's nodal pressures, from the
+    material's r_u times the vertical stress, or zero. A negative value is zero, as
+    in the solver; the matric-suction option reads the negative side only for its
+    added strength, never as a pore pressure.
+
+    A node on the boundary between two materials whose water comes from different
+    sources has one value in each material's entry, which is why the field is
+    returned per material: averaged across the boundary it would describe water
+    neither material is given.
+    """
+    nodes = np.asarray(fem_data["nodes"], dtype=float)
+    elements = fem_data["elements"]
+    element_types = fem_data["element_types"]
+    em = np.asarray(fem_data["element_materials"], dtype=int)
+    pp_by_elem = _pp_option_by_elem(fem_data)
+    x, y = nodes[:, 0], nodes[:, 1]
+
+    out = []
+    for mat_id in sorted(set(em.tolist())):
+        elem_idx = np.nonzero(em == mat_id)[0]
+        src = str(pp_by_elem[elem_idx[0]])
+        u = np.zeros(len(nodes))
+        if src == "piezo":
+            coords = fem_data.get("piezo_line_coords") or []
+            if len(coords) < 2:
+                raise _no_piezo_line_error(None)
+            px = np.array([p[0] for p in coords], dtype=float)
+            py = np.array([p[1] for p in coords], dtype=float)
+            order = np.argsort(px)
+            px, py = px[order], py[order]
+            gw = require_gamma_water(fem_data, "FEM pore-pressure plot")
+            u = np.maximum(0.0, gw * (np.interp(x, px, py) - y))
+            if fem_data.get("piezo_phreatic", False):
+                u = u * _piezo_cos2(x, px, py)
+        elif src == "seep":
+            u_seep = fem_data.get("u_seep")
+            if u_seep is None:
+                u_seep = fem_data.get("u", np.zeros(len(nodes)))
+            u = np.maximum(0.0, np.asarray(u_seep, dtype=float))
+        elif src == "ru":
+            sv = fem_data.get("sigma_v")
+            ru_by_mat = fem_data.get("ru_by_mat")
+            if sv is not None and ru_by_mat is not None:
+                u = np.maximum(0.0, float(ru_by_mat[mat_id - 1]) * np.asarray(sv, dtype=float))
+        out.append({"material": int(mat_id), "source": src,
+                    "elements": elem_idx, "u": u})
+    return out
+
+
 def build_fem_data(slope_data, mesh=None, verbose=False):
     """
     Build a fem_data dictionary from slope_data and optional mesh.

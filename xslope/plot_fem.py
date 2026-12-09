@@ -3678,6 +3678,106 @@ def plot_ssrm_curve(ax, record, fs=None, final_interval=None, fem_data=None,
     return ax
 
 
+#: Each element type's sub-triangles over its corner AND midside nodes, so a
+#: quadratic element's contours follow its own nodes rather than its corners only.
+_SUBTRIANGLES = {
+    3: ((0, 1, 2),),
+    4: ((0, 1, 2), (0, 2, 3)),
+    6: ((0, 3, 5), (3, 1, 4), (5, 4, 2), (3, 4, 5)),
+    8: ((0, 4, 7), (4, 1, 5), (5, 2, 6), (6, 3, 7), (4, 5, 6), (4, 6, 7)),
+    9: ((0, 4, 8), (4, 1, 8), (1, 5, 8), (5, 2, 8), (2, 6, 8), (6, 3, 8), (3, 7, 8), (7, 0, 8)),
+}
+
+
+def _material_edges(fem_data):
+    """Corner-to-corner element edges that lie on a material boundary or on the
+    outside of the mesh, as an (n, 2, 2) array of segments."""
+    nodes = np.asarray(fem_data["nodes"], dtype=float)
+    em = np.asarray(fem_data["element_materials"], dtype=int)
+    seen = {}
+    for i, elem in enumerate(fem_data["elements"]):
+        n_corner = 3 if fem_data["element_types"][i] in (3, 6) else 4
+        c = [int(k) for k in elem[:n_corner]]
+        for a, b in zip(c, c[1:] + c[:1]):
+            key = (a, b) if a < b else (b, a)
+            seen.setdefault(key, []).append(int(em[i]))
+    segs = [nodes[list(k)] for k, mats in seen.items()
+            if len(mats) == 1 or len(set(mats)) > 1]
+    return np.array(segs) if segs else np.zeros((0, 2, 2))
+
+
+def plot_pore_pressure(ax, fem_data, show_mesh=False, show_piezo=True, levels=20,
+                       colormap="Blues", draw_cbar=True, vmax=None):
+    """Filled contours of the pore pressure the solver gives each element.
+
+    The field comes from :func:`xslope.fem.pore_pressure_by_material` and is
+    contoured one material at a time, so a boundary between materials whose water
+    comes from different sources stays a sharp step instead of a ramp averaged
+    across it. Zero (no water, or above the water table) is the colormap's light
+    end. Material boundaries are drawn as thin dark lines and, where any material
+    reads the piezometric line, the line itself in blue.
+
+    Returns the contour mappable (None when the whole model is dry), so a caller
+    can place the colorbar itself with ``draw_cbar=False``.
+    """
+    import matplotlib.tri as mtri
+    from .fem import pore_pressure_by_material
+
+    nodes = np.asarray(fem_data["nodes"], dtype=float)
+    elements = fem_data["elements"]
+    element_types = fem_data["element_types"]
+    by_mat = pore_pressure_by_material(fem_data)
+
+    top = max((float(p["u"][np.concatenate([np.asarray(elements[e][:element_types[e]])
+                                            for e in p["elements"]])].max())
+               for p in by_mat), default=0.0)
+    if vmax is not None:
+        top = float(vmax)
+    mappable = None
+    if top > 0:
+        lv = np.linspace(0.0, top, levels + 1)
+        cmap = plt.get_cmap(colormap)
+        for p in by_mat:
+            tris = []
+            for e in p["elements"]:
+                t = int(element_types[e])
+                en = elements[e]
+                for sub in _SUBTRIANGLES.get(t, _SUBTRIANGLES[3]):
+                    tris.append([en[k] for k in sub])
+            triang = mtri.Triangulation(nodes[:, 0], nodes[:, 1], np.asarray(tris, dtype=int))
+            cs = ax.tricontourf(triang, p["u"], levels=lv, cmap=cmap, extend="neither")
+            cs.set_gid("PORE_PRESSURE_CONTOURS")
+            mappable = cs
+    else:
+        # A dry model: every element is the zero color.
+        for e in range(len(elements)):
+            n_corner = 3 if element_types[e] in (3, 6) else 4
+            ax.add_patch(Polygon(nodes[elements[e][:n_corner]],
+                                 facecolor=plt.get_cmap(colormap)(0.0), edgecolor="none"))
+
+    if show_mesh:
+        plot_mesh_lines(ax, fem_data, color="lightgray", alpha=0.6)
+    ax.add_collection(LineCollection(_material_edges(fem_data), colors="0.25",
+                                     linewidths=0.8, zorder=3))
+
+    if show_piezo and any(p["source"] == "piezo" for p in by_mat):
+        coords = fem_data.get("piezo_line_coords") or []
+        if len(coords) >= 2:
+            xs = np.array([c[0] for c in coords], dtype=float)
+            ys = np.array([c[1] for c in coords], dtype=float)
+            ax.plot(xs, ys, color="#1f5fbf", linewidth=1.6, zorder=4,
+                    gid="PIEZOMETRIC_LINE")
+
+    ax.set_aspect("equal")
+    ax.autoscale_view()
+    if draw_cbar and mappable is not None:
+        cbar = ax.figure.colorbar(mappable, ax=ax, pad=0.02)
+        cbar.set_label(_fem_cbar_label(fem_data, "Pore pressure", "stress"),
+                       rotation=270, labelpad=20)
+        adaptive_colorbar_ticks(ax.figure, cbar)
+    return mappable
+
+
 def plot_strain_contours(ax, fem_data, solution, show_mesh=True, show_reinforcement=True,
                         cbar_shrink=0.8, cbar_labelpad=20, label_elements=False):
     """

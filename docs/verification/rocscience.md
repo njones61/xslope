@@ -90,7 +90,7 @@ Full bibliographic details for the author-year citations on this page are on the
 <!-- test: file=files/rocscience/vp048.xlsx, type=single_noncirc, num_slices=50, fs_janbu=0.991, fs_spencer=0.991, benchmark=VP48 -->
 <!-- test: file=files/rocscience/vp049.xlsx, type=single_noncirc, num_slices=60, fs_janbu=1.469, fs_spencer=1.439, benchmark=VP49 -->
 <!-- test: file=files/rocscience/vp058.xlsx, type=single_circle, num_slices=60, fs_bishop=1.142, fs_spencer=1.140, fs_oms=1.120, benchmark=VP58 -->
-<!-- test: file=files/rocscience/vp059.xlsx, type=single_noncirc, num_slices=60, fs_janbu=0.579, fs_corps=0.577, benchmark=VP59 -->
+<!-- test: file=files/rocscience/vp059.xlsx, type=single_noncirc, num_slices=60, fs_janbu=0.579, fs_corps=0.577, fs_lowe=0.596, benchmark=VP59 -->
 <!-- test: file=files/rocscience/vp060.xlsx, type=single_noncirc, num_slices=60, fs_spencer=1.010, fs_janbu=1.074, benchmark=VP60 -->
 <!-- test: file=files/rocscience/vp050.xlsx, type=single_noncirc, num_slices=60, fs_janbu=1.448, fs_spencer=1.576, benchmark=VP50 -->
 <!-- test: file=files/rocscience/vp051.xlsx, type=single_circle, num_slices=100, fs_oms=1.069, fs_bishop=1.278, fs_janbu=1.202, fs_corps=1.404, fs_lowe=1.297, fs_spencer=1.294, fs_mprice=1.304, benchmark=VP51 -->
@@ -266,7 +266,7 @@ Full bibliographic details for the author-year citations on this page are on the
 | [56](#vp56) | 🟢 | Slope, homogenous, water table, tension crack | Spencer 1.288 vs Slide 1.290 (−0.2%) · Bishop 1.283 vs Slide 1.285 (−0.2%) |  |
 | [57](#vp57) | 🟢 | Slope, (2) materials, water table, tension crack, composite surfaces | composite: Spencer 1.397 vs Slide 1.400 (−0.2%) · circles-only: Spencer 1.419 vs Slide 1.422 (−0.2%) |  |
 | [58](#vp58) | 🟢 | Retaining wall, (8) materials, water table, grouted tieback | Spencer 1.140 vs Slide 1.145 (−0.4%) · Spencer 1.140 vs UTEXAS4 1.14 (0.0%) |  |
-| [59](#vp59) | 🟢 | Retaining wall, homogenous, water table, grouted tieback | Corps / Lowe 0.577 vs Slide 0.588 (−1.9%) | force-equilibrium methods; Spencer has no solution on this surface |
+| [59](#vp59) | 🟢 | Retaining wall, homogenous, water table, grouted tieback | Lowe-Karafiath 0.596 vs Slide 0.588 (+1.4%) | force-equilibrium methods; Spencer has no solution on this surface |
 | [60](#vp60) | 🟢 | Retaining wall, (2) materials, tension crack, distributed load, soil nails | Spencer 1.010 vs Slide 1.009 (+0.1%) |  |
 | [61](#vp61) | 🟢 | Slope, homogenous, composite surfaces | power curve: Spencer 1.466 vs Slide 1.468 (−0.1%) · Mohr-Coulomb: Spencer 1.367 vs Slide 1.366 (+0.1%) |  |
 | [62](#vp62) | 🟢 | Slope, homogenous, ru pore pressure, seismic | dry, k<sub>c</sub> = 0.432: Spencer 1.001 vs Loukidis 1.000 (+0.1%) · r<sub>u</sub> = 0.5, k<sub>c</sub> = 0.132: Spencer 1.001 vs Loukidis 1.000 (+0.1%) | FS should be 1.0 at k<sub>c</sub> |
@@ -1689,7 +1689,8 @@ phreatic-inclination correction Slide and XSTABL apply on steeply inclined water
 
 | Method | XSLOPE | Slide | UTEXAS4 | SLOPE/W | WINSTABL |
 |---|---|---|---|---|---|
-| Corps / Lowe-Karafiath | 0.577 | 0.588 (−1.9%) | 0.76 (−24.1%) | — | — |
+| Lowe-Karafiath | 0.596 | 0.588 (+1.4%) | 0.76 (−21.6%) | — | — |
+| Corps of Engineers | 0.577 | — | — | — | — |
 | Janbu (corrected) | 0.579 | 0.583 (simplified — cross-method) | 0.64 (simplified) | 0.61 (simplified) | 0.76 (simplified) |
 | Bishop simplified | — | 0.582 | 0.56 | 0.60 | 0.74 |
 | Spencer | — | 0.596 | 0.65 | 0.59 | — |
@@ -1701,7 +1702,7 @@ residuals stay bounded away from zero over the whole admissible range of F and �
 constant interslice inclination admits no equilibrium here. Bishop and the Ordinary
 method do not apply to a non-circular polyline, so the force-equilibrium family carries the comparison.
 The four sources publish Janbu simplified where XSLOPE reports the f₀-corrected value, so that row
-is a cross-method bearing.*
+is a cross-method bearing. None of them publishes the Corps of Engineers method.*
 
 ![vp059: inputs and representative solution](images/vp059.png)
 

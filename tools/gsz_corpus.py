@@ -45,6 +45,16 @@ from xslope.slice import generate_slices  # noqa: E402
 from xslope import solve  # noqa: E402
 from xslope.advanced import rapid_drawdown  # noqa: E402
 
+def _janbu_simplified(df):
+    """SLOPE/W's Janbu is the simplified method, with no f0 correction. XSLOPE's
+    janbu reports the corrected factor of safety as FS and the simplified one as
+    FS_base, so the simplified one is what gets scored."""
+    success, r = solve.janbu(df)
+    if success:
+        r = dict(r, FS=r["FS_base"])
+    return success, r
+
+
 # GeoStudio's method name -> the xslope solver that means the same thing. Comparing
 # xslope's Spencer to SLOPE/W's Morgenstern-Price is a ~1% error all by itself.
 METHODS = {
@@ -55,18 +65,21 @@ METHODS = {
     "BishopSimplified":   lambda df: solve.bishop(df),
     "Ordinary":           lambda df: solve.oms(df),
     "Fellenius":          lambda df: solve.oms(df),
-    "Janbu":              lambda df: solve.janbu(df),
+    "Janbu":              _janbu_simplified,
     "CorpsEngineers1":    lambda df: solve.corps(df, variant=1),
     "LoweKarafiath":      lambda df: solve.lowe(df),
+    "Lowe-Karafiath":     lambda df: solve.lowe(df),
 }
 
 # The same, for a staged rapid drawdown, which takes its method by name and runs it
 # with the solver's defaults (Morgenstern-Price's half-sine among them). The Corps #1
-# convention is not the default Corps variant, so it has no entry here.
+# convention is not the default Corps variant, so it has no entry here. Nor has Janbu:
+# a staged drawdown picks its governing stage on the corrected factor of safety, and
+# SLOPE/W's Janbu is the simplified one.
 RAPID_METHODS = {
     "Spencer": "spencer", "MorgensternPrice": "mprice", "Morgenstern-Price": "mprice",
     "Bishop": "bishop", "BishopSimplified": "bishop", "Ordinary": "oms",
-    "Fellenius": "oms", "Janbu": "janbu", "LoweKarafiath": "lowe",
+    "Fellenius": "oms", "LoweKarafiath": "lowe", "Lowe-Karafiath": "lowe",
 }
 
 # Slices made for a rapid drawdown also break where a surface crosses line 2.

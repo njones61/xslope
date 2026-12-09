@@ -3761,12 +3761,21 @@ def plot_pore_pressure(ax, fem_data, show_mesh=False, show_piezo=True, levels=20
                                      linewidths=0.8, zorder=3))
 
     if show_piezo and any(p["source"] == "piezo" for p in by_mat):
-        coords = fem_data.get("piezo_line_coords") or []
+        # Drawn as the inputs plot draws it (xslope.plot.plot_piezo_line): the
+        # style's piezometric-line color, with the water-level symbol at its middle.
+        from .plot import draw_water_level_symbol
+        from .style import feature_style, resolve_style
+        f1 = feature_style(resolve_style(None), "piezo_line")
+        coords = sorted(fem_data.get("piezo_line_coords") or [])
         if len(coords) >= 2:
             xs = np.array([c[0] for c in coords], dtype=float)
             ys = np.array([c[1] for c in coords], dtype=float)
-            ax.plot(xs, ys, color="#1f5fbf", linewidth=1.6, zorder=4,
-                    gid="PIEZOMETRIC_LINE")
+            color = f1.get("color", "b")
+            ax.plot(xs, ys, color=color, linewidth=f1.get("linewidth", 2),
+                    linestyle=f1.get("linestyle", "-"), zorder=4, gid="PIEZO")
+            mid_x = 0.5 * (xs[0] + xs[-1])
+            draw_water_level_symbol(ax, mid_x, float(np.interp(mid_x, xs, ys)),
+                                    color=color, markersize=8, extra_gap_points=2.0)
 
     ax.set_aspect("equal")
     ax.autoscale_view()

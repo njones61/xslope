@@ -79,6 +79,9 @@ from PySide6.QtWidgets import (
 
 from .canvas import is_click
 
+#: The preview's caption while an item is drawn.
+DRAW_CAPTION = ("Click to place points — Enter or double-click to finish, Esc to "
+                "cancel; Shift locks to 15°; hold Space to pan")
 #: Pick and snap radius, in screen pixels: the preview's own click-pick radius, so
 #: a vertex that rings under the pointer is the vertex a click would pick.
 TOL_PX = 8
@@ -1414,6 +1417,9 @@ class VertexEditController(QObject):
         self._viewport.setToolTip(gesture_help(item_label, closed))
         self.canvas.set_cursor_hook(self._cursor)
         self.canvas.pan_changed.connect(self._on_pan_changed)
+        # The caption is as tall as the drawing line from the start, so starting
+        # or ending a drawing never resizes the plot.
+        self.preview.add_caption_alternate(DRAW_CAPTION)
         # The coordinate box in the plot's corner shows the point a click or drop
         # would place (snapped), not just the pointer, so this tool fills it.
         self.canvas.enable_coords()
@@ -1447,9 +1453,7 @@ class VertexEditController(QObject):
         if self._grab is not None:
             self.cancel_drag()
         self._drawing = {"item": cur, "new": bool(new), "start": len(items[cur])}
-        self.preview.set_caption_override(
-            "Click to place points — Enter or double-click to finish, Esc to cancel; "
-            "Shift locks to 15°; hold Space to pan")
+        self.preview.set_caption_override(DRAW_CAPTION)
         self._rehover()
         self.canvas.refresh_cursor()
 

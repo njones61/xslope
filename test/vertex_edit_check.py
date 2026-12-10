@@ -110,6 +110,18 @@ Cancel, on the model itself. What is guarded:
      row opens a row with blank coordinates (the other cells at their defaults),
      it is not drawn, and OK with it blank or half typed writes nothing extra; a
      circle center with no size is kept unsized; a paste still grows a table.
+  Z. CURSOR. With the hand off the cursor is never the hand: the arrow idle and
+     after every way a drawing ends (Enter, double-click, the first point, Esc,
+     Undo), the move cursor on a vertex, the cross on the + and while drawing and
+     with the zoom box; the hand on: open, closed while dragging; Space held: open,
+     let go mid-drawing: the cross; at Fit and zoomed in.
+  AA. PAN AT FIT. A 50 px hand drag at Fit moves the picture 50 px (editor
+     preview and main window), the coordinate box follows the plot's corner, Save
+     writes the same image, and Fit restores the framing.
+  AB. THE FIGURE FILLS ITS PANE. Four editing dialogs (two opening mid-drawing)
+     and two other previews, at 1600x1000, resized larger and smaller, and at a
+     remembered size: the figure is drawn to the viewport; zoomed then resized,
+     the middle of the view and the scale are kept.
   S. ZOOM ICONS. The zoom in / out / box tools are magnifier icons (no "+" or "−"
      text) with their tooltips, Fit stays the word, in an editor preview and in the
      main window's Inputs view.
@@ -2300,6 +2312,380 @@ def check_blank_rows_all_tables(tmp):
 
 
 # --------------------------------------------------------------------------- #
+# Z. The cursor follows the state, never the hand with the hand off
+# --------------------------------------------------------------------------- #
+def _cursor(dlg):
+    return dlg._preview.canvas.view.viewport().cursor().shape()
+
+
+def check_cursor_states(tmp):
+    from PySide6.QtCore import QEvent, QPoint, Qt
+    from PySide6.QtWidgets import QApplication, QPushButton
+    hands = (Qt.OpenHandCursor, Qt.ClosedHandCursor)
+    sd, dlg = _poly_dialog(tmp)
+    ve = dlg._vertex_edit
+    c = dlg._preview.canvas
+    seen = []                 # (state, cursor) with the hand off
+
+    def note(state):
+        seen.append((state, _cursor(dlg)))
+        return _cursor(dlg)
+
+    first = dlg.list.currentRow()
+    try:
+        for zoomed in (False, True):
+            tag = "zoomed in" if zoomed else "at Fit"
+            dlg.list.setCurrentRow(first)        # the dam, whatever was drawn since
+            _settle(3)
+            if zoomed:
+                c.zoom_in()
+                c.zoom_in()
+                _settle()
+            rows = _rows(dlg)
+            empty = _vp(dlg, *_frac(dlg, 0.1, 0.1))
+            _mouse(dlg, "move", empty)
+            idle = note(f"idle ({tag})")
+            _mouse(dlg, "move", _vp(dlg, *rows[1]))
+            on_vertex = note(f"over a vertex ({tag})")
+            a, b = rows[2], rows[3]
+            _mouse(dlg, "move", _vp(dlg, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, dy=3))
+            on_plus = note(f"over the + ({tag})")
+            check(f"Z ({tag}): hand off: the arrow idle, the move cursor on a vertex, "
+                  f"the cross on the +",
+                  (idle, on_vertex, on_plus)
+                  == (Qt.ArrowCursor, Qt.SizeAllCursor, Qt.CrossCursor),
+                  f"{idle}, {on_vertex}, {on_plus}")
+            add = next(bt for bt in dlg.findChildren(QPushButton)
+                       if bt.text() == "Add polygon")
+            pts = [_frac(dlg, 0.15, 0.15), _frac(dlg, 0.3, 0.15), _frac(dlg, 0.3, 0.05)]
+
+            def ended(how, finish):
+                add.click()
+                _settle(2)
+                drawing = note(f"drawing ({tag})")
+                finish()
+                _settle(3)
+                _mouse(dlg, "move", empty)
+                after = note(f"after {how} ({tag})")
+                check(f"Z ({tag}): the cross while drawing, the arrow after it ends by "
+                      f"{how} (never the hand)",
+                      drawing == Qt.CrossCursor and after == Qt.ArrowCursor
+                      and not ve.drawing, f"{drawing} -> {after}")
+
+            def by_enter():
+                _draw_points(dlg, pts)
+                _key(dlg, Qt.Key_Return)
+
+            def by_double():
+                _draw_points(dlg, pts[:2])
+                q = _vp(dlg, *pts[2])
+                _mouse(dlg, "move", q)
+                _mouse(dlg, "press", q)
+                _mouse(dlg, "release", q)
+                _mouse(dlg, "dbl", q)
+                _mouse(dlg, "release", q)
+
+            def by_first_point():
+                _draw_points(dlg, pts)
+                _click(dlg, _vp(dlg, *_rows(dlg)[0]))
+
+            def by_esc():
+                _draw_points(dlg, pts[:2])
+                _key(dlg, Qt.Key_Escape)
+
+            def by_undo():
+                _draw_points(dlg, pts[:1])
+                ve.history.undo()
+                ve.history.undo()        # past Add polygon: the drawing goes with it
+
+            for how, fn in (("Enter", by_enter), ("a double-click", by_double),
+                            ("a click on the first point", by_first_point),
+                            ("Esc", by_esc), ("Undo", by_undo)):
+                ended(how, fn)
+            # Zoom box on and off.
+            c.tool_buttons()["zoom_box"].click()
+            box = note(f"zoom box on ({tag})")
+            c.tool_buttons()["zoom_box"].click()
+            _mouse(dlg, "move", empty)
+            off = note(f"zoom box off ({tag})")
+            check(f"Z ({tag}): the cross with the zoom box on, the arrow after it",
+                  (box, off) == (Qt.CrossCursor, Qt.ArrowCursor), f"{box}, {off}")
+            # The hand: open, closed while dragging, open, then the arrow again.
+            c.set_hand(True)
+            on = _cursor(dlg)
+            _mouse(dlg, "press", empty)
+            closed = _cursor(dlg)
+            _mouse(dlg, "move", empty + QPoint(20, 0), held=True)
+            _mouse(dlg, "release", empty + QPoint(20, 0))
+            _settle(2)
+            reopened = _cursor(dlg)
+            c.set_hand(False)
+            _mouse(dlg, "move", empty)
+            back = note(f"hand off again ({tag})")
+            check(f"Z ({tag}): the hand on: open, closed while dragging, open after; "
+                  f"off: the arrow",
+                  (on, closed, reopened, back) == (Qt.OpenHandCursor,
+                                                   Qt.ClosedHandCursor,
+                                                   Qt.OpenHandCursor, Qt.ArrowCursor),
+                  f"{on}, {closed}, {reopened}, {back}")
+            # Space held: the hand, then the state's cursor (the cross mid-drawing).
+            add.click()
+            _settle(2)
+            _key_event(dlg, "press", Qt.Key_Space)
+            held = _cursor(dlg)
+            _key_event(dlg, "release", Qt.Key_Space)
+            let_go = note(f"Space let go mid-drawing ({tag})")
+            _key(dlg, Qt.Key_Escape)
+            _mouse(dlg, "move", empty)
+            note(f"drawing cancelled ({tag})")
+            check(f"Z ({tag}): Space held shows the open hand; let go mid-drawing, "
+                  f"the cross", (held, let_go) == (Qt.OpenHandCursor, Qt.CrossCursor),
+                  f"{held}, {let_go}")
+            # Leaving and coming back: the state's cursor.
+            QApplication.sendEvent(c.view.viewport(), QEvent(QEvent.Leave))
+            QApplication.sendEvent(c.view.viewport(), QEvent(QEvent.Enter))
+            note(f"left and came back ({tag})")
+            c.fit()
+            _settle()
+        bad = [(st, cur) for st, cur in seen if cur in hands]
+        check("Z: with the hand off the cursor is never the open or closed hand, in "
+              "any state", not bad, str(bad))
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+
+# --------------------------------------------------------------------------- #
+# AA. A pan moves the picture at any zoom, Fit included
+# --------------------------------------------------------------------------- #
+def check_pan_at_fit(tmp):
+    from PySide6.QtCore import QPoint, QPointF
+    from PySide6.QtWidgets import QFileDialog, QInputDialog
+    from PySide6.QtGui import QImage
+
+    def origin(c):
+        return c.view.mapFromScene(QPointF(0.0, 0.0))
+
+    sd, dlg = _poly_dialog(tmp)
+    c = dlg._preview.canvas
+    try:
+        _rerender(dlg)                   # a remembered size settles first
+        fitted = (c._at_fit(), origin(c), c.view.transform().m11())
+        rect0 = c._visible_plot_rect()
+        size0 = c._rendered_vp
+        ve = dlg._vertex_edit
+        _click(dlg, _vp(dlg, *_rows(dlg)[1]))           # the selection marker on it
+
+        def marker():
+            sel = ve.selection
+            return (c.view.mapFromScene(sel.affine.scene(sel.point)),
+                    c.data_to_viewport(*sel.point))
+        m0 = marker()
+        a = _vp(dlg, *_frac(dlg, 0.5, 0.5))
+        c.set_hand(True)
+        _drag(dlg, a, a + QPoint(50, 0))
+        moved = origin(c)
+        m1 = marker()
+        check("AA: after a pan at Fit the overlays (the selection marker) still sit "
+              "on the plot's point, both moved 50 px",
+              m1[0] == m1[1] and m1[0] - m0[0] == QPoint(50, 0), f"{m0} -> {m1}")
+        box = c.coord_box()
+        _mouse(dlg, "move", a + QPoint(60, 10))
+        area = c._visible_plot_rect()
+        check("AA: at Fit, a hand drag of 50 px moves the picture 50 px (editor "
+              "preview), and the coordinate box follows the plot's corner",
+              fitted[0] and fitted[1] == QPoint(0, 0) and moved == QPoint(50, 0)
+              and area.left() == rect0.left() + 50
+              and box.x() == area.left() + box.MARGIN, f"{fitted} -> {moved}")
+        # Save writes the figure, not the scene: the same image after the pan.
+        out = []
+        real_get, real_int = QFileDialog.getSaveFileName, QInputDialog.getInt
+        try:
+            for name in ("before.png", "after.png"):
+                path = os.path.join(tmp, name)
+                QFileDialog.getSaveFileName = staticmethod(
+                    lambda *a, **k: (path, "PNG image (*.png)"))
+                QInputDialog.getInt = staticmethod(lambda *a, **k: (100, True))
+                if name == "after.png":
+                    c.set_hand(False)
+                c.save_image()
+                out.append(QImage(path))
+        finally:
+            QFileDialog.getSaveFileName, QInputDialog.getInt = real_get, real_int
+        check("AA: Save after a pan at Fit writes the same image as the plot "
+              "(not the padded scene)", out[0] == out[1] and not out[0].isNull(),
+              f"{out[0].size()} vs {out[1].size()}")
+        c.fit()
+        _settle()
+        check("AA: Fit afterwards restores the original framing (the figure at 1:1, "
+              "its corner at the viewport's, drawn at the viewport's size)",
+              c._at_fit() and origin(c) == QPoint(0, 0)
+              and c.view.transform().m11() == 1.0 and c._rendered_vp == size0,
+              f"{c._at_fit()}, {origin(c)}, {c._rendered_vp} vs {size0}")
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+    # The main window's view pans by drag at Fit too.
+    from studio.main_window import MainWindow
+    shutil.copy(POLY_FILE, os.path.join(tmp, "pan_fit.xlsx"))
+    mw = MainWindow()
+    try:
+        mw.resize(1400, 900)
+        mw.show()
+        mw.open_path(os.path.join(tmp, "pan_fit.xlsx"))
+        _settle(60)
+        c = mw.canvas
+        c.fit()
+        _settle()
+        o0 = origin(c)
+        vpw = c.view.viewport()
+        a = QPoint(vpw.width() // 2, vpw.height() // 2)
+
+        class _Pane:
+            _preview = type("P", (), {"canvas": c})()
+        _drag(_Pane, a, a + QPoint(50, 0))
+        check("AA: at Fit, a 50 px drag in the main window's view moves the picture "
+              "50 px", c._at_fit() is False and origin(c) - o0 == QPoint(50, 0),
+              f"{o0} -> {origin(c)}")
+        c.fit()
+        _settle()
+        check("AA: ... and Fit puts it back", c._at_fit() and origin(c) == o0)
+    finally:
+        mw.doc._dirty = False
+        mw.close()
+        mw.deleteLater()
+        _settle(5)
+
+
+# --------------------------------------------------------------------------- #
+# AB. The preview's figure fills its pane, through opening and every resize
+# --------------------------------------------------------------------------- #
+def _fills(dlg):
+    """(figure footprint == viewport within a pixel, detail)."""
+    c = dlg._preview.canvas
+    it = c._pixitem
+    vp = c.view.viewport()
+    if it is None:
+        return False, "no raster"
+    pm = it.pixmap()
+    w, h = pm.width() * it.scale(), pm.height() * it.scale()
+    k = c.view.transform().m11()
+    ok = abs(w * k - vp.width()) <= 1.01 or abs(h * k - vp.height()) <= 1.01
+    ok = ok and abs(w - vp.width() / k) <= 1.5 and abs(h - vp.height() / k) <= 1.5
+    return ok, f"figure {w:.0f}x{h:.0f} at x{k:.3f}, viewport {vp.width()}x{vp.height()}"
+
+
+def check_preview_fills(tmp, big=False):
+    """``big``: in the child on a 3440 x 1440 (2x) screen (``--fill-leg``), where
+    the dialogs open at their real large size, so the open-then-redraw path is the
+    one checked; otherwise on the default small screen, resized to 1600 x 1000."""
+    from studio.editors import CATEGORY_EDITORS, PolygonEditor, ProfileEditor
+    prof = _load(PROFILE_FILE, tmp)
+    nonc = _load(NONCIRC_FILE, tmp)
+    poly = _load(POLY_FILE, tmp)
+    prof_ll = dict(prof, line_loads=[{"x": 30.0, "y": 10.0, "P": 10.0,
+                                       "angle": -90.0, "label": "a"}])
+    builds = [
+        ("Polygons", lambda: PolygonEditor().build(poly, None)),
+        ("Profile lines", lambda: ProfileEditor().build(prof, None)),
+        ("Piezometric lines (empty: drawing at open)",
+         lambda: CATEGORY_EDITORS["piezo"].build(dict(prof, piezo_line=[],
+                                                      piezo_line2=[]), None)),
+        ("Non-circular surface (empty: drawing at open)",
+         lambda: CATEGORY_EDITORS["non_circ"].build(dict(nonc, non_circ=[]), None)),
+        ("Line loads", lambda: CATEGORY_EDITORS["line_loads"].build(prof_ll, None)),
+        ("Circles (preview below)", lambda: CATEGORY_EDITORS["circles"].build(prof, None)),
+    ]
+    for name, build in builds:
+        dlg = build()
+        _open(dlg)
+        if big:
+            where = f"opening at {dlg.width()}x{dlg.height()} on a 3440x1440 screen"
+        else:
+            dlg.resize(1600, 1000)
+            where = "at 1600x1000"
+        _rerender(dlg)
+        c = dlg._preview.canvas
+        ok, det = _fills(dlg)
+        cap = dlg._preview._caption
+        check(f"AB ({name}): {where}, the figure fills the preview before any "
+              f"interaction, and the caption takes only its lines",
+              ok and (cap is None or cap.height() <= 4 * cap.fontMetrics().lineSpacing()
+                      + 8), f"{det}, caption {cap.height() if cap else None}")
+        sizes = []
+        for wh in ((1800, 1100), (1150, 760)):
+            dlg.resize(*wh)
+            _rerender(dlg)
+            sizes.append(_fills(dlg))
+        check(f"AB ({name}): resized larger and smaller, the figure is redrawn to "
+              f"fill it", all(o for o, _ in sizes), str([d for _, d in sizes]))
+        # Zoomed, then resized: the same data point in the middle, the same scale.
+        c.zoom_in()
+        c.zoom_in()
+        _settle()
+        before = c._view_anchor()
+        dlg.resize(1500, 950)
+        _rerender(dlg)
+        after = c._view_anchor()
+        kept = (before and after and _near(before[0], after[0],
+                                           2.0 / before[1])
+                and abs(after[1] - before[1]) <= 0.01 * before[1])
+        check(f"AB ({name}): zoomed, then resized: the middle of the view and the "
+              f"scale are kept", bool(kept), f"{before} -> {after}")
+        dlg.reject()
+        dlg.deleteLater()
+        _settle(3)
+
+    # A remembered size: the dialog reopens at it with the figure filling it. (On
+    # the small default screen a remembered size is held to the screen, so the
+    # size itself is checked on the big one.)
+    dlg = CATEGORY_EDITORS["non_circ"].build(dict(nonc, non_circ=[]), None)
+    _open(dlg)
+    dlg.resize(1300, 880)
+    _rerender(dlg)
+    dlg.reject()
+    dlg.deleteLater()
+    _settle(3)
+    dlg = CATEGORY_EDITORS["non_circ"].build(dict(nonc, non_circ=[]), None)
+    _open(dlg)
+    _rerender(dlg)
+    ok, det = _fills(dlg)
+    size_ok = (dlg.width(), dlg.height()) == (1300, 880) or not big
+    check("AB: reopened at its remembered size, the non-circular editor's figure "
+          "fills the preview", size_ok and ok, f"{dlg.width()}x{dlg.height()}, {det}")
+    dlg.reject()
+    dlg.deleteLater()
+
+
+#: Norm's display: 3440 x 1440 at 2x.
+BIG_SCREEN = {"name": "big", "x": 0, "y": 0, "width": 3440, "height": 1440,
+              "logicalDpi": 96, "logicalBaseDpi": 96, "dpr": 2}
+
+
+def check_fill_big_screen():
+    """AB on a 3440 x 1440 (2x) screen, in a child process of its own."""
+    with tempfile.TemporaryDirectory() as tmp:
+        cfg = os.path.join(tmp, "screen.json")
+        with open(cfg, "w") as fh:
+            json.dump({"synchronousWindowSystemEvents": False,
+                       "windowFrameMargins": False, "screens": [BIG_SCREEN]}, fh)
+        env = dict(os.environ, QT_QPA_PLATFORM=f"offscreen:configfile={cfg}",
+                   MPLBACKEND="Agg", PYTHONPATH=_REPO)
+        proc = subprocess.run([sys.executable, os.path.abspath(__file__),
+                               "--fill-leg", os.path.join(tmp, "f.ini")],
+                              env=env, capture_output=True, text=True, cwd=_REPO)
+    line = next((ln for ln in proc.stdout.splitlines()
+                 if ln.startswith("FILL-LEG ")), None)
+    if line is None:
+        check("AB: the 3440x1440 fill leg ran", False,
+              (proc.stdout[-300:] + proc.stderr[-900:]).strip())
+        return
+    for name, ok, detail in json.loads(line[len("FILL-LEG "):]):
+        check(name, ok, detail)
+
+
+# --------------------------------------------------------------------------- #
 # O. Size (child processes on configured screens, each with its own settings)
 # --------------------------------------------------------------------------- #
 SCREENS = ((1920, 1080), (3440, 1440))
@@ -2465,13 +2851,20 @@ def run():
                        check_toolbar_row, check_overlays, check_zoom_icons,
                        check_angle_lock, check_empty_start, check_take_back,
                        check_click_distance, check_hand,
-                       check_blank_rows_all_tables):
+                       check_blank_rows_all_tables, check_cursor_states,
+                       check_pan_at_fit, check_preview_fills):
                 try:
                     fn(tmp)
                 except Exception as exc:
                     import traceback
                     traceback.print_exc()
                     check(f"{fn.__name__} ran", False, repr(exc))
+            try:
+                check_fill_big_screen()
+            except Exception as exc:
+                import traceback
+                traceback.print_exc()
+                check("check_fill_big_screen ran", False, repr(exc))
             try:
                 check_default_size()
             except Exception as exc:
@@ -2484,6 +2877,33 @@ def run():
 
 
 def main():
+    if "--fill-leg" in sys.argv:
+        import matplotlib
+        matplotlib.use("Agg")
+        _app()
+        ini = sys.argv[sys.argv.index("--fill-leg") + 1]
+        results = []
+        real = globals()["check"]
+
+        def record(name, cond, detail=""):
+            results.append((name, bool(cond), str(detail)))
+        globals()["check"] = record
+        tmp = tempfile.mkdtemp()
+        try:
+            with studio_settings.redirected(path=ini):
+                screen = _app().primaryScreen()
+                record("AB: the fill leg runs on a 3440x1440 screen at 2x",
+                       (screen.size().width(), screen.size().height(),
+                        screen.devicePixelRatio()) == (3440, 1440, 2.0),
+                       f"{screen.size()} x{screen.devicePixelRatio()}")
+                check_preview_fills(tmp, big=True)
+        except Exception as exc:
+            record("AB: the fill leg ran", False, repr(exc))
+        finally:
+            globals()["check"] = real
+            shutil.rmtree(tmp, ignore_errors=True)
+        print("FILL-LEG " + json.dumps(results))
+        return
     if "--size-leg" in sys.argv:
         import matplotlib
         matplotlib.use("Agg")

@@ -73,6 +73,9 @@ RENDER_DEBOUNCE_MS = 50   # debounce before rendering after draw/show/resize, so
                           # file-open / drag-resize layout burst settles first (one
                           # render at the final size, no wrong-size-then-refit flash)
 FIT_PAD = 0.04        # cushion around the content when fitting (fraction per side)
+PAN_ROOM = 2          # the scene reaches this many viewports past the figure on
+                      # every side, so a pan moves the picture at any zoom, Fit
+                      # included (see MplCanvas._update_scene_rect)
 
 
 def _hand_path(px):
@@ -299,6 +302,11 @@ class MplCanvas(QWidget):
         self._coord_avoid = ()        # viewport points the box must not cover
         self._content_dirty = False   # new content waiting to replace the current
                                       # raster with the user's zoom and pan kept
+        self._figure_rect = None      # the figure's footprint in scene coordinates
+        # How the view stood before a burst of viewport resizes, noted at the first
+        # of them: None (nothing to keep: re-fit) or the data anchor to put back.
+        self._resize_anchor = None
+        self._resize_noted = False
 
         self.scene = QGraphicsScene(self)
         self.view = QGraphicsView(self.scene)
@@ -309,8 +317,9 @@ class MplCanvas(QWidget):
         # Top-left, not Qt's default centered: a figure with a content-driven
         # height shorter than the viewport (e.g. a categorical bar chart — see
         # plot_tornado's _bar_chart_height_in) should sit at the top with empty
-        # canvas below, like a document, rather than floating centered. A no-op
-        # whenever the scene fills the viewport (every dense/geometry plot).
+        # canvas below, like a document, rather than floating centered. The scene
+        # is now always bigger than the viewport (room to pan), so the fitted view
+        # puts the figure's corner there itself (_show_figure_origin).
         self.view.setAlignment(Qt.AlignLeft | Qt.AlignTop)
         # Never show scrollbars. The figure is sized to the viewport and fit 1:1, so
         # a scrollbar only ever appears transiently (rounding/settle) — and when it
@@ -831,7 +840,9 @@ class MplCanvas(QWidget):
         ``keep_view`` (the editor previews, redrawn after every edit) keeps the
         user's zoom and pan across the new content, when there is any to keep: a
         view still at its fitted 1:1 is re-fitted as before, so a section that grew
-        is shown whole. Fit, and a resize, re-fit either way."""
+        is shown whole. Fit re-fits either way. A resize always redraws the figure
+        at the new size: fitted if the view was fitted, otherwise keeping the data
+        point at the middle of the view and the scale (:meth:`_note_resize`)."""
         self._dxf_supported = dxf
         self._draw_fn = draw_fn          # remembered so a resize can re-layout it
         if keep_view and self._rendered_vp is not None and not self._at_fit():
@@ -846,20 +857,21 @@ class MplCanvas(QWidget):
         t = self.view.transform()
         if abs(t.m11() - 1.0) > 1e-9 or abs(t.m22() - 1.0) > 1e-9:
             return False
-        h, v = self.view.horizontalScrollBar(), self.view.verticalScrollBar()
-        return h.value() == h.minimum() and v.value() == v.minimum()
+        return self.view.mapFromScene(QPointF(0.0, 0.0)) == QPoint(0, 0)
 
-    def _view_anchor(self):
-        """The data point at the middle of the viewport and the screen pixels per
-        data unit, from the raster on screen — what a redraw must keep so the same
-        part of the section stays under the user's eye at the same size, even when
-        the new content moves the axes' limits."""
+    def _view_anchor(self, middle=None):
+        """The data point at the middle of the viewport (or at ``middle``) and the
+        screen pixels per data unit, from the raster on screen — what a redraw must
+        keep so the same part of the section stays under the user's eye at the same
+        size, even when the new content moves the axes' limits or the viewport
+        changes size."""
         m = self.scene_transform()
         if m is None:
             return None
-        vp = self.view.viewport()
-        mid = self._viewport_to_data(QPoint(vp.width() // 2, vp.height() // 2),
-                                     clip=False)
+        if middle is None:
+            vp = self.view.viewport()
+            middle = QPoint(vp.width() // 2, vp.height() // 2)
+        mid = self._viewport_to_data(middle, clip=False)
         scale = abs(float(m[0][0, 0])) * self.view.transform().m11()
         if mid is None or not scale > 0:
             return None
@@ -877,6 +889,7 @@ class MplCanvas(QWidget):
             return
         k = scale / s_new
         self.view.setTransform(QTransform.fromScale(k, k))
+        self._update_scene_rect()
         self.view.centerOn(QPointF(float(A[0, 0] * x + A[0, 1] * y + b[0]),
                                    float(A[1, 0] * x + A[1, 1] * y + b[1])))
 
@@ -899,6 +912,7 @@ class MplCanvas(QWidget):
         w, h = vp.width(), vp.height()
         if not self.isVisible() or w <= 1 or h <= 1:
             return                       # can't render yet; show/resize will retry
+        resized = self._rendered_vp is not None and self._rendered_vp != (w, h)
         keep = self._content_dirty and self._rendered_vp == (w, h)
         if self._rendered_vp == (w, h) and not keep:
             return                       # unchanged size: keep the pixmap and any zoom
@@ -908,7 +922,14 @@ class MplCanvas(QWidget):
             # New content under the user's zoom and pan: note where the view is in
             # DATA terms before the figure is replaced, and put it back after.
             anchor = self._view_anchor()
-        else:
+        elif resized and self._resize_anchor is not None:
+            # A resize of a zoomed or panned view: the figure is drawn afresh at the
+            # new size, and the data point that was at the middle of the view stays
+            # there at the same data units per pixel.
+            anchor = self._resize_anchor
+        self._resize_anchor = None
+        self._resize_noted = False
+        if anchor is None:
             # Reset the view to 1:1 BEFORE rasterizing so (a) the pixmap lands at
             # the fitted transform from its first frame — not briefly at the
             # previous view's zoom/pan — and (b) _target_dpi() reads scale 1.0, so
@@ -917,14 +938,22 @@ class MplCanvas(QWidget):
             # flash.
             self.view.resetTransform()
         self.figure.set_size_inches(w / BASE_DPI, h / BASE_DPI, forward=False)
+        # The figure is laid out (tight layout, text extents) at the dpi it is
+        # rasterized at, not at whatever dpi the last raster or a Save left it at:
+        # otherwise the same figure at the same size framed its axes a few pixels
+        # differently from one render to the next.
+        dpi = max(MIN_DPI, min(MAX_DPI, int(self._target_dpi())))
+        self.figure.set_dpi(dpi)
         self.figure.clear()
         try:
             self._draw_fn(self.figure)
         except Exception:
             return
-        self._rasterize(self._target_dpi())
+        self._rasterize(dpi)
         if anchor is not None:
             self._apply_view_anchor(anchor)
+        else:
+            self._show_figure_origin()   # the fitted view: the figure fills it
         self._restore_pan_cursor()
         self._rendered_vp = (w, h)
         self._schedule_refine()
@@ -997,7 +1026,8 @@ class MplCanvas(QWidget):
         # coordinates stay independent of the render DPI.
         self._pixitem.setScale(BASE_DPI / dpi)
         w_in, h_in = self.figure.get_size_inches()
-        self.scene.setSceneRect(QRectF(0, 0, w_in * BASE_DPI, h_in * BASE_DPI))
+        self._figure_rect = QRectF(0, 0, w_in * BASE_DPI, h_in * BASE_DPI)
+        self._update_scene_rect()
         self._render_dpi = dpi
         self._content_rect = self._tight_content_rect(w_in, h_in)
         self._place_coord_box()
@@ -1033,7 +1063,54 @@ class MplCanvas(QWidget):
         scale = self.view.transform().m11() or 1.0
         return BASE_DPI * scale * self._device_pixel_ratio() * SUPERSAMPLE
 
+    def _note_resize(self, event):
+        """At the first viewport resize of a burst (before the view itself reacts
+        to it), note how the view stood: fitted (the redraw at the new size fits
+        again) or zoomed/panned (the data point then at the middle of the view, and
+        its scale, to keep)."""
+        if self._resize_noted or self._rendered_vp is None:
+            return
+        self._resize_noted = True
+        if self._at_fit():
+            self._resize_anchor = None
+            return
+        old = event.oldSize()
+        if old.width() <= 1 or old.height() <= 1:
+            self._resize_anchor = None
+            return
+        self._resize_anchor = self._view_anchor(
+            QPoint(old.width() // 2, old.height() // 2))
+
+    def _update_scene_rect(self):
+        """The scene: the figure with PAN_ROOM viewports of empty room on every
+        side, at the current zoom. A scene no bigger than the viewport (the figure
+        at Fit) has nothing to scroll, so a pan did nothing there; with the room a
+        pan moves the picture at any zoom. Kept up to date on every raster, zoom
+        and resize. Only the view uses it: the pixmap, the overlays' coordinates
+        and Save… (the figure itself) are unchanged."""
+        fig = self._figure_rect
+        if fig is None:
+            return
+        vp = self.view.viewport()
+        k = abs(self.view.transform().m11()) or 1.0
+        room_x = PAN_ROOM * max(vp.width(), 1) / k
+        room_y = PAN_ROOM * max(vp.height(), 1) / k
+        self.scene.setSceneRect(fig.adjusted(-room_x, -room_y, room_x, room_y))
+
+    def _show_figure_origin(self):
+        """Put the figure's top-left corner at the viewport's (the fitted view,
+        as the view's top-left alignment did when the scene was the figure)."""
+        self.view.horizontalScrollBar().setValue(0)
+        self.view.verticalScrollBar().setValue(0)
+        o = self.view.mapFromScene(QPointF(0.0, 0.0))
+        if o.x() or o.y():                 # the scroll values' origin is Qt's own
+            self.view.horizontalScrollBar().setValue(
+                self.view.horizontalScrollBar().value() + o.x())
+            self.view.verticalScrollBar().setValue(
+                self.view.verticalScrollBar().value() + o.y())
+
     def _schedule_refine(self):
+        self._update_scene_rect()        # a zoom changes how much room a viewport is
         self._refine_timer.start()
         self._place_coord_box()          # a zoom moves the visible plot's corner
 
@@ -1056,9 +1133,9 @@ class MplCanvas(QWidget):
     # --- zoom / pan ------------------------------------------------------
     def _can_pan(self):
         """True when the scene is larger than the viewport in either axis, i.e.
-        there is somewhere to scroll to. After a Fit the content fills the window
-        with no slack, so the hand cursor would be misleading — there's nothing to
-        pan. The scrollbar ranges are the authoritative signal for ScrollHandDrag."""
+        there is somewhere to scroll to: once a figure is drawn, always (the
+        scene's room past the figure, :meth:`_update_scene_rect`), so a view that
+        pans by drag shows the hand at Fit too."""
         h = self.view.horizontalScrollBar()
         v = self.view.verticalScrollBar()
         return h.minimum() != h.maximum() or v.minimum() != v.maximum()
@@ -1066,10 +1143,11 @@ class MplCanvas(QWidget):
     def _restore_pan_cursor(self):
         """Set the viewport cursor for the active mode. fitInView / resetTransform
         / scale otherwise leave it as a plain arrow until the next mouse press.
-        Box-zoom → cross; a pick-enabled view (Inputs) → a standard arrow (select)
-        rather than the pan grab; otherwise pan → open hand when there's room to
-        pan (a fully-fitted view shows the normal arrow instead). A tool's cursor
-        hook (:meth:`set_cursor_hook`) outranks all but box-zoom."""
+        From the current state alone: the pan tool on (or Space held) → open hand;
+        box-zoom → cross; a tool's cursor hook (:meth:`set_cursor_hook`) next; an
+        editor preview (:meth:`enable_hand`) with the hand off → the arrow, never
+        the hand; a pick-enabled view (Inputs) → a standard arrow (select) rather
+        than the pan grab; otherwise (a view that pans by drag) → open hand."""
         override = None
         if (self._cursor_hook is not None and not self._zoom_box_mode
                 and not self.pan_mode()):
@@ -1082,6 +1160,11 @@ class MplCanvas(QWidget):
             cursor = Qt.CrossCursor
         elif override is not None:
             cursor = override
+        elif self._hand_btn is not None:
+            # An editor preview with the hand off: a drag edits, never pans, so
+            # the cursor is the editing tool's (above) or the arrow — never the
+            # hand, however far the view could scroll.
+            cursor = Qt.ArrowCursor
         elif self._pick_enabled:
             cursor = Qt.ArrowCursor
         elif self._can_pan():
@@ -1273,6 +1356,7 @@ class MplCanvas(QWidget):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        self._update_scene_rect()
         # The figure is sized to the viewport, so a resize re-lays it out at the new
         # size (debounced, coalescing a drag) — see _schedule_render / _render_current.
         self._schedule_render()
@@ -1289,6 +1373,10 @@ class MplCanvas(QWidget):
                 self._plain_coords(event.position().toPoint())
             elif event.type() == QEvent.Leave:
                 self.hide_coords()
+        if obj is self.view.viewport() and event.type() == QEvent.Resize:
+            self._note_resize(event)
+        if obj is self.view.viewport() and event.type() == QEvent.Enter:
+            self._restore_pan_cursor()   # whatever changed while the pointer was away
         if obj is self.view.viewport() and event.type() == QEvent.NativeGesture:
             # Trackpad pinch-to-zoom (macOS): value() is the incremental
             # magnification — positive when spreading fingers (zoom in), negative
@@ -1429,6 +1517,46 @@ class MplCanvas(QWidget):
         return self.view.mapFromScene(QPointF(float(sx), float(sy)))
 
 
+class _Caption(QLabel):
+    """A preview's caption, as tall at any width as the tallest of its own text
+    and the lines shown in its place (the vertex editor's drawing line), so
+    switching between them never moves the plot's bottom edge.
+
+    Its height is asked of the layout like any wrapped label's, never pinned to a
+    measured size: a pinned height taken before the dialog was first laid out was
+    the unlaid-out label's 480 px, which took the preview's room."""
+
+    STYLE = "color: gray; font-size: 11px;"
+
+    def __init__(self, text, parent=None):
+        super().__init__(text, parent)
+        self.setWordWrap(True)
+        self.setStyleSheet(self.STYLE)
+        # Under the plot, whatever the reserved height: a shorter line sits at the
+        # top of it, not floating in the middle.
+        self.setAlignment(Qt.AlignLeft | Qt.AlignTop)
+        self._alternates = [text]        # its own text, whatever is shown now
+        self._probe = None
+
+    def add_alternate(self, text):
+        if text and text not in self._alternates:
+            self._alternates.append(text)
+            self.updateGeometry()
+
+    def heightForWidth(self, width):
+        h = super().heightForWidth(width)
+        if self._probe is None:
+            self._probe = QLabel()
+            self._probe.setWordWrap(True)
+            self._probe.setStyleSheet(self.STYLE)
+        self._probe.setFont(self.font())
+        for text in self._alternates:
+            self._probe.setText(text)
+            self._probe.ensurePolished()
+            h = max(h, self._probe.heightForWidth(width))
+        return h
+
+
 class PreviewPane(QWidget):
     """A debounced live preview for the input editors: an ``MplCanvas`` plus an
     optional caption, driven by a per-editor ``draw(ax)`` hook that renders the full
@@ -1476,35 +1604,33 @@ class PreviewPane(QWidget):
         v.addWidget(self.canvas, 1)
         self._caption = None
         if caption:
-            cap = QLabel(caption)
-            cap.setWordWrap(True)
-            cap.setStyleSheet("color: gray; font-size: 11px;")
+            cap = _Caption(caption)
             v.addWidget(cap)
             self._caption = cap
+            self._caption_text = caption
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.setInterval(debounce_ms)
         self._timer.timeout.connect(self._render)
 
+    def add_caption_alternate(self, text):
+        """A line that will be shown in place of the caption (the vertex editor's
+        drawing line): the caption is kept as tall as the taller of the two, so
+        swapping them never resizes the plot."""
+        if self._caption is not None:
+            self._caption.add_alternate(text)
+
     def set_caption_override(self, text):
         """Show ``text`` in place of the caption (the vertex editor's line while a
-        new item is drawn), or put the caption back with None.
-
-        The caption keeps its height while overridden: a shorter line would hand
-        the canvas the lines it gave up, and a canvas that changes size re-fits —
-        starting to draw would throw away the user's zoom."""
+        new item is drawn), or put the caption back with None. The caption's height
+        does not change (see :class:`_Caption`)."""
         cap = self._caption
         if cap is None:
             return
-        if not hasattr(self, "_caption_text"):
-            self._caption_text = cap.text()
-            self._caption_min = cap.minimumHeight()
         if text is None:
             cap.setText(self._caption_text)
-            cap.setMinimumHeight(self._caption_min)
             return
-        if cap.height() > 0:
-            cap.setMinimumHeight(max(self._caption_min, cap.height()))
+        cap.add_alternate(text)
         cap.setText(text)
 
     def caption_text(self):
@@ -1526,7 +1652,6 @@ class PreviewPane(QWidget):
         if height < 0:
             height = self._caption.sizeHint().height()
         self._caption.setMinimumHeight(height)
-        self._caption_min = height
         return height
 
     def schedule(self):

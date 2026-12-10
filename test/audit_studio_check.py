@@ -345,6 +345,8 @@ def test_a_new_line_has_blank_development_lengths():
         dlg = editor.build(sd, None)
         dlg.set_view_mode("table")
         dlg._table._add_row()
+        # Placed: a row whose end points are blank is no line, and is not saved.
+        dlg._table.set_row_values(0, {"x1": 0.0, "y1": 10.0, "x2": 20.0, "y2": 10.0})
         editor.apply(sd, dlg)
         got = sd["reinforcement_lines"][0]
         out += _fail(_blank(got["lp1"]) and _blank(got["lp2"]),

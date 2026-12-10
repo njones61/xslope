@@ -89,6 +89,27 @@ Cancel, on the model itself. What is guarded:
      and left blank, writes no point (never (0, 0)); a blank row is no point in the
      preview and anchors no rubber band; a line that turns back across a blank
      row is still refused on OK.
+  V. TAKE BACK. Backspace while drawing (piezometric line, non-circular surface,
+     new polygon) takes back the last point placed — not the selected one — and
+     drawing goes on from the point before it, or, with none left, waits for a
+     first click; Undo while drawing takes back the last click the same way; a
+     line emptied by Delete after drawing ended starts drawing again.
+  W. CLICK OR DRAG. The threshold is the platform's drag distance: a click with
+     6 px of jitter places a point while drawing, inserts at the +, and selects a
+     vertex without moving it; with the hand on, a 6 px wobble does not pan and a
+     20 px drag does.
+  X. THE HAND. Every editor preview has a hand button after the zoom box (not the
+     main window, where a drag still pans); off, a drag on empty space does not
+     pan; on, a drag pans and the editing gestures are inert (no +, no vertex
+     drag, no point placed) while the coordinate box still reads; Esc leaves it
+     and does not cancel a drawing; Space held pans mid-drawing and drawing goes on
+     after; the hand and the zoom box are exclusive; starting to draw keeps the
+     zoom.
+  Y. EVERY POINT TABLE. Line loads, piles, joints, reinforcement, circles (table
+     and list views), distributed loads (both sets) and seepage boundaries: Add
+     row opens a row with blank coordinates (the other cells at their defaults),
+     it is not drawn, and OK with it blank or half typed writes nothing extra; a
+     circle center with no size is kept unsized; a paste still grows a table.
   S. ZOOM ICONS. The zoom in / out / box tools are magnifier icons (no "+" or "−"
      text) with their tooltips, Fit stays the word, in an editor preview and in the
      main window's Inputs view.
@@ -1098,8 +1119,14 @@ def check_cancel_and_pan(tmp):
         before = _rows(dlg)
         a = _vp(dlg, 10.0, 20.0)
         _drag(dlg, a, a + QPoint(-60, -40))
-        check("N: dragging empty space pans a zoomed view",
+        check("N: with the hand off, dragging empty space does not pan (a drag in an "
+              "editor preview is an editing gesture) and changes nothing",
+              (hb.value(), vb.value()) == h0 and _rows(dlg) == before)
+        c.set_hand(True)
+        _drag(dlg, a, a + QPoint(-60, -40))
+        check("N: with the hand on, dragging pans a zoomed view and changes nothing",
               (hb.value(), vb.value()) != h0 and _rows(dlg) == before)
+        c.set_hand(False)
     finally:
         dlg.reject()
         dlg.deleteLater()
@@ -1691,6 +1718,588 @@ def check_empty_start(tmp):
 
 
 # --------------------------------------------------------------------------- #
+# V. Backspace (and Undo) while drawing take back the last point
+# --------------------------------------------------------------------------- #
+def _key_event(dlg, kind, key, mods=None, repeat=False):
+    """One key press or release on the preview's view (``kind`` "press"/"release")."""
+    from PySide6.QtCore import QEvent, Qt
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtWidgets import QApplication
+    mods = Qt.NoModifier if mods is None else mods
+    typ = QEvent.KeyPress if kind == "press" else QEvent.KeyRelease
+    ev = QKeyEvent(typ, key, mods, "", repeat)
+    QApplication.sendEvent(dlg._preview.canvas.view, ev)
+    return ev
+
+
+def _room(canvas, n):
+    """A horizontal drag of ``n`` px that the view has room to pan: dragging left
+    scrolls right, so toward whichever end of the scroll range is farther."""
+    from PySide6.QtCore import QPoint
+    hb = canvas.view.horizontalScrollBar()
+    return QPoint(-n, 0) if hb.maximum() - hb.value() >= hb.value() - hb.minimum() \
+        else QPoint(n, 0)
+
+
+def _frac(dlg, fx, fy):
+    """The data point at fractions (fx, fy) of the plot's area on screen (from the
+    top left): on the plot whatever size a remembered dialog opens at."""
+    from PySide6.QtCore import QPoint
+    c = dlg._preview.canvas
+    r = c._visible_plot_rect()
+    return c._viewport_to_data(QPoint(r.left() + int(r.width() * fx),
+                                      r.top() + int(r.height() * fy)), clip=False)
+
+
+def _draw_points(dlg, pts):
+    """Click each data point while drawing; the placed points as the markers
+    showed them."""
+    ve = dlg._vertex_edit
+    shown = []
+    for q in pts:
+        _mouse(dlg, "move", _vp(dlg, *q))
+        m = ve.overlay.marks()["snap"]
+        shown.append(m[1] if m else None)
+        _click(dlg, _vp(dlg, *q))
+    return shown
+
+
+def check_take_back(tmp):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QPushButton
+    from studio.editors import CATEGORY_EDITORS, PolygonEditor
+    prof = _load(PROFILE_FILE, tmp)
+    nonc = _load(NONCIRC_FILE, tmp)
+    poly = _load(POLY_FILE, tmp)
+    cases = [
+        ("Piezometric lines",
+         lambda: CATEGORY_EDITORS["piezo"].build(dict(prof, piezo_line=[],
+                                                      piezo_line2=[]), None),
+         lambda d: _piezo_rows(d, 0), None,
+         [(0.2, 0.3), (0.3, 0.3), (0.4, 0.3)], [(0.5, 0.3), (0.6, 0.3)]),
+        ("Non-circular surface",
+         lambda: CATEGORY_EDITORS["non_circ"].build(dict(nonc, non_circ=[]), None),
+         lambda d: [(r["X"], r["Y"]) for r in d.result_rows()], None,
+         [(0.2, 0.7), (0.3, 0.7), (0.4, 0.7)], [(0.5, 0.7), (0.6, 0.7)]),
+        ("Polygons",
+         lambda: PolygonEditor().build(poly, None), _rows, "Add polygon",
+         [(0.2, 0.2), (0.35, 0.2), (0.35, 0.1)], [(0.5, 0.1), (0.25, 0.1)]),
+    ]
+    for name, build, rows_fn, add, first, more in cases:
+        dlg = _open(build())
+        ve = dlg._vertex_edit
+        # Fractions of the viewport, as data points: on the plot at any size.
+        first = [_frac(dlg, *f) for f in first]
+        more = [_frac(dlg, *f) for f in more]
+        try:
+            if add:
+                next(b for b in dlg.findChildren(QPushButton) if b.text() == add).click()
+                _settle()
+            caption = dlg._preview.caption_text()
+            placed = _draw_points(dlg, first)
+            # Another row selected in the table: Backspace still takes back the
+            # last point placed, not the selected one.
+            ve.host.vertex_edit_select_row(0)
+            _key(dlg, Qt.Key_Backspace)
+            _key(dlg, Qt.Key_Backspace)
+            kept = rows_fn(dlg)
+            _mouse(dlg, "move", _vp(dlg, *more[0]))
+            rub = ve.overlay.marks()["rubber"]
+            check(f"V ({name}): Backspace twice while drawing takes back the last two "
+                  f"points, drawing still on, the rubber band from the point left",
+                  kept == placed[:1] and ve.drawing
+                  and dlg._preview.caption_text() == caption
+                  and rub and rub[0][0][0] == placed[0], f"{kept}, {rub}")
+            placed2 = _draw_points(dlg, more)
+            got = rows_fn(dlg)
+            check(f"V ({name}): ... and two more clicks place two more points: three, "
+                  f"as clicked, still drawing",
+                  got == placed[:1] + placed2 and ve.drawing, f"{got}")
+            for _ in range(5):
+                _key(dlg, Qt.Key_Backspace)
+            empty = rows_fn(dlg)
+            check(f"V ({name}): Backspace past the first point leaves the item empty "
+                  f"and drawing on, waiting for a first click",
+                  empty == [] and ve.drawing
+                  and dlg._preview.caption_text() == caption, f"{empty}")
+            one = _draw_points(dlg, more[:1])
+            check(f"V ({name}): ... and the next click is its one point",
+                  rows_fn(dlg) == one and ve.drawing, f"{rows_fn(dlg)}")
+            # Undo mid-drawing: the last click undone, drawing goes on.
+            two = _draw_points(dlg, first[1:3])
+            ve.history.undo()
+            _settle(3)
+            after_undo = rows_fn(dlg)
+            check(f"V ({name}): Undo while drawing takes back the last point placed "
+                  f"and drawing goes on", after_undo == one + two[:1] and ve.drawing,
+                  f"{after_undo}")
+            again = _draw_points(dlg, [more[1]])
+            check(f"V ({name}): ... and the next click places a point after it",
+                  rows_fn(dlg) == one + two[:1] + again and ve.drawing,
+                  f"{rows_fn(dlg)}")
+        finally:
+            dlg.reject()
+            dlg.deleteLater()
+
+    # A line emptied point by point after drawing has ended is drawn again from a
+    # first click, with no tab switch.
+    sd = dict(prof, piezo_line=[], piezo_line2=[])
+    dlg = _open(CATEGORY_EDITORS["piezo"].build(sd, None))
+    ve = dlg._vertex_edit
+    try:
+        _draw_points(dlg, [_frac(dlg, 0.2, 0.3), _frac(dlg, 0.4, 0.3)])
+        _key(dlg, Qt.Key_Return)
+        ended = not ve.drawing
+        _key(dlg, Qt.Key_Backspace)
+        _key(dlg, Qt.Key_Backspace)
+        check("V: a piezometric line emptied by Delete after drawing ended starts "
+              "drawing again (no tab switch)",
+              ended and _piezo_rows(dlg, 0) == [] and ve.drawing)
+        one = _draw_points(dlg, [_frac(dlg, 0.5, 0.3)])
+        check("V: ... and a click places its first point",
+              _piezo_rows(dlg, 0) == one, f"{_piezo_rows(dlg, 0)}")
+        from PySide6.QtCore import QPoint
+        vpw = dlg._preview.canvas.view.viewport()
+        _click(dlg, QPoint(2, vpw.height() // 2))          # the tick labels' margin
+        check("V: a click off the plot while drawing places nothing (as its hover "
+              "shows nothing)", _piezo_rows(dlg, 0) == one and ve.drawing,
+              f"{_piezo_rows(dlg, 0)}")
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+
+# --------------------------------------------------------------------------- #
+# W. A click that wobbles is a click: the platform drag distance
+# --------------------------------------------------------------------------- #
+def check_click_distance(tmp):
+    from PySide6.QtCore import QPoint, Qt
+    from studio.canvas import drag_distance
+    from studio.editors import CATEGORY_EDITORS
+    d = drag_distance()
+    check("W: the click/drag threshold is the platform's drag distance",
+          d >= 6, f"{d} px")
+    jitter = QPoint(6, 0)
+    prof = _load(PROFILE_FILE, tmp)
+    dlg = _open(CATEGORY_EDITORS["piezo"].build(dict(prof, piezo_line=[],
+                                                     piezo_line2=[]), None))
+    ve = dlg._vertex_edit
+    c = dlg._preview.canvas
+    try:
+        c.zoom_in()
+        _settle()
+        hb, vb = c.view.horizontalScrollBar(), c.view.verticalScrollBar()
+        h0 = (hb.value(), vb.value())
+        p = _vp(dlg, *_frac(dlg, 0.4, 0.3))
+        q = p + jitter
+        _mouse(dlg, "move", q)
+        want = ve.overlay.marks()["snap"][1]          # what a click at q places
+        _mouse(dlg, "move", p)
+        _mouse(dlg, "press", p)
+        _mouse(dlg, "move", q, held=True)
+        _mouse(dlg, "release", q)
+        rows = _piezo_rows(dlg, 0)
+        check("W: while drawing, a click with 6 px of jitter places a point (where "
+              "it was released), and the view does not move",
+              rows == [want] and (hb.value(), vb.value()) == h0, f"{rows} vs {want}")
+        # The same jitter with the hand on: still no pan (the canvas holds the
+        # pan back until the drag distance).
+        c.set_hand(True)
+        _mouse(dlg, "press", p)
+        _mouse(dlg, "move", q, held=True)
+        _mouse(dlg, "release", q)
+        check("W: with the hand on, a press that wobbles 6 px does not pan",
+              (hb.value(), vb.value()) == h0)
+        _drag(dlg, p, p + _room(c, 20))
+        check("W: with the hand on, a 20 px drag pans",
+              (hb.value(), vb.value()) != h0 and len(_piezo_rows(dlg, 0)) == 1)
+        c.set_hand(False)
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+    # The + on an edge: a click with jitter inserts at the +, nothing moves.
+    sd, dlg = _poly_dialog(tmp)
+    ve = dlg._vertex_edit
+    try:
+        before = _rows(dlg)
+        a, b = before[2], before[3]
+        mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+        p = _vp(dlg, *mid, dy=3)
+        _mouse(dlg, "move", p)
+        plus = ve.overlay.marks()["plus"]
+        _mouse(dlg, "press", p)
+        _mouse(dlg, "move", p + jitter, held=True)
+        _mouse(dlg, "release", p + jitter)
+        after = _rows(dlg)
+        check("W: a click on the + with 6 px of jitter inserts the point at the + "
+              "(not a tiny drag), the other points unmoved",
+              plus is not None and len(after) == len(before) + 1
+              and after[3] == plus[0] and after[:3] == before[:3]
+              and after[4:] == before[3:], f"{after[3] if len(after) > 3 else None}")
+        # A vertex pressed with jitter is selected, not moved.
+        v = after[1]
+        pv = _vp(dlg, *v)
+        _mouse(dlg, "move", pv)
+        _mouse(dlg, "press", pv)
+        _mouse(dlg, "move", pv + jitter, held=True)
+        _mouse(dlg, "release", pv + jitter)
+        check("W: a vertex pressed with 6 px of jitter is selected, not moved",
+              _rows(dlg) == after and dlg.table.selected_row() == 1)
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+
+# --------------------------------------------------------------------------- #
+# X. The hand: panning in an editor preview
+# --------------------------------------------------------------------------- #
+def check_hand(tmp):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtWidgets import QPushButton
+    from studio.editors import CATEGORY_EDITORS, PolygonEditor
+    sd, dlg = _poly_dialog(tmp)
+    ve = dlg._vertex_edit
+    c = dlg._preview.canvas
+    try:
+        tools = c.tool_buttons()
+        hand = tools.get("hand")
+        lay = ve.bar.layout()
+        idx = {k: lay.indexOf(tools[k]) for k in ("zoom_box", "hand")}
+        check("X: the editor toolbar has a hand button right after the zoom-to-box "
+              "magnifier, the same size, with its tooltip",
+              hand is not None and idx["hand"] == idx["zoom_box"] + 1
+              and hand.size() == tools["zoom_box"].size()
+              and hand.toolTip() == "Pan (Space to pan briefly; Esc to stop)"
+              and hand.isCheckable() and not hand.isChecked(), str(idx))
+        check("X: the preview caption and tooltip name the hand and Space",
+              "hand" in dlg._preview.caption_text()
+              and "Space" in dlg._preview.caption_text()
+              and "Space" in c.view.viewport().toolTip()
+              and "hand" in c.view.viewport().toolTip())
+        c.zoom_in()
+        c.zoom_in()
+        _settle()
+        hb, vb = c.view.horizontalScrollBar(), c.view.verticalScrollBar()
+        pos = lambda: (hb.value(), vb.value())
+        before = _rows(dlg)
+        # Hand on: the cursor, no editing marks, inert gestures, pans.
+        hand.click()
+        _settle(3)
+        on_axes = _vp(dlg, *((before[2][0] + before[3][0]) / 2, before[2][1]), dy=3)
+        _mouse(dlg, "move", on_axes)
+        m = ve.overlay.marks()
+        box = c.coords_plain()
+        check("X: hand on: the button is checked, the cursor an open hand, and hovering "
+              "an edge shows no + (but the coordinate box still reads the pointer)",
+              hand.isChecked() and c.pan_mode()
+              and c.view.viewport().cursor().shape() == Qt.OpenHandCursor
+              and m["plus"] is None and m["edge"] is None and box.startswith("x "),
+              f"{m['plus']}, {box!r}")
+        h0 = pos()
+        v = before[1]
+        _drag(dlg, _vp(dlg, *v), _vp(dlg, *v) + QPoint(-40, -30))
+        check("X: hand on: dragging a vertex pans the view and moves no point",
+              pos() != h0 and _rows(dlg) == before)
+        _click(dlg, on_axes)
+        check("X: hand on: a click on the + inserts nothing", _rows(dlg) == before)
+        # Esc leaves the hand.
+        _key(dlg, Qt.Key_Escape)
+        check("X: Esc turns the hand off", not hand.isChecked() and not c.pan_mode()
+              and dlg.isVisible())
+        # Hand and zoom box: one at a time.
+        hand.click()
+        tools["zoom_box"].click()
+        a = (hand.isChecked(), tools["zoom_box"].isChecked())
+        hand.click()
+        b = (hand.isChecked(), tools["zoom_box"].isChecked())
+        hand.click()
+        check("X: the hand and the zoom box are exclusive: turning one on turns the "
+              "other off", a == (False, True) and b == (True, False)
+              and not hand.isChecked(), f"{a} {b}")
+
+        # Drawing: Esc with the hand on only leaves the hand; Space pans briefly.
+        k0 = c.view.transform().m11()
+        next(bt for bt in dlg.findChildren(QPushButton)
+             if bt.text() == "Add polygon").click()
+        _rerender(dlg)
+        k1 = c.view.transform().m11()
+        check("X: starting to draw (Add polygon) keeps the zoom: the drawing caption "
+              "does not resize the preview", k0 > 1.1 and abs(k1 - k0) < 0.02 * k0,
+              f"{k0:.3f} -> {k1:.3f}")
+        n_items = len(dlg.result_lines())
+        pts = _draw_points(dlg, [(4.0, 18.0), (12.0, 18.0)])
+        hand.click()
+        _settle(2)
+        _click(dlg, _vp(dlg, 12.0, 24.0))
+        check("X: hand on mid-drawing: a click places no point",
+              _rows(dlg) == pts and ve.drawing)
+        _key(dlg, Qt.Key_Escape)
+        check("X: the first Esc leaves the hand and does not cancel the drawing",
+              not hand.isChecked() and ve.drawing and _rows(dlg) == pts
+              and len(dlg.result_lines()) == n_items)
+        h0 = pos()
+        p = _vp(dlg, 30.0, 5.0)
+        _key_event(dlg, "press", Qt.Key_Space)
+        held = (c.pan_mode(), c.view.viewport().cursor().shape() == Qt.OpenHandCursor)
+        rep = _key_event(dlg, "press", Qt.Key_Space, repeat=True)
+        _drag(dlg, p, p + _room(c, 50))
+        panned = pos() != h0
+        _key_event(dlg, "release", Qt.Key_Space)
+        check("X: Space held mid-drawing pans (open hand), and its key repeats are "
+              "kept from the table and buttons",
+              held == (True, True) and panned and rep.isAccepted()
+              and _rows(dlg) == pts, f"{held}, {panned}")
+        third = _draw_points(dlg, [(12.0, 24.0)])
+        check("X: after Space is let go, drawing goes on: the next click places a point",
+              not c.pan_mode() and ve.drawing and _rows(dlg) == pts + third)
+        _key(dlg, Qt.Key_Escape)
+        check("X: with the hand off, Esc cancels the drawing as before",
+              not ve.drawing and len(dlg.result_lines()) == n_items - 1)
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+    # Every editor preview has the hand; the line loads' (no vertex tool): a drag
+    # does not pan with it off, and does with it on.
+    sd = _load(PROFILE_FILE, tmp)
+    sd["line_loads"] = [{"x": 30.0, "y": 10.0, "P": 10.0, "angle": -90.0}]
+    dlg = _open(CATEGORY_EDITORS["line_loads"].build(sd, None))
+    c = dlg._preview.canvas
+    try:
+        c.zoom_in()
+        c.zoom_in()
+        _settle()
+        hb, vb = c.view.horizontalScrollBar(), c.view.verticalScrollBar()
+        h0 = (hb.value(), vb.value())
+        a = _vp(dlg, 20.0, 5.0)
+        _drag(dlg, a, a + QPoint(-60, -40))
+        off = (hb.value(), vb.value()) == h0
+        c.set_hand(True)
+        _drag(dlg, a, a + QPoint(-60, -40))
+        check("X: another editor's preview (line loads) has the hand: a drag pans "
+              "only with it on", "hand" in c.tool_buttons() and off
+              and (hb.value(), vb.value()) != h0)
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+    # The main window's plot views keep drag-to-pan, with no hand.
+    from studio.main_window import MainWindow
+    import shutil
+    shutil.copy(POLY_FILE, os.path.join(tmp, "hand_main.xlsx"))
+    mw = MainWindow()
+    try:
+        mw.resize(1400, 900)
+        mw.show()
+        mw.open_path(os.path.join(tmp, "hand_main.xlsx"))
+        _settle(60)
+        c = mw.canvas
+        c.zoom_in()
+        c.zoom_in()
+        _settle()
+        hb, vb = c.view.horizontalScrollBar(), c.view.verticalScrollBar()
+        h0 = (hb.value(), vb.value())
+        vpw = c.view.viewport()
+        a = QPoint(vpw.width() // 2, vpw.height() // 2)
+
+        class _Pane:
+            _preview = type("P", (), {"canvas": c})()
+        _drag(_Pane, a, a + QPoint(-60, -40))
+        check("X: the main window's view has no hand and still pans by drag",
+              "hand" not in c.tool_buttons() and (hb.value(), vb.value()) != h0)
+    finally:
+        mw.doc._dirty = False
+        mw.close()
+        mw.deleteLater()
+        _settle(5)
+
+
+# --------------------------------------------------------------------------- #
+# Y. Every point table: a new row is blank, and a blank row is no point
+# --------------------------------------------------------------------------- #
+def _type_cell(table, row, key, text):
+    """Type ``text`` into the cell of ``key`` in ``row`` of an _EditableTable."""
+    j = next(j for j, f in enumerate(table._fields) if f.key == key)
+    table.table.item(row, j).setText(text)
+
+
+def check_blank_rows_all_tables(tmp):
+    import math as _m
+    from PySide6.QtCore import QEvent, Qt
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtWidgets import QApplication
+    from studio.editors import CATEGORY_EDITORS, _xy
+
+    def blank(v):
+        try:
+            return not _m.isfinite(float(v))
+        except (TypeError, ValueError):
+            return True
+
+    prof = _load(PROFILE_FILE, tmp)
+
+    # --- table dialogs and the line dialogs (table view) -------------------
+    one_line = {"x1": 10.0, "y1": 12.0, "x2": 30.0, "y2": 8.0}
+    cases = [
+        ("Line loads", "line_loads",
+         [{"x": 30.0, "y": 10.0, "P": 10.0, "angle": -90.0, "label": "a"}],
+         "x", ("x", "y"), "P = 0, Angle = -90, Label 'Load'"),
+        ("Piles", "piles", None, "x1", ("x1", "y1", "x2", "y2"),
+         "Label 'Pile', Appl active, fixities free"),
+        ("Joints", "joints", None, "x1", ("x1", "y1", "x2", "y2"),
+         "c = 0, phi = 0, t_cut = 0"),
+        ("Reinforcement", "reinforce", None, "x1", ("x1", "y1", "x2", "y2"),
+         "Tmax/E/Area 0, Spacing 1, Dir tangent, Appl active"),
+        ("Circles", "circles",
+         [{"Xo": 20.0, "Yo": 30.0, "Option": "Depth", "Depth": 0.0, "Xi": 0.0,
+           "Yi": 0.0, "R": 30.0}], "Xo", ("Xo", "Yo"), "Option Depth"),
+    ]
+    from studio import editors as E
+    keys = {"line_loads": "line_loads", "piles": "pile_lines", "joints": "joint_lines",
+            "reinforce": "reinforcement_lines", "circles": "circles"}
+    for name, cat, rows0, first_key, coord_keys, kept in cases:
+        editor = CATEGORY_EDITORS[cat]
+        if rows0 is None:
+            new = {"joints": E._new_joint, "reinforce": E._new_reinf,
+                   "piles": E._new_pile}[cat]
+            rows0 = [dict(new(), **one_line, label="a")]
+        sd = dict(prof)
+        sd[keys[cat]] = copy.deepcopy(rows0)
+        if cat == "reinforce":
+            sd["reinforce_lines"] = []
+
+        def table_of(dlg):
+            if hasattr(dlg, "set_view_mode"):
+                dlg.set_view_mode("table")
+                return dlg._table
+            return dlg._editable
+
+        dlg = editor.build(sd, None)
+        t = table_of(dlg)
+        t._add_row()
+        fresh = t.result_rows()[-1]
+        nothing = dict(sd)
+        editor.apply(nothing, dlg)
+        saved = nothing[keys[cat]]
+        check(f"Y ({name}): Add row opens a row with its coordinates blank, and OK "
+              f"with it left blank writes nothing extra",
+              all(blank(fresh[k]) for k in coord_keys) and len(saved) == len(rows0),
+              f"{[fresh[k] for k in coord_keys]}, {len(saved)} vs {len(rows0)}")
+        dlg.deleteLater()
+
+        dlg = editor.build(sd, None)
+        t = table_of(dlg)
+        t._add_row()
+        _type_cell(t, len(rows0), first_key, "15")
+        half = dict(sd)
+        editor.apply(half, dlg)
+        check(f"Y ({name}): a row with only {first_key} typed is ignored (not "
+              f"saved), as the vertex editors treat a half-typed point",
+              len(half[keys[cat]]) == len(rows0), f"{len(half[keys[cat]])}")
+        dlg.deleteLater()
+
+        # A real row still saves; the non-coordinate defaults are kept.
+        dlg = editor.build(dict(sd, **{keys[cat]: []}), None)
+        t = table_of(dlg)
+        t._add_row()
+        for k in coord_keys:
+            _type_cell(t, 0, k, "21" if k.startswith("x") or k == "Xo" else "9")
+        full = dict(sd)
+        editor.apply(full, dlg)
+        check(f"Y ({name}): a row with its coordinates typed saves, its other "
+              f"cells at their defaults ({kept})",
+              len(full[keys[cat]]) == 1, f"{full[keys[cat]]}")
+        dlg.deleteLater()
+
+    # Circles: a center with no size is kept unsized, as the sheet keeps it.
+    editor = CATEGORY_EDITORS["circles"]
+    sd = dict(prof, circles=[])
+    dlg = editor.build(sd, None)
+    dlg._editable._add_row()
+    _type_cell(dlg._editable, 0, "Xo", "20")
+    _type_cell(dlg._editable, 0, "Yo", "30")
+    editor.apply(sd, dlg)
+    c0 = sd["circles"][0] if sd["circles"] else {}
+    check("Y (Circles): a center typed with Depth left blank is kept as an unsized "
+          "circle (R and Depth undefined, as the loader reads it), not a Depth of 0",
+          len(sd["circles"]) == 1 and blank(c0.get("R")) and blank(c0.get("Depth")),
+          str(c0))
+    dlg.deleteLater()
+
+    # Piles in the list view: Add, then OK, saves nothing.
+    editor = CATEGORY_EDITORS["piles"]
+    sd = dict(prof, pile_lines=[])
+    dlg = editor.build(sd, None)
+    dlg.set_view_mode("list")
+    dlg._list_view._add()
+    label = dlg._list_view.list.item(0).text()
+    editor.apply(sd, dlg)
+    check("Y (Piles, list view): Add makes a pile with blank end points, listed by "
+          "name alone, and OK with it unplaced saves nothing",
+          sd["pile_lines"] == [] and label == "1. Pile", f"{label!r}, {sd['pile_lines']}")
+    dlg.deleteLater()
+
+    # Distributed loads, both sets: an existing load plus a blank or half row.
+    editor = CATEGORY_EDITORS["dloads"]
+    load = [{"X": 25.0, "Y": 20.0, "Normal": 750.0}, {"X": 35.0, "Y": 20.0,
+                                                      "Normal": 750.0}]
+    for si, key in ((0, "dloads"), (1, "dloads2")):
+        sd = dict(prof, dloads=[], dloads2=[], dload_dirs=[], dload2_dirs=[])
+        sd[key] = [copy.deepcopy(load)]
+        dlg = editor.build(sd, None)
+        w = dlg._sets[si]
+        w.list.setCurrentRow(0)
+        w.table._add_row()
+        fresh = w.table.result_rows()[-1]
+        preview = w.pending_blocks()[0]
+        w.table._add_row()
+        _type_cell(w.table, 3, "X", "45")
+        editor.apply(sd, dlg)
+        check(f"Y (Distributed loads, set {si + 1}): Add row opens a blank point "
+              f"(Normal 0), not drawn; it and a half-typed row are not saved",
+              blank(fresh["X"]) and blank(fresh["Y"]) and fresh["Normal"] == 0.0
+              and len(preview) == 2 and sd[key] == [load], f"{sd[key]}")
+        dlg.deleteLater()
+    # Paste into an empty load grows its table and saves both points.
+    sd = dict(prof, dloads=[], dloads2=[], dload_dirs=[], dload2_dirs=[])
+    dlg = editor.build(sd, None)
+    w = dlg._sets[0]
+    w._add_block()
+    QApplication.clipboard().setText("25\t20\t750\n35\t20\t750")
+    w.table.table.setCurrentCell(0, 0)
+    QApplication.sendEvent(w.table.table, QKeyEvent(QEvent.KeyPress, Qt.Key_V,
+                                                    Qt.ControlModifier, "v"))
+    editor.apply(sd, dlg)
+    check("Y (Distributed loads): a pasted block grows an empty load's table and "
+          "saves as typed", sd["dloads"] == [load], f"{sd['dloads']}")
+    dlg.deleteLater()
+
+    # Seepage boundaries: an existing head plus a blank or half row.
+    editor = CATEGORY_EDITORS["seep_bc"]
+    sd = dict(prof)
+    sd["seepage_bc"] = {"specified_heads": [{"head": 13.0, "kind": "head",
+                                             "coords": [(0.0, 10.0), (20.0, 10.0)]}],
+                        "specified_fluxes": [], "exit_face": []}
+    sd["seepage_bc2"] = {"specified_heads": [], "specified_fluxes": [], "exit_face": []}
+    dlg = editor.build(sd, None)
+    w = dlg._sets[0]
+    w.list.setCurrentRow(0)
+    w.table._add_row()
+    fresh = w.table.result_rows()[-1]
+    drawn = w._pending_entries()[0]["coords"]
+    w.table._add_row()
+    _type_cell(w.table, 3, "x", "30")
+    editor.apply(sd, dlg)
+    got = sd["seepage_bc"]["specified_heads"][0]["coords"]
+    check("Y (Seep BC): Add row opens a blank point, not drawn; it and a half-typed "
+          "row are not saved", blank(fresh["x"]) and blank(fresh["y"])
+          and drawn == [(0.0, 10.0), (20.0, 10.0)]
+          and [tuple(p) for p in got] == [(0.0, 10.0), (20.0, 10.0)], f"{got}")
+    dlg.deleteLater()
+
+
+# --------------------------------------------------------------------------- #
 # O. Size (child processes on configured screens, each with its own settings)
 # --------------------------------------------------------------------------- #
 SCREENS = ((1920, 1080), (3440, 1440))
@@ -1854,7 +2463,9 @@ def run():
                        check_profile, check_piezo, check_noncirc,
                        check_cancel_and_pan, check_other_preview_keeps_zoom,
                        check_toolbar_row, check_overlays, check_zoom_icons,
-                       check_angle_lock, check_empty_start):
+                       check_angle_lock, check_empty_start, check_take_back,
+                       check_click_distance, check_hand,
+                       check_blank_rows_all_tables):
                 try:
                     fn(tmp)
                 except Exception as exc:

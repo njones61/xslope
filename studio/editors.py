@@ -1726,10 +1726,8 @@ def _circle_radius_depth(c):
     or a word that is none of the three, states no size: R and Depth are NaN, and the
     circle is not drawn."""
     def f(key):
-        try:
-            return float(c.get(key, 0) or 0)
-        except (TypeError, ValueError):
-            return 0.0
+        # Blank is NaN, never 0: a circle with a blank center or size is not drawn.
+        return _cell_number(c.get(key))
     Xo, Yo = f("Xo"), f("Yo")
     opt = str(c.get("Option", "Depth") or "").strip().lower()
     if opt == "radius":
@@ -1908,6 +1906,57 @@ def _draw_section_context(ax, slope_data, style, include=()):
                 fn()
             except Exception:
                 pass
+
+
+def _new_vertex():
+    """A new row of an x/y point table (profile lines, polygons, piezometric
+    lines, seepage boundaries): blank, not (0, 0). A row added to type into is not a point until it is typed; read as
+    (0, 0) it put a vertex at the origin — in the preview, under the drawing's
+    rubber band, and in the model on OK."""
+    return {"x": float("nan"), "y": float("nan")}
+
+
+def _finite_coords(coords):
+    """``coords`` without the blank (non-numeric) points a table's untyped rows
+    give: what is saved, and what the checks on OK read."""
+    out = []
+    for c in coords or []:
+        try:
+            x, y = float(c[0]), float(c[1])
+        except (TypeError, ValueError, IndexError):
+            continue
+        if math.isfinite(x) and math.isfinite(y):
+            out.append((x, y))
+    return out
+
+
+def _coord_field(key, header=None, **kw):
+    """A coordinate column of a point table (every x/y, end point and center in
+    Studio's editors): a blank cell reads back blank (NaN), not 0.0, so a cleared
+    or untyped cell is no point rather than a point at the origin. Marked
+    ``coord``, which is what :func:`_point_rows` reads."""
+    f = Field(key, key if header is None else header, blank=float("nan"), **kw)
+    f.coord = True
+    return f
+
+
+def _is_number(v):
+    """True for a finite number (a typed coordinate), False for a blank."""
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return False
+    return math.isfinite(v)
+
+
+def _point_rows(rows, fields):
+    """``rows`` less the ones that are not points yet: a row whose coordinate cells
+    (the ``coord`` fields) are not all numbers — one added to type into and left
+    blank, or half typed — is not drawn, not picked and not saved. The other cells
+    of such a row go with it; a typed coordinate is what makes a row a point (or a
+    line, for the two-end-point tables)."""
+    keys = [f.key for f in fields if getattr(f, "coord", False)]
+    return [r for r in rows if all(_is_number(r.get(k)) for k in keys)]
 
 
 def _xy(row, kx, ky):
@@ -4009,7 +4058,8 @@ class _BlockListWidget(QWidget):
         out = [list(b["rows"]) for b in self._blocks]
         if 0 <= self._cur < len(out) and self.table is not None:
             out[self._cur] = self.table.result_rows()
-        return out
+        # A blank (untyped) row is no point: not drawn, not picked.
+        return [_point_rows(rows, self._fields) for rows in out]
 
     def pending_values(self):
         """The per-block property values with the in-progress combo folded in — the
@@ -4023,8 +4073,10 @@ class _BlockListWidget(QWidget):
         return out
 
     def result_blocks(self):
+        """Every block's points; a blank row (one added and left untyped, or half
+        typed) is no point and is not saved."""
         self._commit_current()
-        return [list(b["rows"]) for b in self._blocks]
+        return [_point_rows(b["rows"], self._fields) for b in self._blocks]
 
     def result_values(self):
         """The per-block property values, positional — the parallel list the model
@@ -6387,8 +6439,12 @@ class _LineEditorDialog(QDialog):
 
 
 def _new_circle():
-    return {"Xo": 0.0, "Yo": 0.0, "Option": "Depth", "Depth": 0.0,
-            "Xi": 0.0, "Yi": 0.0, "R": 0.0}
+    # Blank, not 0: a center and a size nobody typed are no circle (a row with no
+    # center is not saved; one with a center and no size is kept unsized, as the
+    # sheet keeps it). Option starts at Depth, as the sheet's does.
+    nan = float("nan")
+    return {"Xo": nan, "Yo": nan, "Option": "Depth", "Depth": nan,
+            "Xi": nan, "Yi": nan, "R": nan}
 
 
 CIRCLES_HELP = {
@@ -6570,14 +6626,19 @@ class CirclesEditor(CategoryEditor):
     label = "Circles"
     # Mirror the 'circles' worksheet: Xo, Yo, Option, Depth, Xi, Yi, R.
     FIELDS = [
-        Field("Xo", "Xo"), Field("Yo", "Yo"),
+        _coord_field("Xo"), _coord_field("Yo"),
         # A blank Option, or a word that is none of the three, is a circle the loader
         # keeps with no size (surface.circle_size_missing refuses the runs that read
         # it). Shown as it is and saved as it was unless an Option is picked
         # (Field.as_typed); it grays nothing, as the sheet grays nothing for it.
         Field("Option", "Option", "choice", choices=["Depth", "Radius", "Intercept"],
               as_typed=True, blank_text="blank"),
-        Field("Depth", "Depth"), Field("Xi", "Xi"), Field("Yi", "Yi"), Field("R", "R"),
+        # The size cells read blank as blank (NaN), as the sheet does: a cleared
+        # size is a circle with no size (kept, and named by the model checks), not
+        # a size of 0. They do not make a row a circle; its center does.
+        Field("Depth", "Depth", blank=float("nan")),
+        Field("Xi", "Xi", blank=float("nan")), Field("Yi", "Yi", blank=float("nan")),
+        Field("R", "R", blank=float("nan")),
     ]
 
     # The size fields each Option leaves unread, as the circles sheet grays them:
@@ -6652,7 +6713,8 @@ class CirclesEditor(CategoryEditor):
             extra_widget=window)
 
     def apply(self, slope_data, dlg):
-        rows = dlg.result_rows()
+        # A row with no center (added and left blank, or half typed) is no circle.
+        rows = _point_rows(dlg.result_rows(), self.FIELDS)
         for c in rows:
             # The size cells as typed, before the sizing below writes Depth or R.
             typed = {k: c.get(k) for k in self._SIZE_CELLS}
@@ -6693,33 +6755,7 @@ class CirclesEditor(CategoryEditor):
             slope_data.pop("search_window", None)
 
 
-def _new_vertex():
-    """A new vertex row of the geometry and piezometric-line tables: blank, not
-    (0, 0). A row added to type into is not a point until it is typed; read as
-    (0, 0) it put a vertex at the origin — in the preview, under the drawing's
-    rubber band, and in the model on OK."""
-    return {"x": float("nan"), "y": float("nan")}
 
-
-def _finite_coords(coords):
-    """``coords`` without the blank (non-numeric) points a table's untyped rows
-    give: what is saved, and what the checks on OK read."""
-    out = []
-    for c in coords or []:
-        try:
-            x, y = float(c[0]), float(c[1])
-        except (TypeError, ValueError, IndexError):
-            continue
-        if math.isfinite(x) and math.isfinite(y):
-            out.append((x, y))
-    return out
-
-
-#: A coordinate column of the four point editors (polygons, profile lines,
-#: piezometric lines, the non-circular surface): a blank cell reads back blank (NaN),
-#: not 0.0, so a cleared cell is no point rather than a point at the origin.
-def _coord_field(key):
-    return Field(key, key, blank=float("nan"))
 
 
 def _new_ncpt():
@@ -6969,12 +7005,14 @@ class PiezoEditor(CategoryEditor):
 
 
 # --- distributed loads (two sets; each a list of point blocks) -------------- #
-DLOAD_FIELDS = [Field("X", "X"), Field("Y", "Y"),
+DLOAD_FIELDS = [_coord_field("X"), _coord_field("Y"),
                 Field("Normal", "Normal", unit="stress")]
 
 
 def _new_dload_pt():
-    return {"X": 0.0, "Y": 0.0, "Normal": 0.0}
+    # The point blank, not (0, 0); the stress starts at 0 (a value, the sheet's
+    # own blank stress).
+    return {"X": float("nan"), "Y": float("nan"), "Normal": 0.0}
 
 
 def _apply_set_selection(widgets, tabs, select):
@@ -7123,7 +7161,7 @@ class DloadsEditor(CategoryEditor):
 
 
 # --- seep BC (two sets; each: a list of specified-head BCs + an exit face) --- #
-XY_FIELDS = [Field("x", "x"), Field("y", "y")]
+XY_FIELDS = [_coord_field("x"), _coord_field("y")]
 
 
 def _bc_blank(stored):
@@ -7406,7 +7444,7 @@ class _SeepBcSetWidget(QWidget):
         self.value_edit.setText(_display_number(b["value"]) if valued else "")
         self.value_edit.blockSignals(False)
         rows = [{"x": x, "y": y} for (x, y) in b["coords"]]
-        self.table = _EditableTable(XY_FIELDS, rows, _new_pt,
+        self.table = _EditableTable(XY_FIELDS, rows, _new_vertex,
                                     on_change=self._schedule_preview)
         self._holder.addWidget(self.table)
         self._wire_help()
@@ -7474,8 +7512,9 @@ class _SeepBcSetWidget(QWidget):
         """The set's boundaries in list order with the current selection's pending
         edits committed — what the preview draws."""
         self._commit()
+        # A blank (untyped) row is no point: not drawn, not picked.
         return [{"kind": "exit" if b["type"] == "exit face" else b["type"],
-                 "coords": b["coords"]} for b in self._bcs]
+                 "coords": _finite_coords(b["coords"])} for b in self._bcs]
 
     def _on_preview_click(self, x, y, tol):
         """Select the boundary nearest the preview click (within tolerance)."""
@@ -7529,14 +7568,17 @@ class _SeepBcSetWidget(QWidget):
             self.list.setCurrentRow(row)
 
     def result(self):
+        # A blank (untyped) row is no point and is not saved (_finite_coords).
         self._commit()
         return {"specified_heads": [{"head": b["value"], "kind": b["type"],
-                                     "coords": list(b["coords"])}
+                                     "coords": _finite_coords(b["coords"])}
                                     for b in self._bcs
                                     if b["type"] in ("head", "reservoir")],
-                "specified_fluxes": [{"flux": b["value"], "coords": list(b["coords"])}
+                "specified_fluxes": [{"flux": b["value"],
+                                      "coords": _finite_coords(b["coords"])}
                                      for b in self._bcs if b["type"] == "flux"],
-                "exit_face": exit_face_value([b["coords"] for b in self._bcs
+                "exit_face": exit_face_value([_finite_coords(b["coords"])
+                                              for b in self._bcs
                                               if b["type"] == "exit face"])}
 
 
@@ -7625,7 +7667,9 @@ class SeepBcEditor(CategoryEditor):
 
 # --- piles ------------------------------------------------------------------ #
 def _new_pile():
-    return {"label": "Pile", "x1": 0.0, "y1": 0.0, "x2": 0.0, "y2": 0.0, "H": None,
+    # The end points blank, not (0, 0)-(0, 0): a row nobody has placed is no pile.
+    nan = float("nan")
+    return {"label": "Pile", "x1": nan, "y1": nan, "x2": nan, "y2": nan, "H": None,
             "theta_p": 0.0, "D_pile": None, "S": None, "E": None, "I": None,
             "area": None, "V_cap": None, "M_cap": None, "head_fixity": "free",
             "tip_fixity": "free", "appl": "active"}
@@ -7643,12 +7687,19 @@ _PILE_FORM_GROUPS = [
 ]
 
 
+def _end_x_text(row, *keys):
+    """The end points' x values for a list label ("12" or "12→30"), or "" while
+    any is blank (a row not yet placed is labeled by its name alone)."""
+    vals = [row.get(k) for k in keys]
+    if not all(_is_number(v) for v in vals):
+        return ""
+    return "→".join(f"{float(v):g}" for v in vals)
+
+
 def _pile_item_label(i, row):
     name = str(row.get("label") or "Pile")
-    try:
-        return f"{i + 1}. {name} @ x={float(row.get('x1', 0) or 0):g}"
-    except (TypeError, ValueError):
-        return f"{i + 1}. {name}"
+    x = _end_x_text(row, "x1")
+    return f"{i + 1}. {name} @ x={x}" if x else f"{i + 1}. {name}"
 
 
 # Wording mirrors the 'piles' worksheet section of input_template.md. Where a field
@@ -7717,8 +7768,8 @@ class PilesEditor(CategoryEditor):
     LF = {"lem", "fem"}
     FIELDS = [
         Field("label", "Label", "str", tooltip=PILES_HELP["label"]),
-        Field("x1", "x1", tooltip=PILES_HELP["x1"]), Field("y1", "y1", tooltip=PILES_HELP["y1"]),
-        Field("x2", "x2", tooltip=PILES_HELP["x2"]), Field("y2", "y2", tooltip=PILES_HELP["y2"]),
+        _coord_field("x1", tooltip=PILES_HELP["x1"]), _coord_field("y1", tooltip=PILES_HELP["y1"]),
+        _coord_field("x2", tooltip=PILES_HELP["x2"]), _coord_field("y2", tooltip=PILES_HELP["y2"]),
         Field("H", "H", "optfloat", usage="lem", tooltip=PILES_HELP["H"]),
         # Force application (v12, LEM only): active = allowable force applied as-is;
         # passive = ultimate capacity divided by FS (loader default 'active').
@@ -7770,7 +7821,8 @@ class PilesEditor(CategoryEditor):
 
     def apply(self, slope_data, dlg):
         from xslope.slice import pile_force_angle
-        rows = dlg.result_rows()
+        # A row whose end points are not both typed is no pile, and is not saved.
+        rows = _point_rows(dlg.result_rows(), self.FIELDS)
         # θ is derived from the end points by the loader's own rule: 0 for a
         # vertical pile, and None for a battered one, whose angle depends on
         # the slope's facing and is resolved per failure surface.
@@ -7784,7 +7836,9 @@ def _new_joint():
     # A frictional contact with no cohesion and no tension — what a dry joint IS.
     # phi has no default in the sheet either, so a new row starts at zero and the
     # preflight rule that refuses a strengthless joint is what asks for a value.
-    return {"label": "", "x1": 0.0, "y1": 0.0, "x2": 0.0, "y2": 0.0,
+    # The end points blank, not (0, 0)-(0, 0): a row nobody has placed is no joint.
+    nan = float("nan")
+    return {"label": "", "x1": nan, "y1": nan, "x2": nan, "y2": nan,
             "c": 0.0, "phi": 0.0,
             # Blank, not zero: a blank residual means the joint keeps its peak
             # strength after slipping, where a residual of zero would mean it
@@ -7808,11 +7862,8 @@ _JOINT_FORM_GROUPS = [
 
 def _joint_item_label(i, row):
     name = str(row.get("label") or "joint")
-    try:
-        return (f"{i + 1}. {name} (x={float(row.get('x1', 0) or 0):g}"
-                f"→{float(row.get('x2', 0) or 0):g})")
-    except (TypeError, ValueError):
-        return f"{i + 1}. {name}"
+    x = _end_x_text(row, "x1", "x2")
+    return f"{i + 1}. {name} (x={x})" if x else f"{i + 1}. {name}"
 
 
 # Wording is the 'joints' worksheet's own legend, one entry per column.
@@ -7851,10 +7902,10 @@ class JointsEditor(CategoryEditor):
     # on the sheet, where identity and geometry are black on every line sheet.
     FIELDS = [
         Field("label", "Label", "str", tooltip=JOINTS_HELP["label"]),
-        Field("x1", "x1", tooltip=JOINTS_HELP["x1"]),
-        Field("y1", "y1", tooltip=JOINTS_HELP["y1"]),
-        Field("x2", "x2", tooltip=JOINTS_HELP["x2"]),
-        Field("y2", "y2", tooltip=JOINTS_HELP["y2"]),
+        _coord_field("x1", tooltip=JOINTS_HELP["x1"]),
+        _coord_field("y1", tooltip=JOINTS_HELP["y1"]),
+        _coord_field("x2", tooltip=JOINTS_HELP["x2"]),
+        _coord_field("y2", tooltip=JOINTS_HELP["y2"]),
         Field("c", "c", "optfloat", usage="fem", unit="stress",
               tooltip=JOINTS_HELP["c"]),
         Field("phi", "phi", "optfloat", usage="fem", tooltip=JOINTS_HELP["phi"]),
@@ -7922,7 +7973,8 @@ class JointsEditor(CategoryEditor):
                  _remove_all_joints, None)])
 
     def apply(self, slope_data, dlg):
-        slope_data["joint_lines"] = dlg.result_rows()
+        # A row whose end points are not both typed is no joint, and is not saved.
+        slope_data["joint_lines"] = _point_rows(dlg.result_rows(), self.FIELDS)
 
 
 def _selected_joint_set(dlg):
@@ -9043,7 +9095,9 @@ def _new_reinf():
     # same way. Lp1/Lp2 blank, not zero, for the same kind of reason: 0 is a fully
     # anchored end, which passes every check and overstates the line, while a blank
     # development length is one the model checks ask for before a run.
-    return {"label": "", "x1": 0.0, "y1": 0.0, "x2": 0.0, "y2": 0.0,
+    # The end points blank, not (0, 0)-(0, 0): a row nobody has placed is no line.
+    nan = float("nan")
+    return {"label": "", "x1": nan, "y1": nan, "x2": nan, "y2": nan,
             "t_max": 0.0, "t_res": float("nan"),
             "lp1": float("nan"), "lp2": float("nan"), "E": 0.0, "area": 0.0,
             "type": "", "dir": "tangent", "appl": "active",
@@ -9072,11 +9126,8 @@ _REINF_FORM_GROUPS = [
 
 def _reinf_item_label(i, row):
     typ = str(row.get("type") or "line")
-    try:
-        return (f"{i + 1}. {typ} (x={float(row.get('x1', 0) or 0):g}"
-                f"→{float(row.get('x2', 0) or 0):g})")
-    except (TypeError, ValueError):
-        return f"{i + 1}. {typ}"
+    x = _end_x_text(row, "x1", "x2")
+    return f"{i + 1}. {typ} (x={x})" if x else f"{i + 1}. {typ}"
 
 
 # Wording mirrors the 'reinforce' worksheet section of input_template.md. Tmax,
@@ -9152,10 +9203,10 @@ class ReinforcementEditor(CategoryEditor):
     # sheet or the docs' tables pastes straight in.
     FIELDS = [
         Field("label", "Label", "str", tooltip=REINFORCE_HELP["label"]),
-        Field("x1", "x1", tooltip=REINFORCE_HELP["x1"]),
-        Field("y1", "y1", tooltip=REINFORCE_HELP["y1"]),
-        Field("x2", "x2", tooltip=REINFORCE_HELP["x2"]),
-        Field("y2", "y2", tooltip=REINFORCE_HELP["y2"]),
+        _coord_field("x1", tooltip=REINFORCE_HELP["x1"]),
+        _coord_field("y1", tooltip=REINFORCE_HELP["y1"]),
+        _coord_field("x2", tooltip=REINFORCE_HELP["x2"]),
+        _coord_field("y2", tooltip=REINFORCE_HELP["y2"]),
         # usage="lem": the support preset and the force direction and
         # application it fills are read by the limit equilibrium methods
         # alone — the finite element bar acts along its own axis and carries
@@ -9354,7 +9405,8 @@ class ReinforcementEditor(CategoryEditor):
 
     def apply(self, slope_data, dlg):
         from xslope.fileio import build_reinforce_lines, attach_reinforce_pullout
-        rows = dlg.result_rows()
+        # A row whose end points are not both typed is no line, and is not saved.
+        rows = _point_rows(dlg.result_rows(), self.FIELDS)
         for row in rows:
             for key, blank in self.BLANK_AS.items():
                 if row.get(key) is None:
@@ -9373,7 +9425,10 @@ class ReinforcementEditor(CategoryEditor):
 def _new_lload():
     # Same key set load_slope_data produces (fileio.py:1325-1330). Angle defaults
     # to -90° (straight down), mirroring the loader's blank-angle fallback.
-    return {"x": 0.0, "y": 0.0, "P": 0.0, "angle": -90.0, "label": "Load"}
+    # The point blank, not (0, 0); P starts at 0 and the label at "Load", the
+    # values a new load has always had.
+    return {"x": float("nan"), "y": float("nan"), "P": 0.0, "angle": -90.0,
+            "label": "Load"}
 
 
 LLOADS_HELP = {
@@ -9395,7 +9450,7 @@ class LineLoadsEditor(CategoryEditor):
     # surface; used by both LEM (slice.py) and FEM (fem.py), so no usage tags.
     FIELDS = [
         Field("label", "Label", "str"),
-        Field("x", "x"), Field("y", "y"),
+        _coord_field("x"), _coord_field("y"),
         Field("P", "P"),
         # optfloat: a cleared Angle is blank, which the loader reads as straight
         # down (-90) — read as 0.0 it would turn the load horizontal.
@@ -9426,7 +9481,8 @@ class LineLoadsEditor(CategoryEditor):
             field_help=LLOADS_HELP)
 
     def apply(self, slope_data, dlg):
-        rows = dlg.result_rows()
+        # A row whose point is not typed is no load, and is not saved.
+        rows = _point_rows(dlg.result_rows(), self.FIELDS)
         for ll in rows:
             if ll.get("angle") is None:
                 ll["angle"] = -90.0          # a blank Angle, as the loader reads one
@@ -9669,7 +9725,7 @@ class TransientDialog(QDialog):
         rv.addWidget(controls_widget)
         from .canvas import PreviewPane
         # A time series, not a section: no model coordinates to show.
-        self._preview = PreviewPane(self._draw_plot, dxf=False, coords=False,
+        self._preview = PreviewPane(self._draw_plot, dxf=False, coords=False, hand=False,
                                     caption="Series value vs time. Markers are the "
                                             "defined breakpoints; stage times show as "
                                             "dashed reference lines.")

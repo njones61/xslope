@@ -40,6 +40,25 @@ from xslope.plot_seep import plot_seep_data, plot_seep_solution, seep_solution_p
 from xslope.plot_fem import plot_fem_data, plot_fem_results
 
 ZOOM_STEP = 1.25
+
+
+def drag_distance():
+    """Pointer travel, in screen pixels, that turns a press into a drag: the
+    platform's own drag distance (about 10 px), so a hand click on a trackpad or
+    mouse, which often moves a few pixels, is still a click and never a pan or a
+    tiny drag. Every place a plot view tells a click from a drag asks here."""
+    from PySide6.QtGui import QGuiApplication
+    try:
+        d = int(QGuiApplication.styleHints().startDragDistance())
+    except Exception:
+        d = 0
+    return d if d > 0 else 10
+
+
+def is_click(press, release):
+    """True when a press at ``press`` released at ``release`` (viewport points)
+    is a click rather than a drag."""
+    return (release - press).manhattanLength() < drag_distance()
 BASE_DPI = 100        # logical scene units per inch (1 unit ≈ 1 screen px at 100%)
 SUPERSAMPLE = 1.0     # bitmap px per *device* px. 1.0 renders the figure at exactly
                       # the device resolution and shows it 1:1, so Matplotlib's own
@@ -56,12 +75,40 @@ RENDER_DEBOUNCE_MS = 50   # debounce before rendering after draw/show/resize, so
 FIT_PAD = 0.04        # cushion around the content when fitting (fraction per side)
 
 
+def _hand_path(px):
+    """An open hand's outline at ``px``: four fingers, the palm and the thumb, as
+    one shape (their union), so the outline is drawn once with no inner seams."""
+    from PySide6.QtGui import QPainterPath, QTransform
+
+    def capsule(cx, top, bottom, w):
+        path = QPainterPath()
+        path.addRoundedRect(QRectF((cx - w / 2) * px, top * px, w * px,
+                                   (bottom - top) * px), w * px / 2, w * px / 2)
+        return path
+
+    w = 0.135
+    shape = QPainterPath()
+    for cx, top in ((0.365, 0.17), (0.505, 0.10), (0.645, 0.15), (0.775, 0.27)):
+        shape = shape.united(capsule(cx, top, 0.62, w))
+    palm = QPainterPath()
+    palm.addRoundedRect(QRectF(0.30 * px, 0.44 * px, 0.545 * px, 0.47 * px),
+                        0.17 * px, 0.17 * px)
+    shape = shape.united(palm)
+    thumb = capsule(0.0, -0.20, 0.07, w)
+    turn = QTransform()
+    turn.translate(0.34 * px, 0.74 * px)
+    turn.rotate(-42)
+    shape = shape.united(turn.map(thumb))
+    return shape.simplified()
+
+
 def _zoom_pixmap(kind, px, color):
-    """One of the zoom tools' magnifiers at ``px`` logical size in ``color``: with
-    a + in the lens (``"in"``), a − (``"out"``), or over a small dashed rectangle
-    (``"box"``, zoom to box). Drawn rather than taken from a font glyph like "⌕",
-    which renders tiny inside its em-box: a drawn icon fills the button predictably
-    and stays crisp on Retina via the 2x backing pixmap."""
+    """One of the view tools' icons at ``px`` logical size in ``color``: the zoom
+    magnifiers with a + in the lens (``"in"``), a − (``"out"``), or over a small
+    dashed rectangle (``"box"``, zoom to box), and the pan tool's open hand
+    (``"hand"``). Drawn rather than taken from a font glyph like "⌕", which renders
+    tiny inside its em-box: a drawn icon fills the button predictably and stays
+    crisp on Retina via the 2x backing pixmap."""
     dpr = 2
     pm = QPixmap(px * dpr, px * dpr)
     pm.setDevicePixelRatio(dpr)
@@ -71,6 +118,15 @@ def _zoom_pixmap(kind, px, color):
     pen = QPen(QColor(color))
     pen.setWidthF(px * 0.11)
     pen.setCapStyle(Qt.RoundCap)
+    if kind == "hand":
+        outline = QPen(QColor(color))
+        outline.setWidthF(px * 0.075)
+        outline.setJoinStyle(Qt.RoundJoin)
+        p.setPen(outline)
+        p.setBrush(Qt.NoBrush)
+        p.drawPath(_hand_path(px))
+        p.end()
+        return pm
     if kind == "box":
         # The box first, dashed, then the lens over its lower-right corner with
         # the inside of the lens cleared, so the two read as two shapes.
@@ -110,7 +166,8 @@ def _zoom_pixmap(kind, px, color):
 
 
 def zoom_icon(kind, px=20, color="#2b2b2b", on=None):
-    """The zoom tool icon ``kind`` ("in", "out" or "box", see :func:`_zoom_pixmap`)
+    """The view tool icon ``kind`` ("in", "out", "box" or "hand", see
+    :func:`_zoom_pixmap`)
     as a QIcon, drawn in ``on`` when its button is checked (a toolbar that fills a
     checked button with a dark color)."""
     icon = QIcon(_zoom_pixmap(kind, px, color))
@@ -200,6 +257,10 @@ class MplCanvas(QWidget):
     # refine, a clear), so an item drawn over the pixmap in scene coordinates
     # (the seepage view's flow trace) can follow the plot's axes.
     rasterized = Signal()
+    # Emitted when a drag starts or stops panning in an editor preview
+    # (:meth:`enable_hand`): the hand turned on or off, or Space pressed or let go.
+    # True while a drag pans and the editing gestures are paused.
+    pan_changed = Signal(bool)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -217,9 +278,16 @@ class MplCanvas(QWidget):
         self._content_rect = None     # tight bbox of inked content, in scene coords
         self._dxf_supported = False   # current view exports to DXF (set per render)
         self._zoom_box_mode = False   # drag-a-rectangle zoom (vs. drag-to-pan)
+        # The pan tool of an editor preview (enable_hand): without it a drag pans,
+        # as in the main window's views; with it a drag edits unless the hand is
+        # on or Space is held.
+        self._hand_btn = None
+        self._hand_on = False
+        self._space_held = False
         self._band_scene = None       # scene rect of the in-progress rubber band
         self._pick_enabled = False    # double-click selects a feature (Inputs view)
         self._click_pick_enabled = False  # single-click emits `clicked` (preview panes)
+        self._hold_vp = None          # a left press the view has not yet panned from
         self._press_vp = None         # viewport point of the last left-press, so a
                                       # click can be told apart from a pan/box drag
         self._cursor_hook = None      # optional () -> cursor|None from a tool that
@@ -516,9 +584,119 @@ class MplCanvas(QWidget):
 
     def tool_buttons(self):
         """This canvas's own tools, by name: ``fit``, ``zoom_in``, ``zoom_out``,
-        ``zoom_box`` and ``save``."""
-        return dict(self._view_buttons, zoom_box=self._zoom_box_btn,
-                    save=self._save_btn)
+        ``zoom_box``, ``hand`` (an editor preview's, :meth:`enable_hand`) and
+        ``save``."""
+        tools = dict(self._view_buttons, zoom_box=self._zoom_box_btn)
+        if self._hand_btn is not None:
+            tools["hand"] = self._hand_btn
+        tools["save"] = self._save_btn
+        return tools
+
+    # --- the pan tool (editor previews) ------------------------------------
+    def enable_hand(self):
+        """Make this an editor preview's canvas: a drag on the plot is an editing
+        gesture, not a pan. Panning is the hand button's (on until clicked again or
+        Esc) or Space's (while held, whatever else is on). The main window's views
+        do not call this: nothing is edited there, so a drag pans."""
+        if self._hand_btn is not None:
+            return
+        btn = QToolButton()
+        btn.setIcon(zoom_icon("hand"))
+        btn.setToolTip("Pan (Space to pan briefly; Esc to stop)")
+        btn.setCheckable(True)
+        btn.toggled.connect(self._toggle_hand)
+        btn.setFixedHeight(self._zoom_box_btn.maximumHeight())
+        btn.setIconSize(self._zoom_box_btn.iconSize())
+        self._toolbar.insertWidget(self._toolbar.indexOf(self._zoom_box_btn) + 1, btn)
+        self._hand_btn = btn
+        # The two drag tools show "on" as the editors' toolbar does (the selection
+        # fill, the glyph in its text color), so an on hand reads at a glance in
+        # every editor preview, with the vertex toolbar or without it.
+        pal = self.palette()
+        sel = pal.highlight().color().name()
+        sel_text = pal.highlightedText().color().name()
+        for b, kind in ((self._zoom_box_btn, "box"), (btn, "hand")):
+            b.setIcon(zoom_icon(kind, on=sel_text))
+            b.setStyleSheet(f"QToolButton:checked {{ background: {sel}; "
+                            f"border: 1px solid {sel}; border-radius: 4px; }}")
+        # Space and Esc reach the view while it has the focus (a press gives it).
+        self.view.installEventFilter(self)
+        self._apply_drag_mode()
+        self._restore_pan_cursor()
+
+    def hand_enabled(self):
+        return self._hand_btn is not None
+
+    def hand_on(self):
+        """True while the hand button is on."""
+        return self._hand_on
+
+    def set_hand(self, on):
+        """Turn the hand on or off (as its button does)."""
+        if self._hand_btn is not None:
+            self._hand_btn.setChecked(bool(on))
+
+    def pan_mode(self):
+        """True while a drag on an editor preview pans and its editing gestures
+        are paused: the hand is on, or Space is held."""
+        return self._hand_btn is not None and (self._hand_on or self._space_held)
+
+    def _toggle_hand(self, on):
+        self._hand_on = bool(on)
+        if on:
+            if self._zoom_box_mode:
+                self._zoom_box_btn.setChecked(False)      # one drag tool at a time
+            # The keys that leave it (Esc) and pan briefly (Space) go to the view.
+            self.view.setFocus(Qt.OtherFocusReason)
+        self._pan_state_changed()
+
+    def _pan_state_changed(self):
+        self._apply_drag_mode()
+        self._restore_pan_cursor()
+        self.pan_changed.emit(self.pan_mode())
+
+    def _apply_drag_mode(self):
+        """The view's own drag: a rectangle for the zoom box; the hand's scroll
+        while panning (or always, on a canvas with no pan tool); none otherwise,
+        so a drag on an editor preview is the editor's."""
+        if self._space_held:
+            mode = QGraphicsView.ScrollHandDrag
+        elif self._zoom_box_mode:
+            mode = QGraphicsView.RubberBandDrag
+        elif self._hand_btn is not None and not self._hand_on:
+            mode = QGraphicsView.NoDrag
+        else:
+            mode = QGraphicsView.ScrollHandDrag
+        self.view.setDragMode(mode)
+
+    def pan_key(self, event):
+        """Space and Esc on an editor preview: Space held pans (its repeats are
+        kept too, so a held Space never types into a table or presses a button),
+        and Esc turns the hand off — and does nothing else, not cancelling a
+        drawing or the dialog. True when the key was the pan tool's."""
+        if self._hand_btn is None:
+            return False
+        t = event.type()
+        key = event.key() if t in (QEvent.KeyPress, QEvent.KeyRelease,
+                                   QEvent.ShortcutOverride) else None
+        if key == Qt.Key_Space and not (event.modifiers() & ~Qt.KeypadModifier):
+            if t == QEvent.ShortcutOverride:
+                event.accept()
+                return True
+            if not event.isAutoRepeat():
+                held = t == QEvent.KeyPress
+                if held != self._space_held:
+                    self._space_held = held
+                    self._pan_state_changed()
+            return True
+        if key == Qt.Key_Escape and self._hand_on:
+            if t == QEvent.ShortcutOverride:
+                event.accept()
+                return True
+            if t == QEvent.KeyPress:
+                self.set_hand(False)
+            return True
+        return False
 
     def take_tool_buttons(self):
         """:meth:`tool_buttons`, taken out of this canvas's own row, for an editor
@@ -893,9 +1071,14 @@ class MplCanvas(QWidget):
         pan (a fully-fitted view shows the normal arrow instead). A tool's cursor
         hook (:meth:`set_cursor_hook`) outranks all but box-zoom."""
         override = None
-        if self._cursor_hook is not None and not self._zoom_box_mode:
+        if (self._cursor_hook is not None and not self._zoom_box_mode
+                and not self.pan_mode()):
             override = self._cursor_hook()
-        if self._zoom_box_mode:
+        if self.pan_mode():
+            # The open hand while the pan tool is on (the view closes it while a
+            # drag scrolls).
+            cursor = Qt.OpenHandCursor
+        elif self._zoom_box_mode:
             cursor = Qt.CrossCursor
         elif override is not None:
             cursor = override
@@ -916,8 +1099,9 @@ class MplCanvas(QWidget):
 
     def set_click_pick_enabled(self, on):
         """Enable single-click-to-select on this canvas (the editor preview panes):
-        a click that isn't part of a pan/zoom-box drag emits `clicked`. Panning
-        (drag-to-scroll) and box-zoom still work — only a stationary click picks."""
+        a click that isn't part of a pan/zoom-box drag emits `clicked` (not while
+        the pan tool pans). Panning and box-zoom still work — only a press that
+        moved less than the drag distance picks."""
         self._click_pick_enabled = bool(on)
 
     def set_cursor_hook(self, hook):
@@ -1031,12 +1215,15 @@ class MplCanvas(QWidget):
         self._hint_label.setVisible(self._pick_enabled and not self._zoom_box_mode)
 
     def _toggle_zoom_box(self, on):
-        """Switch between drag-to-pan (ScrollHandDrag) and drag-a-rectangle zoom
+        """Switch between the view's own drag (a pan, or in an editor preview
+        nothing — see :meth:`_apply_drag_mode`) and drag-a-rectangle zoom
         (RubberBandDrag). Stays active until toggled off, so several box-zooms can
-        be done in a row; the user toggles it off to pan again."""
+        be done in a row. Turning it on turns the hand off: one drag tool at a
+        time."""
         self._zoom_box_mode = on
-        self.view.setDragMode(QGraphicsView.RubberBandDrag if on
-                              else QGraphicsView.ScrollHandDrag)
+        if on and self._hand_on:
+            self.set_hand(False)                      # one drag tool at a time
+        self._apply_drag_mode()
         self._restore_pan_cursor()
         self._update_hint()
 
@@ -1091,6 +1278,11 @@ class MplCanvas(QWidget):
         self._schedule_render()
 
     def eventFilter(self, obj, event):
+        if obj is self.view and event.type() in (QEvent.KeyPress, QEvent.KeyRelease,
+                                                 QEvent.ShortcutOverride):
+            if self.pan_key(event):
+                return True
+            return super().eventFilter(obj, event)
         if (self._coord_box is not None and not self._coord_owner
                 and obj is self.view.viewport()):
             if event.type() == QEvent.MouseMove:
@@ -1123,9 +1315,25 @@ class MplCanvas(QWidget):
             return True
         if (obj is self.view.viewport()
                 and event.type() == QEvent.MouseButtonDblClick
-                and event.button() == Qt.LeftButton and not self._zoom_box_mode):
+                and event.button() == Qt.LeftButton and not self._zoom_box_mode
+                and not self.pan_mode()):
             self._emit_pick(event.position().toPoint())
             return True
+        if obj is self.view.viewport() and not self._zoom_box_mode:
+            # A press pans only once the pointer has gone the drag distance: the
+            # view's hand drag would scroll on the first pixel, so a click that
+            # wobbled a little moved the picture. The held moves are not lost —
+            # the first one passed on scrolls by the whole way from the press.
+            et = event.type()
+            if et == QEvent.MouseButtonPress and event.button() == Qt.LeftButton:
+                self._hold_vp = event.position().toPoint()
+            elif et == QEvent.MouseButtonRelease and event.button() == Qt.LeftButton:
+                self._hold_vp = None
+            elif (et == QEvent.MouseMove and self._hold_vp is not None
+                  and event.buttons() & Qt.LeftButton):
+                if is_click(self._hold_vp, event.position().toPoint()):
+                    return True
+                self._hold_vp = None
         if (obj is self.view.viewport() and self._click_pick_enabled
                 and event.type() == QEvent.MouseButtonPress
                 and event.button() == Qt.LeftButton):
@@ -1140,7 +1348,7 @@ class MplCanvas(QWidget):
             rel = event.position().toPoint()
             # A click that barely moved is a pick; a drag (pan) is not. Threshold in
             # viewport px so it's zoom-independent.
-            if press is not None and (rel - press).manhattanLength() <= 4:
+            if press is not None and is_click(press, rel) and not self.pan_mode():
                 self._emit_click_pick(rel)
             # Don't consume — let the view finish its own release handling.
         if (obj is self.view.viewport() and self._pick_enabled
@@ -1240,8 +1448,11 @@ class PreviewPane(QWidget):
     # click in the preview selects the object/row under it.
     clicked = Signal(float, float, float)
 
+    #: The caption's last sentence in a preview with the pan tool.
+    PAN_NOTE = "Pan with the hand or by holding Space."
+
     def __init__(self, draw_fn, caption=None, debounce_ms=140, dxf=True, parent=None,
-                 coords=True):
+                 coords=True, hand=True):
         super().__init__(parent)
         self._draw_fn = draw_fn
         self._dxf = dxf
@@ -1251,6 +1462,14 @@ class PreviewPane(QWidget):
         # False for a preview that is not a section, such as a time series).
         if coords:
             self.canvas.enable_coords()
+        # An editor's preview: a drag edits (selects, moves, places), and panning
+        # is the hand's or Space's. ``hand`` False for a preview where nothing is
+        # edited with the pointer (a time series, a generator's result), where a
+        # drag pans as in the main window.
+        if hand:
+            self.canvas.enable_hand()
+            if caption:
+                caption = f"{caption.rstrip()} {self.PAN_NOTE}"
         self.canvas.clicked.connect(self.clicked)   # re-expose at the pane level
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
@@ -1269,12 +1488,24 @@ class PreviewPane(QWidget):
 
     def set_caption_override(self, text):
         """Show ``text`` in place of the caption (the vertex editor's line while a
-        new item is drawn), or put the caption back with None."""
-        if self._caption is None:
+        new item is drawn), or put the caption back with None.
+
+        The caption keeps its height while overridden: a shorter line would hand
+        the canvas the lines it gave up, and a canvas that changes size re-fits —
+        starting to draw would throw away the user's zoom."""
+        cap = self._caption
+        if cap is None:
             return
         if not hasattr(self, "_caption_text"):
-            self._caption_text = self._caption.text()
-        self._caption.setText(self._caption_text if text is None else text)
+            self._caption_text = cap.text()
+            self._caption_min = cap.minimumHeight()
+        if text is None:
+            cap.setText(self._caption_text)
+            cap.setMinimumHeight(self._caption_min)
+            return
+        if cap.height() > 0:
+            cap.setMinimumHeight(max(self._caption_min, cap.height()))
+        cap.setText(text)
 
     def caption_text(self):
         """The caption as it reads now."""
@@ -1295,6 +1526,7 @@ class PreviewPane(QWidget):
         if height < 0:
             height = self._caption.sizeHint().height()
         self._caption.setMinimumHeight(height)
+        self._caption_min = height
         return height
 
     def schedule(self):

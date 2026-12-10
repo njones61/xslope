@@ -841,8 +841,10 @@ def test_cancel_discards_a_paste():
 
 
 def _new_reinf_row():
+    """A reinforcement line as a new row opens, placed: a row whose end points are
+    blank is no line, and is not saved."""
     from studio.editors import _new_reinf
-    return _new_reinf()
+    return dict(_new_reinf(), x1=0.0, y1=10.0, x2=20.0, y2=10.0)
 
 
 def test_the_reinforcement_two_block_paste():

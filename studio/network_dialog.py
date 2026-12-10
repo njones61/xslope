@@ -364,10 +364,13 @@ class BuildNetworkDialog(QDialog):
 
     def _build_preview(self):
         from .canvas import PreviewPane
+        # Nothing is edited with the pointer here (a generator's result), so a
+        # drag pans as in the main window: no pan tool.
         self._preview = PreviewPane(
             self._draw, caption="Preview shows the traces this set resolves to "
                                 "(joint color) over the model's existing joint "
-                                "lines (gray). Nothing is written until OK.")
+                                "lines (gray). Nothing is written until OK.",
+            hand=False)
         return self._preview
 
     # -- the model's own vocabulary ---------------------------------------

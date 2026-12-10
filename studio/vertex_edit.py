@@ -33,7 +33,10 @@ One tool, no modes:
   item sharing it, and the new vertex is selected.
 * Cmd-click (Ctrl-click elsewhere) away from the item adds a point after the
   selected vertex: how a line is extended past its end or an outline continued.
-* Any other press is the view's: a click on another item selects it, a drag pans.
+* Any other click selects the item under it; a drag on empty space does nothing.
+  Panning is the hand's (the toolbar button, until it is clicked again or Esc) or
+  Space's (while held, mid-drawing included); while either pans, these gestures
+  rest. A click is a press that moves less than the platform's drag distance.
 * A new item (the dialog's Add button), or a piezometric line or non-circular
   surface with no points, is drawn: each click places a point at the end, with a
   rubber band from the last one (and a dashed closing line for a polygon); Enter, a
@@ -74,12 +77,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .canvas import is_click
+
 #: Pick and snap radius, in screen pixels: the preview's own click-pick radius, so
 #: a vertex that rings under the pointer is the vertex a click would pick.
 TOL_PX = 8
-#: Pointer travel, in screen pixels, that turns a press into a drag: the preview's
-#: own click threshold, so a click and a drag are told apart the same way.
-DRAG_PX = 4
 #: The grid steps offered, in model units.
 GRID_STEPS = (0.1, 0.5, 1.0, 2.0, 5.0, 10.0)
 #: Grid dots closer than this on screen are thinned (every 2nd, 5th, 10th... drawn).
@@ -1134,17 +1136,18 @@ class VertexEditBar(QWidget):
 
         # --- view group: the canvas's own tools -----------------------------
         self._canvas_tools = canvas.take_tool_buttons() if canvas is not None else {}
-        for key in ("fit", "zoom_in", "zoom_out", "zoom_box"):
+        for key in ("fit", "zoom_in", "zoom_out", "zoom_box", "hand"):
             b = self._canvas_tools.get(key)
             if b is None:
                 continue
             if key == "fit":
                 b.setFixedHeight(H)
             else:
-                # The canvas's magnifiers, redrawn in this row's colors (white on
-                # the selection fill while the zoom box is on).
+                # The canvas's magnifiers and hand, redrawn in this row's colors
+                # (white on the selection fill while the zoom box or hand is on).
                 from .canvas import zoom_icon
-                kind = {"zoom_in": "in", "zoom_out": "out", "zoom_box": "box"}[key]
+                kind = {"zoom_in": "in", "zoom_out": "out", "zoom_box": "box",
+                        "hand": "hand"}[key]
                 b.setIcon(zoom_icon(kind, icon_px + 2, text, on))
                 b.setIconSize(QSize(icon_px + 2, icon_px + 2))
                 b.setText("")
@@ -1324,8 +1327,8 @@ class VertexEditController(QObject):
       selected vertex — how a line is extended past its end or an outline
       continued. With Shift, its direction from that vertex is locked to 15
       degrees, as while drawing.
-    * A click anywhere else is the view's: on another item it selects that item;
-      a drag pans.
+    * A click anywhere else selects the item under it; a drag on empty space does
+      nothing (the hand, or Space held, pans — and pauses all of this).
     * Drawing — a new item (the host's Add button), or a piezometric line or
       non-circular surface with no points: each click places a point at the end,
       with a rubber band from the last point (and, for a polygon, a dashed closing
@@ -1410,6 +1413,7 @@ class VertexEditController(QObject):
         self._view.installEventFilter(self)
         self._viewport.setToolTip(gesture_help(item_label, closed))
         self.canvas.set_cursor_hook(self._cursor)
+        self.canvas.pan_changed.connect(self._on_pan_changed)
         # The coordinate box in the plot's corner shows the point a click or drop
         # would place (snapped), not just the pointer, so this tool fills it.
         self.canvas.enable_coords()
@@ -1445,7 +1449,7 @@ class VertexEditController(QObject):
         self._drawing = {"item": cur, "new": bool(new), "start": len(items[cur])}
         self.preview.set_caption_override(
             "Click to place points — Enter or double-click to finish, Esc to cancel; "
-            "Shift locks to 15°")
+            "Shift locks to 15°; hold Space to pan")
         self._rehover()
         self.canvas.refresh_cursor()
 
@@ -1495,7 +1499,7 @@ class VertexEditController(QObject):
             self._drawing = None
             self.preview.set_caption_override(None)
         if (self._drawing is None and self.draw_empty and 0 <= cur < len(items)
-                and not items[cur]):
+                and not any(math.isfinite(p[0]) for p in items[cur])):
             self.start_drawing(new=False)
         self.refresh_selection()
         self._rehover()
@@ -1523,8 +1527,12 @@ class VertexEditController(QObject):
     def delete_selected(self):
         """Remove the selected vertex from the selected item only — never from
         another item that has a vertex at the same point (that item's outline is
-        its own to change), and select the vertex before it."""
+        its own to change), and select the vertex before it. While drawing, the
+        last point placed is taken back instead (see :meth:`take_back_point`)."""
         if self._grab is not None:
+            return
+        if self._drawing is not None:
+            self.take_back_point()
             return
         items, cur = self._items()
         row = self.host.vertex_edit_selected_row()
@@ -1533,6 +1541,44 @@ class VertexEditController(QObject):
         left = len(items[cur]) - 1
         self.host.vertex_edit_apply([("delete", cur, row)],
                                     select=max(0, row - 1) if left else None)
+        # A line emptied point by point is drawn again from its first click, as
+        # an empty line is when it is opened (``draw_empty``).
+        items, cur = self._items()
+        if (self.draw_empty and self._drawing is None and 0 <= cur < len(items)
+                and not any(math.isfinite(p[0]) for p in items[cur])):
+            self.start_drawing(new=False)
+        self.refresh_selection()
+        self._rehover()
+
+    def _on_pan_changed(self, panning):
+        """The hand turned on or off, or Space pressed or let go: a drag under way
+        is dropped (nothing written) and the hover marks follow the mode. Drawing
+        stays as it was, and goes on when panning stops."""
+        self._press = None
+        if panning and self._grab is not None:
+            self.cancel_drag()
+        self._rehover()
+        self.canvas.refresh_cursor()
+
+    def take_back_point(self):
+        """Backspace or Delete while drawing: the last point placed goes, and the
+        drawing goes on — the rubber band from the point before it, or, with none
+        left, waiting for a first click again. Only the drawing's own points are
+        taken back; drawing ends only on Enter, a double-click, a click on a
+        polygon's first point, or Esc."""
+        d = self._drawing
+        items, cur = self._items()
+        if d is None or cur != d["item"] or not (0 <= cur < len(items)):
+            return
+        coords = items[cur]
+        placed = [r for r in range(d["start"], len(coords))
+                  if math.isfinite(coords[r][0])]
+        if not placed:
+            return
+        r = placed[-1]
+        before = [k for k in range(r) if math.isfinite(coords[k][0])]
+        self.host.vertex_edit_apply([("delete", cur, r)],
+                                    select=before[-1] if before else None)
         self.refresh_selection()
         self._rehover()
 
@@ -1969,7 +2015,14 @@ class VertexEditController(QObject):
         was = self._hover_cursor
         self._hover_cursor = None
         px = self._pixel(vp)
-        if self.canvas.zoom_box_active() or not self._on_axes(vp):
+        if self.canvas.pan_mode():
+            # Panning: no editing marks, but the box still reads the pointer.
+            self.overlay.set_marks(**keep)
+            raw = self._data(vp) if self._on_axes(vp) else None
+            step = round_step(px) if px else None
+            self._show(None if raw is None or not step else
+                       (round_to(raw[0], step), round_to(raw[1], step)), step)
+        elif self.canvas.zoom_box_active() or not self._on_axes(vp):
             self.overlay.set_marks(**keep)
             self._show(None)
         elif self._drawing is not None:
@@ -2177,6 +2230,8 @@ class VertexEditController(QObject):
         if self._closes_drawing(vp):
             self.finish_drawing()
             return
+        if not self._on_axes(vp):
+            return                       # off the plot: no point (and no marker)
         if self._own_vertex(vp) is not None:
             return                       # never the same point twice in a row
         self._apply_plan(self._end_plan(vp, mods, append=True))
@@ -2231,7 +2286,8 @@ class VertexEditController(QObject):
             if t == QEvent.MouseButtonRelease and event.button() == Qt.LeftButton:
                 return self._on_release(event)
             if t == QEvent.MouseButtonDblClick and event.button() == Qt.LeftButton:
-                if self._drawing is not None and not self.canvas.zoom_box_active():
+                if (self._drawing is not None and not self.canvas.zoom_box_active()
+                        and not self.canvas.pan_mode()):
                     # Its first click has placed the last point; the second ends.
                     self.finish_drawing()
                     return True
@@ -2253,8 +2309,11 @@ class VertexEditController(QObject):
         vp = event.position().toPoint()
         mods = event.modifiers()
         self.canvas.view.setFocus(Qt.MouseFocusReason)
+        if self.canvas.pan_mode():
+            self._press = None
+            return False                 # the view's: the hand (or Space) pans
         if self._drawing is not None:
-            # A click places a point (on release); a drag still pans.
+            # A click places a point (on release); a drag places nothing.
             self._press = vp
             return False
         row = self._own_vertex(vp)
@@ -2272,7 +2331,8 @@ class VertexEditController(QObject):
             self._grab = {"insert": edge, "press": vp, "dragging": False,
                           "place": edge["where"]}
             return True
-        if mods & Qt.ControlModifier and self._end_plan(vp, mods) is not None:
+        if (mods & Qt.ControlModifier and self._on_axes(vp)
+                and self._end_plan(vp, mods) is not None):
             self._grab = {"extend": True, "press": vp, "dragging": False}
             return True
         self._press = vp
@@ -2286,7 +2346,7 @@ class VertexEditController(QObject):
             if self._grab.get("extend"):
                 return True
             if not self._grab["dragging"]:
-                if (vp - self._grab["press"]).manhattanLength() <= DRAG_PX:
+                if is_click(self._grab["press"], vp):
                     return True
                 self._grab["dragging"] = True
                 self.canvas.refresh_cursor()
@@ -2319,9 +2379,11 @@ class VertexEditController(QObject):
             self._hover(vp, mods)
             return True
         press, self._press = self._press, None
+        # While drawing, a press released within the drag distance places a point;
+        # a longer drag places nothing (and pans only with the hand or Space).
         if (self._drawing is not None and press is not None
-                and not self.canvas.zoom_box_active()
-                and (vp - press).manhattanLength() <= DRAG_PX):
+                and not self.canvas.zoom_box_active() and not self.canvas.pan_mode()
+                and is_click(press, vp)):
             self._draw_click(vp, mods)
         # The view's pan puts its open hand back on release; this tool's cursor is
         # re-asserted after it.
@@ -2332,6 +2394,10 @@ class VertexEditController(QObject):
                Qt.Key_Up: (0, 1), Qt.Key_Down: (0, -1)}
 
     def _on_key(self, event):
+        # Space (pan while held) and, with the hand on, Esc (leave it, and nothing
+        # else) are the pan tool's before anything here sees them.
+        if self.canvas.pan_key(event):
+            return True
         key = event.key()
         mods = event.modifiers()
         if key == Qt.Key_Escape and self._grab is not None:
@@ -2376,4 +2442,6 @@ def gesture_help(item_label, closed):
             f"{ext} to add a point after the selected one (extend the {shape}).\n"
             f"While drawing or {ext}ing, Shift locks the direction from the last "
             f"point to 15° steps.\n"
-            f"Delete or Backspace removes the selected point.")
+            f"Delete or Backspace removes the selected point; while drawing, it "
+            f"takes back the last point placed.\n"
+            f"Hold Space to pan, or turn on the hand (Esc turns it off).")

@@ -853,9 +853,6 @@ DEFAULT_OPTIONS = {
                                       # states are drawn: the first, the last and
                                       # the rest spaced evenly through the ones
                                       # between
-    "seep_transient_history": True,   # the march over time: the water levels it
-                                      # was driven by and reached, and the
-                                      # boundary flow
     "fem": True,
     "fem_inputs_figure": True,        # the model as the FEM solver reads it
     "fem_materials": True,
@@ -8377,8 +8374,7 @@ def _transient_shared_ranges(frames):
 
 def _seep_transient_section(slope_data, bundle, title, opts, counter, figure_dir,
                             progress=None):
-    """A transient march: what it was, the section at selected times, and its
-    history.
+    """A transient march: what it was, and the section at selected times.
 
     The march is the basis the pore pressures came from, so the subsection states
     that first: a transient analysis is a different thing from a steady one solved
@@ -8515,43 +8511,6 @@ def _seep_transient_section(slope_data, bundle, title, opts, counter, figure_dir
                 sub.blocks.append(Prose(shown_in, links=links))
             sub.blocks.append(figure)
 
-    # The march itself, over time. The frames are the field at four instants; this
-    # is every instant the march saved, of the quantities that have one number.
-    if opts.get("seep_transient_history"):
-        from .plot_seep import plot_transient_history, transient_has_history
-        if transient_has_history(seep_data, march):
-            path = os.path.join(figure_dir, "seep_tseep_history.png")
-            history = {}
-
-            def draw_history(fig):
-                history.update(plot_transient_history(seep_data, march, fig=fig,
-                                                      show_title=False))
-
-            if progress:
-                progress("the transient history")
-            if _render(draw_history, path, opts):
-                figure = Figure(path, "Transient history", counter.next_figure(),
-                                source="seepage tseep history")
-                where, links = cite("Figure", figure.number)
-                length = (_unit_labels(slope_data) or {}).get("length") or ""
-                station = history.get("station")
-                traces = _join([
-                    "the level the reservoir boundary is held at"
-                    if history.get("level") is not None else "",
-                    (f"the phreatic elevation at x = "
-                     f"{f'{station:.4g} {length}'.strip()}")
-                    if history.get("phreatic") is not None else "",
-                    "the top of the seepage face"
-                    if history.get("exit_point") is not None else "",
-                    "the boundary inflow"
-                    if history.get("inflow") is not None else "",
-                    "the boundary outflow"
-                    if history.get("outflow") is not None else "",
-                ])
-                sub.blocks.append(Prose(
-                    f"The transient solution over time is shown in {where}, including "
-                    f"{traces}.", links=links))
-                sub.blocks.append(figure)
     return sub
 
 
@@ -10852,15 +10811,11 @@ def planned_figures(slope_data, solutions, opts):
             n += len(seep_panels(_seep_shown(bundle.get("seep_data") or {},
                                              bundle.get("solution") or {}),
                                  opts))
-        # The same, per state a march is documented at, plus its history.
+        # The same, per state a march is documented at.
         for bundle in tseep:
             for _t, frame in _transient_frames_at(
                     bundle, transient_frame_times(bundle, opts)):
                 n += len(seep_panels(frame, opts))
-            if opts["seep_transient_history"]:
-                from .plot_seep import transient_has_history
-                n += 1 if transient_has_history(bundle.get("seep_data") or {},
-                                                bundle.get("transient") or {}) else 0
     if opts["fem"] and fem_bundles(solutions):
         n += (1 if opts["fem_inputs_figure"] else 0)
         n += (1 if opts["fem_mesh_figure"] else 0)

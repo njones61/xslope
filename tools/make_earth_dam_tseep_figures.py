@@ -20,13 +20,6 @@ One deterministic script serves the Johnson transient sample — it is solved on
                          not, so no stream function exists and equal-drop flow channels
                          have no meaning -- the caveat on the transient page. Velocity
                          vectors read a frame's instantaneous flow direction in Studio.
-  <sample>_history.png   NOT built here. The time history -- reservoir level,
-                         phreatic elevation and exit point above, boundary
-                         inflow and outflow below -- is drawn by
-                         xslope.plot_seep.plot_transient_history, and the
-                         shipped figure is rebuilt by its own generator beside
-                         the image, docs/seep/images/tseep_history.py. One
-                         producer per figure.
   <sample>_inputs.png    Drawn only for a sample whose page carries one. The
                          plot_inputs() view of the model: geometry, material
                          zones, and the seep boundary conditions with the v18

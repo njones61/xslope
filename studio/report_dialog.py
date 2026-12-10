@@ -164,11 +164,6 @@ CONTENT_TREE = [
           "last, and the rest spaced evenly through the ones between — each "
           "drawn for the same fields a steady solution is, on one color scale "
           "across every state. Only where a transient analysis was run."),
-         ("seep_transient_history", "Transient history plot",
-          "The transient run on one time axis: the level the reservoir boundary is held "
-          "at, the phreatic elevation and the top of the seepage face above, and "
-          "the boundary inflow and outflow below. Only where a transient analysis "
-          "was run."),
      ]),
     ("fem", "Deformation and strength reduction",
      "The finite element analysis: the mesh and properties it was solved on, the "

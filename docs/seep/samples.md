@@ -204,16 +204,10 @@ The figure shows the following:
   hundred days the shells and foundation are essentially stationary at the low tailwater level,
   while the core is still draining at t = 1000. Each zone drains at its own rate, `k/Sy`.
 
-The history plot summarizes the same run: the lag of the phreatic surface and the exit point behind
-the pool (top), and the boundary flows (bottom, inflow in blue, outflow in dark red). The **exit-point**
-trace shows the top of the upstream seepage face and follows the pool waterline once seepage out of
-the upstream face stops. Inflow and outflow differ. Once the upstream face becomes an
-exit face the inflow falls to zero, while the outflow rises sharply with the water released from
-storage and then decays as the dam drains. A single steady "total flowrate" cannot represent this
-change in storage
-(see [Per-frame outputs](transient.md#outputs)).
-
-![johnson_res_tseep_history.png](images/johnson_res_tseep_history.png){width=1000px}
+Each frame records the boundary inflow and outflow separately, and the two differ. Once the
+upstream face becomes an exit face the inflow falls to zero, while the outflow rises sharply with
+the water released from storage and then decays as the dam drains. A single steady "total
+flowrate" cannot represent this change in storage (see [Per-frame outputs](transient.md#outputs)).
 
 <!-- Transient regression: total head sampled at interior stations at end of drawdown and quasi-equilibrium, re-solved through the run_tests tseep_head path (tri3, target_size=15.0). -->
 <!-- test: file=files/xslope_johnson_res_tseep.xlsx, type=tseep_head, target_size=15.0, time=50, points=300:115:131.584;350:115:148.940;400:110:122.442, tolerance=0.05 -->

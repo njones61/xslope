@@ -21,6 +21,13 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   force under an older name, which the import now reads. See
   [Reinforcement](https://xslope.org/en/latest/usage/geostudio/#reinforcement).
 
+### Changed
+
+- Analysis Report: the Transient history plot is removed. Each saved frame
+  of a transient run still records the head at every node and the boundary
+  inflow and outflow, so any history can be plotted from the frames, and the
+  XSLOPE assistant will plot one on request.
+
 ## 1.1.2 — 2026-12-07
 
 ### New

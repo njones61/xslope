@@ -20,8 +20,8 @@ from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog,
     QDialogButtonBox, QFormLayout, QFrame, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView,
     QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton,
-    QScrollArea, QSplitter, QStackedWidget, QStyledItemDelegate, QTableWidget,
-    QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
+    QScrollArea, QSplitter, QStackedWidget, QStyle, QStyledItemDelegate,
+    QStyleOptionGroupBox, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
 
 # Point-to-polyline distance shared with the Inputs-canvas hit-tester — reused by the
@@ -9628,6 +9628,12 @@ class TransientDialog(QDialog):
         controls_widget = QWidget()
         controls = QFormLayout(controls_widget)
         controls.setContentsMargins(0, 0, 0, 0)
+        # At the left of their column, labels flush left (the macOS style would
+        # center the form and right-align its labels), and the fields at their own
+        # width on every platform (other styles would stretch them across the plot).
+        controls.setFormAlignment(Qt.AlignLeft | Qt.AlignTop)
+        controls.setLabelAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        controls.setFieldGrowthPolicy(QFormLayout.FieldsStayAtSizeHint)
         self._duration = QLineEdit(_tseep_fmt(tseep.get("duration")))
         self._duration.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self._save_interval = QLineEdit(_tseep_fmt(tseep.get("save_interval")))
@@ -9750,7 +9756,14 @@ class TransientDialog(QDialog):
         # RIGHT — run controls stacked at the top, series plot beneath them.
         right = QWidget()
         rv = QVBoxLayout(right)
-        rv.setContentsMargins(0, 0, 0, 0)
+        # The controls start level with the Time series box's frame, below its
+        # title: the frame's top as the style draws it.
+        series_group.ensurePolished()
+        gb_opt = QStyleOptionGroupBox()
+        series_group.initStyleOption(gb_opt)
+        frame_top = series_group.style().subControlRect(
+            QStyle.CC_GroupBox, gb_opt, QStyle.SC_GroupBoxFrame, series_group).top()
+        rv.setContentsMargins(0, frame_top, 0, 0)
         rv.addWidget(controls_widget)
         from .canvas import PreviewPane
         # A time series, not a section: no model coordinates to show, and a chart

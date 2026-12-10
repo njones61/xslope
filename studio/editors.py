@@ -4830,8 +4830,9 @@ class _MaterialListView(QWidget):
     def _build_plots_pane(self):
         from .canvas import MplCanvas
         pane = QSplitter(Qt.Vertical)
-        self._strength_canvas = MplCanvas()
-        self._kr_canvas = MplCanvas()
+        # Charts (nav=False): no toolbar, zoom or pan.
+        self._strength_canvas = MplCanvas(nav=False)
+        self._kr_canvas = MplCanvas(nav=False)
         pane.addWidget(self._strength_canvas)
         pane.addWidget(self._kr_canvas)
         pane.setSizes([320, 320])
@@ -5226,11 +5227,13 @@ class MaterialsDialog(QDialog):
         self._doc = doc
         self._orig_style = copy.deepcopy(style or {})
         self._color = _MaterialColorState(self._orig_style)
-        # The width the LIST view was laid out for, and the height both views open
-        # at. The table view sizes itself from its own fitted columns instead (see
-        # _fit_table_width), which on a filtered material sheet is narrower.
+        # The width the LIST view was laid out for. The table view sizes itself
+        # from its own fitted columns instead (see _fit_table_width), which on a
+        # filtered material sheet is narrower. Both views open at the height the
+        # other input editors open at (_editor_open_size), never under 640.
         self._designed_width = 1180
-        self.resize(self._designed_width, 640)
+        self.resize(self._designed_width,
+                    max(640, _editor_open_size(self, parent)[1]))
 
         layout = QVBoxLayout(self)
         if help_text:
@@ -6737,6 +6740,11 @@ class CirclesEditor(CategoryEditor):
                      and not math.isnan(_cell_number(c.get("Depth"))))
             if sized:
                 c.pop("size_cells", None)            # sized now, from the cell named
+                # A blank intercept cell is one the loader leaves out of a sized
+                # circle: drop it, so OK on an untouched circle changes nothing.
+                for k in ("Xi", "Yi"):
+                    if math.isnan(_cell_number(c.get(k))):
+                        c.pop(k, None)
             else:
                 # Unsized — a blank or unrecognized Option, or the cell a picked
                 # Option names left blank — as the loader reads it: R and Depth
@@ -9582,10 +9590,10 @@ class TransientDialog(QDialog):
     gaps; an all-blank sheet collapses to ``None``).
 
     Layout: the LEFT column is one time-data block — series names on top, then the
-    series table and the extra-save-times list side by side. The RIGHT column stacks
-    the five run-control fields (duration, save interval, stage times, stability
-    time) at the top with
-    the series plot below them, so the plot's canvas toolbar is never clipped."""
+    series table and the extra-save-times list side by side, the block as wide as
+    the table needs to show its time column and every series column in full. The
+    RIGHT column stacks the five run-control fields (duration, save interval, stage
+    times, stability time) at the top with the series plot below them."""
 
     def __init__(self, tseep, slope_data, parent=None):
         super().__init__(parent)
@@ -9696,6 +9704,7 @@ class TransientDialog(QDialog):
         srow.addStretch(1)
         series_col.addLayout(srow)
         tables_row.addLayout(series_col, 1)
+        self._series_buttons = (add_s, rem_s)
 
         # Extra save times — a TALL vertical list immediately to the right of the
         # series table (no longer a short bottom strip), so more rows are visible.
@@ -9705,6 +9714,9 @@ class TransientDialog(QDialog):
         save_times = list(tseep.get("save_times") or [])
         self._save_table = _TabGrowsTable(max(len(save_times) + 1, 8), 1)
         _spreadsheet_manners(self._save_table)
+        # Its one column fills the list's width (no empty strip beside it).
+        self._save_table.horizontalHeader().setSectionResizeMode(
+            0, QHeaderView.Stretch)
         self._save_table.setHorizontalHeaderLabels(["save time"])
         self._save_table.horizontalHeaderItem(0).setToolTip(TSEEP_HELP["save_times"])
         for r, v in enumerate(save_times):
@@ -9717,21 +9729,34 @@ class TransientDialog(QDialog):
         rem_v.clicked.connect(lambda: self._remove_table_rows(self._save_table))
         vrow.addWidget(add_v)
         vrow.addWidget(rem_v)
-        svl.addLayout(vrow)
-        tables_row.addWidget(save_group)
+        # Add / Remove sit under the box, as Add row / Remove selected sit under
+        # the series table: the two columns end together, so the two rows of
+        # buttons are one line (inside the box they sat higher by its frame and
+        # margin).
+        save_col = QVBoxLayout()
+        save_col.addWidget(save_group, 1)
+        save_col.addLayout(vrow)
+        tables_row.addLayout(save_col)
+        self._save_buttons = (add_v, rem_v)
+        # The box keeps the width it asks for (up to its cap), so the series table
+        # beside it is the one that sets the block's width.
+        save_group.ensurePolished()
+        save_group.setMinimumWidth(min(save_group.sizeHint().width(),
+                                       save_group.maximumWidth()))
 
         sgl.addLayout(tables_row, 1)
         split.addWidget(series_group)
 
-        # RIGHT — run controls stacked at the top, series plot beneath them (so the
-        # plot's Fit/+/- canvas toolbar stays unobstructed).
+        # RIGHT — run controls stacked at the top, series plot beneath them.
         right = QWidget()
         rv = QVBoxLayout(right)
         rv.setContentsMargins(0, 0, 0, 0)
         rv.addWidget(controls_widget)
         from .canvas import PreviewPane
-        # A time series, not a section: no model coordinates to show.
+        # A time series, not a section: no model coordinates to show, and a chart
+        # (nav=False): no toolbar, zoom or pan.
         self._preview = PreviewPane(self._draw_plot, dxf=False, coords=False, hand=False,
+                                    nav=False,
                                     caption="Series value vs time. Markers are the "
                                             "defined breakpoints; stage times show as "
                                             "dashed reference lines.")
@@ -9741,8 +9766,11 @@ class TransientDialog(QDialog):
         # takes the rest, so dragging the dialog wider grows the plot.
         split.setStretchFactor(0, 0)
         split.setStretchFactor(1, 1)
+        split.setCollapsible(0, False)
         layout.addWidget(split, 1)
         self._split = split
+        self._series_group = series_group
+        self._fit_series_table()
 
         _ok_cancel(self, layout)
         attach_help(self, TSEEP_HELP, self._help_resolver)
@@ -9757,10 +9785,20 @@ class TransientDialog(QDialog):
             e.textChanged.connect(self._schedule)
         self._series_table.itemChanged.connect(self._schedule)
         self._save_table.itemChanged.connect(self._schedule)
+        # A longer name or number, or a row number with one more digit, widens the
+        # table, and the block with it.
+        self._series_table.itemChanged.connect(self._fit_series_table)
+        # (After the row headers have taken the new row count: the next pass.)
+        for sig in (self._series_table.model().rowsInserted,
+                    self._series_table.model().rowsRemoved):
+            sig.connect(lambda *_: QTimer.singleShot(0, self, self._fit_series_table))
 
         def _layout(width):
+            # The time-data block at the width it needs (the series table in full,
+            # Extra save times beside it); the plot takes the rest.
             m = layout.contentsMargins()
-            _split_rest(split, [680], width, (m.left(), m.right()))
+            _split_rest(split, [series_group.minimumSizeHint().width()], width,
+                        (m.left(), m.right()))
 
         self._geometry = _EditorGeometry(self, self.windowTitle(),
                                          lambda: {"main": split})
@@ -9786,6 +9824,25 @@ class TransientDialog(QDialog):
             hi = self._series_table.horizontalHeaderItem(c)
             if hi is not None:
                 hi.setToolTip(TSEEP_HELP["series_name"])
+        if getattr(self, "_series_group", None) is not None:
+            self._fit_series_table()
+
+    def _fit_series_table(self, *_):
+        """Fit the series table's columns to their headers and numbers
+        (:func:`_fit_columns`), and hold the table at least as wide as all of them
+        plus the row-number gutter, the frame and the scroll bar it reserves, so
+        the time column and every series column show in full with no sideways
+        scrolling. The time-data block's minimum follows (the table, Extra save
+        times beside it, the margins), and the splitter never gives it less, at
+        the opening size or a remembered one."""
+        t = self._series_table
+        cols = _fit_columns(t, set(range(t.columnCount())))
+        # The scroll bar as the table lays it out (its own size hint), reserved
+        # whether or not the rows need it yet, so adding rows never takes it out of
+        # the columns.
+        t.setMinimumWidth(cols + t.verticalHeader().sizeHint().width()
+                          + 2 * t.frameWidth()
+                          + t.verticalScrollBar().sizeHint().width())
 
     def _add_table_row(self, table):
         table.insertRow(table.rowCount())

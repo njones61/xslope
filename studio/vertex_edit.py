@@ -1014,15 +1014,17 @@ def _key_text(std):
 
 
 class VertexEditBar(QWidget):
-    """The one row of tools over an editor's preview, in four groups:
+    """The one row of tools over an editor's preview, in three groups:
 
     * edit — Delete, Undo and Redo as icon buttons (the editing itself is one tool
       on the preview, with no mode to switch: see VertexEditController);
     * snap — Points, Lines, Grid and the grid step;
-    * view — the preview's own Fit, zoom in, zoom out and zoom-to-box tools, taken
-      out of the row the canvas drew them in;
-    * and, pushed right, Save…. (The pointer's coordinates are in a box in the
-      plot's corner, where the eye already is: MplCanvas.enable_coords.)
+    * view — the preview's own Fit, zoom in, zoom out, zoom-to-box and hand
+      tools, taken out of the row the canvas drew them in.
+
+    (The pointer's coordinates are in a box in the plot's corner, where the eye
+    already is: MplCanvas.enable_coords. Save image… is the plot's right-click
+    menu, as on every plot.)
 
     Every control is the same height and the row is drawn by its own stylesheet,
     as the main window's mode switch is, so it is the same row on macOS and on
@@ -1159,12 +1161,6 @@ class VertexEditBar(QWidget):
                 b.setProperty("square", True)
             row.addWidget(b)
         row.addStretch(1)
-
-        # --- Save…, at the right ------------------------------------------------
-        save = self._canvas_tools.get("save")
-        if save is not None:
-            save.setFixedHeight(H)
-            row.addWidget(save)
 
         for b in (self.btn_delete, self.btn_undo, self.btn_redo, self.grid_step,
                   self._snap_menu_btn):
@@ -1379,7 +1375,7 @@ class VertexEditController(QObject):
         self._hover_cursor = None   # the cursor the pointer's hover asks for
         self._pending_fn = None     # the figure a dropped vertex is waiting to be in
 
-        # The row takes the canvas's own Fit / zoom / Save tools into it and takes
+        # The row takes the canvas's own Fit / zoom / hand tools into it and takes
         # the place of the canvas's row, so the preview has one row of tools.
         self.bar = VertexEditBar(item_label, undo=history is not None,
                                  grid_step=default_grid_step(self._extent()),

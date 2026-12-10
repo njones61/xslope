@@ -151,7 +151,8 @@ class FemDetailsDialog(QDialog):
         left.addWidget(self.map_canvas)
         left.setSizes([360, 240])
 
-        self.canvas = MplCanvas(self)
+        # The member's profile: a chart (nav=False), with no toolbar, zoom or pan.
+        self.canvas = MplCanvas(self, nav=False)
 
         # The results view's Field state switch, on the panel that reads the same
         # solution: same two states, same names, same default. It selects the

@@ -484,10 +484,12 @@ class SweepCanvas(MplCanvas):
     """Result canvas for sensitivity / design sweeps.
 
     A thin MplCanvas subclass that renders the three sweep plots through the base
-    canvas's ``_draw`` — so the Save… button, zoom/pan, and the pick machinery all
-    come for free. It reuses the engine's ``plot_tornado`` / ``plot_sensitivity``
-    as-is; the design view adds the target-FS crossing annotation on top (the
-    engine plot draws the target line but not the interpolated crossing).
+    canvas's ``_draw`` — so the right-click Save image… menu and the pick
+    machinery come for free. Every sweep view builds it as a chart
+    (``nav=False``): no toolbar, zoom or pan. It reuses the engine's
+    ``plot_tornado`` / ``plot_sensitivity`` as-is; the design view adds the
+    target-FS crossing annotation on top (the engine plot draws the target line
+    but not the interpolated crossing).
     """
 
     def render_tornado(self, result):
@@ -3864,10 +3866,13 @@ class MainWindow(QMainWindow):
 
     def _show_reliability_histogram(self):
         if self.reliability_hist_canvas is None:
-            self.reliability_hist_canvas = SweepResultView(MplCanvas(self), self)
+            # Charts (nav=False): no toolbar, zoom or pan.
+            self.reliability_hist_canvas = SweepResultView(
+                MplCanvas(self, nav=False), self)
             # Monte Carlo's running P_f against realization count, beside the
             # histogram; a response-surface result hides it (_rerender_…).
-            self.reliability_hist_canvas.add_plot_tab(MplCanvas(self), "Convergence")
+            self.reliability_hist_canvas.add_plot_tab(MplCanvas(self, nav=False),
+                                                      "Convergence")
             self.view_tabs.insertTab(1, self.reliability_hist_canvas,
                                      "Reliability · MC")
             panel = ReliabilityMcDisplayPanel()
@@ -3982,7 +3987,7 @@ class MainWindow(QMainWindow):
 
     def _show_newmark(self):
         if self.newmark_canvas is None:
-            self.newmark_canvas = SweepResultView(SweepCanvas(self), self)
+            self.newmark_canvas = SweepResultView(SweepCanvas(self, nav=False), self)
             self.view_tabs.addTab(self.newmark_canvas, "LEM · Newmark")
         self._rerender_newmark()
 
@@ -4326,7 +4331,7 @@ class MainWindow(QMainWindow):
 
     def _show_fs_vs_time(self):
         if self.fs_time_canvas is None:
-            self.fs_time_canvas = SweepResultView(SweepCanvas(self), self)
+            self.fs_time_canvas = SweepResultView(SweepCanvas(self, nav=False), self)
             self.view_tabs.addTab(self.fs_time_canvas, "FS vs Time")
         # The tab says which curve it is holding: a drawdown curve and a
         # single-stage curve are different analyses of the same march, and the tab
@@ -4353,7 +4358,7 @@ class MainWindow(QMainWindow):
 
     def _show_design(self):
         if self.design_canvas is None:
-            self.design_canvas = SweepResultView(SweepCanvas(self), self)
+            self.design_canvas = SweepResultView(SweepCanvas(self, nav=False), self)
             self.view_tabs.addTab(self.design_canvas, "Design")
             # No display-option panel: the curve/target are set at run time. The
             # Display dock tracks the tab (shows the placeholder), like other views.
@@ -4380,7 +4385,7 @@ class MainWindow(QMainWindow):
             self.sens_curve_canvas.deleteLater()
             self.sens_curve_canvas = None
         if self.sens_canvas is None:
-            self.sens_canvas = SweepResultView(SweepCanvas(self), self)
+            self.sens_canvas = SweepResultView(SweepCanvas(self, nav=False), self)
             self.view_tabs.addTab(self.sens_canvas, "Sensitivity")
             # Double-click a bar to open that parameter's FS-vs-value curve (tornado
             # only; enabled per-render below).
@@ -4389,8 +4394,6 @@ class MainWindow(QMainWindow):
         bundle = self.doc.results.get("sensitivity") or {}
         tornado_like = bundle.get("plot_type", "tornado") == "tornado"
         self.sens_canvas.set_pick_enabled(tornado_like)
-        self.sens_canvas._hint_label.setText(
-            "(double-click a bar to see its FS curve)" if tornado_like else "")
         self._rerender_sensitivity()
 
     def _rerender_sensitivity(self):
@@ -4432,7 +4435,8 @@ class MainWindow(QMainWindow):
         if df is None:
             return
         if self.sens_curve_canvas is None:
-            self.sens_curve_canvas = SweepResultView(SweepCanvas(self), self)
+            self.sens_curve_canvas = SweepResultView(SweepCanvas(self, nav=False),
+                                                     self)
             self.view_tabs.addTab(self.sens_curve_canvas, "Sensitivity · Curve")
         self.sens_curve_canvas.render_curve(df, target_fs=bundle.get("target_fs"))
         self._fill_result_table(

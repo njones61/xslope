@@ -27,7 +27,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QFileDialog, QGraphicsScene, QGraphicsView, QHBoxLayout, QInputDialog,
-    QLabel, QMessageBox, QToolButton, QVBoxLayout, QWidget,
+    QLabel, QMenu, QMessageBox, QToolButton, QVBoxLayout, QWidget,
 )
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
@@ -265,8 +265,17 @@ class MplCanvas(QWidget):
     # True while a drag pans and the editing gestures are paused.
     pan_changed = Signal(bool)
 
-    def __init__(self, parent=None):
+    #: The one item of the menu a right-click on any plot opens.
+    SAVE_ITEM = "Save image…"
+
+    def __init__(self, parent=None, nav=True):
+        """``nav`` False makes the canvas a chart (a histogram, a curve, a
+        profile): no toolbar row, no zoom (buttons, wheel, pinch) and no pan (drag,
+        scroll, keys). The plot is always shown fitted, and a resize re-fits it.
+        A right-click still opens the Save image… menu, and a double-click still
+        picks where picking is on."""
         super().__init__(parent)
+        self._nav = bool(nav)
         self.figure = Figure(figsize=(12, 7), dpi=BASE_DPI)
         self._agg = FigureCanvasAgg(self.figure)
         self._pixitem = None
@@ -310,7 +319,8 @@ class MplCanvas(QWidget):
 
         self.scene = QGraphicsScene(self)
         self.view = QGraphicsView(self.scene)
-        self.view.setDragMode(QGraphicsView.ScrollHandDrag)
+        self.view.setDragMode(QGraphicsView.ScrollHandDrag if self._nav
+                              else QGraphicsView.NoDrag)
         self.view.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
         self.view.setTransformationAnchor(QGraphicsView.AnchorUnderMouse)
         self.view.setBackgroundBrush(Qt.white)
@@ -354,6 +364,22 @@ class MplCanvas(QWidget):
         self._render_timer.setInterval(RENDER_DEBOUNCE_MS)
         self._render_timer.timeout.connect(self._render_current)
 
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        # A chart has no toolbar row: nothing in it to zoom or pan, and Save image…
+        # is the right-click menu's, as on every plot.
+        self._toolbar = None
+        self._view_buttons = {}
+        self._zoom_box_btn = None
+        self._hint_label = None
+        if self._nav:
+            layout.addLayout(self._build_toolbar())
+        layout.addWidget(self.view)
+
+    def _build_toolbar(self):
+        """The view tools' row over a plot that zooms and pans: Fit, zoom in,
+        zoom out and zoom to box at the left, the pick hint beside them, and room
+        at the right for a view's own buttons (:meth:`add_tool_button`)."""
         bar = QHBoxLayout()
         # The figure is sized to the viewport, so "Fit" shows the whole plot at an
         # exact 1:1 (crisp); a separate "100%" would be identical, so it's gone.
@@ -397,20 +423,12 @@ class MplCanvas(QWidget):
         self._hint_label.setVisible(False)
         bar.addWidget(self._hint_label)
         bar.addStretch(1)
-        # Export the current figure to an image file (per-view, so it sits next to
-        # the image it saves and works for views without a Display panel).
-        save_btn = QToolButton()
-        save_btn.setText("Save…")
-        save_btn.setToolTip("Export this view to a PNG / PDF / SVG / DXF file")
-        save_btn.clicked.connect(self.save_image)
-        bar.addWidget(save_btn)
-        self._save_btn = save_btn
         self._toolbar = bar          # so a view can add its own tool (add_tool_button)
+        return bar
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addLayout(bar)
-        layout.addWidget(self.view)
+    def has_nav(self):
+        """False for a chart (``nav=False``): no toolbar, no zoom, no pan."""
+        return self._nav
 
     # --- rendering -------------------------------------------------------
     def render_inputs(self, slope_data, mode="lem", opts=None, style=None):
@@ -578,27 +596,27 @@ class MplCanvas(QWidget):
 
     # --- toolbar ---------------------------------------------------------
     def add_tool_button(self, text, tooltip, slot):
-        """Add a view-specific button to this canvas's toolbar, left of the
-        Save… button, and return it.
+        """Add a view-specific button at the right end of this canvas's toolbar,
+        and return it.
 
-        The bar is built with the zoom tools on the left and Save… on the right,
-        separated by a stretch; new buttons go just before Save… so the row keeps
-        reading left-to-right as view tools then file actions."""
+        The bar is built with the zoom tools on the left and a stretch after
+        them, so a view's own buttons sit at the right, in the order added."""
         btn = QToolButton()
         btn.setText(text)
         btn.setToolTip(tooltip)
         btn.clicked.connect(slot)
-        self._toolbar.insertWidget(self._toolbar.count() - 1, btn)
+        self._toolbar.addWidget(btn)
         return btn
 
     def tool_buttons(self):
         """This canvas's own tools, by name: ``fit``, ``zoom_in``, ``zoom_out``,
-        ``zoom_box``, ``hand`` (an editor preview's, :meth:`enable_hand`) and
-        ``save``."""
+        ``zoom_box`` and ``hand`` (an editor preview's, :meth:`enable_hand`).
+        Empty on a chart (``nav=False``)."""
+        if not self._nav:
+            return {}
         tools = dict(self._view_buttons, zoom_box=self._zoom_box_btn)
         if self._hand_btn is not None:
             tools["hand"] = self._hand_btn
-        tools["save"] = self._save_btn
         return tools
 
     # --- the pan tool (editor previews) ------------------------------------
@@ -606,8 +624,9 @@ class MplCanvas(QWidget):
         """Make this an editor preview's canvas: a drag on the plot is an editing
         gesture, not a pan. Panning is the hand button's (on until clicked again or
         Esc) or Space's (while held, whatever else is on). The main window's views
-        do not call this: nothing is edited there, so a drag pans."""
-        if self._hand_btn is not None:
+        do not call this: nothing is edited there, so a drag pans. A chart
+        (``nav=False``) has nothing to pan."""
+        if self._hand_btn is not None or not self._nav:
             return
         btn = QToolButton()
         btn.setIcon(zoom_icon("hand"))
@@ -667,8 +686,10 @@ class MplCanvas(QWidget):
     def _apply_drag_mode(self):
         """The view's own drag: a rectangle for the zoom box; the hand's scroll
         while panning (or always, on a canvas with no pan tool); none otherwise,
-        so a drag on an editor preview is the editor's."""
-        if self._space_held:
+        so a drag on an editor preview is the editor's. None on a chart."""
+        if not self._nav:
+            mode = QGraphicsView.NoDrag
+        elif self._space_held:
             mode = QGraphicsView.ScrollHandDrag
         elif self._zoom_box_mode:
             mode = QGraphicsView.RubberBandDrag
@@ -811,6 +832,24 @@ class MplCanvas(QWidget):
         if hasattr(win, "statusBar"):
             win.statusBar().showMessage(f"Saved {os.path.basename(path)}")
 
+    def context_menu(self):
+        """The menu a right-click on the plot opens: one item, Save image…
+        (:meth:`save_image`)."""
+        menu = QMenu(self)
+        menu.addAction(self.SAVE_ITEM)
+        return menu
+
+    def _show_context_menu(self, global_pos):
+        """Open the right-click menu at ``global_pos``; save when its item is
+        chosen. The save runs after the menu has closed, not inside it."""
+        menu = self.context_menu()
+        try:
+            chosen = menu.exec(global_pos)
+            if chosen is not None and chosen.text() == self.SAVE_ITEM:
+                self.save_image()
+        finally:
+            menu.deleteLater()
+
     def _main_axes(self):
         """The largest axes on the figure — the main geometry plot, which is what
         the engine's ``axes_to_dxf`` expects (legends/colorbars/tables are smaller
@@ -842,10 +881,12 @@ class MplCanvas(QWidget):
         view still at its fitted 1:1 is re-fitted as before, so a section that grew
         is shown whole. Fit re-fits either way. A resize always redraws the figure
         at the new size: fitted if the view was fitted, otherwise keeping the data
-        point at the middle of the view and the scale (:meth:`_note_resize`)."""
+        point at the middle of the view and the scale (:meth:`_note_resize`). A
+        chart (``nav=False``) has no zoom or pan to keep: it is always fitted."""
         self._dxf_supported = dxf
         self._draw_fn = draw_fn          # remembered so a resize can re-layout it
-        if keep_view and self._rendered_vp is not None and not self._at_fit():
+        if (keep_view and self._nav and self._rendered_vp is not None
+                and not self._at_fit()):
             self._content_dirty = True   # same size, new content: keep the view
         else:
             self._content_dirty = False
@@ -1002,7 +1043,7 @@ class MplCanvas(QWidget):
         self.figure.set_dpi(dpi)
         if self._transparent:
             # The figure and axes backgrounds are left out of the on-screen raster
-            # only (they are put back at once, so Save… still writes them).
+            # only (they are put back at once, so Save image… still writes them).
             patches = [self.figure.patch] + [a.patch for a in self.figure.get_axes()]
             alphas = [pt.get_alpha() for pt in patches]
             for pt in patches:
@@ -1067,11 +1108,11 @@ class MplCanvas(QWidget):
         """At the first viewport resize of a burst (before the view itself reacts
         to it), note how the view stood: fitted (the redraw at the new size fits
         again) or zoomed/panned (the data point then at the middle of the view, and
-        its scale, to keep)."""
+        its scale, to keep). A chart is always fitted, so it re-fits."""
         if self._resize_noted or self._rendered_vp is None:
             return
         self._resize_noted = True
-        if self._at_fit():
+        if self._at_fit() or not self._nav:
             self._resize_anchor = None
             return
         old = event.oldSize()
@@ -1087,11 +1128,18 @@ class MplCanvas(QWidget):
         at Fit) has nothing to scroll, so a pan did nothing there; with the room a
         pan moves the picture at any zoom. Kept up to date on every raster, zoom
         and resize. Only the view uses it: the pixmap, the overlays' coordinates
-        and Save… (the figure itself) are unchanged."""
+        and Save image… (the figure itself) are unchanged.
+
+        A chart (``nav=False``) gets no room: its scene is the viewport, so there
+        is nothing to scroll to by any means (a drag, a scroll, the arrow keys)."""
         fig = self._figure_rect
         if fig is None:
             return
         vp = self.view.viewport()
+        if not self._nav:
+            self.scene.setSceneRect(QRectF(0, 0, max(vp.width(), 1),
+                                           max(vp.height(), 1)))
+            return
         k = abs(self.view.transform().m11()) or 1.0
         room_x = PAN_ROOM * max(vp.width(), 1) / k
         room_y = PAN_ROOM * max(vp.height(), 1) / k
@@ -1294,8 +1342,10 @@ class MplCanvas(QWidget):
 
     def _update_hint(self):
         """The double-click hint is shown only when picking is active — i.e. on
-        the Inputs view and not while the zoom-box tool has taken over the drag."""
-        self._hint_label.setVisible(self._pick_enabled and not self._zoom_box_mode)
+        the Inputs view and not while the zoom-box tool has taken over the drag.
+        A chart has no toolbar to show it in."""
+        if self._hint_label is not None:
+            self._hint_label.setVisible(self._pick_enabled and not self._zoom_box_mode)
 
     def _toggle_zoom_box(self, on):
         """Switch between the view's own drag (a pan, or in an editor preview
@@ -1338,11 +1388,15 @@ class MplCanvas(QWidget):
         self._restore_pan_cursor()
 
     def zoom_in(self):
+        if not self._nav:
+            return                       # a chart is always shown fitted
         self.view.scale(ZOOM_STEP, ZOOM_STEP)
         self._schedule_refine()
         self._restore_pan_cursor()
 
     def zoom_out(self):
+        if not self._nav:
+            return
         self.view.scale(1 / ZOOM_STEP, 1 / ZOOM_STEP)
         self._schedule_refine()
         self._restore_pan_cursor()
@@ -1367,6 +1421,8 @@ class MplCanvas(QWidget):
             if self.pan_key(event):
                 return True
             return super().eventFilter(obj, event)
+        if obj is self.view.viewport() and self._right_click(event):
+            return True
         if (self._coord_box is not None and not self._coord_owner
                 and obj is self.view.viewport()):
             if event.type() == QEvent.MouseMove:
@@ -1377,6 +1433,9 @@ class MplCanvas(QWidget):
             self._note_resize(event)
         if obj is self.view.viewport() and event.type() == QEvent.Enter:
             self._restore_pan_cursor()   # whatever changed while the pointer was away
+        if (obj is self.view.viewport() and not self._nav
+                and event.type() in (QEvent.NativeGesture, QEvent.Wheel)):
+            return True                  # a chart neither zooms nor scrolls
         if obj is self.view.viewport() and event.type() == QEvent.NativeGesture:
             # Trackpad pinch-to-zoom (macOS): value() is the incremental
             # magnification — positive when spreading fingers (zoom in), negative
@@ -1445,6 +1504,26 @@ class MplCanvas(QWidget):
             # the select cursor after Qt's own handler runs. Don't consume the event.
             QTimer.singleShot(0, self._restore_pan_cursor)
         return super().eventFilter(obj, event)
+
+    def _right_click(self, event):
+        """The right button on the plot is the Save image… menu's and nothing
+        else's: its press, release and double-click are kept from the view, which
+        would start a zoom box on any button, and from the picks; the context-menu
+        event that follows (on the press on macOS, where a Ctrl-click arrives as a
+        right-click, and on the release on Windows) opens the menu. True when the
+        event was the right button's.
+
+        An editing tool's own filter on the viewport (the vertex editor's) sees
+        the events first and acts on the left button only, so a right-click
+        leaves an edit or a drawing in progress exactly as it was."""
+        t = event.type()
+        if t in (QEvent.MouseButtonPress, QEvent.MouseButtonRelease,
+                 QEvent.MouseButtonDblClick):
+            return event.button() == Qt.RightButton
+        if t == QEvent.ContextMenu:
+            self._show_context_menu(event.globalPos())
+            return True
+        return False
 
     # --- pick (double-click to edit) -------------------------------------
     def _emit_pick(self, vp_point):
@@ -1580,11 +1659,13 @@ class PreviewPane(QWidget):
     PAN_NOTE = "Pan with the hand or by holding Space."
 
     def __init__(self, draw_fn, caption=None, debounce_ms=140, dxf=True, parent=None,
-                 coords=True, hand=True):
+                 coords=True, hand=True, nav=True):
         super().__init__(parent)
         self._draw_fn = draw_fn
         self._dxf = dxf
-        self.canvas = MplCanvas()
+        # ``nav`` False: a chart (a time series), with no toolbar, zoom or pan
+        # (see MplCanvas); it then has no pan tool either.
+        self.canvas = MplCanvas(nav=nav)
         self.canvas.set_click_pick_enabled(True)   # click-to-select in the preview
         # The pointer's model coordinates in the corner of the plot (``coords``:
         # False for a preview that is not a section, such as a time series).
@@ -1592,9 +1673,9 @@ class PreviewPane(QWidget):
             self.canvas.enable_coords()
         # An editor's preview: a drag edits (selects, moves, places), and panning
         # is the hand's or Space's. ``hand`` False for a preview where nothing is
-        # edited with the pointer (a time series, a generator's result), where a
-        # drag pans as in the main window.
-        if hand:
+        # edited with the pointer (a generator's result), where a drag pans as in
+        # the main window.
+        if hand and nav:
             self.canvas.enable_hand()
             if caption:
                 caption = f"{caption.rstrip()} {self.PAN_NOTE}"

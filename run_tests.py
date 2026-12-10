@@ -13145,6 +13145,11 @@ AUDIT_CHECK_MODULES = {
     # animation (pauses when hidden, absent on transient results).
     'flow_trace': ('flow_trace_check.py', 'roundtrip'),
     'flow_trace_studio': ('flow_trace_studio_check.py', 'roundtrip'),
+    # Studio's plot tools (996a): Save image… on every plot's right-click menu
+    # (never a pan, a zoom box, a pick or an edit), charts with no toolbar, zoom or
+    # pan, the cross-section views keeping theirs; the Materials editor's opening
+    # height and the Transient seepage editor's series table shown in full.
+    'plot_tools': ('plot_tools_check.py', 'roundtrip'),
     # Every tutorial page walked as written, Studio offscreen and the engine, in one
     # process per page (591a): about two hours for the 31 pages, so the gate runs it.
     'tutorial_walk': ('tutorial_walk_check.py', 'tutorials'),

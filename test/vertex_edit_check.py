@@ -65,9 +65,10 @@ Cancel, on the model itself. What is guarded:
      and restored; a dialog closed untouched writes nothing.
   P. THE TOOLBAR. One row in all four editors, at 1600 px and at the dialog's
      minimum width: every control's top within 2 px and the same height, nothing
-     cut off, the preview's own Fit / zoom / Save tools in it (the canvas's row
-     gone, and holding none of them even in a dialog never shown), the snap group
-     folded into Snap ▾ at the minimum.
+     cut off, the preview's own Fit / zoom / hand tools in it (the canvas's row
+     gone, and holding none of them even in a dialog never shown), no Save…
+     button (Save image… is the plot's right-click menu: test/plot_tools_check.py),
+     the snap group folded into Snap ▾ at the minimum.
   R. THE COORDINATE BOX. Over the preview, a box in the lower-left of the visible
      plot shows the model coordinates under the pointer, at the default zoom and
      zoomed in; zoomed in it sits in the viewport's corner and stays there through
@@ -328,11 +329,23 @@ def _cross(p1, p2, p3, p4):
             (a * (y3 - y4) - (y1 - y2) * b) / den)
 
 
+#: The least size the Polygons legs run at. They hover and click the levee's
+#: edges in screen pixels, and on this check's small default screen the dialog
+#: otherwise opens at whatever an earlier leg left remembered, which there is
+#: its minimum width: a short edge's middle then sits inside a vertex's hover
+#: ring. This is the size it opens at there with nothing remembered.
+POLY_SIZE = (1060, 700)
+
+
 def _poly_dialog(tmp):
     from studio.editors import PolygonEditor
     sd = _load(POLY_FILE, tmp)
     sd["piezo_line"] = list(PIEZO_LINE)
-    return sd, _open(PolygonEditor().build(sd, None))
+    dlg = _open(PolygonEditor().build(sd, None))
+    if dlg.width() < POLY_SIZE[0] or dlg.height() < POLY_SIZE[1]:
+        dlg.resize(max(dlg.width(), POLY_SIZE[0]), max(dlg.height(), POLY_SIZE[1]))
+        _rerender(dlg)
+    return sd, dlg
 
 
 @contextlib.contextmanager
@@ -1218,12 +1231,16 @@ def check_toolbar_row(tmp):
         canvas = dlg._preview.canvas
         try:
             tools = canvas.tool_buttons()
-            check(f"P ({name}): the preview's Fit / zoom / Save tools are in the "
+            check(f"P ({name}): the preview's Fit / zoom / hand tools are in the "
                   f"editor's row, and the canvas's own row is gone",
-                  all(b.parentWidget() is bar for b in tools.values())
-                  and canvas.layout().itemAt(0).widget() is bar)
+                  set(tools) == {"fit", "zoom_in", "zoom_out", "zoom_box", "hand"}
+                  and all(b.parentWidget() is bar for b in tools.values())
+                  and canvas.layout().itemAt(0).widget() is bar, str(sorted(tools)))
             from PySide6.QtWidgets import QToolButton
             texts = {b.text() for b in bar.findChildren(QToolButton)}
+            check(f"P ({name}): no Save… button in the row (Save image… is the "
+                  f"plot's right-click menu)",
+                  not any(t.startswith("Save") for t in texts), str(sorted(texts)))
             check(f"P ({name}): no mode switch in the row (one tool)",
                   not ({"Select", "Add point"} & texts)
                   and not hasattr(bar, "btn_select"), str(sorted(texts)))

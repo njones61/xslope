@@ -122,6 +122,9 @@ Cancel, on the model itself. What is guarded:
      and two other previews, at 1600x1000, resized larger and smaller, and at a
      remembered size: the figure is drawn to the viewport; zoomed then resized,
      the middle of the view and the scale are kept.
+  AC. LEFT PANES. The Piezometric dialog's tab labels in full (no scroll arrows)
+     at its opening size and after its pane was dragged narrow; on the default
+     screen and the 3440x1440 one.
   S. ZOOM ICONS. The zoom in / out / box tools are magnifier icons (no "+" or "−"
      text) with their tooltips, Fit stays the word, in an editor preview and in the
      main window's Inputs view.
@@ -2658,6 +2661,51 @@ def check_preview_fills(tmp, big=False):
     dlg.deleteLater()
 
 
+# --------------------------------------------------------------------------- #
+# AC. Left panes open wide enough for their text
+# --------------------------------------------------------------------------- #
+def check_left_panes(tmp, big=False):
+    """The Piezometric dialog's tab bar shows both labels in full (no scroll
+    arrows), at its opening size and at a remembered size with the pane dragged
+    narrow."""
+    from PySide6.QtWidgets import QToolButton
+    from studio.editors import CATEGORY_EDITORS
+    where = "on a 3440x1440 screen" if big else "on the default screen"
+    prof = _load(PROFILE_FILE, tmp)
+
+    def tab_fit(dlg):
+        tb = dlg._tabs.tabBar()
+        arrows = [b for b in tb.findChildren(QToolButton) if b.isVisible()]
+        labels = [tb.tabText(i) for i in range(tb.count())]
+        return (tb.sizeHint().width() <= tb.width() and not arrows,
+                f"{labels}: needs {tb.sizeHint().width()}, has {tb.width()}, "
+                f"{len(arrows)} scroll arrow(s)")
+
+    dlg = _open(CATEGORY_EDITORS["piezo"].build(prof, None))
+    _rerender(dlg)
+    ok, det = tab_fit(dlg)
+    pv = dlg._preview.width()
+    check(f"AC: the Piezometric dialog opens ({where}) with both tab labels in full, "
+          f"no scroll arrows, and the preview keeps its room",
+          ok and pv >= dlg._preview.minimumSizeHint().width(), f"{det}; preview {pv}")
+    # The user drags the pane narrow; reopened, it is wide enough again.
+    sp = dlg._split
+    sizes = sp.sizes()
+    sp.setSizes([60, sum(sizes) - 60])
+    sp.splitterMoved.emit(60, 1)
+    _settle(5)
+    dlg.reject()
+    dlg.deleteLater()
+    _settle(3)
+    dlg = _open(CATEGORY_EDITORS["piezo"].build(prof, None))
+    _rerender(dlg)
+    ok, det = tab_fit(dlg)
+    check(f"AC: reopened at a remembered size ({where}) after the tab pane was "
+          f"dragged narrow, both tab labels are still in full", ok, det)
+    dlg.reject()
+    dlg.deleteLater()
+
+
 #: Norm's display: 3440 x 1440 at 2x.
 BIG_SCREEN = {"name": "big", "x": 0, "y": 0, "width": 3440, "height": 1440,
               "logicalDpi": 96, "logicalBaseDpi": 96, "dpr": 2}
@@ -2852,7 +2900,7 @@ def run():
                        check_angle_lock, check_empty_start, check_take_back,
                        check_click_distance, check_hand,
                        check_blank_rows_all_tables, check_cursor_states,
-                       check_pan_at_fit, check_preview_fills):
+                       check_pan_at_fit, check_preview_fills, check_left_panes):
                 try:
                     fn(tmp)
                 except Exception as exc:
@@ -2897,6 +2945,7 @@ def main():
                         screen.devicePixelRatio()) == (3440, 1440, 2.0),
                        f"{screen.size()} x{screen.devicePixelRatio()}")
                 check_preview_fills(tmp, big=True)
+                check_left_panes(tmp, big=True)
         except Exception as exc:
             record("AB: the fill leg ran", False, repr(exc))
         finally:

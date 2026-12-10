@@ -3751,10 +3751,16 @@ class TabbedTableEditorDialog(QDialog):
         if self._preview is not None:
             from PySide6.QtWidgets import QStyle
 
+            frame = 2 * self._tabs.style().pixelMetric(QStyle.PM_DefaultFrameWidth)
+            # Every tab's label in full ("Line 2 (rapid drawdown)" too), never the
+            # tab bar's scroll arrows: the pane is at least as wide as its tab bar,
+            # at the opening size and at a remembered one.
+            self._tabs.setMinimumWidth(self._tabs.tabBar().sizeHint().width() + frame)
+
             def _layout(width):
-                tabs_w = max([self._tabs.minimumSizeHint().width()]
-                             + [et.columns_width() + 2 * self._tabs.style().pixelMetric(
-                                 QStyle.PM_DefaultFrameWidth) for et in self._editables])
+                tabs_w = max([self._tabs.minimumSizeHint().width(),
+                              self._tabs.minimumWidth()]
+                             + [et.columns_width() + frame for et in self._editables])
                 m = self.layout().contentsMargins()
                 _split_rest(split, [tabs_w], width, (m.left(), m.right()))
 

@@ -270,10 +270,12 @@ class MplCanvas(QWidget):
 
     def __init__(self, parent=None, nav=True):
         """``nav`` False makes the canvas a chart (a histogram, a curve, a
-        profile): no toolbar row, no zoom (buttons, wheel, pinch) and no pan (drag,
-        scroll, keys). The plot is always shown fitted, and a resize re-fits it.
-        A right-click still opens the Save image… menu, and a double-click still
-        picks where picking is on."""
+        profile): no toolbar row, no zoom (buttons, wheel, pinch) and no pan by
+        drag or sideways. It is drawn to its pane's width, and a resize redraws
+        it; one taller than its pane (a tornado of many parameters) gets a
+        vertical scroll bar, and the wheel and the trackpad scroll it up and down
+        (:meth:`_render_chart`). A right-click still opens the Save image… menu,
+        and a double-click still picks where picking is on."""
         super().__init__(parent)
         self._nav = bool(nav)
         self.figure = Figure(figsize=(12, 7), dpi=BASE_DPI)
@@ -316,6 +318,10 @@ class MplCanvas(QWidget):
         # of them: None (nothing to keep: re-fit) or the data anchor to put back.
         self._resize_anchor = None
         self._resize_noted = False
+        # A chart's scroll position at its next render (see _render_chart): "top"
+        # for new content, "keep" for content redrawn in place, None (a resize)
+        # for the same part of the chart at the top of the pane.
+        self._chart_scroll = "top"
 
         self.scene = QGraphicsScene(self)
         self.view = QGraphicsView(self.scene)
@@ -339,6 +345,12 @@ class MplCanvas(QWidget):
         # so hidden scrollbars lose nothing.
         self.view.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.view.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        if not self._nav:
+            # A chart never moves sideways. The scene is as wide as the viewport,
+            # but the view reckons its sideways range from its own estimate of
+            # the room a vertical bar leaves, which is wrong where the style
+            # draws the bar over the content (macOS): the range is held at none.
+            self.view.horizontalScrollBar().rangeChanged.connect(self._no_sideways)
         self.view.viewport().installEventFilter(self)
         # In zoom-box mode the view uses RubberBandDrag; this fires as the band is
         # dragged (and once with a null rect on release) so we can fit to it.
@@ -882,10 +894,18 @@ class MplCanvas(QWidget):
         is shown whole. Fit re-fits either way. A resize always redraws the figure
         at the new size: fitted if the view was fitted, otherwise keeping the data
         point at the middle of the view and the scale (:meth:`_note_resize`). A
-        chart (``nav=False``) has no zoom or pan to keep: it is always fitted."""
+        chart (``nav=False``) has no zoom or pan to keep: it is drawn afresh,
+        scrolled to its top for new content and kept where it was with
+        ``keep_view`` (:meth:`_render_chart`)."""
         self._dxf_supported = dxf
         self._draw_fn = draw_fn          # remembered so a resize can re-layout it
-        if (keep_view and self._nav and self._rendered_vp is not None
+        if not self._nav:
+            self._content_dirty = False
+            self._rendered_vp = None
+            self._chart_scroll = "keep" if keep_view else "top"
+            self._schedule_render()
+            return
+        if (keep_view and self._rendered_vp is not None
                 and not self._at_fit()):
             self._content_dirty = True   # same size, new content: keep the view
         else:
@@ -946,8 +966,12 @@ class MplCanvas(QWidget):
         Renders only when visible and laid out (real size) AND the size differs from
         the last raster — so a settle/resize re-renders, a hidden/zero-size tab stays
         pending (``_rendered_vp`` left None; a later show/resize reschedules), and a
-        re-trigger at an unchanged size is a no-op that preserves the user's zoom."""
+        re-trigger at an unchanged size is a no-op that preserves the user's zoom.
+        A chart has a render of its own (:meth:`_render_chart`)."""
         if self._draw_fn is None:
+            return
+        if not self._nav:
+            self._render_chart()
             return
         vp = self.view.viewport()
         w, h = vp.width(), vp.height()
@@ -999,6 +1023,121 @@ class MplCanvas(QWidget):
         self._rendered_vp = (w, h)
         self._schedule_refine()
 
+    # --- a chart taller than its pane (nav=False) ---------------------------
+    def _chart_pane(self):
+        """The chart's pane: the view inside its frame, the same with the scroll
+        bar showing or not, so nothing a render does to the bar changes it."""
+        r = self.view.contentsRect()
+        return r.width(), r.height()
+
+    def _chart_bar_width(self):
+        """The width a vertical scroll bar takes from the pane, by the style, as
+        the view itself reckons it: the bar's own width less what the style lets
+        it overlap the content, so nothing where it is drawn over the content
+        (macOS's transient bars)."""
+        from PySide6.QtWidgets import QStyle, QStyleOption
+        bar = self.view.verticalScrollBar()
+        opt = QStyleOption()
+        opt.initFrom(self.view)
+        overlap = bar.style().pixelMetric(QStyle.PM_ScrollView_ScrollBarOverlap,
+                                          opt, bar)
+        return max(0, bar.sizeHint().width() - overlap)
+
+    def render_size(self):
+        """The size a render is drawn for: the viewport's, or a chart's pane
+        (:meth:`_chart_pane`). The last render's equals it once it has settled."""
+        if not self._nav:
+            return self._chart_pane()
+        vp = self.view.viewport()
+        return vp.width(), vp.height()
+
+    def _render_chart(self):
+        """Draw a chart at its pane's size. A chart taller than the pane (a
+        tornado of many parameters, a member profile whose height follows its
+        width) gets a vertical scroll bar and is drawn at the width left beside
+        it; one that fits gets none. Never a horizontal scroll range.
+
+        Decided from the pane and the content alone, never from whether the bar
+        is showing: the chart is drawn at the pane's full width first, and if it
+        is taller than the pane there, the bar is turned on and the chart drawn
+        again at the width the view then really leaves beside it (all of it
+        where the style draws the bar over the content), the bar kept even if
+        the narrower drawing would fit (a profile, shallower when narrower, then
+        has a bar with nothing to scroll rather than flipping between the two).
+        Showing or hiding the bar does not change the pane, so it never asks for
+        another render, and the scene is kept exactly as wide as the viewport
+        whatever the bar does later (:meth:`_update_scene_rect`), so there is
+        never a sideways range.
+
+        The scroll position: new content starts at the top, content redrawn in
+        place keeps its position, and a resize keeps the same part of the chart
+        at the top of the pane."""
+        w, h = self._chart_pane()
+        if not self.isVisible() or w <= 1 or h <= 1:
+            return
+        if self._rendered_vp == (w, h):
+            return
+        bar = self.view.verticalScrollBar()
+        mode, self._chart_scroll = self._chart_scroll, None
+        old = bar.value()
+        old_h = self._figure_rect.height() if self._figure_rect is not None else 0
+        self.view.resetTransform()
+        dpi = max(MIN_DPI, min(MAX_DPI, int(self._target_dpi())))
+
+        def draw_at(width):
+            self.figure.set_size_inches(width / BASE_DPI, h / BASE_DPI, forward=False)
+            self.figure.set_dpi(dpi)
+            self.figure.clear()
+            self._draw_fn(self.figure)
+            return self.figure.get_size_inches()[1] * BASE_DPI
+
+        try:
+            full = draw_at(w)
+            tall = full > h + 0.5
+            self.view.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            if tall:
+                # The bar laid out as it will stand, with the chart's height to
+                # scroll: a style's transient bar shows (and may take width)
+                # only while there is something to scroll. Its policy set after
+                # the scene, so the view lays it out at once against that range.
+                self.scene.setSceneRect(QRectF(0, 0, self.view.viewport().width(),
+                                               full))
+                self.view.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOn)
+                # The width the view really leaves beside the bar, whatever the
+                # style does with it (all of the pane where it is drawn over the
+                # content).
+                beside = self.view.viewport().width()
+                if beside != w:
+                    draw_at(beside)
+        except Exception:
+            return
+        self._rasterize(dpi)
+        self.view.horizontalScrollBar().setValue(0)
+        if mode == "top" or not tall:
+            bar.setValue(0)
+        elif mode == "keep":
+            bar.setValue(old)
+        elif old_h > 0:
+            bar.setValue(round(old / old_h * self._figure_rect.height()))
+        self._restore_pan_cursor()
+        self._rendered_vp = (w, h)
+
+    def _no_sideways(self, low, high):
+        if low or high:
+            self.view.horizontalScrollBar().setRange(0, 0)
+
+    def _chart_wheel(self, event):
+        """A mouse wheel or a trackpad scrolls a chart up and down, never across
+        and never zooming."""
+        from PySide6.QtWidgets import QApplication
+        bar = self.view.verticalScrollBar()
+        dy = event.pixelDelta().y()
+        if not dy:
+            dy = round(event.angleDelta().y() / 120.0 * QApplication.wheelScrollLines()
+                       * bar.singleStep())
+        if dy:
+            bar.setValue(bar.value() - dy)
+
     def render_now(self):
         """Populate ``self.figure`` with the current content right away.
 
@@ -1033,6 +1172,14 @@ class MplCanvas(QWidget):
         self._rendered_vp = None
         self._dxf_supported = False
         self._content_rect = None
+        if not self._nav:
+            # Nothing to scroll: the empty figure is the pane's size, no bar.
+            self._chart_scroll = "top"
+            w, h = self._chart_pane()
+            if w > 1 and h > 1:
+                self.figure.set_size_inches(w / BASE_DPI, h / BASE_DPI, forward=False)
+            self.view.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            self.view.verticalScrollBar().setValue(0)
         self._rasterize(BASE_DPI)
 
     def _rasterize(self, dpi):
@@ -1130,15 +1277,16 @@ class MplCanvas(QWidget):
         and resize. Only the view uses it: the pixmap, the overlays' coordinates
         and Save image… (the figure itself) are unchanged.
 
-        A chart (``nav=False``) gets no room: its scene is the viewport, so there
-        is nothing to scroll to by any means (a drag, a scroll, the arrow keys)."""
+        A chart (``nav=False``) gets no room: its scene is the viewport's width
+        and the chart's height, so there is nothing to scroll to sideways by any
+        means, and up and down only on a chart taller than its pane."""
         fig = self._figure_rect
         if fig is None:
             return
         vp = self.view.viewport()
         if not self._nav:
             self.scene.setSceneRect(QRectF(0, 0, max(vp.width(), 1),
-                                           max(vp.height(), 1)))
+                                           max(vp.height(), fig.height(), 1)))
             return
         k = abs(self.view.transform().m11()) or 1.0
         room_x = PAN_ROOM * max(vp.width(), 1) / k
@@ -1213,7 +1361,8 @@ class MplCanvas(QWidget):
             # the cursor is the editing tool's (above) or the arrow — never the
             # hand, however far the view could scroll.
             cursor = Qt.ArrowCursor
-        elif self._pick_enabled:
+        elif self._pick_enabled or not self._nav:
+            # A chart does not pan by drag, scroll bar or not.
             cursor = Qt.ArrowCursor
         elif self._can_pan():
             cursor = Qt.OpenHandCursor
@@ -1431,11 +1580,18 @@ class MplCanvas(QWidget):
                 self.hide_coords()
         if obj is self.view.viewport() and event.type() == QEvent.Resize:
             self._note_resize(event)
+            if not self._nav:
+                # Whatever moves the viewport's edge (a style's bar showing or
+                # hiding as the range comes and goes), the scene stays exactly as
+                # wide as it: never a sideways range.
+                self._update_scene_rect()
         if obj is self.view.viewport() and event.type() == QEvent.Enter:
             self._restore_pan_cursor()   # whatever changed while the pointer was away
         if (obj is self.view.viewport() and not self._nav
                 and event.type() in (QEvent.NativeGesture, QEvent.Wheel)):
-            return True                  # a chart neither zooms nor scrolls
+            if event.type() == QEvent.Wheel:
+                self._chart_wheel(event)  # up and down only, a tall chart
+            return True                  # a chart never zooms
         if obj is self.view.viewport() and event.type() == QEvent.NativeGesture:
             # Trackpad pinch-to-zoom (macOS): value() is the incremental
             # magnification — positive when spreading fingers (zoom in), negative

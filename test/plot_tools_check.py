@@ -51,6 +51,19 @@ person would press. What is guarded:
      remembered size and at a split the old layout remembered; Extra save
      times stays beside it with its one column filling the list; and the two
      rows of Add / Remove buttons are on one line.
+  H. A CHART TALLER THAN ITS PANE (1000a), on the same screen: the Sensitivity
+     tornado of 14 parameters at the main window's default size and a member
+     profile in a short, wide FEM details window show a vertical scroll bar and
+     are drawn at the width beside it, with no sideways range; the wheel scrolls
+     down to the chart's bottom edge, a trackpad scroll moves it up and down
+     only, a drag does nothing; forced re-renders and a resize there and back
+     land on identical sizes and nothing redraws after (no loop); Save image…
+     from the right-click menu while scrolled writes the whole chart; a resize
+     keeps the same part at the top and a new result opens at the top; a chart
+     that fits (two parameters) and a cross-section view show no bar. The same
+     for the tornado and the profile with macOS's kind of bar, transient (a
+     QProxyStyle), beside the chart and drawn over it: vertical range, never a
+     sideways one, the chart exactly the viewport's width.
 
 Models are copies of shipped samples in a temp folder; Studio's settings store is
 a scratch file for the length of the run (tools/studio_settings). One FEM solve
@@ -126,12 +139,12 @@ def _load(src, tmp):
 
 
 def _rendered(canvas, tries=300):
-    """Wait until ``canvas`` shows a raster drawn at its viewport's size, and
-    stays so (a preview may redraw once more as it settles after opening)."""
+    """Wait until ``canvas`` shows a raster drawn at its size (the viewport's, or
+    a chart's pane), and stays so (a preview may redraw once more as it settles
+    after opening)."""
     def drawn():
-        vp = canvas.view.viewport()
         return (canvas._pixitem is not None and not canvas._render_timer.isActive()
-                and canvas._rendered_vp == (vp.width(), vp.height()))
+                and canvas._rendered_vp == canvas.render_size())
     steady = 0
     for _ in range(tries):
         _settle(5)
@@ -395,16 +408,44 @@ def _check_chart(canvas, where, menu=True):
 
 
 def _check_refit(canvas, window, where, size):
-    """D: a resize re-fits the chart (drawn at the new viewport size, 1:1)."""
+    """D: a resize re-fits the chart (drawn at the new size, 1:1)."""
     old = canvas._rendered_vp
     window.resize(*size)
     _rendered(canvas)
     vp = canvas.view.viewport()
     check(f"D ({where}): a resize re-fits it (drawn at the new size, 1:1, at the "
-          f"corner)", canvas._rendered_vp == (vp.width(), vp.height())
+          f"corner)", canvas._rendered_vp == canvas.render_size()
           and canvas._rendered_vp != old and canvas._at_fit()
           and abs(canvas._figure_rect.width() - vp.width()) < 1.0,
           f"{old} -> {canvas._rendered_vp}")
+
+
+def _sweep(param, base, values, fs_at):
+    """One parameter's sweep, shaped as the sensitivity runner emits it."""
+    import pandas as pd
+    rows = [{"param": param, "value": v, "rel": (v - base) / base,
+             "is_base": i == 0, "analysis": "lem", "method": "spencer",
+             "fs": fs_at(v), "success": True, "msg": "", "Xo": 60.0,
+             "Yo": 90.0, "R": 55.0} for i, v in enumerate([base] + values)]
+    df = pd.DataFrame(rows)
+    df["output"] = "FS"
+    df["output_label"] = "Factor of Safety"
+    return df
+
+
+def _tornado_bundle(n):
+    """A Sensitivity result over ``n`` parameters, each swinging FS by a
+    different amount (so the bars sort)."""
+    from xslope.sensitivity import tornado_from_sweeps
+    sweeps = {}
+    for i in range(n):
+        name = f"mat:Clay:p{i + 1}"
+        k = 0.002 * (i + 1)
+        sweeps[name] = _sweep(name, 20.0, [10.0, 20.0, 30.0],
+                              lambda v, k=k: 1.0 + k * v)
+    tornado = tornado_from_sweeps(sweeps, base_fs=1.0 + 0.02 * 20.0, method="spencer")
+    return {"kind": "sensitivity", "plot_type": "tornado", "sweeps": sweeps,
+            "tornado": tornado, "method": "spencer"}
 
 
 def _chart_bundles(tmp):
@@ -414,16 +455,7 @@ def _chart_bundles(tmp):
     import pandas as pd
     from xslope.seismic import newmark_displacement
     from xslope.sensitivity import _fs_vs_time_table, tornado_from_sweeps
-
-    def sweep(param, base, values, fs_at):
-        rows = [{"param": param, "value": v, "rel": (v - base) / base,
-                 "is_base": i == 0, "analysis": "lem", "method": "spencer",
-                 "fs": fs_at(v), "success": True, "msg": "", "Xo": 60.0,
-                 "Yo": 90.0, "R": 55.0} for i, v in enumerate([base] + values)]
-        df = pd.DataFrame(rows)
-        df["output"] = "FS"
-        df["output_label"] = "Factor of Safety"
-        return df
+    sweep = _sweep
 
     sweeps = {"mat:Clay:c": sweep("mat:Clay:c", 20.0, [10.0, 20.0, 30.0],
                                   lambda v: 1.0 + 0.02 * v),
@@ -989,6 +1021,277 @@ def _transient_states(ed, poly):
     return states
 
 
+def _chart_layout(canvas):
+    """Everything a render decides about a chart's size: the pane, the bar, the
+    viewport, the drawing and the scroll ranges."""
+    v = canvas.view
+    return (canvas._chart_pane(), v.verticalScrollBarPolicy().name,
+            (v.viewport().width(), v.viewport().height()),
+            (round(canvas._figure_rect.width(), 3), round(canvas._figure_rect.height(), 3)),
+            v.horizontalScrollBar().maximum(), v.verticalScrollBar().maximum())
+
+
+@contextlib.contextmanager
+def _save_to(path):
+    """The save dialog answers with ``path``; a PNG's DPI prompt with 100."""
+    from PySide6.QtWidgets import QFileDialog, QInputDialog
+    real = QFileDialog.getSaveFileName, QInputDialog.getInt
+    QFileDialog.getSaveFileName = staticmethod(lambda *a, **k: (path, "PNG image (*.png)"))
+    QInputDialog.getInt = staticmethod(lambda *a, **k: (100, True))
+    try:
+        yield
+    finally:
+        QFileDialog.getSaveFileName, QInputDialog.getInt = real
+
+
+def _check_tall_chart(canvas, where, window, tmp, transient=False):
+    """H on a chart taller than its pane: the bar, scrolling to its bottom, the
+    wheel, no loop, Save image… of the whole chart. ``transient``: a style whose
+    bar shows only while scrolling (macOS), so it is not asked to be showing."""
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QImage
+    ok = _rendered(canvas)
+    v = canvas.view
+    vb, hb = v.verticalScrollBar(), v.horizontalScrollBar()
+    pane = canvas._chart_pane()
+    vp = v.viewport()
+    fig_h = canvas._figure_rect.height()
+    check(f"H ({where}): the chart is taller than its pane, and shows a vertical "
+          f"scroll bar with that much to scroll; no sideways range",
+          ok and fig_h > pane[1] and (transient or vb.isVisible())
+          and hb.maximum() == 0
+          and abs(vb.maximum() - (fig_h - vp.height())) <= 1,
+          f"chart {fig_h:.0f} px in a {pane[0]}x{pane[1]} pane, range "
+          f"{vb.maximum()}, sideways {hb.maximum()}")
+    check(f"H ({where}): drawn at the width beside the bar (the pane less the "
+          f"bar's own width), the viewport exactly that wide",
+          vp.width() == pane[0] - canvas._chart_bar_width()
+          and abs(canvas._figure_rect.width() - vp.width()) < 1.0,
+          f"pane {pane[0]}, bar {canvas._chart_bar_width()}, viewport {vp.width()}, "
+          f"drawn {canvas._figure_rect.width():.1f}")
+    bottom = lambda: v.mapFromScene(QPointF(0.0, fig_h)).y()   # noqa: E731
+    check(f"H ({where}): at the top, the chart's bottom is below the pane",
+          vb.value() == 0 and bottom() > vp.height(), f"bottom at {bottom()}")
+    s0 = (v.transform().m11(), hb.value())
+    for _ in range(200):
+        if vb.value() >= vb.maximum():
+            break
+        _wheel(canvas, angle=QPoint(0, -120))
+    check(f"H ({where}): the mouse wheel scrolls it down to its bottom edge, up "
+          f"and down only, never zooming",
+          vb.value() == vb.maximum() and bottom() <= vp.height()
+          and (v.transform().m11(), hb.value()) == s0,
+          f"value {vb.value()} of {vb.maximum()}, bottom at {bottom()}")
+    vb.setValue(vb.maximum() // 2)
+    mid = vb.value()
+    _wheel(canvas, pixel=QPoint(-50, -30))
+    check(f"H ({where}): a trackpad scroll moves it up and down only",
+          vb.value() == min(vb.maximum(), mid + 30) and hb.value() == 0
+          and v.transform().m11() == 1.0, f"{mid} -> {vb.value()}, across {hb.value()}")
+    s1 = _state(canvas)
+    _left_drag(canvas, _middle(canvas), QPoint(-60, -80))
+    check(f"H ({where}): a drag does not move it", _state(canvas) == s1,
+          f"{s1} -> {_state(canvas)}")
+
+    # No loop: forced re-renders, and a resize there and back, land on the same
+    # sizes; left alone, it draws nothing more.
+    first = _chart_layout(canvas)
+    sizes = []
+    for _ in range(3):
+        canvas.fit()
+        _rendered(canvas)
+        sizes.append(_chart_layout(canvas))
+    size0 = (window.width(), window.height())
+    window.resize(size0[0] - 140, size0[1] - 60)
+    _rendered(canvas)
+    window.resize(*size0)
+    _rendered(canvas)
+    sizes.append(_chart_layout(canvas))
+    draws = []
+    canvas.rasterized.connect(lambda: draws.append(1))
+    _settle(60)
+    check(f"H ({where}): drawn again and again, and resized there and back, it "
+          f"lands on the same sizes every time, and left alone draws nothing more",
+          all(x == first for x in sizes) and not draws,
+          f"{first} vs {[x for x in sizes if x != first]}, {len(draws)} more draws")
+
+    # Save image…, chosen from the right-click menu while scrolled: the whole
+    # chart, not the part on screen.
+    vb.setValue(vb.maximum() // 3)
+    path = os.path.join(tmp, f"tall_{len(os.listdir(tmp))}.png")
+    with _save_to(path):
+        menus = _right_click(canvas, _middle(canvas))
+    img = QImage(path)
+    # The whole chart: its inked extent, plus the padding a tight save adds
+    # round it, at the 100 DPI answered above.
+    import matplotlib
+    renderer = canvas._agg.get_renderer()
+    want = (canvas.figure.get_tightbbox(renderer).height
+            + 2 * matplotlib.rcParams["savefig.pad_inches"]) * 100
+    check(f"H ({where}): Save image… from the right-click menu while scrolled "
+          f"writes the whole chart, its full height",
+          menus == [[SAVE_ITEM]] and not img.isNull()
+          and abs(img.height() - want) <= 3 and img.height() > vp.height(),
+          f"{img.width()}x{img.height()}, chart {want:.0f} px tall, pane "
+          f"{vp.height()}")
+
+
+def _tall_charts(tmp, fem):
+    """H, on the 3440x1440 screen: the Sensitivity tornado of 14 parameters at
+    the main window's default size, the scroll position across redraws and new
+    results, a short chart and a cross-section view (no bar), and a member
+    profile in a short, wide details window."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QMessageBox
+    from studio.main_window import MainWindow
+    mw = MainWindow()
+    real_info = QMessageBox.information
+    QMessageBox.information = staticmethod(lambda *a, **k: None)
+    try:
+        mw.show()
+        path = os.path.join(tmp, "tall_" + os.path.basename(POLY_FILE))
+        shutil.copy(POLY_FILE, path)
+        with contextlib.redirect_stdout(io.StringIO()):
+            mw.open_path(path)
+        _settle(30)
+        mw.doc.results["sensitivity"] = _tornado_bundle(14)
+        mw._show_sensitivity()
+        _show_tab(mw, mw.sens_canvas, mw.sens_canvas.canvas)
+        c = mw.sens_canvas.canvas
+        _rendered(c)
+        _check_tall_chart(c, f"Sensitivity, 14 parameters, the window at its "
+                             f"default {mw.width()}x{mw.height()}", mw, tmp)
+
+        vb = c.view.verticalScrollBar()
+        vb.setValue(vb.maximum())
+        frac = vb.value() / c._figure_rect.height()
+        mw.resize(mw.width(), mw.height() - 120)
+        _rendered(c)
+        check("H (Sensitivity): a resize keeps the same part of the chart at the "
+              "top of the pane", abs(vb.value() / c._figure_rect.height() - frac) < 0.01
+              or vb.value() == vb.maximum(), f"{frac:.3f} -> "
+              f"{vb.value() / c._figure_rect.height():.3f}")
+        mw.doc.results["sensitivity"] = _tornado_bundle(13)
+        mw._show_sensitivity()
+        _rendered(c)
+        check("H (Sensitivity): a new result opens at the top", vb.value() == 0,
+              str(vb.value()))
+
+        mw.doc.results["sensitivity"] = _tornado_bundle(2)
+        mw._show_sensitivity()
+        _rendered(c)
+        v = c.view
+        check("H (Sensitivity, 2 parameters): a chart that fits shows no bar and "
+              "has nothing to scroll",
+              v.verticalScrollBarPolicy() == Qt.ScrollBarAlwaysOff
+              and not v.verticalScrollBar().isVisible()
+              and v.verticalScrollBar().maximum() == 0
+              and v.horizontalScrollBar().maximum() == 0
+              and v.viewport().width() == c._chart_pane()[0], str(_chart_layout(c)))
+
+        mw.view_tabs.setCurrentWidget(mw.canvas)
+        _rendered(mw.canvas)
+        iv = mw.canvas.view
+        check("H (Inputs): a cross-section view has no scroll bars",
+              iv.verticalScrollBarPolicy() == Qt.ScrollBarAlwaysOff
+              and iv.horizontalScrollBarPolicy() == Qt.ScrollBarAlwaysOff
+              and not iv.verticalScrollBar().isVisible()
+              and not iv.horizontalScrollBar().isVisible())
+
+        from studio.fem_details_dialog import FemDetailsDialog
+        dlg = FemDetailsDialog(fem[1], fem[2], fem[0])
+        dlg.show()
+        _settle(10)
+        dlg.resize(2000, 420)
+        _settle(20)
+        try:
+            check_profile = dlg.canvas
+            _rendered(check_profile)
+            if check_profile._figure_rect.height() > check_profile._chart_pane()[1]:
+                _check_tall_chart(check_profile, "FEM member profile, a short, wide "
+                                  f"window ({dlg.width()}x{dlg.height()})", dlg, tmp)
+            else:
+                check("H (FEM member profile): the short, wide window makes the "
+                      "profile taller than its pane", False,
+                      str(_chart_layout(check_profile)))
+        finally:
+            dlg.close()
+            dlg.deleteLater()
+    finally:
+        QMessageBox.information = real_info
+        mw.doc._dirty = False
+        mw.close()
+        mw.deleteLater()
+        _settle(5)
+
+
+def _transient_style(overlap):
+    """Fusion with macOS's kind of scroll bar: transient (Qt shows it only while
+    there is something to scroll). ``overlap``: drawn over the content (it takes
+    no width, as on a Mac), else beside it (it takes its width only while there
+    is something to scroll)."""
+    from PySide6.QtWidgets import QProxyStyle, QScrollBar, QStyle
+
+    class Transient(QProxyStyle):
+        def styleHint(self, hint, option=None, widget=None, returnData=None):
+            if hint == QStyle.SH_ScrollBar_Transient:
+                return 1
+            return super().styleHint(hint, option, widget, returnData)
+
+        def pixelMetric(self, metric, option=None, widget=None):
+            if (overlap and metric == QStyle.PM_ScrollView_ScrollBarOverlap
+                    and isinstance(widget, QScrollBar)):
+                return widget.sizeHint().width()
+            return super().pixelMetric(metric, option, widget)
+    return Transient("Fusion")
+
+
+def _tall_charts_transient(tmp, fem):
+    """H with a transient scroll bar (QProxyStyle on Fusion), both ways a style
+    can place it: the tornado of 14 parameters and the member profile in a
+    short, wide window each scroll up and down, with no sideways range and the
+    chart exactly as wide as the viewport."""
+    from PySide6.QtWidgets import QApplication, QMessageBox
+    from studio.main_window import MainWindow
+    from studio.fem_details_dialog import FemDetailsDialog
+    real_style = QApplication.style().name()
+    for overlap, kind in ((False, "a transient bar beside the chart"),
+                          (True, "a transient bar drawn over the chart")):
+        style = _transient_style(overlap)
+        QApplication.setStyle(style)
+        mw = MainWindow()
+        real_info = QMessageBox.information
+        QMessageBox.information = staticmethod(lambda *a, **k: None)
+        try:
+            mw.show()
+            mw.doc.results["sensitivity"] = _tornado_bundle(14)
+            mw._show_sensitivity()
+            _show_tab(mw, mw.sens_canvas, mw.sens_canvas.canvas)
+            c = mw.sens_canvas.canvas
+            _rendered(c)
+            _check_tall_chart(c, f"Sensitivity, 14 parameters, {kind}", mw, tmp,
+                              transient=True)
+            dlg = FemDetailsDialog(fem[1], fem[2], fem[0])
+            dlg.show()
+            _settle(10)
+            dlg.resize(2000, 420)
+            _settle(20)
+            try:
+                _rendered(dlg.canvas)
+                _check_tall_chart(dlg.canvas, f"FEM member profile, {kind}", dlg,
+                                  tmp, transient=True)
+            finally:
+                dlg.close()
+                dlg.deleteLater()
+        finally:
+            QMessageBox.information = real_info
+            mw.doc._dirty = False
+            mw.close()
+            mw.deleteLater()
+            _settle(5)
+            QApplication.setStyle(real_style)
+
+
 def _big_screen_leg():
     from PySide6.QtWidgets import QApplication
     import studio.editors as ed
@@ -998,6 +1301,22 @@ def _big_screen_leg():
     try:
         out["materials"] = _materials_sizes(ed, _load(PROFILE_FILE, tmp))
         out["transient"] = _transient_states(ed, _load(POLY_FILE, tmp))
+        # H runs its checks here, recorded for the parent to report.
+        recorded = []
+        real = globals()["check"]
+        globals()["check"] = lambda name, cond, detail="": recorded.append(
+            (name, bool(cond), str(detail)))
+        try:
+            fem = _fem_solved()
+            _tall_charts(tmp, fem)
+            _tall_charts_transient(tmp, fem)
+        except Exception as exc:
+            import traceback
+            traceback.print_exc()
+            recorded.append(("H: the tall-chart leg ran", False, repr(exc)))
+        finally:
+            globals()["check"] = real
+        out["checks"] = recorded
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     return out
@@ -1052,6 +1371,9 @@ def check_big_screen():
               str(st["button_ys"]))
     check("G: the plot keeps more width than the time-data block at the opening "
           "size", first["split"][1] > first["split"][0], str(first["split"]))
+    for name, ok, detail in res.get("checks", []):
+        check(name, ok, detail)
+    check("H: the tall-chart checks ran", bool(res.get("checks")))
 
 
 # --------------------------------------------------------------------------- #

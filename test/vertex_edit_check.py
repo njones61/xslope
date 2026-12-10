@@ -67,8 +67,31 @@ Cancel, on the model itself. What is guarded:
      minimum width: every control's top within 2 px and the same height, nothing
      cut off, the preview's own Fit / zoom / Save tools in it (the canvas's row
      gone, and holding none of them even in a dialog never shown), the snap group
-     folded into Snap ▾ at the minimum. The readout is a
-     fixed slot that never moves, blank off the plot.
+     folded into Snap ▾ at the minimum.
+  R. THE COORDINATE BOX. Over the preview, a box in the lower-left of the visible
+     plot shows the model coordinates under the pointer, at the default zoom and
+     zoomed in; zoomed in it sits in the viewport's corner and stays there through
+     a pan, moving to the lower-right while the pointer is inside it; it shows the
+     snapped point exactly, with the snap's marker; it hides when the pointer
+     leaves; an editor preview without the vertex tools has it too; the toolbar
+     has no readout.
+  T. SHIFT LOCKS THE ANGLE while drawing: a 40° pointer direction from the last
+     point gives exactly 45°, an 8° one exactly 0°, as far along as the pointer's
+     projection, and the rubber band and the coordinate box show the locked point
+     first; a locked direction crossing another input's line near the pointer
+     snaps to the crossing; Cmd-click extension with Shift does the same; a vertex
+     dragged with Shift is not locked (Shift there detaches). (8° is past the 7.5°
+     half-way mark and rounds to 15°, so 5° is the case checked for 0°.)
+  U. EMPTY STARTS. Drawing a new polygon or profile line, an empty piezometric
+     line on either tab, or an empty non-circular surface places nothing until
+     the first click (zero rows, no rubber band), then exactly one point where the
+     marker showed; OK on an untouched empty item, or with a row added by Add row
+     and left blank, writes no point (never (0, 0)); a blank row is no point in the
+     preview and anchors no rubber band; a line that turns back across a blank
+     row is still refused on OK.
+  S. ZOOM ICONS. The zoom in / out / box tools are magnifier icons (no "+" or "−"
+     text) with their tooltips, Fit stays the word, in an editor preview and in the
+     main window's Inputs view.
   Q. SELECTION, THE +, PICKING, DRAWING. The selected vertex keeps its marker
      through a hover over another vertex, a hover over an edge (crosshair, the edge
      lit, the + shown) and a redraw; a + that snaps keeps its snap shape; a click
@@ -308,8 +331,8 @@ def check_select_move_snap(tmp):
         _mouse(dlg, "move", p1 + QPoint(2, 1))
         check("A: hovering a vertex of the selected polygon rings it",
               ve.overlay.marks()["ring"] == v1, str(ve.overlay.marks()))
-        check("A: the readout shows that vertex's coordinates",
-              ve.bar.readout_plain() == "x 26.4   y 14", repr(ve.bar.readout_plain()))
+        check("A: the coordinate box shows that vertex's coordinates",
+              c.coords_plain() == "x 26.4   y 14", repr(c.coords_plain()))
         _click(dlg, p1)
         check("A: a click on the vertex selects its row and changes nothing",
               dlg.table.selected_row() == 1 and _rows(dlg) == before)
@@ -840,8 +863,9 @@ def check_trace_new_polygon(tmp):
         check("I: Add polygon makes an empty item and starts drawing it, the "
               "caption saying how",
               dlg.list.count() == n_items + 1 and _rows(dlg) == [] and ve.drawing
-              and dlg._preview.caption_text() == "Click to place points — Enter or "
-                                                 "double-click to finish, Esc to cancel")
+              and dlg._preview.caption_text().startswith(
+                  "Click to place points — Enter or double-click to finish, Esc to "
+                  "cancel"))
         ring = [(4.0, 18.0), (12.0, 18.0), (12.0, 24.0), (4.0, 24.0)]
         for q in ring:
             _click(dlg, _vp(dlg, *q))
@@ -1185,29 +1209,128 @@ def check_toolbar_row(tmp):
         finally:
             dlg.reject()
             dlg.deleteLater()
+    check_coordinate_box(tmp)
 
-    # The readout: blank off the plot, a fixed slot that does not move.
+
+def _coord_values(canvas):
+    """(x, y) parsed from the coordinate box."""
+    parts = canvas.coords_plain().split()
+    return float(parts[1]), float(parts[3])
+
+
+def _leave(dlg):
+    from PySide6.QtCore import QEvent
+    from PySide6.QtWidgets import QApplication
+    QApplication.sendEvent(dlg._preview.canvas.view.viewport(), QEvent(QEvent.Leave))
+
+
+def check_coordinate_box(tmp):
+    """R. The coordinate box in the preview's corner; no readout in the toolbar."""
     from PySide6.QtCore import QPoint
+    from PySide6.QtWidgets import QLabel
     sd, dlg = _poly_dialog(tmp)
+    c = dlg._preview.canvas
+    bar = dlg._vertex_edit.bar
     try:
         dlg.resize(1600, 900)
         _settle(20)
-        bar = dlg._vertex_edit.bar
-        widths, lefts = set(), set()
-        for pt in [(30.8, 14.5), (5.123, -12.5), (57.0, 24.25), (0.0, 0.0)]:
-            _mouse(dlg, "move", _vp(dlg, *pt))
+        check("R: the toolbar carries no coordinate readout (one place to look)",
+              not hasattr(bar, "readout")
+              and not bar.findChild(QLabel, "vertex_readout"))
+        for label in ("default zoom", "zoomed in"):
+            if label == "zoomed in":
+                c.zoom_in()
+                c.zoom_in()
+                _settle(15)
+            q = _vp(dlg, 5.37, 22.81)
+            _mouse(dlg, "move", q)
             _settle(2)
-            widths.add(bar.readout.width())
-            lefts.add(bar.readout.mapTo(bar, QPoint(0, 0)).x())
-        shown = bar.readout_plain()
-        _mouse(dlg, "move", QPoint(2, 2))
-        check("P: the readout is a fixed slot that never moves as its digits change",
-              len(widths) == 1 and len(lefts) == 1 and shown.startswith("x "))
-        check("P: the readout is blank (not 'x  y') when the pointer is off the plot",
-              bar.readout_plain() == "" and bar.readout.text() == "")
+            data = c._viewport_to_data(q, clip=False)
+            px = _pixel(dlg, q)
+            got = _coord_values(c) if c.coords_plain() else None
+            check(f"R ({label}): the box shows the model coordinates under the pointer",
+                  got is not None and _near(got, data, 1.01 * px),
+                  f"{c.coords_plain()!r} vs {data}")
+        box = c.coord_box()
+        vp = c.view.viewport().rect()
+        g0 = box.geometry()
+        check("R: zoomed in, the box sits in the lower-left corner of the visible plot",
+              g0.left() == box.MARGIN and g0.bottom() == vp.bottom() - box.MARGIN,
+              f"{g0} in {vp}")
+        a = _vp(dlg, 5.0, 26.0)
+        _drag(dlg, a, a + QPoint(-80, -50))
+        _mouse(dlg, "move", _vp(dlg, 10.0, 22.0))
+        check("R: ... and stays there after a pan",
+              box.geometry() == g0 and box.isVisible(), str(box.geometry()))
+        inside = g0.center()
+        _mouse(dlg, "move", inside)
+        check("R: with the pointer inside the box's corner, the box moves to the "
+              "lower-right", box.geometry().right() == vp.right() - box.MARGIN,
+              str(box.geometry()))
+        c.fit()
+        _settle(10)
+        _mouse(dlg, "move", _vp(dlg, *PIEZO_PT, dx=3, dy=-2))
+        check("R: the box shows the snapped point (exact) with the snap's marker",
+              c.coords_plain() == "x 24.1235   y 12.3457" and box._kind == "point",
+              f"{c.coords_plain()!r} {box._kind}")
+        _leave(dlg)
+        check("R: the box hides when the pointer leaves the preview",
+              not box.isVisible() and c.coords_plain() == "")
     finally:
         dlg.reject()
         dlg.deleteLater()
+
+    # A preview with no vertex tools (line loads) has the box too.
+    from studio.editors import CATEGORY_EDITORS
+    sd = _load(PROFILE_FILE, tmp)
+    dlg = _open(CATEGORY_EDITORS["line_loads"].build(sd, None))
+    c = dlg._preview.canvas
+    try:
+        q = _vp(dlg, 12.0, 4.0)
+        _mouse(dlg, "move", q)
+        got = _coord_values(c) if c.coords_plain() else None
+        check("R: an editor preview without the vertex tools (line loads) shows the "
+              "box too", got is not None and _near(got, (12.0, 4.0), 2 * _pixel(dlg, q)),
+              repr(c.coords_plain()))
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+
+def _zoom_icon_failures(canvas, where):
+    tools = canvas.tool_buttons()
+    out = []
+    for key, tip in (("zoom_in", "Zoom in"), ("zoom_out", "Zoom out"),
+                     ("zoom_box", "Zoom to box (drag a rectangle)")):
+        b = tools[key]
+        if b.text() or b.icon().isNull() or b.toolTip() != tip:
+            out.append(f"{where}: {key} text {b.text()!r}, icon "
+                       f"{'none' if b.icon().isNull() else 'set'}, tip {b.toolTip()!r}")
+    if tools["fit"].text() != "Fit":
+        out.append(f"{where}: Fit reads {tools['fit'].text()!r}")
+    return out
+
+
+def check_zoom_icons(tmp):
+    """S. Magnifiers, not "+" / "−" text, on every plot view's zoom tools."""
+    sd, dlg = _poly_dialog(tmp)
+    try:
+        fails = _zoom_icon_failures(dlg._preview.canvas, "Polygons preview")
+        check("S: an editor preview's zoom tools are magnifier icons (no + / − "
+              "text), Fit stays the word", not fails, "; ".join(fails))
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+    from studio.main_window import MainWindow
+    mw = MainWindow()
+    try:
+        fails = _zoom_icon_failures(mw.canvas, "Inputs view")
+        check("S: the main window's Inputs view zoom tools are magnifier icons too",
+              not fails, "; ".join(fails))
+    finally:
+        mw.doc._dirty = False
+        mw.close()
+        mw.deleteLater()
 
 
 # --------------------------------------------------------------------------- #
@@ -1300,6 +1423,268 @@ def check_overlays(tmp):
         check("Q: once drawing ends its overlays are gone (the selection marker stays)",
               m["edge"] is None and not m["rubber"] and m["snap"] is None
               and m["plus"] is None and ve.selection.point is not None)
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+
+# --------------------------------------------------------------------------- #
+# T. Shift locks the angle while drawing and Cmd-click extending
+# --------------------------------------------------------------------------- #
+def _locked_ok(new, prev, want_deg, raw, step):
+    """(angle exact, length = the pointer's projection on the locked direction,
+    its longer leg rounded to the step) for a point placed from ``prev``."""
+    # Exact to the floating point of the coordinates themselves: a 45° step from
+    # (4.1, 17.9) gives differences equal to ~1e-15, and a 0° one keeps y exactly.
+    dx, dy = new[0] - prev[0], new[1] - prev[1]
+    if want_deg == 0:
+        angle = new[1] == prev[1] and dx > 0
+        u = (1.0, 0.0)
+    elif want_deg == 45:
+        angle = abs(dx - dy) < 1e-9 and dx > 0
+        u = (math.sqrt(0.5), math.sqrt(0.5))
+    else:
+        raise ValueError(want_deg)
+    proj = (raw[0] - prev[0]) * u[0] + (raw[1] - prev[1]) * u[1]
+    return angle, abs(dx - proj * u[0]) <= step / 2 + 1e-9
+
+
+def check_angle_lock(tmp):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QPushButton
+    from studio.editors import ProfileEditor
+    from studio.vertex_edit import round_step, round_to
+    shift = Qt.ShiftModifier
+    sd, dlg = _poly_dialog(tmp)
+    ve = dlg._vertex_edit
+    c = dlg._preview.canvas
+    add = next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add polygon")
+    try:
+        add.click()
+        _settle()
+        check("T: the drawing caption names the Shift lock",
+              "Shift locks to 15°" in dlg._preview.caption_text())
+        _click(dlg, _vp(dlg, 4.0, 18.0))
+        # 40° and 5° (each well inside its 15° band: 8° is past the 7.5° half-way
+        # mark, so it rounds to 15°, not 0°).
+        for cursor_deg, want in ((40, 45), (5, 0)):
+            prev = _rows(dlg)[-1]
+            r = math.radians(cursor_deg)
+            q = _vp(dlg, prev[0] + 6.0 * math.cos(r), prev[1] + 6.0 * math.sin(r))
+            raw = c._viewport_to_data(q, clip=False)
+            _mouse(dlg, "move", q, shift)
+            shown = ve.overlay.marks()["snap"][1]
+            box = _coord_values(c)
+            _click(dlg, q, shift)
+            new = _rows(dlg)[-1]
+            step = round_step(_pixel(dlg, q))
+            angle, length = _locked_ok(new, prev, want, raw, step)
+            check(f"T: Shift while drawing turns a {cursor_deg}° pointer direction to "
+                  f"exactly {want}°, as far along it as the pointer's projection",
+                  angle and length, f"{prev} -> {new}")
+            check(f"T: ... and the rubber band's marker and the coordinate box showed "
+                  f"that locked point first ({want}°)",
+                  shown == new and _near(box, new, step), f"{shown} / {box}")
+            check(f"T: ... from a round point the {want}° step lands on round "
+                  f"numbers (both legs a multiple of the {step:g} pixel step)",
+                  all(round_to(v, step) == v for v in new), f"{new}")
+        _key(dlg, Qt.Key_Escape)
+
+        # Locked straight down onto the piezometric line: the crossing, exactly.
+        add.click()
+        _settle()
+        _click(dlg, _vp(dlg, 4.0, 18.0))
+        prev = _rows(dlg)[0]
+        _click(dlg, _vp(dlg, prev[0] + 0.3, 12.2), shift)
+        new = _rows(dlg)[-1]
+        want = _cross(prev, (prev[0], prev[1] - 1.0), PIEZO_LINE[0], PIEZO_PT)
+        check("T: Shift with another input's line crossing the locked direction near "
+              "the pointer snaps to the crossing (exact)",
+              new[0] == prev[0] and abs(new[1] - want[1]) < 1e-9, f"{new} vs {want}")
+        _key(dlg, Qt.Key_Escape)
+
+        # A vertex dragged with Shift is not angle-locked: Shift still detaches.
+        dlg.list.setCurrentRow(0)
+        _rerender(dlg)
+        rows = _rows(dlg)
+        q = _vp(dlg, 24.9, 16.3)
+        _drag(dlg, _vp(dlg, *rows[1]), q, mods=shift)
+        got = _rows(dlg)[1]
+        a = math.degrees(math.atan2(got[1] - rows[0][1], got[0] - rows[0][0]))
+        check("T: a vertex dragged with Shift lands at the pointer, not on a 15° step "
+              "(Shift there detaches shared copies)",
+              _near(got, (24.9, 16.3), 2 * _pixel(dlg, q))
+              and abs(a - 15 * round(a / 15)) > 1.0, f"{got}, {a:.1f}°")
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+    # Cmd-click extension with Shift: the same lock, and the same crossing snap.
+    sd = _load(PROFILE_FILE, tmp)
+    dlg = _open(ProfileEditor().build(sd, None))
+    c = dlg._preview.canvas
+    try:
+        dlg.table.select_row(2)                       # the end vertex (50, 10)
+        prev = _rows(dlg)[2]
+        r = math.radians(40)
+        q = _vp(dlg, prev[0] + 4.0 * math.cos(r), prev[1] + 4.0 * math.sin(r))
+        raw = c._viewport_to_data(q, clip=False)
+        _click(dlg, q, Qt.ControlModifier | shift)
+        new = _rows(dlg)[-1]
+        angle, length = _locked_ok(new, prev, 45, raw, round_step(_pixel(dlg, q)))
+        check("T: Shift during a Cmd-click extension locks the direction the same way "
+              "(40° -> 45°, the projection's length)", angle and length,
+              f"{prev} -> {new}")
+        dlg._history.undo()
+        dlg.table.select_row(2)
+        _click(dlg, _vp(dlg, prev[0] + 0.2, -1.8), Qt.ControlModifier | shift)
+        new = _rows(dlg)[-1]
+        check("T: ... and snaps to where the locked direction crosses another input's "
+              "line (the piezometric line, straight below the end)",
+              new == (50.0, -2.0), str(new))
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+
+# --------------------------------------------------------------------------- #
+# U. Starting an empty item places nothing; a blank row is no point
+# --------------------------------------------------------------------------- #
+def check_empty_start(tmp):
+    from PySide6.QtWidgets import QDialog, QPushButton
+    from studio.editors import (CATEGORY_EDITORS, PolygonEditor, ProfileEditor, _xy)
+    poly = _load(POLY_FILE, tmp)
+    prof = _load(PROFILE_FILE, tmp)
+    nonc = _load(NONCIRC_FILE, tmp)
+
+    def first_click(dlg, rows_fn, name, at=(10.0, 26.0)):
+        ve = dlg._vertex_edit
+        before = rows_fn()
+        _mouse(dlg, "move", _vp(dlg, *at))
+        marks = ve.overlay.marks()
+        shown = marks["snap"][1] if marks["snap"] else None
+        check(f"U ({name}): drawing an item with no points: zero rows, nothing "
+              f"anchored, before the first click",
+              ve.drawing and before == [] and not marks["rubber"],
+              f"rows {before}, rubber {marks['rubber']}")
+        _click(dlg, _vp(dlg, *at))
+        after = rows_fn()
+        check(f"U ({name}): the first click places one point, exactly where the "
+              f"marker showed", after == [shown], f"{after} vs {shown}")
+
+    # Polygons and Profile lines: the Add button.
+    for name, build, label, xy in (
+            ("Polygons", lambda: PolygonEditor().build(poly, None), "Add polygon",
+             (10.0, 26.0)),
+            ("Profile lines", lambda: ProfileEditor().build(prof, None), "Add line",
+             (-10.0, 8.0))):
+        dlg = _open(build())
+        try:
+            next(b for b in dlg.findChildren(QPushButton) if b.text() == label).click()
+            _settle()
+            first_click(dlg, lambda: _rows(dlg), name, xy)
+        finally:
+            dlg.reject()
+            dlg.deleteLater()
+
+    # Piezometric lines, both empty: drawing starts on each tab.
+    sd = dict(prof, piezo_line=[], piezo_line2=[])
+    dlg = _open(CATEGORY_EDITORS["piezo"].build(sd, None))
+    try:
+        first_click(dlg, lambda: _piezo_rows(dlg, 0), "Piezometric line 1", (-10.0, 8.0))
+        dlg._tabs.setCurrentIndex(1)
+        _rerender(dlg)
+        first_click(dlg, lambda: _piezo_rows(dlg, 1), "Piezometric line 2", (10.0, 8.0))
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+    # Non-circular surface, empty.
+    sd = dict(nonc, non_circ=[])
+    dlg = _open(CATEGORY_EDITORS["non_circ"].build(sd, None))
+    try:
+        first_click(dlg, lambda: [(r["X"], r["Y"]) for r in dlg.result_rows()],
+                    "Non-circular surface", (10.0, -2.0))
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+    # OK on an untouched empty item, and on a row added (to type into) but left
+    # blank, writes no point at all — never (0, 0).
+    def no_origin(pts):
+        return all(tuple(map(float, p)) != (0.0, 0.0) for p in pts)
+
+    sd = dict(nonc, non_circ=[])
+    editor = CATEGORY_EDITORS["non_circ"]
+    dlg = editor.build(sd, None)
+    dlg.accept()
+    editor.apply(sd, dlg)
+    check("U: OK on an untouched empty non-circular surface writes no point",
+          sd["non_circ"] == [], str(sd["non_circ"]))
+    dlg = editor.build(sd, None)
+    dlg._editable._add_row()
+    blank = dlg.result_rows()[0]
+    dlg.accept()
+    editor.apply(sd, dlg)
+    check("U: a non-circular row added with Add row is blank, not (0, 0), is no "
+          "point in the preview, and OK does not save it",
+          _xy(blank, "X", "Y") is None and sd["non_circ"] == [], str(blank))
+
+    sd = dict(prof, piezo_line=[], piezo_line2=[])
+    editor = CATEGORY_EDITORS["piezo"]
+    dlg = editor.build(sd, None)
+    dlg._editables[1]._add_row()
+    dlg.accept()
+    editor.apply(sd, dlg)
+    check("U: OK on empty piezometric lines (one with a blank row added) writes no "
+          "point", sd["piezo_line"] == [] and sd["piezo_line2"] == [],
+          f"{sd['piezo_line']} / {sd['piezo_line2']}")
+
+    sd = dict(prof)
+    editor = ProfileEditor()
+    dlg = editor.build(sd, None)
+    dlg._add_line()
+    dlg.table._add_row()
+    lines = dlg.result_lines()
+    check("U: a new profile line with a blank row added saves no vertex for it "
+          "(no (0, 0))", lines[-1]["coords"] == [], str(lines[-1]))
+    dlg.reject()
+
+    # The ordering check on OK reads the real points: a line that turns back
+    # across a blank row is still refused, naming the table rows.
+    sd = dict(prof, profile_lines=[])
+    dlg = ProfileEditor().build(sd, None)
+    dlg._add_line()
+    for _ in range(3):
+        dlg.table._add_row()
+    for r, (x, y) in ((0, (20, 5)), (2, (10, 5))):
+        dlg.table.table.item(r, 0).setText(str(x))
+        dlg.table.table.item(r, 1).setText(str(y))
+    with _warnings() as seen:
+        dlg.accept()
+    check("U: a profile line that turns back across a blank row is refused on OK "
+          "(the blank row hides nothing), naming the table rows",
+          dlg.result() != QDialog.Accepted and seen
+          and "point 3 (10, 5) lies to the left of point 1 (20, 5)" in seen[0],
+          str(seen))
+    dlg.deleteLater()
+
+    # A blank row added while drawing anchors nothing: the next click is the
+    # line's first real point, with no rubber band from the origin.
+    sd = dict(nonc, non_circ=[])
+    dlg = _open(CATEGORY_EDITORS["non_circ"].build(sd, None))
+    try:
+        dlg._editable._add_row()
+        _settle()
+        _mouse(dlg, "move", _vp(dlg, 10.0, -2.0))
+        rub = dlg._vertex_edit.overlay.marks()["rubber"]
+        _click(dlg, _vp(dlg, 10.0, -2.0))
+        pts = [_xy(r, "X", "Y") for r in dlg.result_rows()]
+        check("U: a blank row in the table anchors no rubber band, and the click "
+              "after it is the surface's only point",
+              not rub and [p for p in pts if p is not None] != []
+              and len([p for p in pts if p is not None]) == 1
+              and no_origin([p for p in pts if p is not None]), f"{pts}, {rub}")
     finally:
         dlg.reject()
         dlg.deleteLater()
@@ -1468,7 +1853,8 @@ def run():
                        check_undo_and_crossing, check_trace_new_polygon,
                        check_profile, check_piezo, check_noncirc,
                        check_cancel_and_pan, check_other_preview_keeps_zoom,
-                       check_toolbar_row, check_overlays):
+                       check_toolbar_row, check_overlays, check_zoom_icons,
+                       check_angle_lock, check_empty_start):
                 try:
                     fn(tmp)
                 except Exception as exc:

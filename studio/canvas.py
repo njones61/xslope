@@ -22,7 +22,8 @@ import math
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
-    QColor, QGuiApplication, QIcon, QImage, QPainter, QPen, QPixmap,
+    QColor, QFont, QFontMetrics, QGuiApplication, QIcon, QImage, QPainter, QPen,
+    QPixmap,
 )
 from PySide6.QtWidgets import (
     QFileDialog, QGraphicsScene, QGraphicsView, QHBoxLayout, QInputDialog,
@@ -55,12 +56,12 @@ RENDER_DEBOUNCE_MS = 50   # debounce before rendering after draw/show/resize, so
 FIT_PAD = 0.04        # cushion around the content when fitting (fraction per side)
 
 
-def _magnifier_icon(px=20, color="#2b2b2b"):
-    """Draw a magnifying-glass icon (lens circle + handle) at ``px`` logical size.
-
-    A drawn icon (rather than a font glyph like "⌕", which renders tiny inside its
-    em-box) fills the button predictably and stays crisp on Retina via the 2×
-    backing pixmap."""
+def _zoom_pixmap(kind, px, color):
+    """One of the zoom tools' magnifiers at ``px`` logical size in ``color``: with
+    a + in the lens (``"in"``), a − (``"out"``), or over a small dashed rectangle
+    (``"box"``, zoom to box). Drawn rather than taken from a font glyph like "⌕",
+    which renders tiny inside its em-box: a drawn icon fills the button predictably
+    and stays crisp on Retina via the 2x backing pixmap."""
     dpr = 2
     pm = QPixmap(px * dpr, px * dpr)
     pm.setDevicePixelRatio(dpr)
@@ -68,17 +69,121 @@ def _magnifier_icon(px=20, color="#2b2b2b"):
     p = QPainter(pm)
     p.setRenderHint(QPainter.Antialiasing, True)
     pen = QPen(QColor(color))
-    pen.setWidthF(px * 0.12)
+    pen.setWidthF(px * 0.11)
     pen.setCapStyle(Qt.RoundCap)
+    if kind == "box":
+        # The box first, dashed, then the lens over its lower-right corner with
+        # the inside of the lens cleared, so the two read as two shapes.
+        dash = QPen(QColor(color))
+        dash.setWidthF(px * 0.07)
+        dash.setStyle(Qt.CustomDashLine)
+        dash.setDashPattern([1.6, 1.4])
+        p.setPen(dash)
+        p.drawRect(QRectF(px * 0.08, px * 0.10, px * 0.56, px * 0.46))
+        r = px * 0.22
+        cx = cy = px * 0.58
+    else:
+        r = px * 0.30
+        cx = cy = px * 0.40
+    p.setCompositionMode(QPainter.CompositionMode_Clear)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(0, 0, 0))
+    p.drawEllipse(QPointF(cx, cy), r + pen.widthF() / 2, r + pen.widthF() / 2)
+    p.setCompositionMode(QPainter.CompositionMode_SourceOver)
+    p.setBrush(Qt.NoBrush)
     p.setPen(pen)
-    r = px * 0.30                      # lens radius
-    cx = cy = px * 0.38                # lens center
     p.drawEllipse(QPointF(cx, cy), r, r)
-    a = math.radians(45)               # handle runs out from the lens at 45°
+    a = math.radians(45)               # the handle runs out from the lens at 45°
     p.drawLine(QPointF(cx + r * math.cos(a), cy + r * math.sin(a)),
-               QPointF(px * 0.86, px * 0.86))
+               QPointF(px * 0.88, px * 0.88))
+    if kind in ("in", "out"):
+        sign = QPen(QColor(color))
+        sign.setWidthF(px * 0.09)
+        sign.setCapStyle(Qt.RoundCap)
+        p.setPen(sign)
+        h = r * 0.52
+        p.drawLine(QPointF(cx - h, cy), QPointF(cx + h, cy))
+        if kind == "in":
+            p.drawLine(QPointF(cx, cy - h), QPointF(cx, cy + h))
     p.end()
-    return QIcon(pm)
+    return pm
+
+
+def zoom_icon(kind, px=20, color="#2b2b2b", on=None):
+    """The zoom tool icon ``kind`` ("in", "out" or "box", see :func:`_zoom_pixmap`)
+    as a QIcon, drawn in ``on`` when its button is checked (a toolbar that fills a
+    checked button with a dark color)."""
+    icon = QIcon(_zoom_pixmap(kind, px, color))
+    if on is not None:
+        for mode in (QIcon.Normal, QIcon.Active):
+            icon.addPixmap(_zoom_pixmap(kind, px, on), mode, QIcon.On)
+    return icon
+
+
+#: A figure space is as wide as a digit in a font with tabular figures: the
+#: coordinate box pads its numbers with it, so a number never moves sideways as its
+#: digits change.
+_FIGSP = "\u2007"
+#: Characters in each coordinate (sign, digits, point and decimals): room for
+#: -12345.67 or 1234.567, the longest a section's coordinates usually print.
+_COORD_CHARS = 9
+
+
+class _CoordBox(QWidget):
+    """The pointer's model coordinates in a small box over a preview's plot: a
+    fixed-size, semi-opaque panel in the corner of the visible plot area, with the
+    snap's marker beside the numbers when a snap has placed the point.
+
+    A child of the view's viewport rather than an item in its scene, so it stays
+    in its corner through every zoom and pan, and is never folded away the way a
+    toolbar item is when the pane is narrow."""
+
+    MARGIN = 6
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        f = QFont(self.font())
+        try:
+            f.setFeature(QFont.Tag("tnum"), 1)        # tabular figures
+        except Exception:
+            pass
+        self.setFont(f)
+        fm = QFontMetrics(f)
+        self._text = ""
+        self.plain = ""
+        self._kind = None
+        self._glyph = fm.height() - 4
+        widest = "x " + "0" * _COORD_CHARS + "   y " + "0" * _COORD_CHARS
+        self.setFixedSize(fm.horizontalAdvance(widest) + self._glyph + 22,
+                          fm.height() + 8)
+        self.hide()
+
+    def set_values(self, x, y, kind=None):
+        self.plain = f"x {x}   y {y}"
+        self._kind = kind
+
+        def field(letter, v):
+            # Padded in front of the letter, so each number keeps its letter
+            # beside it and its right edge (and decimal point) in place.
+            v = v.replace("-", "\u2212")
+            return _FIGSP * max(0, _COORD_CHARS - len(v)) + f"{letter} {v}"
+        self._text = f"{field('x', x)}   {field('y', y)}"
+        self.update()
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing, True)
+        p.setPen(QPen(QColor(0, 0, 0, 60), 1))
+        p.setBrush(QColor(255, 255, 255, 225))
+        p.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 4, 4)
+        if self._kind:
+            from .vertex_edit import draw_snap_glyph
+            c = QPointF(8 + self._glyph / 2, self.height() / 2)
+            draw_snap_glyph(p, self._kind, c, self._glyph / 2 - 1)
+        p.setPen(QColor("#202020"))
+        p.drawText(self.rect().adjusted(0, 0, -8, 0), Qt.AlignRight | Qt.AlignVCenter,
+                   self._text)
 
 
 class MplCanvas(QWidget):
@@ -121,6 +226,9 @@ class MplCanvas(QWidget):
                                       # edits on this canvas (the vertex editor)
         self._transparent = False     # raster the figure with no background (the
                                       # vertex editor's grid dots show through)
+        self._coord_box = None        # the pointer's coordinates (enable_coords)
+        self._coord_owner = False     # an editing tool fills the box (show_coords)
+        self._coord_avoid = ()        # viewport points the box must not cover
         self._content_dirty = False   # new content waiting to replace the current
                                       # raster with the user's zoom and pan kept
 
@@ -170,29 +278,37 @@ class MplCanvas(QWidget):
         self._render_timer.timeout.connect(self._render_current)
 
         bar = QHBoxLayout()
-        self._view_buttons = {}
-        for key, text, tip, slot in [
-            # The figure is sized to the viewport, so "Fit" shows the whole plot at
-            # an exact 1:1 (crisp); a separate "100%" would be identical, so it's gone.
-            ("fit", "Fit", "Fit plot to window", self.fit),
-            ("zoom_in", "+", "Zoom in", self.zoom_in),
-            ("zoom_out", "−", "Zoom out", self.zoom_out),
+        # The figure is sized to the viewport, so "Fit" shows the whole plot at an
+        # exact 1:1 (crisp); a separate "100%" would be identical, so it's gone.
+        fit = QToolButton()
+        fit.setText("Fit")
+        fit.setToolTip("Fit plot to window")
+        fit.clicked.connect(self.fit)
+        bar.addWidget(fit)
+        self._view_buttons = {"fit": fit}
+        # The zoom tools are magnifiers, not "+" and "−" text: in the input
+        # editors a "+" on an edge adds a point, and a zoom button must not look
+        # like that tool. They match the Fit button's height (an icon button is
+        # otherwise taller), with the glyph filling it less a small margin.
+        _bh = fit.sizeHint().height()
+        for key, kind, tip, slot in [
+            ("zoom_in", "in", "Zoom in", self.zoom_in),
+            ("zoom_out", "out", "Zoom out", self.zoom_out),
         ]:
             btn = QToolButton()
-            btn.setText(text)
+            btn.setIcon(zoom_icon(kind))
             btn.setToolTip(tip)
             btn.clicked.connect(slot)
+            btn.setFixedHeight(_bh)
+            btn.setIconSize(QSize(_bh - 4, _bh - 4))
             bar.addWidget(btn)
             self._view_buttons[key] = btn
         # Zoom-to-box: a checkable mode that swaps drag-to-pan for drag-a-rectangle.
         self._zoom_box_btn = QToolButton()
-        self._zoom_box_btn.setIcon(_magnifier_icon())
-        self._zoom_box_btn.setToolTip("Zoom to box — drag a rectangle to zoom into it")
+        self._zoom_box_btn.setIcon(zoom_icon("box"))
+        self._zoom_box_btn.setToolTip("Zoom to box (drag a rectangle)")
         self._zoom_box_btn.setCheckable(True)
         self._zoom_box_btn.toggled.connect(self._toggle_zoom_box)
-        # Match the text buttons' height; an icon button is otherwise taller. Size
-        # the glyph to fill that height (minus a small margin) so it stays prominent.
-        _bh = btn.sizeHint().height()
         self._zoom_box_btn.setFixedHeight(_bh)
         self._zoom_box_btn.setIconSize(QSize(_bh - 4, _bh - 4))
         bar.addWidget(self._zoom_box_btn)
@@ -706,6 +822,7 @@ class MplCanvas(QWidget):
         self.scene.setSceneRect(QRectF(0, 0, w_in * BASE_DPI, h_in * BASE_DPI))
         self._render_dpi = dpi
         self._content_rect = self._tight_content_rect(w_in, h_in)
+        self._place_coord_box()
         self.rasterized.emit()
 
     def _tight_content_rect(self, w_in, h_in):
@@ -740,6 +857,7 @@ class MplCanvas(QWidget):
 
     def _schedule_refine(self):
         self._refine_timer.start()
+        self._place_coord_box()          # a zoom moves the visible plot's corner
 
     def _refine_resolution(self):
         """After a zoom/fit change, re-rasterize if the pixmap no longer matches
@@ -816,6 +934,89 @@ class MplCanvas(QWidget):
         white shows wherever nothing is drawn, so the picture looks the same."""
         self._transparent = bool(on)
 
+    # --- the coordinate box ----------------------------------------------
+    def enable_coords(self):
+        """Show the pointer's model coordinates in a box in the corner of the
+        visible plot area while the pointer is over the plot (the input editors'
+        previews). Rounded to the step one screen pixel allows, unless an editing
+        tool fills the box itself (:meth:`set_coord_owner`)."""
+        if self._coord_box is None:
+            self._coord_box = _CoordBox(self.view.viewport())
+            for bar in (self.view.horizontalScrollBar(), self.view.verticalScrollBar()):
+                bar.valueChanged.connect(lambda *_: self._place_coord_box())
+                bar.rangeChanged.connect(lambda *_: self._place_coord_box())
+        return self._coord_box
+
+    def set_coord_owner(self, owner):
+        """An editing tool (the vertex editor) supplies the box's values — the
+        snapped point rather than the pointer — through :meth:`show_coords`."""
+        self._coord_owner = bool(owner)
+
+    def show_coords(self, x, y, kind=None, avoid=()):
+        """Show coordinates ``x`` and ``y`` (already formatted) in the box, with the
+        marker of the snap ``kind`` that placed them; ``avoid``: viewport points
+        the box must not cover (the pointer, the point being placed)."""
+        box = self.enable_coords()
+        box.set_values(x, y, kind)
+        self._coord_avoid = tuple(p for p in avoid if p is not None)
+        self._place_coord_box()
+        box.show()
+        box.raise_()
+
+    def hide_coords(self):
+        if self._coord_box is not None:
+            self._coord_box.hide()
+            self._coord_box.plain = ""
+
+    def coords_plain(self):
+        """What the box shows, without its padding ("" when hidden)."""
+        box = self._coord_box
+        return box.plain if box is not None and box.isVisible() else ""
+
+    def coord_box(self):
+        return self._coord_box
+
+    def _visible_plot_rect(self):
+        """The part of the plot's axes on screen, in viewport pixels: the box's
+        corner. While zoomed in that is the viewport itself, so the box stays put
+        through a pan."""
+        from PySide6.QtCore import QRect
+        vp = self.view.viewport().rect()
+        m = self.scene_transform()
+        if m is None:
+            return vp
+        r = self.view.mapFromScene(m[2]).boundingRect().intersected(vp)
+        return r if r.width() > 40 and r.height() > 20 else QRect(vp)
+
+    def _place_coord_box(self):
+        box = self._coord_box
+        if box is None:
+            return
+        area = self._visible_plot_rect()
+        m = box.MARGIN
+        left = QPoint(area.left() + m, area.bottom() - m - box.height() + 1)
+        rect = box.rect().translated(left)
+        # The pointer (or the point being placed) under the box: the box moves to
+        # the lower-right corner while that is so.
+        if any(rect.adjusted(-6, -6, 6, 6).contains(p) for p in self._coord_avoid):
+            left = QPoint(area.right() - m - box.width() + 1, left.y())
+        box.move(left)
+
+    def _plain_coords(self, vp_point):
+        """The box for a preview with no editing tool: the pointer's coordinates
+        over the plot, rounded to the step one pixel allows; hidden off it."""
+        hit = self._viewport_to_data(vp_point)
+        if hit is None:
+            self.hide_coords()
+            return
+        off = self._viewport_to_data(vp_point + QPoint(8, 0), clip=False)
+        from .vertex_edit import round_step, round_to
+        step = round_step(math.hypot(off[0] - hit[0], off[1] - hit[1]) / 8.0
+                          if off else 0.0)
+        places = max(0, -int(math.floor(math.log10(step) + 1e-9))) if step else 2
+        self.show_coords(f"{round_to(hit[0], step):.{places}f}",
+                         f"{round_to(hit[1], step):.{places}f}", avoid=(vp_point,))
+
     def refresh_cursor(self):
         """Re-assert the cursor for the current mode (and the cursor hook's say)."""
         self._restore_pan_cursor()
@@ -890,6 +1091,12 @@ class MplCanvas(QWidget):
         self._schedule_render()
 
     def eventFilter(self, obj, event):
+        if (self._coord_box is not None and not self._coord_owner
+                and obj is self.view.viewport()):
+            if event.type() == QEvent.MouseMove:
+                self._plain_coords(event.position().toPoint())
+            elif event.type() == QEvent.Leave:
+                self.hide_coords()
         if obj is self.view.viewport() and event.type() == QEvent.NativeGesture:
             # Trackpad pinch-to-zoom (macOS): value() is the incremental
             # magnification — positive when spreading fingers (zoom in), negative
@@ -1033,12 +1240,17 @@ class PreviewPane(QWidget):
     # click in the preview selects the object/row under it.
     clicked = Signal(float, float, float)
 
-    def __init__(self, draw_fn, caption=None, debounce_ms=140, dxf=True, parent=None):
+    def __init__(self, draw_fn, caption=None, debounce_ms=140, dxf=True, parent=None,
+                 coords=True):
         super().__init__(parent)
         self._draw_fn = draw_fn
         self._dxf = dxf
         self.canvas = MplCanvas()
         self.canvas.set_click_pick_enabled(True)   # click-to-select in the preview
+        # The pointer's model coordinates in the corner of the plot (``coords``:
+        # False for a preview that is not a section, such as a time series).
+        if coords:
+            self.canvas.enable_coords()
         self.canvas.clicked.connect(self.clicked)   # re-expose at the pane level
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)

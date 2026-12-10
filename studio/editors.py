@@ -1642,6 +1642,8 @@ def _draw_profile_preview(ax, lines, selected, max_depth, slope_data, style):
     from xslope.plot import plot_max_depth
     from xslope.style import resolve_style
     rstyle = resolve_style(style)
+    # Blank (untyped) rows are no points: they are left out of the picture.
+    lines = [dict(ln, coords=_finite_coords(ln.get("coords"))) for ln in lines]
     if max_depth is not None:
         drawable = [{"coords": ln["coords"]} for ln in lines if ln.get("coords")]
         if drawable:
@@ -1680,7 +1682,7 @@ def _draw_polygon_preview(ax, polys, selected, slope_data, style):
     except Exception:
         pass
     for i, pg in enumerate(polys):
-        coords = pg.get("coords") or []
+        coords = _finite_coords(pg.get("coords"))    # blank rows are no points
         if len(coords) < 2:
             continue
         xs = [c[0] for c in coords] + [coords[0][0]]   # close the ring for display
@@ -1909,11 +1911,15 @@ def _draw_section_context(ax, slope_data, style, include=()):
 
 
 def _xy(row, kx, ky):
-    """(x, y) floats from a pending row, or None if either is blank/half-typed."""
+    """(x, y) floats from a pending row, or None if either is blank/half-typed.
+
+    A blank is None, NaN or empty text, and it is not zero: read as 0 it drew (and
+    picked) a point at the origin that nobody had entered."""
     try:
-        return float(row.get(kx, 0) or 0), float(row.get(ky, 0) or 0)
+        x, y = float(row.get(kx)), float(row.get(ky))
     except (TypeError, ValueError):
         return None
+    return (x, y) if math.isfinite(x) and math.isfinite(y) else None
 
 
 def _draw_reinforcement_preview(ax, rows, selected, slope_data, style):
@@ -6687,8 +6693,39 @@ class CirclesEditor(CategoryEditor):
             slope_data.pop("search_window", None)
 
 
+def _new_vertex():
+    """A new vertex row of the geometry and piezometric-line tables: blank, not
+    (0, 0). A row added to type into is not a point until it is typed; read as
+    (0, 0) it put a vertex at the origin — in the preview, under the drawing's
+    rubber band, and in the model on OK."""
+    return {"x": float("nan"), "y": float("nan")}
+
+
+def _finite_coords(coords):
+    """``coords`` without the blank (non-numeric) points a table's untyped rows
+    give: what is saved, and what the checks on OK read."""
+    out = []
+    for c in coords or []:
+        try:
+            x, y = float(c[0]), float(c[1])
+        except (TypeError, ValueError, IndexError):
+            continue
+        if math.isfinite(x) and math.isfinite(y):
+            out.append((x, y))
+    return out
+
+
+#: A coordinate column of the four point editors (polygons, profile lines,
+#: piezometric lines, the non-circular surface): a blank cell reads back blank (NaN),
+#: not 0.0, so a cleared cell is no point rather than a point at the origin.
+def _coord_field(key):
+    return Field(key, key, blank=float("nan"))
+
+
 def _new_ncpt():
-    return {"X": 0.0, "Y": 0.0, "Movement": "Free"}
+    # A new row's point is blank, not (0, 0): a row added to type into is not a
+    # point until it is typed (see _new_vertex).
+    return {"X": float("nan"), "Y": float("nan"), "Movement": "Free"}
 
 
 NONCIRC_HELP = {
@@ -6818,7 +6855,7 @@ class NonCircEditor(CategoryEditor):
     # (Field.as_typed): a blank stays blank, its placeholder saying what the search
     # does with that point, and a word that is none of the three stays as typed for
     # the model checks to name, rather than turning into Free on OK.
-    FIELDS = [Field("X", "X"), Field("Y", "Y"),
+    FIELDS = [_coord_field("X"), _coord_field("Y"),
               Field("Movement", "Movement", "choice", choices=["Free", "Horiz", "Fixed"],
                     as_typed=True, blank_text=_noncirc_blank_text)]
 
@@ -6853,11 +6890,14 @@ class NonCircEditor(CategoryEditor):
                          "model": _snap_model(slope_data, skip=("non_circ",))})
 
     def apply(self, slope_data, dlg):
-        slope_data["non_circ"] = dlg.result_rows()
+        # A row left blank is no point (see _new_ncpt), so it is not saved.
+        slope_data["non_circ"] = [r for r in dlg.result_rows()
+                                  if _xy(r, "X", "Y") is not None]
 
 
 def _new_pt():
     return {"x": 0.0, "y": 0.0}
+
 
 
 PIEZO_HELP = {
@@ -6878,7 +6918,7 @@ PIEZO_TYPE_HELP = ("What this line represents, which sets the pore pressure unde
 
 class PiezoEditor(CategoryEditor):
     label = "Piezometric lines"
-    FIELDS = [Field("x", "x"), Field("y", "y")]
+    FIELDS = [_coord_field("x"), _coord_field("y")]
 
     def _rows(self, slope_data, key):
         return [{"x": x, "y": y} for (x, y) in (slope_data.get(key) or [])]
@@ -6891,8 +6931,9 @@ class PiezoEditor(CategoryEditor):
 
         return TabbedTableEditorDialog(
             "Piezometric lines",
-            [("Line 1", self.FIELDS, self._rows(slope_data, "piezo_line"), _new_pt),
-             ("Line 2 (rapid drawdown)", self.FIELDS, self._rows(slope_data, "piezo_line2"), _new_pt)],
+            [("Line 1", self.FIELDS, self._rows(slope_data, "piezo_line"), _new_vertex),
+             ("Line 2 (rapid drawdown)", self.FIELDS, self._rows(slope_data, "piezo_line2"),
+              _new_vertex)],
             parent,
             help_text="Points ordered left→right. Line 2 is only used for rapid-drawdown "
                       "analysis (the drawdown / second water table).",
@@ -6919,8 +6960,10 @@ class PiezoEditor(CategoryEditor):
                                               skip=("piezo_line", "piezo_line2"))})
 
     def apply(self, slope_data, dlg):
-        slope_data["piezo_line"] = [(r["x"], r["y"]) for r in dlg.result_rows(0)]
-        slope_data["piezo_line2"] = [(r["x"], r["y"]) for r in dlg.result_rows(1)]
+        slope_data["piezo_line"] = _finite_coords(
+            (r["x"], r["y"]) for r in dlg.result_rows(0))
+        slope_data["piezo_line2"] = _finite_coords(
+            (r["x"], r["y"]) for r in dlg.result_rows(1))
         slope_data["piezo_phreatic"] = bool(dlg.tab_prop(0))
         slope_data["piezo_phreatic2"] = bool(dlg.tab_prop(1))
 
@@ -8060,7 +8103,7 @@ class MatGeometryDialog(QDialog):
     (closed rings); the two differ only in labels, help text, and how coords are
     extracted/rebuilt by the owning CategoryEditor."""
 
-    XY = [Field("x", "x"), Field("y", "y")]
+    XY = [_coord_field("x"), _coord_field("y")]
 
     def __init__(self, title, help_text, item_label, items, materials, parent=None,
                  select=None, max_depth=None, preview_draw=None, preview_caption=None,
@@ -8441,7 +8484,7 @@ class MatGeometryDialog(QDialog):
         self._item_pane.setEnabled(valid)
         ln = self._lines[idx] if valid else {"coords": []}
         rows = [{"x": x, "y": y} for (x, y) in ln["coords"]]
-        self.table = _EditableTable(self.XY, rows, _new_pt,
+        self.table = _EditableTable(self.XY, rows, _new_vertex,
                                     on_change=self._on_table_edit)
         self._holder.addWidget(self.table)
         self._wire_help()
@@ -8691,7 +8734,8 @@ class MatGeometryDialog(QDialog):
         # adding the key there would invent a field the record never had.
         out = []
         for ln in self._lines:
-            item = {"coords": list(ln["coords"]), "mat_id": ln["mat_id"]}
+            # A row left blank is no point (see _new_vertex): it is not saved.
+            item = {"coords": _finite_coords(ln["coords"]), "mat_id": ln["mat_id"]}
             if self._poly_types:
                 item["kind"] = ln.get("kind") or "material"
             if ln.get("size") is not None:
@@ -8757,18 +8801,22 @@ class MatGeometryDialog(QDialog):
         if self._left_to_right:
             from xslope.preflight import profile_line_turn_back
             for i, ln in enumerate(self._lines):
-                k = profile_line_turn_back(ln.get("coords") or [])
+                # Blank rows are no points (they are not saved): the test runs on
+                # the points that are, and names them by their table rows.
+                pts = ln.get("coords") or []
+                rows = [r for r, c in enumerate(pts) if _finite_coords([c])]
+                k = profile_line_turn_back([pts[r] for r in rows])
                 if k is None:
                     continue
-                (x0, y0), (x1, y1) = ln["coords"][k - 1], ln["coords"][k]
+                (x0, y0), (x1, y1) = pts[rows[k - 1]], pts[rows[k]]
                 self.list.setCurrentRow(i)
                 if self.table is not None:
-                    self.table.select_row(k)
+                    self.table.select_row(rows[k])
                 QMessageBox.warning(
                     self, title,
-                    f"{self._item_label} {i + 1} turns back: point {k + 1} "
+                    f"{self._item_label} {i + 1} turns back: point {rows[k] + 1} "
                     f"({_display_number(x1)}, {_display_number(y1)}) lies to the "
-                    f"left of point {k} ({_display_number(x0)}, "
+                    f"left of point {rows[k - 1] + 1} ({_display_number(x0)}, "
                     f"{_display_number(y0)}). A profile line is drawn left to "
                     f"right, each point at or to the right of the one before. "
                     f"Delete the point or put the points in order.")
@@ -8776,7 +8824,7 @@ class MatGeometryDialog(QDialog):
         if self._closed:
             from .vertex_edit import ring_crossing
             for i, ln in enumerate(self._lines):
-                hit = ring_crossing(ln.get("coords") or [])
+                hit = ring_crossing(_finite_coords(ln.get("coords")))
                 if hit is None:
                     continue
                 self.list.setCurrentRow(i)
@@ -9620,7 +9668,8 @@ class TransientDialog(QDialog):
         rv.setContentsMargins(0, 0, 0, 0)
         rv.addWidget(controls_widget)
         from .canvas import PreviewPane
-        self._preview = PreviewPane(self._draw_plot, dxf=False,
+        # A time series, not a section: no model coordinates to show.
+        self._preview = PreviewPane(self._draw_plot, dxf=False, coords=False,
                                     caption="Series value vs time. Markers are the "
                                             "defined breakpoints; stage times show as "
                                             "dashed reference lines.")

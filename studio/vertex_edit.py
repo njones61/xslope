@@ -39,6 +39,10 @@ One tool, no modes:
   rubber band from the last one (and a dashed closing line for a polygon); Enter, a
   double-click or a click on a polygon's first point finishes; Esc cancels and
   takes the new item (or the points placed) away again.
+* While drawing or Cmd-click extending, Shift locks the direction from the last
+  point to the nearest 15 degrees (and the point to where that direction crosses
+  another input's line, when it does near the pointer). On an existing vertex,
+  Shift keeps its other meaning: drag this item's copy alone.
 * The selected vertex keeps a filled marker of its own through hover, pans, zooms
   and redraws, until another is selected.
 * Delete or Backspace on the preview (or the Delete button) removes the selected
@@ -86,6 +90,9 @@ GRID_DOT_MIN_PX = 6
 SAME_POINT_FRAC = 1e-6
 #: Arrow keys move a vertex one grid step; with Shift, this many.
 NUDGE_FAST = 10
+#: While drawing (or extending with Cmd-click), Shift holds the direction from the
+#: previous point to a multiple of this many degrees.
+ANGLE_LOCK_DEG = 15
 
 #: The moving vertex and its segments: the preview's emphasis color, the color the
 #: selected item is drawn in, so the drag reads as the selected item moving.
@@ -323,6 +330,41 @@ def _crossing(p1, p2, p3, p4):
     return None
 
 
+def locked_direction(dx, dy, step_deg=ANGLE_LOCK_DEG):
+    """The unit vector of (dx, dy) turned to the nearest multiple of ``step_deg``
+    degrees from horizontal (model units). Exact at the multiples of 45 degrees, so
+    a locked horizontal, vertical or diagonal step is exactly one: (1, 0), not
+    (1, 6e-17), and the two components of a diagonal equal."""
+    k = int(round(math.degrees(math.atan2(dy, dx)) / step_deg))
+    deg = (k * step_deg) % 360
+    if deg % 90 == 0:
+        return {0: (1.0, 0.0), 90: (0.0, 1.0), 180: (-1.0, 0.0), 270: (0.0, -1.0)}[deg]
+    if deg % 45 == 0:
+        h = math.sqrt(0.5)
+        return {45: (h, h), 135: (-h, h), 225: (-h, -h), 315: (h, -h)}[deg]
+    a = math.radians(deg)
+    return (math.cos(a), math.sin(a))
+
+
+def _line_crossing(p, u, a, b):
+    """Where the line through ``p`` in direction ``u`` crosses segment a-b, as
+    (point, s) with s the distance along u, or None."""
+    ex, ey = b[0] - a[0], b[1] - a[1]
+    den = u[0] * ey - u[1] * ex
+    if abs(den) <= 1e-15 * (abs(ex) + abs(ey)):
+        return None
+    wx, wy = a[0] - p[0], a[1] - p[1]
+    s_ = (wx * ey - wy * ex) / den
+    t = (wx * u[1] - wy * u[0]) / den
+    if -1e-9 <= t <= 1 + 1e-9:
+        if u[0] == 0.0:                  # a locked vertical keeps its x exactly
+            return (p[0], p[1] + s_ * u[1]), s_
+        if u[1] == 0.0:                  # and a locked horizontal its y
+            return (p[0] + s_ * u[0], p[1]), s_
+        return (p[0] + s_ * u[0], p[1] + s_ * u[1]), s_
+    return None
+
+
 def _direction(coords, order):
     """+1 when a line with an ordering rule runs left to right, -1 right to left,
     0 for no rule. ``order`` is "ascending" (profile lines: always left to right)
@@ -550,6 +592,32 @@ class _Affine:
         A, b = self.A, self.b
         return QPointF(float(A[0, 0] * p[0] + A[0, 1] * p[1] + b[0]),
                        float(A[1, 0] * p[0] + A[1, 1] * p[1] + b[1]))
+
+
+def draw_snap_glyph(painter, kind, c, s):
+    """The marker of snap ``kind`` at device point ``c``, half-size ``s``: square
+    a point, diamond a line, cross the grid, "+" an edge of the selected item,
+    circle a point placed freely. The overlay's markers and the coordinate box's
+    swatch, so the box says which snap placed the point in the same shape."""
+    color = _DRAG_COLOR if kind == "free" else _SNAP_COLOR
+    painter.save()
+    painter.setBrush(Qt.NoBrush)
+    for pen_color, width in (("white", 3.5), (color, 1.8)):
+        pen = QPen(QColor(pen_color), width)
+        pen.setCapStyle(Qt.RoundCap)
+        painter.setPen(pen)
+        if kind == "point":
+            painter.drawRect(QRectF(c.x() - s, c.y() - s, 2 * s, 2 * s))
+        elif kind == "line":
+            painter.drawPolygon(QPolygonF([
+                QPointF(c.x(), c.y() - s - 1), QPointF(c.x() + s + 1, c.y()),
+                QPointF(c.x(), c.y() + s + 1), QPointF(c.x() - s - 1, c.y())]))
+        elif kind in ("grid", "edge"):
+            painter.drawLine(QPointF(c.x() - s, c.y()), QPointF(c.x() + s, c.y()))
+            painter.drawLine(QPointF(c.x(), c.y() - s), QPointF(c.x(), c.y() + s))
+        else:
+            painter.drawEllipse(c, s - 1, s - 1)
+    painter.restore()
 
 
 class _VertexOverlay(QGraphicsItem):
@@ -862,20 +930,12 @@ class _GridDots(QGraphicsItem):
 # --------------------------------------------------------------------------- #
 # The toolbar over the preview
 # --------------------------------------------------------------------------- #
-#: A figure space is as wide as a digit in a font with tabular figures: the
-#: readout pads its numbers with it, so a coordinate never moves sideways as its
-#: digits change.
-_FIGSP = " "
-_MINUS = "−"
-#: Characters in each readout number (sign, digits, point and decimals): room for
-#: -12345.67 or 1234.567, the longest a section's coordinates usually print.
-_READOUT_CHARS = 9
 
 
 def _icon_pixmap(kind, px, color):
     """One of the toolbar's line icons, drawn at ``px`` logical pixels in ``color``
-    (2x backing, so it stays crisp on Retina), in the stroke the preview's zoom-box
-    magnifier is drawn with, so the row's icons read as one set."""
+    (2x backing, so it stays crisp on Retina), in the stroke the zoom magnifiers
+    are drawn with (studio.canvas.zoom_icon), so the row's icons read as one set."""
     from PySide6.QtGui import QPainterPath, QPixmap
     dpr = 2
     pm = QPixmap(px * dpr, px * dpr)
@@ -907,10 +967,6 @@ def _icon_pixmap(kind, px, color):
                        pt(0.92, 0.78), pt(0.30, 0.78)])
         p.drawLine(pt(0.48, 0.38), pt(0.72, 0.62))
         p.drawLine(pt(0.72, 0.38), pt(0.48, 0.62))
-    elif kind == "zoom":
-        r = 0.27
-        p.drawEllipse(pt(0.40, 0.40), r * s, r * s)
-        p.drawLine(pt(0.40 + r * 0.72, 0.40 + r * 0.72), pt(0.86, 0.86))
     p.end()
     return pm
 
@@ -960,18 +1016,17 @@ class VertexEditBar(QWidget):
     * snap — Points, Lines, Grid and the grid step;
     * view — the preview's own Fit, zoom in, zoom out and zoom-to-box tools, taken
       out of the row the canvas drew them in;
-    * and, pushed right, the pointer's coordinates and Save….
+    * and, pushed right, Save…. (The pointer's coordinates are in a box in the
+      plot's corner, where the eye already is: MplCanvas.enable_coords.)
 
     Every control is the same height and the row is drawn by its own stylesheet,
     as the main window's mode switch is, so it is the same row on macOS and on
     Windows rather than whatever each native style makes of a tool button.
 
-    It never wraps. When the preview pane is too narrow for the whole row it folds,
-    one stage at a time and only as far as the width needs: first the snap group
-    into one "Snap ▾" menu button, then the coordinate readout. Each comes back as
-    soon as there is room for it. The fully folded row is the row's minimum width,
-    so the dialog can still be made as narrow as it could before the row was
-    there."""
+    It never wraps. When the preview pane is too narrow for the whole row, the snap
+    group folds into one "Snap ▾" menu button, and comes back as soon as there is
+    room for it. The folded row is the row's minimum width, so the dialog can still
+    be made as narrow as it could before the row was there."""
 
     stepChanged = Signal(float)
 
@@ -1083,39 +1138,26 @@ class VertexEditBar(QWidget):
             b = self._canvas_tools.get(key)
             if b is None:
                 continue
-            if key == "zoom_box":
-                b.setIcon(_row_icon("zoom", icon_px, text, on))
-                b.setIconSize(QSize(icon_px, icon_px))
+            if key == "fit":
+                b.setFixedHeight(H)
+            else:
+                # The canvas's magnifiers, redrawn in this row's colors (white on
+                # the selection fill while the zoom box is on).
+                from .canvas import zoom_icon
+                kind = {"zoom_in": "in", "zoom_out": "out", "zoom_box": "box"}[key]
+                b.setIcon(zoom_icon(kind, icon_px + 2, text, on))
+                b.setIconSize(QSize(icon_px + 2, icon_px + 2))
                 b.setText("")
                 b.setMinimumHeight(0)
                 b.setFixedSize(H, H)
                 b.setProperty("square", True)
-            else:
-                b.setFixedHeight(H)
-                if key != "fit":
-                    b.setFixedWidth(H)
-                    b.setProperty("square", True)
             row.addWidget(b)
         row.addStretch(1)
 
-        # --- the readout and Save… ------------------------------------------
-        self.readout = QLabel("")
-        self.readout.setObjectName("vertex_readout")
-        f = QFont(self.font())
-        try:
-            f.setFeature(QFont.Tag("tnum"), 1)        # tabular figures
-        except Exception:
-            pass
-        self.readout.setFont(f)
-        self.readout.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        widest = "x " + "0" * _READOUT_CHARS + "   y " + "0" * _READOUT_CHARS
-        self.readout.setFixedSize(QFontMetrics(f).horizontalAdvance(widest) + 2, H)
-        self._readout_plain = ""
-        row.addWidget(self.readout)
+        # --- Save…, at the right ------------------------------------------------
         save = self._canvas_tools.get("save")
         if save is not None:
             save.setFixedHeight(H)
-            row.addSpacing(4)
             row.addWidget(save)
 
         for b in (self.btn_delete, self.btn_undo, self.btn_redo, self.grid_step,
@@ -1180,7 +1222,6 @@ class VertexEditBar(QWidget):
         QWidget#vertex_toolbar QToolButton:checked {{
             background: {sel}; color: {sel_text}; border-color: {sel};
         }}
-        QWidget#vertex_toolbar QLabel#vertex_readout {{ color: gray; }}
         """
 
     # --- the grid step ------------------------------------------------------
@@ -1199,43 +1240,16 @@ class VertexEditBar(QWidget):
                 return float(act.data())
         return 1.0
 
-    # --- the readout --------------------------------------------------------
-    def set_readout(self, x=None, y=None, message=None):
-        """Show the coordinates ``x`` and ``y`` (already formatted), a short
-        ``message`` in their place, or nothing."""
-        if message:
-            self._readout_plain = message
-            self.readout.setText(message)
-            return
-        if x is None or y is None:
-            self._readout_plain = ""
-            self.readout.setText("")
-            return
-        self._readout_plain = f"x {x}   y {y}"
-
-        def field(letter, v):
-            # The padding goes in front of the letter, so each number keeps its
-            # letter beside it and its right edge (and decimal point) in place.
-            v = v.replace("-", _MINUS)
-            return _FIGSP * max(0, _READOUT_CHARS - len(v)) + f"{letter} {v}"
-        self.readout.setText(f"{field('x', x)}   {field('y', y)}")
-
-    def readout_plain(self):
-        """The readout without its padding (for checks)."""
-        return self._readout_plain
-
     # --- folding ---------------------------------------------------------------
     def _measure(self):
-        """The widths the folding trades, measured once the row is styled: what
-        each stage gives back — the snap group over its menu button, and the
-        readout with its spacing."""
+        """The width the folding trades, measured once the row is styled: the snap
+        group over its menu button."""
         if self._parts is None:
             self.ensurePolished()
-            for w in (self._snap_group, self._snap_menu_btn, self.readout):
+            for w in (self._snap_group, self._snap_menu_btn):
                 w.ensurePolished()
             self._parts = [
                 self._snap_group.sizeHint().width() - self._snap_menu_btn.sizeHint().width(),
-                self.readout.width() + self.layout().spacing(),
             ]
         return self._parts
 
@@ -1272,11 +1286,10 @@ class VertexEditBar(QWidget):
         self._stage = stage
         self._snap_group.setVisible(stage < 1)
         self._snap_menu_btn.setVisible(stage >= 1)
-        self.readout.setVisible(stage < 2)
         self.layout().invalidate()
 
     def fold_stage(self):
-        """0: the whole row; 1: snaps in a menu; 2: no readout."""
+        """0: the whole row; 1: the snaps in a "Snap ▾" menu."""
         return self._stage
 
     def is_snap_folded(self):
@@ -1309,7 +1322,8 @@ class VertexEditController(QObject):
       selected.
     * Cmd-click (Ctrl-click elsewhere) away from the item: a new point after the
       selected vertex — how a line is extended past its end or an outline
-      continued.
+      continued. With Shift, its direction from that vertex is locked to 15
+      degrees, as while drawing.
     * A click anywhere else is the view's: on another item it selects that item;
       a drag pans.
     * Drawing — a new item (the host's Add button), or a piezometric line or
@@ -1317,7 +1331,7 @@ class VertexEditController(QObject):
       with a rubber band from the last point (and, for a polygon, a dashed closing
       line back to the first); Enter, a double-click, or a click on a polygon's
       first point finishes; Esc cancels and takes the new item (or the points
-      placed) away.
+      placed) away. Shift locks each step's direction to 15 degrees.
 
     ``host`` provides the pending geometry and the writes:
     ``vertex_edit_items()`` (every edited item's vertex list, live),
@@ -1396,6 +1410,11 @@ class VertexEditController(QObject):
         self._view.installEventFilter(self)
         self._viewport.setToolTip(gesture_help(item_label, closed))
         self.canvas.set_cursor_hook(self._cursor)
+        # The coordinate box in the plot's corner shows the point a click or drop
+        # would place (snapped), not just the pointer, so this tool fills it.
+        self.canvas.enable_coords()
+        self.canvas.set_coord_owner(True)
+        self._last_vp = None
 
     # --- public -------------------------------------------------------------
     @property
@@ -1425,7 +1444,8 @@ class VertexEditController(QObject):
             self.cancel_drag()
         self._drawing = {"item": cur, "new": bool(new), "start": len(items[cur])}
         self.preview.set_caption_override(
-            "Click to place points — Enter or double-click to finish, Esc to cancel")
+            "Click to place points — Enter or double-click to finish, Esc to cancel; "
+            "Shift locks to 15°")
         self._rehover()
         self.canvas.refresh_cursor()
 
@@ -1690,6 +1710,13 @@ class VertexEditController(QObject):
         return _on_segment(near[0][1], (s[0], s[1]), (s[2], s[3]), step)
 
     def _place(self, raw, mods, px, items, moving=(), bounds=(None, None), edge=None):
+        where, snap = self._place_raw(raw, mods, px, items, moving, bounds, edge)
+        # Plain floats: a line snap is computed on numpy arrays, and its scalars
+        # must not reach the table or the model as numpy types.
+        return (float(where[0]), float(where[1])), snap
+
+    def _place_raw(self, raw, mods, px, items, moving=(), bounds=(None, None),
+                   edge=None):
         """Where a point placed at pointer position ``raw`` lands, and the snap that
         put it there: ("point" | "line" | "grid" | None). Snaps are tried in
         priority order — a vertex, then a line (``edge``, when inserting on one of
@@ -1798,15 +1825,66 @@ class VertexEditController(QObject):
         n = len(coords)
         r = self.host.vertex_edit_selected_row()
         at = n if append or r is None or not (0 <= r < n) else r + 1
+        # The neighbors are the nearest real points on either side: a blank row
+        # (one added to type into) is no point, so it anchors nothing.
+        before = next((k for k in range(at - 1, -1, -1)
+                       if math.isfinite(coords[k][0])), -1)
+        after = next((k for k in range(at, n) if math.isfinite(coords[k][0])), n)
         # Past the last point the bounds are one-sided: a line with an ordering
         # rule keeps its direction, so a new end is held beyond the old one.
-        bounds = _x_bounds(coords, at - 1, at, _direction(coords, self.order))
-        where, snap = self._place(raw, mods, px, items, bounds=bounds)
-        prev = coords[at - 1] if at >= 1 else None
-        nxt = (coords[at] if at < n
-               else coords[0] if self.closed and n >= 2 else None)
+        bounds = _x_bounds(coords, before, after, _direction(coords, self.order))
+        prev = coords[before] if before >= 0 else None
+        if mods & Qt.ShiftModifier and prev is not None:
+            where, snap = self._place_locked(raw, prev, mods, px, items, bounds)
+        else:
+            where, snap = self._place(raw, mods, px, items, bounds=bounds)
+        real = [c for c in coords if math.isfinite(c[0])]
+        nxt = (coords[after] if after < n
+               else real[0] if self.closed and len(real) >= 2 else None)
         return {"at": at, "where": where, "snap": snap, "prev": prev, "next": nxt,
+                "locked": bool(mods & Qt.ShiftModifier and prev is not None),
                 "ops": [("insert", cur, at, where[0], where[1])]}
+
+    def _place_locked(self, raw, prev, mods, px, items, bounds):
+        """Shift while drawing or extending: the point on the line from ``prev`` at
+        the nearest 15 degrees to the pointer's direction, as far along it as the
+        pointer is (its projection). The step's longer leg is rounded to the pixel
+        step and the other follows the exact angle, so a 0, 45 or 90 degree step
+        from a round point lands on round numbers. Where that line
+        crosses another input's line within the snap radius of the pointer, the
+        point is the crossing (Lines snapping on, Option not held). A line's
+        ordering rule (its x range) still applies on top."""
+        u = locked_direction(raw[0] - prev[0], raw[1] - prev[1])
+        tol = TOL_PX * px
+        where, snap = None, None
+        if self.snap_lines() and not (mods & Qt.AltModifier):
+            segs = self._segment_array(items, ())
+            best = None
+            for _d, _f, sg in self._near_segments(segs, raw[0], raw[1], tol):
+                hit = _line_crossing(prev, u, (sg[0], sg[1]), (sg[2], sg[3]))
+                if hit is None or hit[1] <= 0:
+                    continue
+                d = math.hypot(hit[0][0] - raw[0], hit[0][1] - raw[1])
+                if d <= tol and (best is None or d < best[0]):
+                    best = (d, hit[0])
+            if best is not None:
+                where, snap = best[1], "line"
+        if where is None:
+            t = (raw[0] - prev[0]) * u[0] + (raw[1] - prev[1]) * u[1]
+            step = round_step(px)
+            if abs(u[0]) >= abs(u[1]):          # mostly across: x is the round one
+                dx = round_to(t * u[0], step)
+                dy = dx * (u[1] / u[0]) if u[1] else 0.0
+                where = (_clean(prev[0] + dx), prev[1] + dy)
+            else:                               # mostly up or down: y is round
+                dy = round_to(t * u[1], step)
+                dx = dy * (u[0] / u[1]) if u[0] else 0.0
+                where = (prev[0] + dx, _clean(prev[1] + dy))
+            if abs(abs(u[0]) - abs(u[1])) < 1e-12:   # 45 degrees: both legs round
+                where = (_clean(where[0]), _clean(where[1]))
+        if self.order:
+            where = (_clamp_x(where[0], *bounds), where[1])
+        return (float(where[0]), float(where[1])), snap
 
     def _closes_drawing(self, vp):
         """True when ``vp`` is on the first point of a polygon being drawn that
@@ -1839,18 +1917,30 @@ class VertexEditController(QObject):
                     break
         return ops
 
-    # --- readout -------------------------------------------------------------
-    def _show(self, xy, step=None, exact=False):
+    # --- the coordinate box --------------------------------------------------
+    def _show(self, xy, step=None, exact=False, kind=None):
+        """The coordinate box: the point ``xy`` (exact, or rounded to ``step``) and
+        the marker of the snap ``kind`` that placed it; hidden for None. The box
+        keeps clear of the pointer and of the point itself."""
         if xy is None:
-            self.bar.set_readout()
+            self.canvas.hide_coords()
             return
         from .editors import _display_number
-        if exact or not step:
+        if not step:
             fx, fy = _display_number(float(xy[0])), _display_number(float(xy[1]))
         else:
+            # To the pixel step's places; an exact value that is not a multiple of
+            # the step (a snapped crossing, a locked step's off-axis leg) in full.
             places = max(0, -int(math.floor(math.log10(step) + 1e-9)))
-            fx, fy = f"{xy[0]:.{places}f}", f"{xy[1]:.{places}f}"
-        self.bar.set_readout(fx, fy)
+
+            def fmt(v):
+                v = float(v)
+                if exact and round_to(v, step) != v:
+                    return _display_number(v)
+                return f"{v:.{places}f}"
+            fx, fy = fmt(xy[0]), fmt(xy[1])
+        self.canvas.show_coords(fx, fy, kind,
+                                avoid=(self._last_vp, self.canvas.data_to_viewport(*xy)))
 
     # --- hover ---------------------------------------------------------------
     def _kept(self):
@@ -1874,6 +1964,7 @@ class VertexEditController(QObject):
 
     def _hover(self, vp, mods):
         self._hover_vp = vp
+        self._last_vp = vp
         keep = self._kept()
         was = self._hover_cursor
         self._hover_cursor = None
@@ -1902,7 +1993,8 @@ class VertexEditController(QObject):
                 # The edge lit, and the "+" where a click would put the point.
                 self.overlay.set_marks(edge=(edge["a"], edge["b"]),
                                        plus=(edge["where"], edge["snap"]), **keep)
-                self._show(edge["where"], round_step(px), exact=True)
+                self._show(edge["where"], round_step(px), exact=True,
+                           kind=edge["snap"] or "free")
                 self._hover_cursor = Qt.CrossCursor
             elif mods & Qt.ControlModifier:
                 plan = self._end_plan(vp, mods)
@@ -1935,7 +2027,11 @@ class VertexEditController(QObject):
             rubber.append(([where, plan["next"]], True))
         self.overlay.set_marks(snap=(plan["snap"] or "free", where), rubber=rubber,
                                **keep)
-        self._show(where, round_step(px), exact=plan["snap"] is not None)
+        # A locked step's point is shown as placed (its off-axis leg follows the
+        # exact angle, so it need not be a round number).
+        self._show(where, round_step(px),
+                   exact=plan["snap"] is not None or plan.get("locked", False),
+                   kind=plan["snap"])
 
     def _leave(self):
         self._hover_vp = None
@@ -1985,6 +2081,7 @@ class VertexEditController(QObject):
                 nbrs.append(coords[r + 1])
             elif self.closed and n >= 3:
                 nbrs.append(coords[0])
+            nbrs = [q for q in nbrs if math.isfinite(q[0])]    # blank rows: no point
             if len(nbrs) == 1:
                 out.append([nbrs[0], where])
             elif len(nbrs) == 2:
@@ -2016,7 +2113,7 @@ class VertexEditController(QObject):
                                lines=self._drag_lines(items, members, where),
                                bad=self._would_cross(items, members, where))
         self.refresh_selection()
-        self._show(where, self._grab.get("step"), exact=snap is not None)
+        self._show(where, self._grab.get("step"), exact=snap is not None, kind=snap)
 
     def _update_insert_drag(self, vp, mods):
         """A point pulled off an edge with the press that inserted it: it follows
@@ -2038,7 +2135,7 @@ class VertexEditController(QObject):
         self.overlay.set_marks(snap=(snap, where) if snap else None, dot=where,
                                lines=[[a, where, b]], bad=bad)
         self.refresh_selection()
-        self._show(where, round_step(px), exact=snap is not None)
+        self._show(where, round_step(px), exact=snap is not None, kind=snap)
 
     def _commit_drag(self):
         grab, self._grab = self._grab, None
@@ -2184,6 +2281,7 @@ class VertexEditController(QObject):
     def _on_move(self, event):
         vp = event.position().toPoint()
         mods = event.modifiers()
+        self._last_vp = vp
         if self._grab is not None:
             if self._grab.get("extend"):
                 return True
@@ -2276,4 +2374,6 @@ def gesture_help(item_label, closed):
             f"Click the + on an edge to add a point there, or drag it to add one and "
             f"move it.\n"
             f"{ext} to add a point after the selected one (extend the {shape}).\n"
+            f"While drawing or {ext}ing, Shift locks the direction from the last "
+            f"point to 15° steps.\n"
             f"Delete or Backspace removes the selected point.")

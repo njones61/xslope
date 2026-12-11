@@ -83,6 +83,14 @@ Cancel, on the model itself. What is guarded:
      snaps to the crossing; Cmd-click extension with Shift does the same; a vertex
      dragged with Shift is not locked (Shift there detaches). (8° is past the 7.5°
      half-way mark and rounds to 15°, so 5° is the case checked for 0°.)
+  AD. LINING UP (part of Points). A new profile line's first point 3 px right of
+     the vertex at x = 0 takes x = 0 exactly and the pointer's y, with a dashed
+     green guide from that vertex (drawn on screen) and the square in the
+     coordinate box; lined up both ways, the guides' crossing; near a line, where
+     the guide crosses it; Grid on, the free coordinate on the grid; Option or
+     Points off, none; with Shift's lock, where the locked direction crosses the
+     guide; a dragged vertex lines up; the + on the selected line's edge goes
+     where the guide crosses it, and the click inserts exactly there.
   U. EMPTY STARTS. Drawing a new polygon or profile line, an empty piezometric
      line on either tab, or an empty non-circular surface places nothing until
      the first click (zero rows, no rubber band), then exactly one point where the
@@ -438,13 +446,13 @@ def check_select_move_snap(tmp):
         # B. Move.
         before = _rows(dlg)
         h0 = c.view.horizontalScrollBar().value(), c.view.verticalScrollBar().value()
-        target = _vp(dlg, 25.0, 16.0)
+        target = _vp(dlg, 22.0, 16.0)          # clear of every vertex's x and y
         _drag(dlg, _vp(dlg, *before[1]), target)
         moved = _rows(dlg)[1]
         px = _pixel(dlg, target)
         step = round_step(px)
         check("B: the dragged vertex lands where it was dropped",
-              _near(moved, (25.0, 16.0), 2 * px), f"{moved}, one pixel = {px:.4g}")
+              _near(moved, (22.0, 16.0), 2 * px), f"{moved}, one pixel = {px:.4g}")
         check("B: the dropped point is rounded to the step one pixel allows",
               _on_step(moved[0], step) and _on_step(moved[1], step),
               f"{moved} on a {step:g} step")
@@ -689,12 +697,12 @@ def check_insert_shared_delete_nudge(tmp):
         items = _items(dlg)
         a, b = (26.0, 10.0), (20.0, 10.0)            # polygon 1's closing edge
         k1 = items[1].index((20.0, 10.0))
-        _click(dlg, _vp(dlg, 23.0, 10.0, dy=2))
+        _click(dlg, _vp(dlg, 22.0, 10.0, dy=2))   # x clear of every vertex's x
         items2 = _items(dlg)
         new0 = items2[0][-1] if len(items2[0]) == len(items[0]) + 1 else None
         check("E: an insert on a shared edge goes into both polygons, at the same "
               "point, exactly on the edge",
-              new0 is not None and new0[1] == 10.0 and 22.0 < new0[0] < 24.0
+              new0 is not None and new0[1] == 10.0 and 21.0 < new0[0] < 23.0
               and items2[1][k1 + 1] == new0 and len(items2[1]) == len(items[1]) + 1,
               f"{new0}; polygon 2 {items2[1]}")
         dlg._history.undo()
@@ -1026,11 +1034,11 @@ def check_profile(tmp):
         # new end is held at it (a line runs left to right).
         dlg.table.select_row(2)
         before = _rows(dlg)
-        _click(dlg, _vp(dlg, 52.5, 11.0), Qt.ControlModifier)
+        _click(dlg, _vp(dlg, 52.5, 12.5), Qt.ControlModifier)   # y clear of 10
         rows = _rows(dlg)
-        px = _pixel(dlg, _vp(dlg, 52.5, 11.0))
+        px = _pixel(dlg, _vp(dlg, 52.5, 12.5))
         check("J: Cmd-click past the end of the selected end vertex extends the line",
-              len(rows) == 4 and rows[:3] == before and _near(rows[3], (52.5, 11.0), 2 * px)
+              len(rows) == 4 and rows[:3] == before and _near(rows[3], (52.5, 12.5), 2 * px)
               and dlg.table.selected_row() == 3, str(rows))
         _click(dlg, _vp(dlg, 45.0, 12.0), Qt.ControlModifier)
         rows = _rows(dlg)
@@ -1608,13 +1616,13 @@ def check_angle_lock(tmp):
         dlg.list.setCurrentRow(0)
         _rerender(dlg)
         rows = _rows(dlg)
-        q = _vp(dlg, 24.9, 16.3)
+        q = _vp(dlg, 22.4, 16.3)               # clear of every vertex's x and y
         _drag(dlg, _vp(dlg, *rows[1]), q, mods=shift)
         got = _rows(dlg)[1]
         a = math.degrees(math.atan2(got[1] - rows[0][1], got[0] - rows[0][0]))
         check("T: a vertex dragged with Shift lands at the pointer, not on a 15° step "
               "(Shift there detaches shared copies)",
-              _near(got, (24.9, 16.3), 2 * _pixel(dlg, q))
+              _near(got, (22.4, 16.3), 2 * _pixel(dlg, q))
               and abs(a - 15 * round(a / 15)) > 1.0, f"{got}, {a:.1f}°")
     finally:
         dlg.reject()
@@ -1643,6 +1651,195 @@ def check_angle_lock(tmp):
         check("T: ... and snaps to where the locked direction crosses another input's "
               "line (the piezometric line, straight below the end)",
               new == (50.0, -2.0), str(new))
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+
+# --------------------------------------------------------------------------- #
+# AD. Lining up with a vertex (part of Points)
+# --------------------------------------------------------------------------- #
+def _green_share(dlg, a, b, n=40):
+    """The share of ``n`` pixels along the screen line from data point ``a`` to
+    ``b`` (ends left out) with a green-dominant pixel within one pixel of them:
+    how much of a dashed guide is on screen there (its antialiased edges blend
+    the snap green with the white under it, so the test is the hue, not the
+    exact color)."""
+    img = dlg._preview.canvas.view.viewport().grab().toImage()
+    pa, pb = _vp(dlg, *a), _vp(dlg, *b)
+    hits = 0
+    for k in range(1, n):
+        t = k / n
+        x = round(pa.x() + t * (pb.x() - pa.x()))
+        y = round(pa.y() + t * (pb.y() - pa.y()))
+        green = False
+        for ox in (-1, 0, 1):
+            for oy in (-1, 0, 1):
+                c = img.pixelColor(x + ox, y + oy)
+                green |= c.green() - c.red() > 25 and c.green() - c.blue() > 25
+        hits += green
+    return hits / (n - 1)
+
+
+def check_align(tmp):
+    """Points lines a point up with a vertex: the pointer within TOL_PX of a
+    vertex's x takes that x exactly and keeps its own y (and the same for y), with
+    a dashed green guide from the vertex; both ways, the guides' crossing; near a
+    line, where the guide crosses it; on the selected item's edge, the + there;
+    with Shift's lock, where the locked direction crosses the guide; with Grid on,
+    the free coordinate on the grid. Points off or Option held: no lining up."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QPushButton
+    from studio.editors import ProfileEditor
+    from studio.vertex_edit import TOL_PX, round_step
+    sd = _load(PROFILE_FILE, tmp)       # lines (0,0)(30,10)(50,10); y 0,-4,-6 from -20 to 50
+    dlg = _open(ProfileEditor().build(sd, None))
+    ve = dlg._vertex_edit
+    c = dlg._preview.canvas
+    add = next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add line")
+    try:
+        if dlg.width() < POLY_SIZE[0] or dlg.height() < POLY_SIZE[1]:
+            dlg.resize(max(dlg.width(), POLY_SIZE[0]), max(dlg.height(), POLY_SIZE[1]))
+            _rerender(dlg)
+        px = _pixel(dlg, _vp(dlg, 10.0, 0.0))
+        check("AD: the test spots are clear of other snaps at this zoom (each 3.8 "
+              "units or more from any line or vertex it is not meant to meet)",
+              3.5 > TOL_PX * px, f"reach {TOL_PX * px:.3g}")
+
+        # Norm's case: a new line started 3 px right of x = 0, in open space.
+        add.click()
+        _settle()
+        q = _vp(dlg, 0.0, 14.0, dx=3)
+        _mouse(dlg, "move", q)
+        m = ve.overlay.marks()
+        snap = m["snap"] or (None, None)
+        step = round_step(_pixel(dlg, q))
+        check("AD: a new line's first point 3 px right of the vertex at x = 0 takes "
+              "x = 0 exactly and keeps the pointer's y (square marker)",
+              snap[0] == "align" and snap[1][0] == 0.0 and abs(snap[1][1] - 14.0) <= 2 * step,
+              repr(snap))
+        check("AD: ... with one guide, from that vertex (0, 0) up to the point",
+              m["guides"] == [((0.0, 0.0), snap[1])], repr(m["guides"]))
+        box = c.coord_box()
+        check("AD: ... and the coordinate box shows x 0 with the square marker",
+              _coord_values(c)[0] == 0.0 and box._kind == "align",
+              f"{c.coords_plain()!r} {box._kind}")
+        share = _green_share(dlg, (0.0, 0.0), snap[1])
+        _mouse(dlg, "move", _vp(dlg, -10.0, 6.0))
+        bare = _green_share(dlg, (0.0, 0.0), snap[1])
+        check("AD: ... the guide is drawn: a dashed green line from the vertex to "
+              "the point, gone when the pointer moves off (the other lines it crosses "
+              "are there either way)", share > 0.5 and share - bare > 0.4,
+              f"{share:.0%} of the line green, {bare:.0%} without the guide")
+        _mouse(dlg, "move", q)
+        _click(dlg, q)
+        check("AD: ... and the click writes that point", _rows(dlg) == [snap[1]],
+              str(_rows(dlg)))
+
+        # Both ways: x with the point just placed (the nearest in y of the two
+        # vertices at x = 0), y with (30, 10).
+        first = _rows(dlg)[0]
+        q = _vp(dlg, 0.0, 10.0, dx=3, dy=3)
+        _mouse(dlg, "move", q)
+        m = ve.overlay.marks()
+        check("AD: lined up both ways (x with the first point, the nearer of the two "
+              "at x = 0; y with (30, 10)) the point is where the two guides cross, "
+              "exactly",
+              m["snap"] == ("align", (0.0, 10.0))
+              and sorted(m["guides"]) == sorted([(first, (0.0, 10.0)),
+                                                 ((30.0, 10.0), (0.0, 10.0))]),
+              f"{m['snap']} {m['guides']}")
+        _key(dlg, Qt.Key_Escape)
+        _settle()
+
+        add.click()
+        _settle()
+        # Near a line: where the guide through (30, 10) crosses the y = 0 line.
+        q = _vp(dlg, 30.0, 0.0, dx=3, dy=-2)
+        _mouse(dlg, "move", q)
+        m = ve.overlay.marks()
+        check("AD: near a line, the point is where the guide crosses it, exactly "
+              "(diamond marker)",
+              m["snap"] == ("line", (30.0, 0.0))
+              and m["guides"] == [((30.0, 10.0), (30.0, 0.0))],
+              f"{m['snap']} {m['guides']}")
+
+        # Grid on: the free coordinate on the grid.
+        ve.bar.snap_grid.setChecked(True)
+        ve.bar.set_step_index(2)                      # 1.0
+        q = _vp(dlg, 30.0, 5.37, dx=3)
+        _mouse(dlg, "move", q)
+        m = ve.overlay.marks()
+        check("AD: with Grid on, a point lined up in x takes the grid's y",
+              m["snap"] == ("align", (30.0, 5.0)), repr(m["snap"]))
+        ve.bar.snap_grid.setChecked(False)
+
+        # Points off, or Option held: no lining up.
+        _mouse(dlg, "move", q, Qt.AltModifier)
+        m = ve.overlay.marks()
+        check("AD: holding Option places freely (no lining up, no guide)",
+              m["snap"][0] == "free" and m["snap"][1][0] != 30.0 and not m["guides"],
+              f"{m['snap']} {m['guides']}")
+        ve.bar.snap_points.setChecked(False)
+        _mouse(dlg, "move", q)
+        m = ve.overlay.marks()
+        check("AD: with Points off there is no lining up either",
+              m["snap"][0] == "free" and m["snap"][1][0] != 30.0 and not m["guides"],
+              f"{m['snap']} {m['guides']}")
+        ve.bar.snap_points.setChecked(True)
+        _mouse(dlg, "move", _vp(dlg, -10.0, 6.0))
+        check("AD: in open space, lined up with nothing, no guide is drawn",
+              not ve.overlay.marks()["guides"], repr(ve.overlay.marks()["guides"]))
+
+        # Shift's lock: the locked direction where it crosses the guide.
+        _click(dlg, _vp(dlg, -10.0, 6.0))
+        prev = _rows(dlg)[-1]
+        q = _vp(dlg, 30.0, prev[1], dx=3, dy=-2)
+        _mouse(dlg, "move", q, Qt.ShiftModifier)
+        m = ve.overlay.marks()
+        check("AD: with Shift's lock (level here), the point is where the locked "
+              "direction crosses the guide through (30, 10)",
+              m["snap"] == ("align", (30.0, prev[1]))
+              and m["guides"] == [((30.0, 10.0), (30.0, prev[1]))],
+              f"from {prev}: {m['snap']} {m['guides']}")
+        _key(dlg, Qt.Key_Escape)
+        _settle()
+
+        # A dragged vertex lines up too (its own segments are not targets).
+        dlg.list.setCurrentRow(0)
+        _rerender(dlg)
+        dlg.table.select_row(1)
+        a, q = _vp(dlg, 30.0, 10.0), _vp(dlg, 0.0, 5.0, dx=3)
+        _mouse(dlg, "move", a)
+        _mouse(dlg, "press", a)
+        _mouse(dlg, "move", _vp(dlg, 15.0, 7.0), held=True)
+        _mouse(dlg, "move", q, held=True)
+        m = ve.overlay.marks()
+        _mouse(dlg, "release", q)
+        got = _rows(dlg)[1]
+        check("AD: a dragged vertex lines up with its line's first point, x = 0, "
+              "shown by the guide while dragging",
+              got[0] == 0.0 and abs(got[1] - 5.0) < 0.5
+              and m["guides"] == [((0.0, 0.0), got)], f"{got} {m['guides']}")
+        dlg._history.undo()
+        _rerender(dlg)
+
+        # On the selected item's own edge: the + where the guide crosses it.
+        dlg.list.setCurrentRow(1)                     # y = 0 from -20 to 50
+        _rerender(dlg)
+        q = _vp(dlg, 30.0, 0.0, dx=3, dy=1)
+        _mouse(dlg, "move", q)
+        m = ve.overlay.marks()
+        check("AD: on an edge of the selected line the + goes where the guide "
+              "through (30, 10) crosses it (square round the +)",
+              m["plus"] == ((30.0, 0.0), "align")
+              and m["guides"] == [((30.0, 10.0), (30.0, 0.0))],
+              f"{m['plus']} {m['guides']}")
+        before = _rows(dlg)
+        _click(dlg, q)
+        check("AD: ... and the click inserts exactly (30, 0)",
+              _rows(dlg) == [before[0], (30.0, 0.0), before[1]], str(_rows(dlg)))
+        dlg._history.undo()
     finally:
         dlg.reject()
         dlg.deleteLater()
@@ -2957,7 +3154,8 @@ def run():
                        check_piezo, check_noncirc,
                        check_cancel_and_pan, check_other_preview_keeps_zoom,
                        check_toolbar_row, check_overlays, check_zoom_icons,
-                       check_angle_lock, check_empty_start, check_take_back,
+                       check_angle_lock, check_align, check_empty_start,
+                       check_take_back,
                        check_click_distance, check_hand,
                        check_blank_rows_all_tables, check_cursor_states,
                        check_pan_at_fit, check_preview_fills, check_left_panes):

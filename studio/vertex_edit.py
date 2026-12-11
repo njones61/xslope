@@ -55,7 +55,14 @@ One tool, no modes:
 Snapping, in priority order: **Points** (a vertex of any input within
 :data:`TOL_PX` screen pixels: a square marks it), **Lines** (the nearest point on
 any input's segment, or where two segments cross: a diamond) and **Grid** (the
-nearest node of the chosen step: a cross). Holding Option (Alt) places the point
+nearest node of the chosen step: a cross). Points also lines a point up with a
+vertex: when the pointer's x is within :data:`TOL_PX` of a vertex's x, the point
+takes that x exactly and keeps the pointer's y (the same for y), with a dashed green
+guide from the vertex to the point. Lined up both ways, the point is where the two
+guides cross; near a line, where the guide crosses it (a diamond); on an edge of the
+selected item, where the guide crosses the edge; with Shift's lock, where the locked
+direction crosses the guide; with Grid on, the coordinate left free is on the grid.
+A crossing of two lines comes before a guide. Holding Option (Alt) places the point
 freely. A point that does not snap is rounded to the power of ten at or just under
 one screen pixel (:func:`round_step`), so the digits written are the digits the
 pointer could actually place.
@@ -121,6 +128,8 @@ _EDGE_COLOR = "#ffc61a"
 #: shows both.
 _RING_PX = 10
 _SNAP_PX = 6
+#: Half-size of the small x on the vertex an alignment guide starts from.
+_GUIDE_X_PX = 3.5
 _PLUS_PX = 7.5
 _DOT_PX = 4.5
 _SEL_PX = 6.0
@@ -276,6 +285,41 @@ def _nearest(points, x, y, tol, skip=None):
         if d <= best_d:
             best, best_d = i, d
     return best
+
+
+def _aligned(points, x, y, tol):
+    """The vertices of ``points`` that (x, y) lines up with, as (in x, in y): the
+    point whose x is nearest the pointer's x within ``tol`` (of several sharing it,
+    the nearest in y, so the guide is the shortest), and the same for y; None for
+    either when nothing is in reach."""
+    bx = by = kx = ky = None
+    for p in points:
+        if p is None:
+            continue
+        dx, dy = abs(p[0] - x), abs(p[1] - y)
+        if dx <= tol and (kx is None or (dx, dy) < kx):
+            bx, kx = p, (dx, dy)
+        if dy <= tol and (ky is None or (dy, dx) < ky):
+            by, ky = p, (dy, dx)
+    return bx, by
+
+
+def _guide_crossing(seg, ax, ay):
+    """Where segment ``seg`` crosses the vertical guide through vertex ``ax`` or
+    the horizontal one through ``ay``: [(point, vertex)]. The guide's coordinate is
+    kept exactly; a segment lying along a guide gives nothing (the line snap has
+    it)."""
+    (x1, y1), (x2, y2) = seg
+    out = []
+    if ax is not None and x1 != x2 and min(x1, x2) <= ax[0] <= max(x1, x2):
+        X = ax[0]
+        Y = y1 if y1 == y2 else y1 + (X - x1) * (y2 - y1) / (x2 - x1)
+        out.append(((X, Y), ax))
+    if ay is not None and y1 != y2 and min(y1, y2) <= ay[1] <= max(y1, y2):
+        Y = ay[1]
+        X = x1 if x1 == x2 else x1 + (Y - y1) * (x2 - x1) / (y2 - y1)
+        out.append(((X, Y), ay))
+    return out
 
 
 def _project(x, y, a, b):
@@ -601,9 +645,10 @@ class _Affine:
 
 def draw_snap_glyph(painter, kind, c, s):
     """The marker of snap ``kind`` at device point ``c``, half-size ``s``: square
-    a point, diamond a line, cross the grid, "+" an edge of the selected item,
-    circle a point placed freely. The overlay's markers and the coordinate box's
-    swatch, so the box says which snap placed the point in the same shape."""
+    a point (or lined up with one, "align"), diamond a line, cross the grid, "+" an
+    edge of the selected item, circle a point placed freely. The overlay's markers
+    and the coordinate box's swatch, so the box says which snap placed the point in
+    the same shape."""
     color = _DRAG_COLOR if kind == "free" else _SNAP_COLOR
     painter.save()
     painter.setBrush(Qt.NoBrush)
@@ -611,7 +656,7 @@ def draw_snap_glyph(painter, kind, c, s):
         pen = QPen(QColor(pen_color), width)
         pen.setCapStyle(Qt.RoundCap)
         painter.setPen(pen)
-        if kind == "point":
+        if kind in ("point", "align"):
             painter.drawRect(QRectF(c.x() - s, c.y() - s, 2 * s, 2 * s))
         elif kind == "line":
             painter.drawPolygon(QPolygonF([
@@ -654,6 +699,7 @@ class _VertexOverlay(QGraphicsItem):
         self._edge = None           # the edge a click would insert on, lit
         self._rubber = []           # drawing / extending: [(polyline, dashed)]
         self._plus = None           # ((x, y), snap kind): the "+" on an edge
+        self._guides = []           # [(vertex, point)]: a point lined up with a vertex
         self._bad = False
         self._rect = QRectF()
 
@@ -662,9 +708,10 @@ class _VertexOverlay(QGraphicsItem):
         self._refresh()
 
     def set_marks(self, ring=None, snap=None, dot=None, lines=(), bad=False,
-                  edge=None, rubber=(), plus=None):
+                  edge=None, rubber=(), plus=None, guides=()):
         self._ring, self._snap, self._dot, self._bad = ring, snap, dot, bool(bad)
         self._plus = plus
+        self._guides = [(tuple(a), tuple(b)) for a, b in guides]
         self._lines = [list(ln) for ln in lines if len(ln) >= 2]
         self._edge = tuple(edge) if edge is not None else None
         self._rubber = [(list(ln), bool(d)) for ln, d in rubber if len(ln) >= 2]
@@ -679,7 +726,8 @@ class _VertexOverlay(QGraphicsItem):
         return {"ring": self._ring, "snap": self._snap, "dot": self._dot,
                 "lines": [list(ln) for ln in self._lines], "bad": self._bad,
                 "edge": self._edge, "plus": self._plus,
-                "rubber": [(list(ln), d) for ln, d in self._rubber]}
+                "rubber": [(list(ln), d) for ln, d in self._rubber],
+                "guides": list(self._guides)}
 
     def _refresh(self):
         """Re-bound the item around what it draws, padded by the markers' size in
@@ -695,6 +743,8 @@ class _VertexOverlay(QGraphicsItem):
             pts.extend(ln)
         for ln, _d in self._rubber:
             pts.extend(ln)
+        for a, b in self._guides:
+            pts.extend((a, b))
         self.prepareGeometryChange()
         if self.affine.A is None or not pts:
             self._rect = QRectF()
@@ -741,6 +791,13 @@ class _VertexOverlay(QGraphicsItem):
         for ln, dashed in self._rubber:
             painter.setPen(self._pen(_DRAG_COLOR, 2.0, dashed))
             painter.drawPolyline(QPolygonF([sc(p) for p in ln]))
+        # Alignment guides: dashed green, from the vertex to the point lined up
+        # with it, over a white line so they read on any fill.
+        for a, b in self._guides:
+            painter.setPen(self._pen("white", 3.0))
+            painter.drawLine(sc(a), sc(b))
+            painter.setPen(self._pen(_SNAP_COLOR, 1.5, dashed=True))
+            painter.drawLine(sc(a), sc(b))
         # Markers in device pixels: map each point through the painter's transform,
         # then draw with none, so a ring is the same size at every zoom.
         world = painter.worldTransform()
@@ -752,6 +809,15 @@ class _VertexOverlay(QGraphicsItem):
             painter.setBrush(QBrush(QColor(_BAD_COLOR if self._bad else _DRAG_COLOR)))
             painter.drawEllipse(c, _DOT_PX, _DOT_PX)
         painter.setBrush(Qt.NoBrush)
+        for a, _b in self._guides:
+            # A small x on the vertex the guide starts from.
+            c, s = world.map(sc(a)), _GUIDE_X_PX
+            for color, width in (("white", 3.5), (_SNAP_COLOR, 1.6)):
+                pen = QPen(QColor(color), width)
+                pen.setCapStyle(Qt.RoundCap)
+                painter.setPen(pen)
+                painter.drawLine(QPointF(c.x() - s, c.y() - s), QPointF(c.x() + s, c.y() + s))
+                painter.drawLine(QPointF(c.x() - s, c.y() + s), QPointF(c.x() + s, c.y() - s))
         if self._ring is not None:
             c = world.map(sc(self._ring))
             for color, width in (("white", 4.0), (_HOVER_COLOR, 2.0)):
@@ -764,7 +830,7 @@ class _VertexOverlay(QGraphicsItem):
             color = _DRAG_COLOR if kind == "free" else _SNAP_COLOR
             for pen_color, width in (("white", 4.0), (color, 2.0)):
                 painter.setPen(QPen(QColor(pen_color), width))
-                if kind == "point":
+                if kind in ("point", "align"):
                     painter.drawRect(QRectF(c.x() - s, c.y() - s, 2 * s, 2 * s))
                 elif kind == "line":
                     painter.drawPolygon(QPolygonF([
@@ -788,7 +854,7 @@ class _VertexOverlay(QGraphicsItem):
                 painter.drawLine(QPointF(c.x(), c.y() - s), QPointF(c.x(), c.y() + s))
                 # A real snap keeps its shape round the "+", so the snap shows.
                 r = s + 2.5
-                if kind == "point":
+                if kind in ("point", "align"):
                     painter.drawRect(QRectF(c.x() - r, c.y() - r, 2 * r, 2 * r))
                 elif kind == "line":
                     painter.drawPolygon(QPolygonF([
@@ -1086,8 +1152,10 @@ class VertexEditBar(QWidget):
         self.snap_points = QCheckBox("Points")
         self.snap_points.setToolTip(
             f"Snap to points: a point within {TOL_PX} screen pixels of a vertex of "
-            f"any input takes its exact coordinates (square marker). Hold "
-            f"{_FREE_KEY} to place freely.")
+            f"any input takes its exact coordinates (square marker). A point whose "
+            f"x or y is within {TOL_PX} pixels of a vertex's lines up with it: it "
+            f"takes that x or y exactly, shown by a dashed green line from the "
+            f"vertex. Hold {_FREE_KEY} to place freely.")
         self.snap_lines = QCheckBox("Lines")
         self.snap_lines.setToolTip(
             f"Snap to lines: a point within {TOL_PX} screen pixels of an input's line "
@@ -1757,13 +1825,10 @@ class VertexEditController(QObject):
         idx = idx[np.argsort(d[idx])]
         return [(float(d[k]), (float(fx[k]), float(fy[k])), segs[k]) for k in idx]
 
-    def _line_snap(self, segs, x, y, tol, step=None):
-        """The line snap for pointer (x, y): where two nearby segments cross, if
-        that is within reach, else the nearest point on the nearest segment (its
-        position along the segment tidied to ``step``, :func:`_on_segment`)."""
-        near = self._near_segments(segs, x, y, tol)
-        if not near:
-            return None
+    @staticmethod
+    def _near_crossing(near, x, y, tol):
+        """Where two of the segments ``near`` (:meth:`_near_segments`) cross,
+        nearest (x, y) within ``tol``, or None."""
         best, best_d = None, tol
         for i in range(len(near)):
             for j in range(i + 1, len(near)):
@@ -1773,66 +1838,118 @@ class VertexEditController(QObject):
                     d = math.hypot(c[0] - x, c[1] - y)
                     if d <= best_d:
                         best, best_d = c, d
-        if best is not None:
-            return best
-        s = near[0][2]
-        return _on_segment(near[0][1], (s[0], s[1]), (s[2], s[3]), step)
+        return best
+
+    @staticmethod
+    def _guide_hit(segs, ax, ay, x, y, tol, ok=None):
+        """Where a guide (upright through vertex ``ax``, level through ``ay``)
+        crosses one of ``segs`` (pairs of points), nearest (x, y) within ``tol`` and
+        passing ``ok``: (point, vertex), or None."""
+        best, best_d = None, tol
+        for seg in segs:
+            for p, v in _guide_crossing(seg, ax, ay):
+                d = math.hypot(p[0] - x, p[1] - y)
+                if d <= best_d and (ok is None or ok(p)):
+                    best, best_d = (p, v), d
+        return best
+
+    def _free_coord(self, v, px):
+        """A coordinate the pointer sets beside a guide's: on the grid with Grid
+        on, else rounded to the pixel step."""
+        if self.snap_grid():
+            return round_to(v, self.grid_step())
+        return round_to(v, round_step(px))
 
     def _place(self, raw, mods, px, items, moving=(), bounds=(None, None), edge=None):
-        where, snap = self._place_raw(raw, mods, px, items, moving, bounds, edge)
+        """Where a point placed at ``raw`` lands, the snap that put it there, and
+        the alignment guides to draw: [(vertex, point)]."""
+        where, snap, srcs = self._place_raw(raw, mods, px, items, moving, bounds, edge)
         # Plain floats: a line snap is computed on numpy arrays, and its scalars
         # must not reach the table or the model as numpy types.
-        return (float(where[0]), float(where[1])), snap
+        where = (float(where[0]), float(where[1]))
+        return where, snap, [((float(v[0]), float(v[1])), where) for v in srcs]
 
     def _place_raw(self, raw, mods, px, items, moving=(), bounds=(None, None),
                    edge=None):
-        """Where a point placed at pointer position ``raw`` lands, and the snap that
-        put it there: ("point" | "line" | "grid" | None). Snaps are tried in
-        priority order — a vertex, then a line (``edge``, when inserting on one of
-        the item's own edges, stands in for the lines: the point goes on it, at a
-        crossing with another input's line if one is in reach), then the grid — and
-        one that would put the point outside the line's x range is passed over.
-        Option/Alt, or no snap, places the pointer itself rounded to the pixel."""
+        """Where a point placed at pointer position ``raw`` lands, the snap that
+        put it there ("point" | "align" | "line" | "edge" | "grid" | None), and the
+        vertices it is lined up with (where its guides start). Snaps are tried in
+        priority order — a vertex; then the lines: where two cross, where a guide
+        crosses one, the nearest point on one (``edge``, when inserting on one of
+        the item's own edges, stands in for the lines: the point goes on it, where
+        another input's line or a guide crosses it if one is in reach); then lined
+        up with a vertex (Points on); then the grid — and one that would put the
+        point outside the line's x range is passed over. Option/Alt, or no snap,
+        places the pointer itself rounded to the pixel."""
         tol = TOL_PX * px
         lo, hi = bounds
         moving = set(moving)
+        x, y = raw
 
         def ok(p):
             return not self.order or _in_range(p[0], lo, hi)
 
         if not (mods & Qt.AltModifier):
+            ax = ay = None
             if self.snap_points():
                 pts = self._snap_point_targets(items, moving)
-                k = _nearest(pts, raw[0], raw[1], tol)
+                k = _nearest(pts, x, y, tol)
                 if k is not None and ok(pts[k]):
-                    return pts[k], "point"
+                    return pts[k], "point", []
+                ax, ay = _aligned(pts, x, y, tol)
             if edge is not None:
                 a, b = edge
-                foot, _d = _project(raw[0], raw[1], a, b)
+
+                def inside(p):          # not on the edge's own ends
+                    return (math.hypot(p[0] - a[0], p[1] - a[1]) > 0
+                            and math.hypot(p[0] - b[0], p[1] - b[1]) > 0)
+
+                foot, _d = _project(x, y, a, b)
                 if self.snap_lines():
                     segs = self._segment_array(items, moving)
-                    for _d2, _f, s in self._near_segments(segs, raw[0], raw[1], tol):
+                    for _d2, _f, s in self._near_segments(segs, x, y, tol):
                         c = _crossing(a, b, (s[0], s[1]), (s[2], s[3]))
-                        if c is not None and math.hypot(c[0] - raw[0], c[1] - raw[1]) <= tol \
-                                and math.hypot(c[0] - a[0], c[1] - a[1]) > 0 \
-                                and math.hypot(c[0] - b[0], c[1] - b[1]) > 0:
-                            return c, "line"
-                return _on_segment(foot, a, b, round_step(px)), "edge"
+                        if c is not None and math.hypot(c[0] - x, c[1] - y) <= tol \
+                                and inside(c):
+                            return c, "line", []
+                hit = self._guide_hit([(a, b)], ax, ay, x, y, tol, inside)
+                if hit is not None:
+                    return hit[0], "align", [hit[1]]
+                return _on_segment(foot, a, b, round_step(px)), "edge", []
             if self.snap_lines():
-                p = self._line_snap(self._segment_array(items, moving), raw[0], raw[1],
-                                    tol, round_step(px))
-                if p is not None and ok(p):
-                    return p, "line"
+                near = self._near_segments(self._segment_array(items, moving), x, y, tol)
+                c = self._near_crossing(near, x, y, tol)
+                if c is not None and ok(c):
+                    return c, "line", []
+                hit = self._guide_hit([((s[0], s[1]), (s[2], s[3])) for _d, _f, s in near],
+                                      ax, ay, x, y, tol, ok)
+                if hit is not None:
+                    return hit[0], "line", [hit[1]]
+                if near:
+                    s = near[0][2]
+                    p = _on_segment(near[0][1], (s[0], s[1]), (s[2], s[3]),
+                                    round_step(px))
+                    if ok(p):
+                        return p, "line", []
+            if ax is not None or ay is not None:
+                if ax is not None and ax == ay:
+                    p, kind, srcs = ax, "point", []    # lined up both ways with one
+                else:
+                    p = (ax[0] if ax is not None else self._free_coord(x, px),
+                         ay[1] if ay is not None else self._free_coord(y, px))
+                    kind, srcs = "align", [v for v in (ax, ay) if v is not None]
+                if ok(p):
+                    return p, kind, srcs
             if self.snap_grid():
                 g = self.grid_step()
-                p = (round_to(raw[0], g), round_to(raw[1], g))
+                p = (round_to(x, g), round_to(y, g))
                 if ok(p):
-                    return p, "grid"
+                    return p, "grid", []
         step = round_step(px)
-        x, y = round_to(raw[0], step), round_to(raw[1], step)
+        fx, fy = round_to(x, step), round_to(y, step)
         if self.order:
-            x = _clamp_x(x, lo, hi)
-        return (x, y), None
+            fx = _clamp_x(fx, lo, hi)
+        return (fx, fy), None, []
 
     # --- plans ------------------------------------------------------------------
     def _own_vertex(self, vp):
@@ -1869,9 +1986,11 @@ class VertexEditController(QObject):
         s, a, b = seg
         n = len(coords)
         bounds = _x_bounds(coords, s, (s + 1) % n, _direction(coords, self.order))
-        where, snap = self._place(raw, mods, px, items, edge=(a, b), bounds=bounds)
+        where, snap, guides = self._place(raw, mods, px, items, edge=(a, b),
+                                          bounds=bounds)
         return {"a": a, "b": b, "at": s + 1, "where": where, "snap": snap,
-                "bounds": bounds, "ops": self._insert_ops(items, cur, s + 1, a, b, where)}
+                "guides": guides, "bounds": bounds,
+                "ops": self._insert_ops(items, cur, s + 1, a, b, where)}
 
     def _insert_ops(self, items, cur, at, a, b, where):
         """The insert of ``where`` at row ``at`` of the selected item, and into the
@@ -1904,13 +2023,14 @@ class VertexEditController(QObject):
         bounds = _x_bounds(coords, before, after, _direction(coords, self.order))
         prev = coords[before] if before >= 0 else None
         if mods & Qt.ShiftModifier and prev is not None:
-            where, snap = self._place_locked(raw, prev, mods, px, items, bounds)
+            where, snap, guides = self._place_locked(raw, prev, mods, px, items, bounds)
         else:
-            where, snap = self._place(raw, mods, px, items, bounds=bounds)
+            where, snap, guides = self._place(raw, mods, px, items, bounds=bounds)
         real = [c for c in coords if math.isfinite(c[0])]
         nxt = (coords[after] if after < n
                else real[0] if self.closed and len(real) >= 2 else None)
         return {"at": at, "where": where, "snap": snap, "prev": prev, "next": nxt,
+                "guides": guides,
                 "locked": bool(mods & Qt.ShiftModifier and prev is not None),
                 "ops": [("insert", cur, at, where[0], where[1])]}
 
@@ -1921,11 +2041,13 @@ class VertexEditController(QObject):
         step and the other follows the exact angle, so a 0, 45 or 90 degree step
         from a round point lands on round numbers. Where that line
         crosses another input's line within the snap radius of the pointer, the
-        point is the crossing (Lines snapping on, Option not held). A line's
-        ordering rule (its x range) still applies on top."""
+        point is the crossing (Lines snapping on, Option not held); else, where it
+        crosses a vertex's guide (the point takes that vertex's x or y: Points on).
+        A line's ordering rule (its x range) still applies on top. Returns (point,
+        snap, guides) as :meth:`_place` does."""
         u = locked_direction(raw[0] - prev[0], raw[1] - prev[1])
         tol = TOL_PX * px
-        where, snap = None, None
+        where, snap, srcs = None, None, []
         if self.snap_lines() and not (mods & Qt.AltModifier):
             segs = self._segment_array(items, ())
             best = None
@@ -1938,6 +2060,28 @@ class VertexEditController(QObject):
                     best = (d, hit[0])
             if best is not None:
                 where, snap = best[1], "line"
+        if where is None and self.snap_points() and not (mods & Qt.AltModifier):
+            best = None
+            for v in self._snap_point_targets(items, ()):
+                cands = []
+                if u[0] != 0.0:                 # the locked line at x = the vertex's
+                    s_ = (v[0] - prev[0]) / u[0]
+                    cands.append((s_, (v[0], prev[1] if u[1] == 0.0
+                                       else prev[1] + s_ * u[1])))
+                if u[1] != 0.0:                 # ... and at y = the vertex's
+                    s_ = (v[1] - prev[1]) / u[1]
+                    cands.append((s_, (prev[0] if u[0] == 0.0
+                                       else prev[0] + s_ * u[0], v[1])))
+                for s_, p in cands:
+                    if s_ <= 0:
+                        continue
+                    d = math.hypot(p[0] - raw[0], p[1] - raw[1])
+                    if d <= tol and (best is None or d < best[0]):
+                        best = (d, p, v)
+            if best is not None:
+                _d, where, v = best
+                on_it = math.hypot(where[0] - v[0], where[1] - v[1]) == 0
+                snap, srcs = ("point", []) if on_it else ("align", [v])
         if where is None:
             t = (raw[0] - prev[0]) * u[0] + (raw[1] - prev[1]) * u[1]
             step = round_step(px)
@@ -1953,7 +2097,8 @@ class VertexEditController(QObject):
                 where = (_clean(where[0]), _clean(where[1]))
         if self.order:
             where = (_clamp_x(where[0], *bounds), where[1])
-        return (float(where[0]), float(where[1])), snap
+        where = (float(where[0]), float(where[1]))
+        return where, snap, [((float(v[0]), float(v[1])), where) for v in srcs]
 
     def _closes_drawing(self, vp):
         """True when ``vp`` is on the first point of a polygon being drawn that
@@ -2068,7 +2213,8 @@ class VertexEditController(QObject):
             elif edge is not None:
                 # The edge lit, and the "+" where a click would put the point.
                 self.overlay.set_marks(edge=(edge["a"], edge["b"]),
-                                       plus=(edge["where"], edge["snap"]), **keep)
+                                       plus=(edge["where"], edge["snap"]),
+                                       guides=edge["guides"], **keep)
                 self._show(edge["where"], round_step(px), exact=True,
                            kind=edge["snap"] or "free")
                 self._hover_cursor = Qt.CrossCursor
@@ -2102,7 +2248,7 @@ class VertexEditController(QObject):
         if plan["next"] is not None:
             rubber.append(([where, plan["next"]], True))
         self.overlay.set_marks(snap=(plan["snap"] or "free", where), rubber=rubber,
-                               **keep)
+                               guides=plan["guides"], **keep)
         # A locked step's point is shown as placed (its off-axis leg follows the
         # exact angle, so it need not be a round number).
         self._show(where, round_step(px),
@@ -2128,19 +2274,19 @@ class VertexEditController(QObject):
     # --- drag ----------------------------------------------------------------
     def _drag_place(self, vp, mods):
         """Where the grabbed vertex goes for pointer ``vp``: (point, snap, the
-        vertices moving with it, items)."""
+        vertices moving with it, items, alignment guides)."""
         items, cur = self._items()
         row = self._grab["row"]
         if not (0 <= cur < len(items)) or not (0 <= row < len(items[cur])):
-            return None, None, [], items
+            return None, None, [], items, []
         raw, px = self._data(vp), self._pixel(vp)
         if raw is None or px is None:
-            return None, None, [], items
+            return None, None, [], items, []
         members = self._members(items, cur, row, shared=not (mods & Qt.ShiftModifier))
-        where, snap = self._place(raw, mods, px, items, moving=members,
-                                  bounds=self._group_bounds(items, members))
+        where, snap, guides = self._place(raw, mods, px, items, moving=members,
+                                          bounds=self._group_bounds(items, members))
         self._grab["step"] = round_step(px)
-        return where, snap, members, items
+        return where, snap, members, items, guides
 
     def _drag_lines(self, items, members, where):
         """The segments meeting at the moving vertices, with them at ``where``."""
@@ -2180,14 +2326,15 @@ class VertexEditController(QObject):
     def _update_drag(self, vp, mods):
         if self._grab.get("insert") is not None:
             return self._update_insert_drag(vp, mods)
-        where, snap, members, items = self._drag_place(vp, mods)
+        where, snap, members, items, guides = self._drag_place(vp, mods)
         if where is None:
             return
         self._grab["place"] = where
         self._grab["members"] = members
         self.overlay.set_marks(snap=(snap, where) if snap else None, dot=where,
                                lines=self._drag_lines(items, members, where),
-                               bad=self._would_cross(items, members, where))
+                               bad=self._would_cross(items, members, where),
+                               guides=guides)
         self.refresh_selection()
         self._show(where, self._grab.get("step"), exact=snap is not None, kind=snap)
 
@@ -2200,7 +2347,7 @@ class VertexEditController(QObject):
         raw, px = self._data(vp), self._pixel(vp)
         if raw is None or px is None or not (0 <= cur < len(items)):
             return
-        where, snap = self._place(raw, mods, px, items, bounds=plan["bounds"])
+        where, snap, guides = self._place(raw, mods, px, items, bounds=plan["bounds"])
         self._grab["place"] = where
         a, b = plan["a"], plan["b"]
         bad = False
@@ -2209,7 +2356,7 @@ class VertexEditController(QObject):
             coords.insert(plan["at"], where)
             bad = ring_crossing(coords) is not None
         self.overlay.set_marks(snap=(snap, where) if snap else None, dot=where,
-                               lines=[[a, where, b]], bad=bad)
+                               lines=[[a, where, b]], bad=bad, guides=guides)
         self.refresh_selection()
         self._show(where, round_step(px), exact=snap is not None, kind=snap)
 
@@ -2290,7 +2437,7 @@ class VertexEditController(QObject):
                 marks = self.overlay.marks()
                 self.overlay.set_marks(ring=marks["ring"], snap=marks["snap"],
                                        edge=marks["edge"], plus=marks["plus"],
-                                       rubber=marks["rubber"])
+                                       rubber=marks["rubber"], guides=marks["guides"])
 
     def eventFilter(self, obj, event):
         try:

@@ -20,6 +20,10 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   came in with no force and were left out. Those files store a pile's shear
   force under an older name, which the import now reads. See
   [Reinforcement](https://xslope.org/en/latest/usage/geostudio/#reinforcement).
+- Analysis Report: every Word report from the Mac app failed with a "No such
+  file or directory" error naming default-header.xml. The app now includes
+  the folder the Word library looks in. See
+  [Analysis Report](https://xslope.org/en/latest/studio/reports/).
 
 ### Changed
 

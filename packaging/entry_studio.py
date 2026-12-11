@@ -283,6 +283,32 @@ def _self_test(path=None):
         return 5
     emit(f"[ok] bishop FS = {res['FS']:.4f} over {len(slice_df)} slices")
 
+    # --- a Word report -----------------------------------------------------------
+    # python-docx reads its default header XML through docx/parts/../templates, a
+    # path through a folder the bundle held only if python-docx's own files were
+    # written out: every Word report from the 1.1.2 Mac app failed there (GitHub
+    # #15) while this test stayed green. The running header is written on every
+    # report, so a one-page report of the sample goes down that path.
+    try:
+        import tempfile
+        import zipfile
+
+        from xslope.report import generate_report
+
+        with tempfile.TemporaryDirectory(prefix="xslope_selftest_") as tmp:
+            out = os.path.join(tmp, "selftest_report.docx")
+            generate_report(slope_data, None, None, out)
+            with zipfile.ZipFile(out) as z:
+                headers = [n for n in z.namelist() if n.startswith("word/header")]
+            size = os.path.getsize(out)
+        if not headers:
+            emit("[fail] word report: the document has no header part")
+            return 12
+        emit(f"[ok] word report {size} bytes, {len(headers)} header part(s)")
+    except Exception as e:  # noqa: BLE001
+        emit(f"[fail] word report: {type(e).__name__}: {e}")
+        return 12
+
     # --- seepage flow trace written as a GIF ---------------------------------
     # Studio's Save animation writes through Pillow's GIF writer and matplotlib's
     # animation module; a bundle missing either would fail only when a user saves.

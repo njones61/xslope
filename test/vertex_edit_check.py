@@ -100,6 +100,12 @@ Cancel, on the model itself. What is guarded:
   AF. ZOOM BUTTONS. Zoom in (three clicks) and out keep the middle of the view
      within 3 px, the first click included: just opened, and after the preview's
      splitter is moved.
+  AG. OVERLAYS IN A PROFILE-LINE MODEL. The Inputs list says "Polygons (overlay)"
+     with the overlay count (no SSR zones row); the polygon editor offers only the
+     overlay Types, starts a new polygon as one, snaps it to the profile lines
+     drawn under it; OK writes the zone and leaves the profile lines and their
+     zones alone; save and reload keep it; a click on it in the main plot opens
+     it; a polygon-based model's editor is unchanged.
   U. EMPTY STARTS. Drawing a new polygon or profile line, an empty piezometric
      line on either tab, or an empty non-circular surface places nothing until
      the first click (zero rows, no rubber band), then exactly one point where the
@@ -2036,6 +2042,106 @@ def check_zoom_buttons_middle(tmp):
 
 
 # --------------------------------------------------------------------------- #
+# AG. Overlay polygons in a profile-line model
+# --------------------------------------------------------------------------- #
+def check_profile_overlays(tmp):
+    """A profile-line model's material zones are its profile lines', so its
+    polygon sheet holds only overlays. The Inputs list says "Polygons (overlay)"
+    with their count (no separate SSR zones row), and the polygon editor offers
+    only the overlay Types (never 'material'), draws the profile lines under them
+    and snaps to them; OK writes the overlay and leaves the profile lines and the
+    zones built from them alone; the file saves and reloads with it; a click on
+    the zone in the main plot opens it. A polygon-based model is unchanged."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QPushButton
+    from studio.editors import PolygonEditor
+    from studio.main_window import CATEGORY_ROLE, MainWindow
+    from studio.picking import pick_category
+    from xslope.fileio import load_slope_data, save_slope_data_to_xlsx
+    sd = _load(PROFILE_FILE, tmp)
+    lines0 = copy.deepcopy(sd["profile_lines"])
+    zones0 = [list(p["polygon"].exterior.coords) for p in sd["polygons"]]
+    check("AG: a profile-line model is edited as overlays only",
+          PolygonEditor.overlay_only(sd) and not sd.get("ssr_zones"))
+    dlg = _open(PolygonEditor().build(sd, None))
+    ve = dlg._vertex_edit
+    try:
+        words = [dlg.type_combo.itemText(i) for i in range(dlg.type_combo.count())]
+        check("AG: its polygon editor is 'Polygons (overlay)', lists none of the zones "
+              "built from the profile lines, and offers no 'material' Type",
+              dlg.windowTitle() == "Polygons (overlay)" and dlg.list.count() == 0
+              and words == ["ssr reduce", "ssr hold", "ssr elastic", "refine", "joints"],
+              f"{dlg.windowTitle()!r}, {dlg.list.count()} item(s), {words}")
+        next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add polygon").click()
+        _settle()
+        check("AG: Add polygon starts an overlay (the first Type), with no material",
+              dlg._lines[-1]["kind"] == "reduce" and dlg._lines[-1]["mat_id"] is None
+              and not dlg.mat_combo.isEnabled() and ve.drawing,
+              repr(dlg._lines[-1]))
+        dlg.type_combo.setCurrentIndex(1)                     # ssr hold
+        ring = [(-20.0, -4.0), (50.0, -4.0), (50.0, -6.0), (-20.0, -6.0)]
+        for p in ring:
+            _click(dlg, _vp(dlg, *p, dx=2, dy=-2))
+        _key(dlg, Qt.Key_Return)
+        check("AG: its points snap to the profile lines' ends, drawn under it",
+              _rows(dlg) == ring, str(_rows(dlg)))
+        dlg.accept()
+        PolygonEditor().apply(sd, dlg)
+        zones = sd.get("ssr_zones") or []
+        check("AG: OK writes the SSR hold zone and leaves the profile lines and the "
+              "zones built from them as they were",
+              len(zones) == 1 and zones[0]["kind"] == "hold"
+              and [tuple(c) for c in zones[0]["polygon"]] == ring
+              and sd["profile_lines"] == lines0
+              and [list(p["polygon"].exterior.coords) for p in sd["polygons"]] == zones0,
+              repr(zones))
+    finally:
+        dlg.deleteLater()
+
+    out = os.path.join(tmp, "profile_overlay.xlsx")
+    with contextlib.redirect_stdout(io.StringIO()):
+        save_slope_data_to_xlsx(sd, out)
+        back = load_slope_data(out)
+    check("AG: the file saves and reloads with the zone and its profile lines",
+          [z["kind"] for z in back.get("ssr_zones") or []] == ["hold"]
+          and len(back["profile_lines"]) == len(lines0), repr(back.get("ssr_zones")))
+    # Its right edge (x = 50 between the profile lines at -4 and -6) is its own.
+    hit = pick_category(back, 50.0 + 1e-3, -5.0, 0.2)
+    check("AG: a click on the zone's edge in the main plot opens it: row 0 of the "
+          "overlay editor (no zones ahead of it there)", hit == ("polygons", 0),
+          repr(hit))
+
+    mw = MainWindow()
+    try:
+        mw.open_path(out)
+        _settle(40)
+        rows = {}
+        for i in range(mw.inputs_tree.topLevelItemCount()):
+            it = mw.inputs_tree.topLevelItem(i)
+            rows[it.text(0)] = (it.text(1), it.data(0, CATEGORY_ROLE))
+        check("AG: the Inputs list has 'Polygons (overlay)' with its count, opening "
+              "the polygon editor, and no separate SSR zones row",
+              rows.get("Polygons (overlay)") == ("1", "polygons")
+              and "Polygons" not in rows and "SSR zones" not in rows, repr(rows))
+    finally:
+        mw.close()
+        mw.deleteLater()
+        _settle()
+
+    poly = _load(POLY_FILE, tmp)
+    dlg = _open(PolygonEditor().build(poly, None))
+    try:
+        words = [dlg.type_combo.itemText(i) for i in range(dlg.type_combo.count())]
+        check("AG: a polygon-based model's editor is unchanged ('Polygons', with "
+              "'material' first)", dlg.windowTitle() == "Polygons"
+              and words[0] == "material" and dlg.list.count() >= len(poly["polygons"]),
+              f"{dlg.windowTitle()!r} {words}")
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+
+# --------------------------------------------------------------------------- #
 # U. Starting an empty item places nothing; a blank row is no point
 # --------------------------------------------------------------------------- #
 def check_empty_start(tmp):
@@ -3345,7 +3451,7 @@ def run():
                        check_cancel_and_pan, check_other_preview_keeps_zoom,
                        check_toolbar_row, check_overlays, check_zoom_icons,
                        check_angle_lock, check_align, check_visible_only,
-                       check_zoom_buttons_middle,
+                       check_zoom_buttons_middle, check_profile_overlays,
                        check_empty_start,
                        check_take_back,
                        check_click_distance, check_hand,

@@ -2104,16 +2104,24 @@ class MainWindow(QMainWindow):
         # Polygons are derived from profile lines for profile-based files (edit them
         # via the profile editor); polygon-based files — and an empty project —
         # edit polygons directly.
-        add("Polygons", len(polygons),
-            category="polygons" if (not profile_based or empty_geometry) else None)
+        # A profile-based file's polygon sheet holds only overlays (SSR zones,
+        # refine and joint regions: its material zones are the profile lines'), so
+        # its row says so, counts those, and opens the polygon editor limited to
+        # them. One row per sheet either way.
+        _overlays = sum(len(d.get(k) or []) for k in ("ssr_zones", "refine_zones",
+                                                     "joint_zones"))
+        if profile_based and not empty_geometry:
+            add("Polygons (overlay)", _overlays, category="polygons")
+        else:
+            add("Polygons", len(polygons), category="polygons")
         # SSR zones are polygon-sheet rows with sentinel Mat IDs, edited in the same
-        # dialog as the material zones (appended after them). Listed separately
-        # because they are analysis overlays, not geometry — the Polygons count must
-        # keep meaning "material zones". Shown only when the file has some.
+        # dialog as the material zones (appended after them). Listed separately on a
+        # polygon-based file because they are analysis overlays, not geometry — the
+        # Polygons count must keep meaning "material zones". Shown only when the
+        # file has some.
         _ssr_zones = d.get("ssr_zones") or []
-        if _ssr_zones:
-            add("SSR zones", len(_ssr_zones),
-                category="polygons" if not profile_based else None)
+        if _ssr_zones and not profile_based:
+            add("SSR zones", len(_ssr_zones), category="polygons")
         add("Circles", len(d.get("circles") or []), category="circles")
         add("Non-circular pts", len(d.get("non_circ") or []), category="non_circ")
         add("Piezometric lines", len(d.get("piezo_line") or []), category="piezo")

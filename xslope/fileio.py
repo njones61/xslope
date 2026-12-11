@@ -2316,8 +2316,10 @@ def load_slope_data(filepath, dest=None, overwrite=False):
     if polygons_from_sheet:
         if profile_lines:
             raise ValueError(
-                "Both the 'profile' and 'polygon' sheets contain data. Use only one "
-                "geometry method.")
+                "Material zones are defined twice: by the profile lines on the "
+                "'profile' sheet and by 'material' polygons on the 'polygon' sheet. "
+                "Use one or the other. SSR, refine and joint polygons may go with "
+                "either.")
         # Zones that overlap are preflight's geometry.zones_overlap.
         polygons = polygons_from_sheet
         # max_depth shapes nothing here — the polygons define the domain floor, and

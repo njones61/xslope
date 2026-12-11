@@ -1676,7 +1676,7 @@ def _draw_profile_preview(ax, lines, selected, max_depth, slope_data, style):
     _finish_preview_axes(ax)
 
 
-def _draw_polygon_preview(ax, polys, selected, slope_data, style):
+def _draw_polygon_preview(ax, polys, selected, slope_data, style, section=False):
     """Preview for the polygon editor: the PENDING material zones. The selected zone
     is filled (its material color, higher opacity + hatch) with a bold emphasis edge
     and vertex markers; the others are dimmed fills. The domain base gives context
@@ -1686,7 +1686,13 @@ def _draw_polygon_preview(ax, polys, selected, slope_data, style):
     from .vertex_edit import ring_crossing
     rstyle = resolve_style(style)
     try:
-        plot_domain_base(ax, slope_data.get("domain_polygon"), style=rstyle)
+        if section:
+            # A profile-line model's overlays: drawn over the section they sit in
+            # (its profile lines and max-depth line), which they snap to.
+            from xslope.plot import plot_base_geometry
+            plot_base_geometry(ax, slope_data, labels=False, style=rstyle)
+        else:
+            plot_domain_base(ax, slope_data.get("domain_polygon"), style=rstyle)
     except Exception:
         pass
     for i, pg in enumerate(polys):
@@ -8204,7 +8210,7 @@ class MatGeometryDialog(QDialog):
                  select=None, max_depth=None, preview_draw=None, preview_caption=None,
                  slope_data=None, style=None, pick_resolve=None, field_help=None,
                  poly_types=False, max_depth_field=False, left_to_right=False,
-                 closed=False, snap_model=None):
+                 closed=False, snap_model=None, overlay_only=False):
         # items: list of {"mat_id": int|None, "coords": [(x, y), ...],
         #                 "kind": str, "size": float|None}
         # poly_types: show the v21 Type combo (polygon sheet only — a profile line is
@@ -8228,6 +8234,10 @@ class MatGeometryDialog(QDialog):
         # snap_model: (points, segments) of what the preview draws besides the
         #   items, which a point placed or dragged there snaps to; None for nothing
         #   else (vertex_edit.section_geometry).
+        # overlay_only: the Type combo offers no 'material' (a profile-line model's
+        #   polygon sheet, whose material zones are the profile lines': only the
+        #   overlays, SSR zones, refine and joint regions, may be drawn there), and
+        #   a new item starts as the first of those.
         super().__init__(parent)
         self.setWindowTitle(title)
         self._item_label = item_label
@@ -8263,6 +8273,9 @@ class MatGeometryDialog(QDialog):
         # a material index it isn't.
         self._mat_ids = list(range(len(self._materials)))
         self._poly_types = bool(poly_types)
+        self._overlay_only = bool(overlay_only)
+        self._type_items = [it for it in POLYGON_TYPE_ITEMS
+                            if not (self._overlay_only and it[1] == "material")]
         self._left_to_right = bool(left_to_right)
         self._closed = bool(closed)
         self._vertex_edit = None
@@ -8321,7 +8334,7 @@ class MatGeometryDialog(QDialog):
         self.type_combo = None
         if self._poly_types:
             self.type_combo = QComboBox()
-            for word, _kind in POLYGON_TYPE_ITEMS:
+            for word, _kind in self._type_items:
                 self.type_combo.addItem(word)
             _type_help = (self._field_help or {}).get("type", "")
             if _type_help:
@@ -8508,11 +8521,13 @@ class MatGeometryDialog(QDialog):
         if self.type_combo is None:
             return "material"
         i = self.type_combo.currentIndex()
-        return POLYGON_TYPE_ITEMS[i][1] if 0 <= i < len(POLYGON_TYPE_ITEMS) else "material"
+        return (self._type_items[i][1] if 0 <= i < len(self._type_items)
+                else self._type_items[0][1])
 
     def _type_index(self, kind):
-        """Combo row for a kind, defaulting to 'material' for anything unrecognized."""
-        for i, (_word, k) in enumerate(POLYGON_TYPE_ITEMS):
+        """Combo row for a kind, defaulting to the first offered ('material', or
+        in an overlay-only dialog the first overlay) for anything unrecognized."""
+        for i, (_word, k) in enumerate(self._type_items):
             if k == kind:
                 return i
         return 0
@@ -8738,8 +8753,11 @@ class MatGeometryDialog(QDialog):
         # it at the end of the line, where it turned the line back to the origin.
         n = len(self._lines)
         mat_id = min(n, len(self._materials) - 1) if self._materials else 0
-        self._lines.append({"mat_id": mat_id, "coords": [],
-                            "kind": "material", "size": None, "label": None,
+        # An overlay-only dialog has no material zones to add: a new polygon is
+        # the first overlay Type, and carries no material.
+        kind = self._type_items[0][1] if self._overlay_only else "material"
+        self._lines.append({"mat_id": mat_id if kind == "material" else None,
+                            "coords": [], "kind": kind, "size": None, "label": None,
                             "stray_mat_id": None})
         self._refresh_list()
         self.list.setCurrentRow(len(self._lines) - 1)
@@ -9055,9 +9073,19 @@ class PolygonEditor(CategoryEditor):
 
     label = "Polygons"
 
+    @staticmethod
+    def overlay_only(slope_data):
+        """True for a profile-line model: its material zones are built from the
+        profile lines, so its polygon sheet holds only overlays (SSR zones, refine
+        and joint regions), and this editor offers only those."""
+        return bool((slope_data or {}).get("profile_lines"))
+
     def build(self, slope_data, parent, select=None):
+        overlay = self.overlay_only(slope_data)
         items = []
-        for p in (slope_data.get("polygons") or []):
+        # A profile-line model's 'polygons' are the zones built from its profile
+        # lines, edited there: they are not rows of this sheet.
+        for p in ([] if overlay else (slope_data.get("polygons") or [])):
             coords = list(p["polygon"].exterior.coords)
             if len(coords) >= 2 and coords[0] == coords[-1]:
                 coords = coords[:-1]                       # drop the closing duplicate
@@ -9089,14 +9117,25 @@ class PolygonEditor(CategoryEditor):
         style = _doc_style(parent)
 
         def preview(ax, polys, selected, _max_depth):
-            _draw_polygon_preview(ax, polys, selected, slope_data, style)
+            _draw_polygon_preview(ax, polys, selected, slope_data, style,
+                                  section=overlay)
 
+        if overlay:
+            title = "Polygons (overlay)"
+            help_text = ("This model's material zones come from its profile lines, so "
+                         "a polygon here is an overlay — an SSR analysis zone, a mesh "
+                         "refinement region, or a joint-network region, set by its "
+                         "Type. The ring closes automatically, so list each vertex "
+                         "once. Select a polygon to edit it.")
+        else:
+            title = "Polygons"
+            help_text = ("Each polygon is a closed region (the ring closes "
+                         "automatically, so list each vertex once) — a material zone, "
+                         "an SSR analysis overlay, a mesh refinement region, or a "
+                         "joint-network region, set by its Type. Select a polygon to "
+                         "edit it.")
         return MatGeometryDialog(
-            "Polygons",
-            "Each polygon is a closed region (the ring closes automatically, so list "
-            "each vertex once) — a material zone, an SSR analysis overlay, a mesh "
-            "refinement region, or a joint-network region, set by its Type. Select a "
-            "polygon to edit it.",
+            title, help_text,
             "Polygon", items, slope_data.get("materials") or [], parent, select=select,
             preview_draw=preview,
             preview_caption="Preview shows the pending zones (selected zone filled and "
@@ -9111,8 +9150,10 @@ class PolygonEditor(CategoryEditor):
             field_help=POLYGON_HELP, poly_types=True, closed=True,
             # Every polygon-sheet row is in this dialog's list, pending, and the
             # preview draws those and the domain base (their own lower edges) only:
-            # no other input is a snap target here.
-            snap_model=None)
+            # no other input is a snap target here. A profile-line model's overlays
+            # are drawn over its section, and snap to it.
+            snap_model=_section_snap_model(slope_data) if overlay else None,
+            overlay_only=overlay)
 
     def apply(self, slope_data, dlg):
         from shapely.geometry import Polygon
@@ -9145,6 +9186,9 @@ class PolygonEditor(CategoryEditor):
         slope_data["ssr_zones"] = zones
         slope_data["refine_zones"] = refines
         slope_data["joint_zones"] = joint_regions
+        if getattr(dlg, "_overlay_only", False):
+            # Overlays only: the material zones are the profile lines', untouched.
+            return
         _set_derived_geometry(slope_data, polys)
 
 

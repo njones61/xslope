@@ -213,6 +213,14 @@ a = Analysis(
     runtime_hooks=[],
     excludes=excludes,
     noarchive=False,
+    # python-docx finds its default header, footer, settings, styles and comments
+    # XML as docx/parts/../templates/<name>.xml. Its code lives in the archive, so
+    # without its .py files on disk there is no docx/parts folder in the bundle,
+    # and macOS will not resolve ".." through a folder that does not exist: every
+    # Word report from the Mac app failed (GitHub #15). Windows resolves ".." in
+    # the text of the path and never noticed. "pyz+py" keeps loading the code from
+    # the archive and also writes the .py files, so the folder exists.
+    module_collection_mode={"docx": "pyz+py"},
     optimize=0,
 )
 

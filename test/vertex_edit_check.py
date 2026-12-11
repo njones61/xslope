@@ -105,7 +105,10 @@ Cancel, on the model itself. What is guarded:
      overlay Types, starts a new polygon as one, snaps it to the profile lines
      drawn under it; OK writes the zone and leaves the profile lines and their
      zones alone; save and reload keep it; a click on it in the main plot opens
-     it; a polygon-based model's editor is unchanged.
+     it; a polygon-based model's editor is unchanged. One "Polygons" row counts a
+     polygon model's zones and overlays together (no SSR zones row), with Profile
+     lines greyed and its tooltip saying why; with no material zones yet and an
+     overlay only, both rows open.
   U. EMPTY STARTS. Drawing a new polygon or profile line, an empty piezometric
      line on either tab, or an empty non-circular surface places nothing until
      the first click (zero rows, no rubber band), then exactly one point where the
@@ -2128,7 +2131,52 @@ def check_profile_overlays(tmp):
         mw.deleteLater()
         _settle()
 
+    # The Inputs list's geometry rows, one row per sheet, in the three states a
+    # model can be in (1014a): polygon zones (Profile lines greyed, saying why),
+    # profile lines (above), and no material zones yet with an overlay only.
+    from PySide6.QtGui import QPalette
+    zone = {"kind": "hold", "polygon": [(0.0, 0.0), (5.0, 0.0), (5.0, 3.0)],
+            "label": "SSR hold", "size": None}
     poly = _load(POLY_FILE, tmp)
+    states = {
+        "polygon zones": dict(poly, ssr_zones=[zone]),
+        "no material zones yet": dict(poly, polygons=[], profile_lines=[],
+                                      ssr_zones=[zone]),
+    }
+    mw = MainWindow()
+    try:
+        grey = mw.inputs_tree.palette().color(QPalette.Disabled, QPalette.Text)
+        for label, d in states.items():
+            mw.doc.slope_data = d
+            mw._populate_inputs_tree()
+            rows = {}
+            for i in range(mw.inputs_tree.topLevelItemCount()):
+                it = mw.inputs_tree.topLevelItem(i)
+                rows[it.text(0)] = it
+            pl, pg = rows.get("Profile lines"), rows.get("Polygons")
+            if label == "polygon zones":
+                check("AG: a polygon model: one 'Polygons' row counting the zones and "
+                      "the overlay together (no SSR zones row); Profile lines greyed, "
+                      "not openable, its tooltip saying why",
+                      pg is not None and pg.text(1) == str(len(poly["polygons"]) + 1)
+                      and "SSR zones" not in rows and pl.data(0, CATEGORY_ROLE) is None
+                      and pl.foreground(0).color() == grey
+                      and "material zones are polygons" in pl.toolTip(0),
+                      f"Polygons {pg and pg.text(1)}, rows {sorted(rows)}, "
+                      f"Profile lines tip {pl.toolTip(0)!r}")
+            else:
+                check("AG: no material zones yet, an overlay only: both geometry rows "
+                      "open, and 'Polygons' counts the overlay",
+                      pg is not None and pg.text(1) == "1"
+                      and pg.data(0, CATEGORY_ROLE) == "polygons"
+                      and pl.data(0, CATEGORY_ROLE) == "profile"
+                      and "Polygons (overlay)" not in rows,
+                      f"rows {sorted(rows)}, Polygons {pg and pg.text(1)}")
+    finally:
+        mw.close()
+        mw.deleteLater()
+        _settle()
+
     dlg = _open(PolygonEditor().build(poly, None))
     try:
         words = [dlg.type_combo.itemText(i) for i in range(dlg.type_combo.count())]

@@ -20,7 +20,7 @@ from urllib.parse import urlparse
 
 from PySide6.QtCore import (Qt, QEvent, QObject, QSettings, QSize, QStandardPaths, QThread,
                             QTimer, Signal)
-from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtGui import QAction, QKeySequence, QPalette
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QButtonGroup, QDialog, QDockWidget, QFileDialog,
     QHBoxLayout, QInputDialog, QLabel, QMainWindow, QMenu, QMessageBox,
@@ -2078,7 +2078,7 @@ class MainWindow(QMainWindow):
         self.inputs_tree.clear()
         font_editable = None
 
-        def add(name, value, category=None):
+        def add(name, value, category=None, why=None):
             item = QTreeWidgetItem(self.inputs_tree, [name, str(value)])
             if category is not None:
                 item.setData(0, CATEGORY_ROLE, category)
@@ -2086,6 +2086,13 @@ class MainWindow(QMainWindow):
                 f.setUnderline(True)
                 item.setFont(0, f)
                 item.setToolTip(0, "Click to edit")
+            elif why:
+                # A row that cannot be opened is greyed, and says why.
+                grey = self.inputs_tree.palette().color(QPalette.Disabled,
+                                                        QPalette.Text)
+                for col in (0, 1):
+                    item.setForeground(col, grey)
+                    item.setToolTip(col, why)
             return item
 
         sbc = d.get("seepage_bc") or {}
@@ -2100,7 +2107,10 @@ class MainWindow(QMainWindow):
         profile_based = bool(profile_lines) or not polygons
         empty_geometry = not profile_lines and not polygons
         add("Profile lines", len(profile_lines),
-            category="profile" if profile_based else None)
+            category="profile" if profile_based else None,
+            why=None if profile_based else (
+                "This model's material zones are polygons. A model's material zones "
+                "come from profile lines or from polygons, not both."))
         # Polygons are derived from profile lines for profile-based files (edit them
         # via the profile editor); polygon-based files — and an empty project —
         # edit polygons directly.
@@ -2110,18 +2120,12 @@ class MainWindow(QMainWindow):
         # them. One row per sheet either way.
         _overlays = sum(len(d.get(k) or []) for k in ("ssr_zones", "refine_zones",
                                                      "joint_zones"))
+        # Otherwise the row counts every polygon on the sheet, material zones and
+        # overlays together (no separate SSR zones row: one row per sheet).
         if profile_based and not empty_geometry:
             add("Polygons (overlay)", _overlays, category="polygons")
         else:
-            add("Polygons", len(polygons), category="polygons")
-        # SSR zones are polygon-sheet rows with sentinel Mat IDs, edited in the same
-        # dialog as the material zones (appended after them). Listed separately on a
-        # polygon-based file because they are analysis overlays, not geometry — the
-        # Polygons count must keep meaning "material zones". Shown only when the
-        # file has some.
-        _ssr_zones = d.get("ssr_zones") or []
-        if _ssr_zones and not profile_based:
-            add("SSR zones", len(_ssr_zones), category="polygons")
+            add("Polygons", len(polygons) + _overlays, category="polygons")
         add("Circles", len(d.get("circles") or []), category="circles")
         add("Non-circular pts", len(d.get("non_circ") or []), category="non_circ")
         add("Piezometric lines", len(d.get("piezo_line") or []), category="piezo")

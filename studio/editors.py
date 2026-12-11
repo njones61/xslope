@@ -8732,6 +8732,23 @@ class MatGeometryDialog(QDialog):
         """Every item's pending vertices, the selected one's live from the table."""
         return [ln["coords"] for ln in self._pending_lines()]
 
+    def vertex_edit_snap_lines(self):
+        """The max-depth base as the preview draws it (plot_max_depth: across the
+        pending lines' x range, at the depth in the field), so a point snaps to it
+        as it does to another profile line. None without a Max depth field or a
+        number in it."""
+        if self._max_depth_edit is None:
+            return []
+        try:
+            md = float(self.result_max_depth())
+        except (TypeError, ValueError):
+            return []
+        if not math.isfinite(md):
+            return []
+        xs = [c[0] for ln in self._pending_lines()
+              for c in _finite_coords(ln.get("coords"))]
+        return [[(min(xs), md), (max(xs), md)]] if xs else []
+
     def vertex_edit_current(self):
         """The selected item, or -1 when there is none to edit."""
         if self.table is None or not (0 <= self._cur < len(self._lines)):

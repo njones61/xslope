@@ -1695,15 +1695,36 @@ class VertexEditController(QObject):
             for i, r in members)
 
     # --- snapping -------------------------------------------------------------
+    def _host_snap_lines(self):
+        """Lines the host draws from its own pending fields, which a point snaps to
+        as it does to an edited item (the profile editor's max-depth base):
+        ``host.vertex_edit_snap_lines()``, when the host has one, as open polylines
+        of (x, y)."""
+        fn = getattr(self.host, "vertex_edit_snap_lines", None)
+        if fn is None:
+            return []
+        try:
+            lines = fn() or []
+        except Exception:
+            return []
+        out = []
+        for ln in lines:
+            pts = [p for p in (_finite_xy(c[0], c[1]) for c in ln or ()) if p is not None]
+            if pts:
+                out.append(pts)
+        return out
+
     def _snap_point_targets(self, items, moving):
         pts = [c for i, coords in enumerate(items) for r, c in enumerate(coords)
                if (i, r) not in moving]
         pts.extend(self.model_points)
+        pts.extend(p for ln in self._host_snap_lines() for p in ln)
         return pts
 
     def _segment_array(self, items, moving):
         """Every segment a point may snap onto: each edited item's (those meeting a
-        moving vertex left out, since they move with it) and the other inputs'."""
+        moving vertex left out, since they move with it), the host's own pending
+        lines' and the other inputs'."""
         rows = []
         for i, coords in enumerate(items):
             for k, a, b in _segments(coords, self.closed):
@@ -1711,6 +1732,8 @@ class VertexEditController(QObject):
                 if (i, k) in moving or (i, (k + 1) % n) in moving:
                     continue
                 rows.append((a[0], a[1], b[0], b[1]))
+        for ln in self._host_snap_lines():
+            rows.extend((a[0], a[1], b[0], b[1]) for a, b in zip(ln, ln[1:]))
         arr = np.array(rows, dtype=float).reshape(-1, 4)
         if len(self.model_segs):
             arr = np.vstack([arr, self.model_segs])

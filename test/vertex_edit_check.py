@@ -198,6 +198,48 @@ def _app():
     return QApplication.instance() or QApplication([])
 
 
+def check_profile_max_depth(tmp):
+    """The profile editor's max-depth base is a snap target like another profile
+    line: a point dragged near it lands on it, one near its end lands on the end,
+    and with the Max depth field blank there is nothing there to snap to."""
+    from studio.editors import ProfileEditor
+    sd = _load(PROFILE_FILE, tmp)            # max depth -10; lines span x -20..50
+    dlg = _open(ProfileEditor().build(sd, None))
+    try:
+        check("J2: the file's max depth is -10 and the lines span x -20 to 50",
+              dlg.vertex_edit_snap_lines() == [[(-20.0, -10.0), (50.0, -10.0)]],
+              repr(dlg.vertex_edit_snap_lines()))
+        dlg.table.select_row(1)
+        _drag(dlg, _vp(dlg, 30.0, 10.0), _vp(dlg, 25.3, -9.7))
+        moved = _rows(dlg)[1]
+        check("J2: a vertex dragged near the max-depth line lands on it",
+              moved[1] == -10.0 and abs(moved[0] - 25.3) < 1.0, repr(moved))
+        dlg._history.undo()
+        _rerender(dlg)
+        dlg.list.setCurrentRow(3)
+        _rerender(dlg)
+        dlg.table.select_row(1)
+        _drag(dlg, _vp(dlg, 50.0, -6.0), _vp(dlg, 50.0, -9.8, dx=-2))
+        check("J2: the end vertex dragged near the max-depth line's end lands on it",
+              _rows(dlg)[1] == (50.0, -10.0), str(_rows(dlg)))
+        dlg._history.undo()
+        _rerender(dlg)
+        dlg.list.setCurrentRow(0)
+        _rerender(dlg)
+        dlg._max_depth_edit.setText("")
+        _rerender(dlg)
+        check("J2: with the Max depth field blank there is no max-depth line",
+              dlg.vertex_edit_snap_lines() == [], repr(dlg.vertex_edit_snap_lines()))
+        dlg.table.select_row(1)
+        _drag(dlg, _vp(dlg, 30.0, 10.0), _vp(dlg, 25.3, -9.7))
+        moved = _rows(dlg)[1]
+        check("J2: ... and a vertex dragged there stays where it is put",
+              moved[1] != -10.0, repr(moved))
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+
 def _settle(n=25):
     app = _app()
     for _ in range(n):
@@ -2911,7 +2953,8 @@ def run():
         try:
             for fn in (check_select_move_snap, check_insert_shared_delete_nudge,
                        check_undo_and_crossing, check_trace_new_polygon,
-                       check_profile, check_piezo, check_noncirc,
+                       check_profile, check_profile_max_depth,
+                       check_piezo, check_noncirc,
                        check_cancel_and_pan, check_other_preview_keeps_zoom,
                        check_toolbar_row, check_overlays, check_zoom_icons,
                        check_angle_lock, check_empty_start, check_take_back,

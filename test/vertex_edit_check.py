@@ -14,8 +14,8 @@ Cancel, on the model itself. What is guarded:
   B. MOVE. A dragged vertex lands where it was dropped (rounded to the step one
      screen pixel allows), the drag does not pan, Esc puts it back; a redraw after
      the edit keeps the user's zoom and pan, and Fit re-frames.
-  C. SNAP. Points: exactly onto another input's vertex (digits no cell shows), a
-     square marker. Lines: exactly onto another input's segment, and onto the
+  C. SNAP. Points: exactly onto another item's vertex (digits no cell shows), a
+     square marker. Lines: exactly onto another item's segment, and onto the
      crossing of two segments, a diamond. Grid: onto the grid node, a cross, and
      points take priority over it. Option/Alt and unticked snaps place freely.
      Grid dots are drawn under the plot when Grid is on, thinned when the step is
@@ -79,7 +79,7 @@ Cancel, on the model itself. What is guarded:
   T. SHIFT LOCKS THE ANGLE while drawing: a 40° pointer direction from the last
      point gives exactly 45°, an 8° one exactly 0°, as far along as the pointer's
      projection, and the rubber band and the coordinate box show the locked point
-     first; a locked direction crossing another input's line near the pointer
+     first; a locked direction crossing another line shown near the pointer
      snaps to the crossing; Cmd-click extension with Shift does the same; a vertex
      dragged with Shift is not locked (Shift there detaches). (8° is past the 7.5°
      half-way mark and rounds to 15°, so 5° is the case checked for 0°.)
@@ -91,6 +91,11 @@ Cancel, on the model itself. What is guarded:
      Points off, none; with Shift's lock, where the locked direction crosses the
      guide; a dragged vertex lines up; the + on the selected line's edge goes
      where the guide crosses it, and the click inserts exactly there.
+  AE. ONLY WHAT IS SHOWN. The profile-line and non-circular editors do not snap
+     to the piezometric line or line up with its ends (they do not draw it); the
+     non-circular and piezometric-line editors snap to the profile lines and the
+     max-depth line (they draw them); zoomed in, a vertex out of view is not
+     lined up with.
   U. EMPTY STARTS. Drawing a new polygon or profile line, an empty piezometric
      line on either tab, or an empty non-circular surface places nothing until
      the first click (zero rows, no rubber band), then exactly one point where the
@@ -183,10 +188,14 @@ POLY_FILE = os.path.join(_REPO, "docs", "seep", "files", "xslope_levee_poly.xlsx
 PROFILE_FILE = os.path.join(_REPO, "docs", "fem", "files", "xslope_noncircular_fem.xlsx")
 #: A non-circular surface with Free and Horiz points.
 NONCIRC_FILE = os.path.join(_REPO, "docs", "lem", "files", "xslope_noncircular.xlsx")
-#: A piezometric-line vertex added to the levee copy, with more digits than a table
-#: cell shows, so a snap that went through the cell's text would be caught.
-PIEZO_PT = (24.123456789, 12.3456789)
-PIEZO_LINE = [(0.0, 12.0), PIEZO_PT, (58.0, 11.0)]
+#: A vertex of a mesh-refinement zone added to the levee copy, with more digits
+#: than a table cell shows, so a snap that went through the cell's text would be
+#: caught. The zone is one of the Polygons editor's own items, so it is drawn there
+#: (an editor snaps only to what its preview shows): its upper edges run from
+#: (0, 12) through REF_PT to (58, 11), and it closes along the levee's y = 10 line.
+REF_PT = (24.123456789, 12.3456789)
+REF_PATH = [(0.0, 12.0), REF_PT, (58.0, 11.0)]
+REF_RING = REF_PATH + [(58.0, 10.0), (0.0, 10.0)]
 
 FAILURES = []
 
@@ -390,7 +399,7 @@ POLY_SIZE = (1060, 700)
 def _poly_dialog(tmp):
     from studio.editors import PolygonEditor
     sd = _load(POLY_FILE, tmp)
-    sd["piezo_line"] = list(PIEZO_LINE)
+    sd["refine_zones"] = [{"polygon": list(REF_RING), "size": 1.0}]
     dlg = _open(PolygonEditor().build(sd, None))
     if dlg.width() < POLY_SIZE[0] or dlg.height() < POLY_SIZE[1]:
         dlg.resize(max(dlg.width(), POLY_SIZE[0]), max(dlg.height(), POLY_SIZE[1]))
@@ -500,7 +509,7 @@ def check_select_move_snap(tmp):
 
         # C. Snap onto a piezometric-line vertex, exactly.
         before = _rows(dlg)
-        tgt = _vp(dlg, *PIEZO_PT, dx=3, dy=-2)
+        tgt = _vp(dlg, *REF_PT, dx=3, dy=-2)
         a = _vp(dlg, *before[1])
         _mouse(dlg, "move", a)
         _mouse(dlg, "press", a)
@@ -508,16 +517,16 @@ def check_select_move_snap(tmp):
         marks = ve.overlay.marks()
         _mouse(dlg, "release", tgt)
         check("C: a square (point) marker marks the snap target during the drag",
-              marks["snap"] == ("point", PIEZO_PT) and marks["dot"] == PIEZO_PT,
+              marks["snap"] == ("point", REF_PT) and marks["dot"] == REF_PT,
               str(marks["snap"]))
-        check("C: the dropped vertex takes the other input's vertex exactly",
-              _rows(dlg)[1] == PIEZO_PT
+        check("C: the dropped vertex takes the other item's vertex exactly",
+              _rows(dlg)[1] == REF_PT
               and dlg.table.table.item(1, 0).text() == "24.1235"
-              and dlg.result_lines()[0]["coords"][1] == PIEZO_PT)
+              and dlg.result_lines()[0]["coords"][1] == REF_PT)
         _rerender(dlg)
 
-        # C. Lines: onto the middle of the piezometric line's second segment.
-        a_, b_ = PIEZO_PT, PIEZO_LINE[2]
+        # C. Lines: onto the middle of the refinement zone's second segment.
+        a_, b_ = REF_PT, REF_PATH[2]
         mid_seg = ((a_[0] + b_[0]) / 2, (a_[1] + b_[1]) / 2)
         before = _rows(dlg)
         tgt = _vp(dlg, *mid_seg, dx=1, dy=-3)
@@ -528,18 +537,25 @@ def check_select_move_snap(tmp):
         kind = (ve.overlay.marks()["snap"] or (None,))[0]
         _mouse(dlg, "release", tgt)
         got = _rows(dlg)[3]
-        check("C: a vertex dropped near another input's line lands exactly on it "
+        check("C: a vertex dropped near another item's line lands exactly on it "
               "(diamond marker)",
               kind == "line" and _seg_dist(got, a_, b_) < 1e-9
               and _near(got, mid_seg, 3 * _pixel(dlg, tgt)),
               f"{got}, {_seg_dist(got, a_, b_):.2e} off the line, marker {kind}")
+        # Undone: row 3 is a corner of the embankment's downstream face, the line
+        # the next leg crosses the zone's edge with.
+        dlg._history.undo()
         _rerender(dlg)
 
-        # C. Lines: onto where the piezometric line crosses the exit face.
+        # C. Lines: onto where the refinement zone's edge crosses the embankment's
+        # downstream face.
         exit_a, exit_b = (30.8, 14.5), (38.0, 10.0)
         cross = _cross(a_, b_, exit_a, exit_b)
         before = _rows(dlg)
-        _drag(dlg, _vp(dlg, *before[1]), _vp(dlg, *cross, dx=2, dy=2))
+        # Row 1 sits on the zone's vertex since the first snap leg, so the two now
+        # share it: Shift moves this polygon's copy alone, leaving the zone's edge.
+        _drag(dlg, _vp(dlg, *before[1]), _vp(dlg, *cross, dx=2, dy=2),
+              mods=Qt.ShiftModifier)
         got = _rows(dlg)[1]
         check("C: a vertex dropped near two crossing lines lands on the crossing",
               _near(got, cross, 1e-9), f"{got} vs {cross}")
@@ -548,20 +564,20 @@ def check_select_move_snap(tmp):
         # C. Option/Alt places freely; unticked Points and Lines place freely.
         before = _rows(dlg)
         tgt = _vp(dlg, 12.0, 20.0)
-        _drag(dlg, _vp(dlg, *before[2]), _vp(dlg, *PIEZO_PT, dx=3, dy=3),
+        _drag(dlg, _vp(dlg, *before[2]), _vp(dlg, *REF_PT, dx=3, dy=3),
               mods=Qt.AltModifier)
         free = _rows(dlg)[2]
         px = _pixel(dlg, tgt)
         check("C: holding Option/Alt drops the vertex where the pointer is, unsnapped",
-              free != PIEZO_PT and _near(free, PIEZO_PT, (TOL_PX + 2) * px)
+              free != REF_PT and _near(free, REF_PT, (TOL_PX + 2) * px)
               and _on_step(free[0], round_step(px)), repr(free))
         _rerender(dlg)
         ve.bar.snap_points.setChecked(False)
         ve.bar.snap_lines.setChecked(False)
         before = _rows(dlg)
-        _drag(dlg, _vp(dlg, *before[3]), _vp(dlg, *PIEZO_PT, dx=-3, dy=2))
+        _drag(dlg, _vp(dlg, *before[3]), _vp(dlg, *REF_PT, dx=-3, dy=2))
         check("C: with Points and Lines unticked the vertex is not snapped",
-              _rows(dlg)[3] not in (PIEZO_PT, before[3]))
+              _rows(dlg)[3] not in (REF_PT, before[3]))
         ve.bar.snap_points.setChecked(True)
         ve.bar.snap_lines.setChecked(True)
         _rerender(dlg)
@@ -584,9 +600,9 @@ def check_select_move_snap(tmp):
               and _near(got, (10.37, 20.62), g), f"{got} on a {g:g} grid, {kind}")
         _rerender(dlg)
         before = _rows(dlg)
-        _drag(dlg, _vp(dlg, *before[2]), _vp(dlg, *PIEZO_PT, dx=3, dy=-2))
+        _drag(dlg, _vp(dlg, *before[2]), _vp(dlg, *REF_PT, dx=3, dy=-2))
         check("C: a vertex beats the grid (point snap first)",
-              _rows(dlg)[2] == PIEZO_PT, repr(_rows(dlg)[2]))
+              _rows(dlg)[2] == REF_PT, repr(_rows(dlg)[2]))
         _rerender(dlg)
 
         # C. Grid dots: under the plot, present only with Grid on, thinned.
@@ -1167,7 +1183,7 @@ def check_cancel_and_pan(tmp):
     before = _geometry_snapshot(sd)
     try:
         rows = _rows(dlg)
-        _drag(dlg, _vp(dlg, 20.0, 10.0), _vp(dlg, *PIEZO_PT, dx=2))     # shared
+        _drag(dlg, _vp(dlg, 20.0, 10.0), _vp(dlg, *REF_PT, dx=2))     # shared
         _rerender(dlg)
         _click(dlg, _vp(dlg, 10.0, 20.0), Qt.ControlModifier)
         _key(dlg, Qt.Key_Delete)
@@ -1178,8 +1194,8 @@ def check_cancel_and_pan(tmp):
             _click(dlg, _vp(dlg, *q))
         edited = dlg.result_lines()
         check("M: the dialog really holds edits before Cancel",
-              len(edited) == len(sd["polygons"]) + 1
-              and edited[1]["coords"][1] == PIEZO_PT)
+              len(edited) == len(sd["polygons"]) + len(sd["refine_zones"]) + 1
+              and edited[1]["coords"][1] == REF_PT)
         dlg.reject()
         check("M: Cancel leaves the model's geometry exactly as it was",
               _geometry_snapshot(sd) == before)
@@ -1378,7 +1394,7 @@ def check_coordinate_box(tmp):
               str(box.geometry()))
         c.fit()
         _settle(10)
-        _mouse(dlg, "move", _vp(dlg, *PIEZO_PT, dx=3, dy=-2))
+        _mouse(dlg, "move", _vp(dlg, *REF_PT, dx=3, dy=-2))
         check("R: the box shows the snapped point (exact) with the snap's marker",
               c.coords_plain() == "x 24.1235   y 12.3457" and box._kind == "point",
               f"{c.coords_plain()!r} {box._kind}")
@@ -1472,12 +1488,12 @@ def check_overlays(tmp):
               ve.selection.point == rows[1] and ve.selection.affine.A is not None
               and ve.selection.isVisible())
 
-        # A snapped "+": near the piezometric line's vertex, which sits a pixel off
+        # A snapped "+": near the refinement zone's vertex, which sits a pixel off
         # the toe edge (20, 10)-(26.4, 14), the + takes its point and its square.
-        _mouse(dlg, "move", _vp(dlg, *PIEZO_PT, dx=-2, dy=2))
+        _mouse(dlg, "move", _vp(dlg, *REF_PT, dx=-2, dy=2))
         m = ve.overlay.marks()
         check("Q: a + that snaps shows the snap (square round a point snap)",
-              m["plus"] == (PIEZO_PT, "point"), str(m["plus"]))
+              m["plus"] == (REF_PT, "point"), str(m["plus"]))
 
         # Click on an unselected polygon's edge: selects it, inserts nothing.
         items = _items(dlg)
@@ -1599,15 +1615,15 @@ def check_angle_lock(tmp):
                   all(round_to(v, step) == v for v in new), f"{new}")
         _key(dlg, Qt.Key_Escape)
 
-        # Locked straight down onto the piezometric line: the crossing, exactly.
+        # Locked straight down onto the refinement zone's edge: the crossing.
         add.click()
         _settle()
         _click(dlg, _vp(dlg, 4.0, 18.0))
         prev = _rows(dlg)[0]
         _click(dlg, _vp(dlg, prev[0] + 0.3, 12.2), shift)
         new = _rows(dlg)[-1]
-        want = _cross(prev, (prev[0], prev[1] - 1.0), PIEZO_LINE[0], PIEZO_PT)
-        check("T: Shift with another input's line crossing the locked direction near "
+        want = _cross(prev, (prev[0], prev[1] - 1.0), REF_PATH[0], REF_PT)
+        check("T: Shift with another item's line crossing the locked direction near "
               "the pointer snaps to the crossing (exact)",
               new[0] == prev[0] and abs(new[1] - want[1]) < 1e-9, f"{new} vs {want}")
         _key(dlg, Qt.Key_Escape)
@@ -1645,12 +1661,12 @@ def check_angle_lock(tmp):
               "(40° -> 45°, the projection's length)", angle and length,
               f"{prev} -> {new}")
         dlg._history.undo()
-        dlg.table.select_row(2)
-        _click(dlg, _vp(dlg, prev[0] + 0.2, -1.8), Qt.ControlModifier | shift)
-        new = _rows(dlg)[-1]
-        check("T: ... and snaps to where the locked direction crosses another input's "
-              "line (the piezometric line, straight below the end)",
-              new == (50.0, -2.0), str(new))
+        dlg.table.select_row(1)                       # (30, 10): a point after it
+        _click(dlg, _vp(dlg, 30.2, -0.2), Qt.ControlModifier | shift)
+        new = _rows(dlg)[2]
+        check("T: ... and snaps to where the locked direction crosses another line "
+              "shown (profile line 2, y = 0, straight below (30, 10))",
+              new == (30.0, 0.0), str(_rows(dlg)))
     finally:
         dlg.reject()
         dlg.deleteLater()
@@ -1840,6 +1856,105 @@ def check_align(tmp):
         check("AD: ... and the click inserts exactly (30, 0)",
               _rows(dlg) == [before[0], (30.0, 0.0), before[1]], str(_rows(dlg)))
         dlg._history.undo()
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+
+# --------------------------------------------------------------------------- #
+# AE. Only what the preview shows is snapped to
+# --------------------------------------------------------------------------- #
+def check_visible_only(tmp):
+    """An editor snaps and lines up only to what its preview shows. The profile
+    model's piezometric line (y = -2, from x = -20 to 50) is drawn in the
+    piezometric-line editor only: the profile-line and non-circular editors pass
+    it over. The section (profile lines and the max-depth line) is drawn in the
+    non-circular and piezometric-line editors and is snapped to there. A vertex
+    scrolled out of view is not lined up with."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QPushButton
+    from studio.editors import CATEGORY_EDITORS, ProfileEditor
+    sd = _load(PROFILE_FILE, tmp)
+    check("AE: the model has a piezometric line at y = -2 from x = -20 to 50",
+          [tuple(p) for p in sd.get("piezo_line") or []] == [(-20.0, -2.0), (50.0, -2.0)],
+          repr(sd.get("piezo_line")))
+
+    def snap_at(dlg, x, y, dx=0, dy=0, mods=None):
+        _mouse(dlg, "move", _vp(dlg, x, y, dx=dx, dy=dy), mods)
+        m = dlg._vertex_edit.overlay.marks()
+        return m["snap"], m["guides"], m["plus"]
+
+    # Profile lines: the piezometric line is not drawn, so it is no target. A new
+    # line being drawn: its first point has no x range to keep to.
+    dlg = _open(ProfileEditor().build(sd, None))
+    try:
+        next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add line").click()
+        _settle()
+        snap, guides, _p = snap_at(dlg, 45.0, -2.0, dy=-2)
+        check("AE: Profile lines: near the piezometric line (not drawn there) a point "
+              "is not snapped onto it",
+              snap is not None and snap[1][1] != -2.0
+              and all(g[0][1] != -2.0 for g in guides), f"{snap} {guides}")
+        snap, guides, _p = snap_at(dlg, 50.0, -2.0, dx=3, dy=-3)
+        check("AE: ... nor lined up with its end (50, -2): only with the profile "
+              "lines' ends at x = 50",
+              snap is not None and snap[1][1] != -2.0
+              and all(g[0][1] != -2.0 for g in guides), f"{snap} {guides}")
+
+        # Zoomed in so that (30, 10) is above the view: no guide from it.
+        c = dlg._preview.canvas
+        snap, guides, _p = snap_at(dlg, 30.0, 3.0, dx=3)
+        check("AE: at Fit, a point 3 px right of x = 30 lines up with (30, 10)",
+              guides == [((30.0, 10.0), snap[1])], f"{snap} {guides}")
+        vp = c.view.viewport().rect()
+        for _ in range(16):                 # in until (30, 10) is off the top
+            c.zoom_in()
+            _settle(5)
+            c.view.centerOn(c.view.mapToScene(_vp(dlg, 30.0, 2.0)))
+            _settle(5)
+            if not vp.contains(_vp(dlg, 30.0, 10.0)):
+                break
+        _rerender(dlg)
+        off = _vp(dlg, 30.0, 10.0)
+        snap, guides, _p = snap_at(dlg, 30.0, 3.0, dx=3)
+        check("AE: zoomed in with (30, 10) out of view, the same point is not lined "
+              "up with it",
+              not vp.contains(off) and not guides and snap[1][0] != 30.0,
+              f"(30, 10) at {off.x()},{off.y()} in {vp.width()}x{vp.height()}; "
+              f"{snap} {guides}")
+        c.fit()
+        _settle()
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+    # Non-circular surface: the section is drawn, the piezometric line is not.
+    dlg = _open(CATEGORY_EDITORS["non_circ"].build(dict(sd, non_circ=[]), None))
+    try:
+        check("AE: Non-circular surface: an empty surface starts drawing",
+              dlg._vertex_edit.drawing)
+        snap, guides, _p = snap_at(dlg, 10.0, -2.0, dy=-2)
+        check("AE: ... near the piezometric line (not drawn there) it is not snapped "
+              "onto", snap[1][1] != -2.0 and all(g[0][1] != -2.0 for g in guides),
+              f"{snap} {guides}")
+        snap, guides, _p = snap_at(dlg, 10.0, -4.0, dy=-2)
+        check("AE: ... near a profile line (drawn) it lands on it",
+              snap[0] == "line" and snap[1][1] == -4.0, repr(snap))
+        snap, guides, _p = snap_at(dlg, 10.0, -10.0, dy=-2)
+        check("AE: ... and near the max-depth line (drawn) it lands on that",
+              snap[0] == "line" and snap[1][1] == -10.0, repr(snap))
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+    # Piezometric lines: its own lines and the section, max-depth line included.
+    dlg = _open(CATEGORY_EDITORS["piezo"].build(sd, None))
+    try:
+        _drag(dlg, _vp(dlg, 50.0, -2.0), _vp(dlg, 45.0, -10.0, dy=-2))
+        got = _piezo_rows(dlg, 0)[-1]
+        check("AE: Piezometric lines: a vertex dropped near the max-depth line "
+              "(drawn there) lands on it", got[1] == -10.0 and abs(got[0] - 45.0) < 1.0,
+              repr(got))
     finally:
         dlg.reject()
         dlg.deleteLater()
@@ -3154,7 +3269,8 @@ def run():
                        check_piezo, check_noncirc,
                        check_cancel_and_pan, check_other_preview_keeps_zoom,
                        check_toolbar_row, check_overlays, check_zoom_icons,
-                       check_angle_lock, check_align, check_empty_start,
+                       check_angle_lock, check_align, check_visible_only,
+                       check_empty_start,
                        check_take_back,
                        check_click_distance, check_hand,
                        check_blank_rows_all_tables, check_cursor_states,

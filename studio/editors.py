@@ -6937,7 +6937,7 @@ class NonCircEditor(CategoryEditor):
             # between.
             vertex_edit={"keys": ("X", "Y"), "order": "monotone",
                          "new_values": {"Movement": None}, "item_label": "surface",
-                         "model": _snap_model(slope_data, skip=("non_circ",))})
+                         "model": _section_snap_model(slope_data)})
 
     def apply(self, slope_data, dlg):
         # A row left blank is no point (see _new_ncpt), so it is not saved.
@@ -7006,8 +7006,7 @@ class PiezoEditor(CategoryEditor):
             # neighbors' x.
             vertex_edit={"keys": ("x", "y"), "order": "monotone",
                          "item_label": "line",
-                         "model": _snap_model(slope_data,
-                                              skip=("piezo_line", "piezo_line2"))})
+                         "model": _section_snap_model(slope_data)})
 
     def apply(self, slope_data, dlg):
         slope_data["piezo_line"] = _finite_coords(
@@ -8155,11 +8154,15 @@ def _resync_geometry(slope_data):
 _EXTEND_CLICK = "Cmd-click" if sys.platform == "darwin" else "Ctrl-click"
 
 
-def _snap_model(slope_data, skip=()):
-    """The other inputs' vertices and segments a point placed in an editor's
-    preview snaps to: (points, segments), see studio.vertex_edit.model_geometry."""
-    from .vertex_edit import model_segments, model_vertices
-    return (model_vertices(slope_data, skip=skip), model_segments(slope_data, skip=skip))
+def _section_snap_model(slope_data):
+    """The cross-section an editor's preview draws under its own items (the
+    profile lines and max-depth line, or the material zones), as the (points,
+    segments) its vertex tools snap to: see studio.vertex_edit.section_geometry.
+    An input the preview leaves out (a piezometric line in the non-circular
+    editor, a load, a seepage boundary) is no target: a snap to something not
+    drawn moves the point for no reason the picture shows."""
+    from .vertex_edit import section_geometry, snap_model
+    return snap_model(section_geometry(slope_data))
 
 
 class MatGeometryDialog(QDialog):
@@ -8196,8 +8199,9 @@ class MatGeometryDialog(QDialog):
         # closed: the items are closed rings (polygons), so the last-to-first edge is
         #   an edge the vertex editor can insert a point on, and OK refuses a ring
         #   that crosses itself.
-        # snap_model: (points, segments) of the model's OTHER inputs, which a point
-        #   placed or dragged in the preview snaps to (vertex_edit.model_geometry).
+        # snap_model: (points, segments) of what the preview draws besides the
+        #   items, which a point placed or dragged there snaps to; None for nothing
+        #   else (vertex_edit.section_geometry).
         super().__init__(parent)
         self.setWindowTitle(title)
         self._item_label = item_label
@@ -8983,9 +8987,10 @@ class ProfileEditor(CategoryEditor):
             pick_resolve=lambda x, y, tol, lines: _pick_matgeom_lines(
                 lines, x, y, tol, closed=False),
             field_help=PROFILE_HELP,
-            # The zones and ground surface are built from the profile lines, so
-            # their vertices are the lines' own, pending in the dialog.
-            snap_model=_snap_model(slope_data, skip=("profile_lines", "polygons")))
+            # The preview draws the pending lines and the max-depth line only, so
+            # those are all a point snaps to (the max-depth line through
+            # vertex_edit_snap_lines): no other input is drawn here.
+            snap_model=None)
 
     def apply(self, slope_data, dlg):
         slope_data["profile_lines"] = dlg.result_lines()
@@ -9078,10 +9083,10 @@ class PolygonEditor(CategoryEditor):
             pick_resolve=lambda x, y, tol, lines: _pick_matgeom_lines(
                 lines, x, y, tol, closed=True),
             field_help=POLYGON_HELP, poly_types=True, closed=True,
-            # Every polygon-sheet row is in this dialog's list, pending; the rest of
-            # the model's inputs are snapped to as they stand.
-            snap_model=_snap_model(slope_data, skip=(
-                "polygons", "ssr_zones", "refine_zones", "joint_zones")))
+            # Every polygon-sheet row is in this dialog's list, pending, and the
+            # preview draws those and the domain base (their own lower edges) only:
+            # no other input is a snap target here.
+            snap_model=None)
 
     def apply(self, slope_data, dlg):
         from shapely.geometry import Polygon

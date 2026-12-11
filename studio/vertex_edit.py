@@ -1,6 +1,6 @@
 """Interactive vertex editing on a geometry editor's preview: select, drag, insert,
 nudge and delete the vertices of the item an editor has selected, with snapping to
-the other inputs, and an undo history for everything the dialog edits.
+what its preview shows, and an undo history for everything the dialog edits.
 
 Four editors carry it: Polygons and Profile lines (``MatGeometryDialog``), the
 piezometric lines (``TabbedTableEditorDialog``, the active tab's line) and the
@@ -52,13 +52,16 @@ One tool, no modes:
   vertex from the selected item only: another item with a vertex at the same point
   keeps it. The arrow keys move the selected vertex by the grid step (Shift: ten).
 
-Snapping, in priority order: **Points** (a vertex of any input within
-:data:`TOL_PX` screen pixels: a square marks it), **Lines** (the nearest point on
-any input's segment, or where two segments cross: a diamond) and **Grid** (the
-nearest node of the chosen step: a cross). Points also lines a point up with a
-vertex: when the pointer's x is within :data:`TOL_PX` of a vertex's x, the point
-takes that x exactly and keeps the pointer's y (the same for y), with a dashed green
-guide from the vertex to the point. Lined up both ways, the point is where the two
+Snapping, in priority order: **Points** (a vertex within :data:`TOL_PX` screen
+pixels: a square marks it), **Lines** (the nearest point on a line, or where two
+lines cross: a diamond) and **Grid** (the nearest node of the chosen step: a
+cross). Only what the preview draws is snapped to — the dialog's own items, the
+host's extra lines (:meth:`VertexEditController._host_snap_lines`) and the
+``model`` it is given — never an input the picture leaves out. Points also lines a point up with a
+vertex on screen: when the pointer's x is within :data:`TOL_PX` of a vertex's x,
+the point takes that x exactly and keeps the pointer's y (the same for y), with a
+dashed green guide from the vertex to the point (a vertex scrolled out of view is
+not lined up with). Lined up both ways, the point is where the two
 guides cross; near a line, where the guide crosses it (a diamond); on an edge of the
 selected item, where the guide crosses the edge; with Shift's lock, where the locked
 direction crosses the guide; with Grid on, the coordinate left free is on the grid.
@@ -268,10 +271,46 @@ def model_vertices(slope_data, skip=()):
     return [p for coords, _closed in model_geometry(slope_data, skip) for p in coords]
 
 
-def model_segments(slope_data, skip=()):
-    """Every segment of :func:`model_geometry`, as ((x1, y1), (x2, y2)) pairs."""
-    return [(a, b) for coords, closed in model_geometry(slope_data, skip)
-            for _k, a, b in _segments(coords, closed)]
+def section_geometry(slope_data):
+    """The cross-section as :func:`xslope.plot.plot_base_geometry` draws it under an
+    editor's own items, as ``(coords, closed)`` polylines: the profile lines and the
+    max-depth line across their x range, or, for a polygon model, the material
+    zones. An editor snaps only to what its preview shows, so this — not every
+    input in the model (:func:`model_geometry`) — is what the non-circular surface
+    and piezometric-line editors snap to besides their own lines."""
+    sd = slope_data or {}
+    out = []
+    lines = sd.get("profile_lines") or []
+    if lines:
+        xs = []
+        for ln in lines:
+            c = _coords(ln.get("coords")) if isinstance(ln, dict) else []
+            if c:
+                out.append((c, False))
+                xs.extend(p[0] for p in c)
+        md = _finite_xy(0.0, sd.get("max_depth"))
+        if md is not None and xs:
+            out.append(([(min(xs), md[1]), (max(xs), md[1])], False))
+    else:
+        for p in sd.get("polygons") or []:
+            poly = p.get("polygon") if isinstance(p, dict) else p
+            if poly is not None and hasattr(poly, "exterior"):
+                c = _coords(list(poly.exterior.coords)[:-1])
+            elif isinstance(p, dict):
+                c = _coords(p.get("coords"))
+            else:
+                c = []
+            if len(c) >= 2:
+                out.append((c, len(c) >= 3))
+    return out
+
+
+def snap_model(polylines):
+    """``(points, segments)`` of ``(coords, closed)`` polylines: what a vertex
+    editor's ``model`` takes."""
+    return ([p for coords, _closed in polylines for p in coords],
+            [(a, b) for coords, closed in polylines
+             for _k, a, b in _segments(coords, closed)])
 
 
 def _nearest(points, x, y, tol, skip=None):
@@ -1151,14 +1190,14 @@ class VertexEditBar(QWidget):
         gl.addSpacing(6)
         self.snap_points = QCheckBox("Points")
         self.snap_points.setToolTip(
-            f"Snap to points: a point within {TOL_PX} screen pixels of a vertex of "
-            f"any input takes its exact coordinates (square marker). A point whose "
+            f"Snap to points: a point within {TOL_PX} screen pixels of a vertex "
+            f"shown takes its exact coordinates (square marker). A point whose "
             f"x or y is within {TOL_PX} pixels of a vertex's lines up with it: it "
             f"takes that x or y exactly, shown by a dashed green line from the "
             f"vertex. Hold {_FREE_KEY} to place freely.")
         self.snap_lines = QCheckBox("Lines")
         self.snap_lines.setToolTip(
-            f"Snap to lines: a point within {TOL_PX} screen pixels of an input's line "
+            f"Snap to lines: a point within {TOL_PX} screen pixels of a line shown "
             f"lands exactly on it, or where two lines cross (diamond marker). Points "
             f"come first.")
         self.snap_grid = QCheckBox("Grid")
@@ -1416,8 +1455,9 @@ class VertexEditController(QObject):
     ``closed`` makes the last-to-first edge an edge (polygons). ``order`` is the
     items' ordering rule: None, "ascending" (profile lines) or "monotone"
     (piezometric lines, the non-circular surface) — a moved or inserted point's x
-    is held between its neighbors'. ``model`` is ``(points, segments)`` of the
-    inputs the dialog does not edit (:func:`model_geometry`), for snapping.
+    is held between its neighbors'. ``model`` is ``(points, segments)`` of what
+    the preview draws besides the dialog's own items (:func:`section_geometry`,
+    :func:`snap_model`), for snapping: nothing the picture leaves out.
     ``history`` (an :class:`EditHistory`) gets the Undo / Redo buttons.
     ``draw_empty`` starts drawing whenever the active item has no points."""
 
@@ -1782,6 +1822,21 @@ class VertexEditController(QObject):
                 out.append(pts)
         return out
 
+    def _on_screen(self, pts):
+        """The points of ``pts`` inside the part of the plot the viewport shows:
+        what a point may line up with. A vertex scrolled out of view is not
+        visible, so a guide from it would move the point for no reason on
+        screen. (A point or line snap needs its target within the snap reach of
+        the pointer, so it is on screen already.)"""
+        vp = self.canvas.view.viewport().rect()
+        a = self.canvas._viewport_to_data(vp.topLeft(), clip=False)
+        b = self.canvas._viewport_to_data(vp.bottomRight(), clip=False)
+        if a is None or b is None:
+            return pts
+        x0, x1 = sorted((a[0], b[0]))
+        y0, y1 = sorted((a[1], b[1]))
+        return [p for p in pts if x0 <= p[0] <= x1 and y0 <= p[1] <= y1]
+
     def _snap_point_targets(self, items, moving):
         pts = [c for i, coords in enumerate(items) for r, c in enumerate(coords)
                if (i, r) not in moving]
@@ -1896,7 +1951,7 @@ class VertexEditController(QObject):
                 k = _nearest(pts, x, y, tol)
                 if k is not None and ok(pts[k]):
                     return pts[k], "point", []
-                ax, ay = _aligned(pts, x, y, tol)
+                ax, ay = _aligned(self._on_screen(pts), x, y, tol)
             if edge is not None:
                 a, b = edge
 
@@ -2062,7 +2117,7 @@ class VertexEditController(QObject):
                 where, snap = best[1], "line"
         if where is None and self.snap_points() and not (mods & Qt.AltModifier):
             best = None
-            for v in self._snap_point_targets(items, ()):
+            for v in self._on_screen(self._snap_point_targets(items, ())):
                 cands = []
                 if u[0] != 0.0:                 # the locked line at x = the vertex's
                     s_ = (v[0] - prev[0]) / u[0]

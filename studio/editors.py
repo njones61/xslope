@@ -822,6 +822,14 @@ class _EditableTable(QWidget):
             if f.kind in Field.COMBO_KINDS:
                 out[j] = QComboBox()
                 out[j].addItems(f.choices)
+                if f.as_typed and f.blank_text:
+                    # A blank cell shows its placeholder in the box: the widest
+                    # wording it can take (an end point's or an interior one's).
+                    bt = f.blank_text
+                    words = ({bt(i, 3) for i in range(3)} if callable(bt)
+                             else {str(bt)})
+                    fm = out[j].fontMetrics()
+                    out[j].setPlaceholderText(max(words, key=fm.horizontalAdvance))
         if self._swatch is not None:
             from .styles_dialog import ColorButton
             out[len(self._fields)] = ColorButton(self._swatch.default_hex(0))
@@ -2611,6 +2619,25 @@ _NUMBER_SAMPLE = "-" + "0" * _DISPLAY_SIG_DIGITS + "."
 _TEXT_SAMPLE = "0" * 12
 
 
+def _combo_need(combo):
+    """The width choice box ``combo`` needs to show its longest choice, or its
+    placeholder (a blank cell's grayed wording, such as "Fixed (blank)"), in full:
+    that text's width inside the style's own frame and arrow (sizeFromContents),
+    so macOS's rounded box with its up/down arrows gets the room it draws.
+    Measuring the choices alone cut a blank Movement off at "Fixed (" ."""
+    from PySide6.QtCore import QSize
+    from PySide6.QtWidgets import QStyle, QStyleOptionComboBox
+    fm = combo.fontMetrics()
+    texts = [combo.itemText(i) for i in range(combo.count())]
+    texts.append(combo.placeholderText())
+    longest = max((fm.horizontalAdvance(t) for t in texts if t), default=0)
+    opt = QStyleOptionComboBox()
+    opt.initFrom(combo)
+    opt.editable = combo.isEditable()
+    return combo.style().sizeFromContents(
+        QStyle.CT_ComboBox, opt, QSize(longest, fm.height()), combo).width()
+
+
 def _column_widths(table, numeric, widgets=None):
     """The width each column needs to show its own widest content, header included.
 
@@ -2634,21 +2661,20 @@ def _column_widths(table, numeric, widgets=None):
     widths = []
     for c in range(table.columnCount()):
         sample = widgets.get(c)
+        combo = isinstance(sample, QComboBox)
         w = max(table.sizeHintForColumn(c), header.sectionSizeHint(c),
                 0 if sample is None else
+                _combo_need(sample) + cushion if combo else
                 min(max(sample.sizeHint().width(), sample.minimumWidth()),
                     sample.maximumWidth()))
         free_text = False
-        combo = isinstance(sample, QComboBox)
         for r in range(table.rowCount()):
             cell = table.cellWidget(r, c)
             if isinstance(cell, QComboBox):
-                # Just wide enough for the longest choice it offers plus the
-                # arrow: a combo's own sizeHint pads well beyond that.
-                longest = max((fm.horizontalAdvance(cell.itemText(i))
-                               for i in range(cell.count())), default=0)
-                arrow = cell.style().pixelMetric(QStyle.PM_ScrollBarExtent)
-                w = max(w, longest + arrow + cushion)
+                # Just wide enough for the longest choice it offers, or its
+                # placeholder, in the style's box: a combo's own sizeHint pads
+                # well beyond that.
+                w = max(w, _combo_need(cell) + cushion)
                 combo = True
             elif cell is not None:
                 w = max(w, cell.sizeHint().width())

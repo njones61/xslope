@@ -52,7 +52,8 @@ Cancel, on the model itself. What is guarded:
      drawing when its tab is chosen; the other line is a snap target; a line runs
      one way in x, either way (a line drawn right to left is held right to left);
      Esc takes the points drawn away and Undo puts them back.
-  L. NON-CIRCULAR SURFACE. An inserted point takes the sheet's default Movement (a
+  L. NON-CIRCULAR SURFACE. A blank Movement's wording ("Fixed (blank)") fits its
+     column and the table pane in full. An inserted point takes the sheet's default Movement (a
      blank) and leaves the other points' types alone; a point is held between its
      neighbors' x; undo.
   M. CANCEL. Edits of every kind, then Cancel: the model is exactly as it was.
@@ -1126,7 +1127,31 @@ def check_piezo(tmp):
 # L. Non-circular surface
 # --------------------------------------------------------------------------- #
 def check_noncirc(tmp):
-    from studio.editors import NonCircEditor
+    from PySide6.QtWidgets import QComboBox
+    from studio.editors import NonCircEditor, _combo_need
+    # Every Movement blank first: the boxes show "Free (blank)" / "Fixed (blank)",
+    # and the column and the pane must show that in full (it was cut at "Fixed (").
+    blank = _load(NONCIRC_FILE, tmp)
+    for r in blank["non_circ"]:
+        r["Movement"] = None
+    dlg = _open(NonCircEditor().build(blank, None))
+    try:
+        t = dlg._editable.table
+        boxes = [t.cellWidget(r, 2) for r in range(t.rowCount())]
+        col = t.horizontalHeader().sectionSize(2)
+        need = max(_combo_need(b) for b in boxes if isinstance(b, QComboBox))
+        words = sorted({b.placeholderText() for b in boxes if isinstance(b, QComboBox)})
+        check("L: a blank Movement's wording fits its column in full",
+              words == ["Fixed (blank)", "Free (blank)"] and col >= need,
+              f"{words}: column {col} px, needs {need} px")
+        pane = dlg._split.sizes()[0]
+        check("L: ... and the table pane shows every column",
+              pane >= dlg._editable.columns_width(),
+              f"pane {pane} px, table {dlg._editable.columns_width()} px")
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
     sd = _load(NONCIRC_FILE, tmp)
     dlg = _open(NonCircEditor().build(sd, None))
     ve = dlg._vertex_edit

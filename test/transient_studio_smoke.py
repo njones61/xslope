@@ -385,6 +385,99 @@ def test_editor():
     return fails
 
 
+# ------------------------------------------------ D2. series plot: one axis per kind
+STORM = os.path.join(_REPO, "docs/tutorials/files/xslope_dam_infiltration_storm.xlsx")
+SHEETS_TSEEP = os.path.join(_REPO, "docs/usage/sample_sheets/sheets_tseep.xlsx")
+
+
+def test_series_axes():
+    """Heads and fluxes on their own y-axes: a head series on the left in the length
+    unit, flux series on a right axis in the k unit when both kinds are drawn, a
+    lone kind on the left axis alone, a series no BC names read as a plain value;
+    each series its column's color, one legend in column order that keeps off the
+    lines of both axes."""
+    import matplotlib.pyplot as plt
+    fails = []
+
+    def draw(sd):
+        dlg = TransientDialog(sd.get("tseep"), sd, None)
+        fig = plt.figure(figsize=(8, 5))
+        ax = fig.add_subplot(111)
+        dlg._draw_plot(ax)
+        fig.tight_layout()
+        fig.canvas.draw()
+        return dlg, fig
+
+    def series_lines(a):
+        return [ln for ln in a.lines if ln.get_marker() == "o"]
+
+    # Mixed: the storm model's two flux series, plus its head boundary driven by a
+    # new head series 'pool'.
+    sd = load_slope_data(STORM)
+    sd["seepage_bc"]["specified_heads"][0]["head"] = "pool"
+    n = len(sd["tseep"]["times"])
+    sd["tseep"]["series"]["pool"] = [10.0, 10.0, 9.0, 8.0, 8.0][:n]
+    dlg, fig = draw(sd)
+    ul = dlg._unit_labels
+    axs = fig.get_axes()
+    if len(axs) != 2:
+        fails.append(f"mixed heads and fluxes: {len(axs)} axes (expected 2)")
+    else:
+        left, right = axs
+        if left.get_ylabel() != f"Head ({ul['length']})":
+            fails.append(f"mixed: left axis label {left.get_ylabel()!r}")
+        if right.get_ylabel() != f"Flux ({ul['k']})":
+            fails.append(f"mixed: right axis label {right.get_ylabel()!r}")
+        if [ln.get_label() for ln in series_lines(left)] != ["pool"]:
+            fails.append("mixed: the head series is not alone on the left axis")
+        if sorted(ln.get_label() for ln in series_lines(right)) != ["storm", "storm_face"]:
+            fails.append("mixed: the flux series are not on the right axis")
+        lines = series_lines(left) + series_lines(right)
+        if len({ln.get_color() for ln in lines}) != len(lines):
+            fails.append("mixed: two series share a color")
+        leg = right.get_legend()
+        if leg is None:
+            fails.append("mixed: no legend on the top (right) axis")
+        else:
+            if [t.get_text() for t in leg.get_texts()] != ["storm", "storm_face", "pool"]:
+                fails.append("mixed: legend not every series in column order: "
+                             f"{[t.get_text() for t in leg.get_texts()]}")
+            box = leg.get_window_extent()
+            for ln in lines:
+                xy = ln.get_transform().transform(ln.get_xydata())
+                if any(box.contains(x, y) for x, y in xy):
+                    fails.append(f"mixed: the legend covers a point of {ln.get_label()!r}")
+    plt.close(fig)
+
+    # Fluxes only: one axis, the k unit.
+    dlg, fig = draw(load_slope_data(STORM))
+    ul = dlg._unit_labels
+    axs = fig.get_axes()
+    if len(axs) != 1 or axs[0].get_ylabel() != f"Flux ({ul['k']})":
+        fails.append(f"fluxes only: {len(axs)} axes, label "
+                     f"{axs[0].get_ylabel() if axs else None!r}")
+    plt.close(fig)
+
+    # Series no BC names: one axis, a plain value in the length unit.
+    dlg, fig = draw(load_slope_data(SHEETS_TSEEP))
+    ul = dlg._unit_labels
+    axs = fig.get_axes()
+    if len(axs) != 1 or axs[0].get_ylabel() != f"Series value ({ul['length']})":
+        fails.append(f"unbound series: {len(axs)} axes, label "
+                     f"{axs[0].get_ylabel() if axs else None!r}")
+    plt.close(fig)
+
+    # Heads only (the earth dam's pool): one axis, Head in the length unit.
+    dlg, fig = draw(load_slope_data(DAM))
+    ul = dlg._unit_labels
+    axs = fig.get_axes()
+    if len(axs) != 1 or axs[0].get_ylabel() != f"Head ({ul['length']})":
+        fails.append(f"heads only: {len(axs)} axes, label "
+                     f"{axs[0].get_ylabel() if axs else None!r}")
+    plt.close(fig)
+    return fails
+
+
 # ------------------------------------------------------- E. MainWindow integration
 def test_mainwindow():
     fails = []
@@ -571,6 +664,7 @@ def main():
               ("seep runner + progress + cancel", test_runner),
               ("transient view + playback + flow lines", test_view),
               ("transient inputs editor + live plot", test_editor),
+              ("series plot: heads left, fluxes right", test_series_axes),
               ("mainwindow integration + sidecar", test_mainwindow),
               ("seep display panel (transient omits flow-net controls)", test_display_panel),
               ("transient water-level overlay", test_water_levels),

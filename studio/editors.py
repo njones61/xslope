@@ -9602,8 +9602,8 @@ class TransientDialog(QDialog):
         self._unit_labels = _unit_labels_for(slope_data)
         # Which series drive which kind of boundary, read off the seep BC set: a
         # series named in a head value is a length, one named in a flux value is a
-        # Darcy velocity. The plot's y-axis label needs this — a schedule of rain is
-        # not measured in meters (see _series_value_unit).
+        # Darcy velocity. The plot reads each against its own y-axis — a schedule of
+        # rain is not measured in meters (see _draw_plot).
         self._series_kinds = {}
         for _key, _kind in (("specified_heads", "length"),
                             ("specified_fluxes", "k")):
@@ -9907,45 +9907,54 @@ class TransientDialog(QDialog):
             rows.append((t, vals))
         return rows
 
-    def _series_value_unit(self, plotted):
-        """The unit label for the series plot's y-axis, given the series names on it.
-
-        A series drives whatever boundary names it, and the two kinds do not share a
-        dimension: a head series is a length, a flux series a Darcy velocity. So the
-        axis is labeled from the bindings — the k unit when every bound series on the
-        plot is a flux, the length unit when none of them is, and nothing at all when
-        the plot carries both (one axis, two dimensions, no honest label)."""
-        ul = self._unit_labels or {}
-        kinds = set()
-        for name in plotted:
-            kinds |= self._series_kinds.get(name, set())
-        if kinds == {"k"}:
-            return f" ({ul['k']})" if ul.get("k") else ""
-        if "k" in kinds:                       # mixed heads and fluxes
-            return ""
-        return f" ({ul['length']})" if ul.get("length") else ""
+    def _series_is_flux(self, name):
+        """True for a series every seep BC naming it uses as a flux (a Darcy
+        velocity, in the k unit). A head series is a length, and so is the plot's
+        reading of a series no BC names yet, or one named both ways."""
+        return self._series_kinds.get(name, set()) == {"k"}
 
     def _draw_plot(self, ax):
-        ul = self._unit_labels
-        t_unit = f" ({ul['time']})" if (ul and ul.get("time")) else ""
+        """Every named series with values, against time. Heads and fluxes do not
+        share a dimension, so they do not share a y-axis: with both present, the
+        head series are read on the left axis in the length unit and the flux
+        series on a right axis in the k unit. With one kind only, it has the left
+        axis to itself. Each series keeps its column's color, and one legend covers
+        both axes."""
+        ul = self._unit_labels or {}
+        t_unit = f" ({ul['time']})" if ul.get("time") else ""
         ax.set_xlabel(f"Time{t_unit}")
         ax.grid(True, alpha=0.3)
         rows = self._pending_rows()
         names = [e.text().strip() for e in self._name_edits]
-        ax.set_ylabel("Series value"
-                      + self._series_value_unit([n for n in names if n]))
-        any_series = False
+        drawn = []                  # (column, name, times, values, is_flux)
         for c in range(_TSEEP_N_SERIES):
             nm = names[c]
             if not nm:
                 continue
             pts = [(t, vals[c]) for t, vals in rows if vals[c] is not None]
-            if not pts:
-                continue
-            xs = [p[0] for p in pts]
-            ys = [p[1] for p in pts]
-            ax.plot(xs, ys, marker="o", ms=4, lw=1.5, label=nm)
-            any_series = True
+            if pts:
+                drawn.append((c, nm, [p[0] for p in pts], [p[1] for p in pts],
+                              self._series_is_flux(nm)))
+
+        def unit(key):
+            return f" ({ul[key]})" if ul.get(key) else ""
+
+        heads = [d for d in drawn if not d[4]]
+        fluxes = [d for d in drawn if d[4]]
+        flux_ax = ax.twinx() if (heads and fluxes) else ax
+        if heads or not fluxes:
+            # "Head" once a BC uses one of them as a head; a series no BC names
+            # yet is only a value.
+            bound = any(self._series_kinds.get(d[1]) for d in heads)
+            ax.set_ylabel(("Head" if bound else "Series value") + unit("length"))
+        if fluxes:
+            flux_ax.set_ylabel("Flux" + unit("k"))
+        lines = []
+        for c, nm, xs, ys, is_flux in drawn:
+            line, = (flux_ax if is_flux else ax).plot(
+                xs, ys, marker="o", ms=4, lw=1.5, color=f"C{c}", label=nm)
+            lines.append(line)
+        any_series = bool(lines)
         # Rapid-drawdown stage times as dashed reference lines.
         for key, lbl in (("_stage_1", "Stage 1"), ("_stage_2", "Stage 2")):
             v = _tseep_optf(getattr(self, key).text())
@@ -9955,7 +9964,20 @@ class TransientDialog(QDialog):
                             xytext=(3, -3), textcoords="offset points",
                             ha="left", va="top", fontsize=8, color="crimson")
         if any_series:
-            ax.legend(fontsize=8, loc="best")
+            # On the top axes (the right one when there are two), so it draws over
+            # every line, listing them in column order. Its "best" spot is chosen
+            # from the lines of its own axes only, so with two axes the head lines
+            # are added to the right one as hidden copies, in the left axis's
+            # coordinates: the legend then keeps off them too.
+            if flux_ax is not ax:
+                from matplotlib.lines import Line2D
+                for ln in lines:
+                    if ln.axes is ax:
+                        flux_ax.add_artist(Line2D(ln.get_xdata(), ln.get_ydata(),
+                                                  transform=ax.transData,
+                                                  visible=False))
+            flux_ax.legend(lines, [ln.get_label() for ln in lines], fontsize=8,
+                           loc="best")
         else:
             ax.text(0.5, 0.5, "Enter time/value rows under a named series to plot it",
                     transform=ax.transAxes, ha="center", va="center", color="gray")

@@ -96,6 +96,9 @@ Cancel, on the model itself. What is guarded:
      non-circular and piezometric-line editors snap to the profile lines and the
      max-depth line (they draw them); zoomed in, a vertex out of view is not
      lined up with.
+  AF. ZOOM BUTTONS. Zoom in (three clicks) and out keep the middle of the view
+     within 3 px, the first click included: just opened, and after the preview's
+     splitter is moved.
   U. EMPTY STARTS. Drawing a new polygon or profile line, an empty piezometric
      line on either tab, or an empty non-circular surface places nothing until
      the first click (zero rows, no rubber band), then exactly one point where the
@@ -1961,6 +1964,53 @@ def check_visible_only(tmp):
 
 
 # --------------------------------------------------------------------------- #
+# AF. The zoom buttons zoom about the middle of the view
+# --------------------------------------------------------------------------- #
+def check_zoom_buttons_middle(tmp):
+    """The zoom-in and zoom-out buttons keep the middle of the view where it is,
+    on the first click too: just opened, after the preview's pane is resized by
+    its splitter (a redraw at a new size), and over several clicks (no creep).
+    They used to zoom about a centre the view remembered from its last scroll,
+    which those redraws left stale: the first click jumped elsewhere."""
+    from PySide6.QtCore import QPoint
+    from PySide6.QtWidgets import QSplitter
+    from studio.editors import ProfileEditor
+    sd = _load(PROFILE_FILE, tmp)
+
+    def run(label, prep):
+        dlg = _open(ProfileEditor().build(sd, None))
+        c = dlg._preview.canvas
+        try:
+            prep(dlg)
+            vp = c.view.viewport().rect()
+            mid = QPoint(vp.width() // 2, vp.height() // 2)
+            px = _pixel(dlg, mid)
+            start = c._viewport_to_data(mid, clip=False)
+            seen = []
+            for zoom in (c.zoom_in, c.zoom_in, c.zoom_in, c.zoom_out):
+                zoom()
+                _settle(60)
+                seen.append(c._viewport_to_data(mid, clip=False))
+            worst = max(math.hypot(p[0] - start[0], p[1] - start[1]) for p in seen) / px
+            check(f"AF: the zoom buttons keep the middle of the view ({label}), "
+                  "first click included", worst <= 3.0,
+                  f"start {start}, then {[tuple(round(v, 2) for v in p) for p in seen]}; "
+                  f"worst {worst:.1f} px")
+        finally:
+            dlg.reject()
+            dlg.deleteLater()
+
+    run("just opened", lambda d: None)
+
+    def split(d):
+        sp = d.findChildren(QSplitter)[0]
+        s = sp.sizes()
+        sp.setSizes([s[0] + 200] + s[1:-1] + [s[-1] - 200])
+        _rerender(d)
+    run("after the splitter is moved", split)
+
+
+# --------------------------------------------------------------------------- #
 # U. Starting an empty item places nothing; a blank row is no point
 # --------------------------------------------------------------------------- #
 def check_empty_start(tmp):
@@ -3270,6 +3320,7 @@ def run():
                        check_cancel_and_pan, check_other_preview_keeps_zoom,
                        check_toolbar_row, check_overlays, check_zoom_icons,
                        check_angle_lock, check_align, check_visible_only,
+                       check_zoom_buttons_middle,
                        check_empty_start,
                        check_take_back,
                        check_click_distance, check_hand,

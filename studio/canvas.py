@@ -1536,17 +1536,44 @@ class MplCanvas(QWidget):
         self._render_current()
         self._restore_pan_cursor()
 
+    def _zoom_about_middle(self, factor):
+        """Scale the view by ``factor`` about the middle of what it shows: the
+        zoom buttons' anchor. Not the view's own anchor: that is the pointer (for
+        the wheel and a pinch), and with the pointer on a button Qt falls back to
+        a centre it remembers from the last scroll, which a redraw at a new size
+        (the dialog opening, a splitter dragged, an edit redrawn) leaves stale —
+        the first click then zoomed somewhere else entirely."""
+        vp = self.view.viewport().rect()
+        inv, _ok = self.view.viewportTransform().inverted()
+        middle = inv.map(QPointF(vp.width() / 2.0, vp.height() / 2.0))
+        # Consecutive clicks keep the middle they started from: the scroll bars
+        # hold whole pixels, so a middle read back from them would creep a pixel
+        # per click. A pan since then moves it further than that, and wins.
+        kept = getattr(self, "_zoom_middle", None)
+        k = self.view.transform().m11() or 1.0
+        if kept is not None and (abs(kept.x() - middle.x()) * k <= 1.5
+                                 and abs(kept.y() - middle.y()) * k <= 1.5):
+            middle = kept
+        anchor = self.view.transformationAnchor()
+        self.view.setTransformationAnchor(QGraphicsView.NoAnchor)
+        try:
+            self.view.scale(factor, factor)
+            self.view.centerOn(middle)
+        finally:
+            self.view.setTransformationAnchor(anchor)
+        self._zoom_middle = middle
+
     def zoom_in(self):
         if not self._nav:
             return                       # a chart is always shown fitted
-        self.view.scale(ZOOM_STEP, ZOOM_STEP)
+        self._zoom_about_middle(ZOOM_STEP)
         self._schedule_refine()
         self._restore_pan_cursor()
 
     def zoom_out(self):
         if not self._nav:
             return
-        self.view.scale(1 / ZOOM_STEP, 1 / ZOOM_STEP)
+        self._zoom_about_middle(1 / ZOOM_STEP)
         self._schedule_refine()
         self._restore_pan_cursor()
 

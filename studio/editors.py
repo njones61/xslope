@@ -9522,6 +9522,12 @@ class LineLoadsEditor(CategoryEditor):
 # writer in fileio (_parse_tseep_sheet / save_slope_data_to_xlsx).
 _TSEEP_N_SERIES = 5
 
+# A series no seep BC names yet is read as a flux on the series plot when every
+# value is under this fraction of the model's height: a head is an elevation,
+# within the model's height or above it, and a flux is orders of magnitude
+# smaller (1e-8 m/s, or 0.5 ft/day against a 50 ft section, both well under).
+_TSEEP_FLUX_GUESS_FRACTION = 0.1
+
 
 def _tseep_optf(text):
     """Blank / 'none' -> None; otherwise the float. Mirrors the optfloat field so an
@@ -9611,6 +9617,11 @@ class TransientDialog(QDialog):
                 _v = _b.get("head" if _kind == "length" else "flux")
                 if isinstance(_v, str) and _v.strip():
                     self._series_kinds.setdefault(_v.strip(), set()).add(_kind)
+        # The model's height, which a series no BC names yet is sized against
+        # (_series_is_flux); 0 with no geometry to measure.
+        from .vertex_edit import model_vertices
+        _ys = [p[1] for p in model_vertices(slope_data)]
+        self._model_height = (max(_ys) - min(_ys)) if _ys else 0.0
         self._preview = None            # so an early schedule() is safe
         self._populating = True
         tseep = tseep or {}
@@ -9907,19 +9918,27 @@ class TransientDialog(QDialog):
             rows.append((t, vals))
         return rows
 
-    def _series_is_flux(self, name):
-        """True for a series every seep BC naming it uses as a flux (a Darcy
-        velocity, in the k unit). A head series is a length, and so is the plot's
-        reading of a series no BC names yet, or one named both ways."""
-        return self._series_kinds.get(name, set()) == {"k"}
+    def _series_is_flux(self, name, values):
+        """True for a series read against the flux axis (a Darcy velocity, in the k
+        unit). A series a seep BC names is what the BCs make it: a flux when every
+        BC naming it is a flux, else a head (a length: a head or reservoir BC, or
+        named both ways). A series no BC names yet is guessed from its size against
+        the model's height (_TSEEP_FLUX_GUESS_FRACTION); with no geometry to measure,
+        a head."""
+        kinds = self._series_kinds.get(name)
+        if kinds:
+            return kinds == {"k"}
+        return (self._model_height > 0 and max(abs(v) for v in values)
+                < _TSEEP_FLUX_GUESS_FRACTION * self._model_height)
 
     def _draw_plot(self, ax):
         """Every named series with values, against time. Heads and fluxes do not
         share a dimension, so they do not share a y-axis: with both present, the
         head series are read on the left axis in the length unit and the flux
         series on a right axis in the k unit. With one kind only, it has the left
-        axis to itself. Each series keeps its column's color, and one legend covers
-        both axes."""
+        axis to itself. A series no BC names yet takes the axis its size suggests
+        (_series_is_flux) and is marked "(no BC)" in the legend. Each series keeps
+        its column's color, and one legend covers both axes."""
         ul = self._unit_labels or {}
         t_unit = f" ({ul['time']})" if ul.get("time") else ""
         ax.set_xlabel(f"Time{t_unit}")
@@ -9933,8 +9952,9 @@ class TransientDialog(QDialog):
                 continue
             pts = [(t, vals[c]) for t, vals in rows if vals[c] is not None]
             if pts:
-                drawn.append((c, nm, [p[0] for p in pts], [p[1] for p in pts],
-                              self._series_is_flux(nm)))
+                ys = [p[1] for p in pts]
+                drawn.append((c, nm, [p[0] for p in pts], ys,
+                              self._series_is_flux(nm, ys)))
 
         def unit(key):
             return f" ({ul[key]})" if ul.get(key) else ""
@@ -9942,17 +9962,17 @@ class TransientDialog(QDialog):
         heads = [d for d in drawn if not d[4]]
         fluxes = [d for d in drawn if d[4]]
         flux_ax = ax.twinx() if (heads and fluxes) else ax
-        if heads or not fluxes:
-            # "Head" once a BC uses one of them as a head; a series no BC names
-            # yet is only a value.
-            bound = any(self._series_kinds.get(d[1]) for d in heads)
-            ax.set_ylabel(("Head" if bound else "Series value") + unit("length"))
+        if heads:
+            ax.set_ylabel("Head" + unit("length"))
+        elif not fluxes:
+            ax.set_ylabel("Series value")
         if fluxes:
             flux_ax.set_ylabel("Flux" + unit("k"))
         lines = []
         for c, nm, xs, ys, is_flux in drawn:
+            label = nm if self._series_kinds.get(nm) else f"{nm} (no BC)"
             line, = (flux_ax if is_flux else ax).plot(
-                xs, ys, marker="o", ms=4, lw=1.5, color=f"C{c}", label=nm)
+                xs, ys, marker="o", ms=4, lw=1.5, color=f"C{c}", label=label)
             lines.append(line)
         any_series = bool(lines)
         # Rapid-drawdown stage times as dashed reference lines.

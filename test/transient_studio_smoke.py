@@ -393,9 +393,9 @@ SHEETS_TSEEP = os.path.join(_REPO, "docs/usage/sample_sheets/sheets_tseep.xlsx")
 def test_series_axes():
     """Heads and fluxes on their own y-axes: a head series on the left in the length
     unit, flux series on a right axis in the k unit when both kinds are drawn, a
-    lone kind on the left axis alone, a series no BC names read as a plain value;
-    each series its column's color, one legend in column order that keeps off the
-    lines of both axes."""
+    lone kind on the left axis alone, a series no BC names guessed from its size
+    and marked "(no BC)"; each series its column's color, one legend in column
+    order that keeps off the lines of both axes."""
     import matplotlib.pyplot as plt
     fails = []
 
@@ -458,12 +458,36 @@ def test_series_axes():
                      f"{axs[0].get_ylabel() if axs else None!r}")
     plt.close(fig)
 
-    # Series no BC names: one axis, a plain value in the length unit.
+    # Series no BC names, guessed from their size against the model's height: the
+    # sample sheet's reservoir (100 -> 55 ft in a 180 ft section) a head, its rain
+    # (1e-6 ft/day) a flux; each marked "(no BC)".
     dlg, fig = draw(load_slope_data(SHEETS_TSEEP))
     ul = dlg._unit_labels
     axs = fig.get_axes()
-    if len(axs) != 1 or axs[0].get_ylabel() != f"Series value ({ul['length']})":
-        fails.append(f"unbound series: {len(axs)} axes, label "
+    if len(axs) != 2:
+        fails.append(f"unlinked head + flux: {len(axs)} axes (expected 2)")
+    else:
+        left, right = axs
+        got = (left.get_ylabel(), [ln.get_label() for ln in series_lines(left)],
+               right.get_ylabel(), [ln.get_label() for ln in series_lines(right)])
+        want = (f"Head ({ul['length']})", ["reservoir (no BC)"],
+                f"Flux ({ul['k']})", ["rain (no BC)"])
+        if got != want:
+            fails.append(f"unlinked head + flux: {got} (expected {want})")
+    plt.close(fig)
+
+    # The storm model with its BCs unlinked: its two flux series are still guessed
+    # fluxes (1e-8 against a 12 m section), one axis, the k unit.
+    sd = load_slope_data(STORM)
+    for b in sd["seepage_bc"]["specified_fluxes"]:
+        b["flux"] = 0.0
+    dlg, fig = draw(sd)
+    ul = dlg._unit_labels
+    axs = fig.get_axes()
+    if (len(axs) != 1 or axs[0].get_ylabel() != f"Flux ({ul['k']})"
+            or [ln.get_label() for ln in series_lines(axs[0])]
+            != ["storm (no BC)", "storm_face (no BC)"]):
+        fails.append(f"unlinked fluxes: {len(axs)} axes, label "
                      f"{axs[0].get_ylabel() if axs else None!r}")
     plt.close(fig)
 

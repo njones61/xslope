@@ -9799,7 +9799,9 @@ class TransientDialog(QDialog):
         self._preview = PreviewPane(self._draw_plot, dxf=False, coords=False, hand=False,
                                     nav=False,
                                     caption="Series value vs time. Markers are the "
-                                            "defined breakpoints; stage times show as "
+                                            "defined breakpoints; dotted lines hold "
+                                            "the first and last values to the start "
+                                            "and end of the run; stage times show as "
                                             "dashed reference lines.")
         rv.addWidget(self._preview, 1)
         split.addWidget(right)
@@ -9955,7 +9957,14 @@ class TransientDialog(QDialog):
         series on a right axis in the k unit. With one kind only, it has the left
         axis to itself. A series no BC names yet takes the axis its size suggests
         (_series_is_flux) and is marked "(no BC)" in the legend. Each series keeps
-        its column's color, and one legend covers both axes."""
+        its column's color, and one legend covers both axes.
+
+        The run holds a series' first value before its first breakpoint and its
+        last after its last (xslope.seep._eval_series), so each series goes on, as
+        a dotted line, from the run's start (time 0) to its first breakpoint and
+        from its last to the run's end: the Duration, or with none the latest time
+        entered. Dotted, so the held parts read apart from the entered ones and
+        from the dashed stage-time lines."""
         ul = self._unit_labels or {}
         t_unit = f" ({ul['time']})" if ul.get("time") else ""
         ax.set_xlabel(f"Time{t_unit}")
@@ -9985,12 +9994,22 @@ class TransientDialog(QDialog):
             ax.set_ylabel("Series value")
         if fluxes:
             flux_ax.set_ylabel("Flux" + unit("k"))
+        run_end = _tseep_optf(self._duration.text())
+        if run_end is None or run_end <= 0:
+            run_end = max((t for t, _ in rows), default=None)
         lines = []
         for c, nm, xs, ys, is_flux in drawn:
             label = nm if self._series_kinds.get(nm) else f"{nm} (no BC)"
-            line, = (flux_ax if is_flux else ax).plot(
-                xs, ys, marker="o", ms=4, lw=1.5, color=f"C{c}", label=label)
+            target = flux_ax if is_flux else ax
+            line, = target.plot(xs, ys, marker="o", ms=4, lw=1.5, color=f"C{c}",
+                                label=label)
             lines.append(line)
+            if xs[0] > 0:
+                target.plot([0, xs[0]], [ys[0], ys[0]], ls=":", lw=1.5,
+                            color=f"C{c}")
+            if run_end is not None and run_end > xs[-1]:
+                target.plot([xs[-1], run_end], [ys[-1], ys[-1]], ls=":", lw=1.5,
+                            color=f"C{c}")
         any_series = bool(lines)
         # Rapid-drawdown stage times as dashed reference lines.
         for key, lbl in (("_stage_1", "Stage 1"), ("_stage_2", "Stage 2")):
@@ -10003,16 +10022,16 @@ class TransientDialog(QDialog):
         if any_series:
             # On the top axes (the right one when there are two), so it draws over
             # every line, listing them in column order. Its "best" spot is chosen
-            # from the lines of its own axes only, so with two axes the head lines
-            # are added to the right one as hidden copies, in the left axis's
-            # coordinates: the legend then keeps off them too.
+            # from the lines of its own axes only, so with two axes the left one's
+            # lines (heads, their held parts, the stage times) are added to the
+            # right one as hidden copies, in their own coordinates: the legend then
+            # keeps off them too.
             if flux_ax is not ax:
                 from matplotlib.lines import Line2D
-                for ln in lines:
-                    if ln.axes is ax:
-                        flux_ax.add_artist(Line2D(ln.get_xdata(), ln.get_ydata(),
-                                                  transform=ax.transData,
-                                                  visible=False))
+                for ln in list(ax.lines):
+                    flux_ax.add_artist(Line2D(ln.get_xdata(), ln.get_ydata(),
+                                              transform=ln.get_transform(),
+                                              visible=False))
             flux_ax.legend(lines, [ln.get_label() for ln in lines], fontsize=8,
                            loc="best")
         else:

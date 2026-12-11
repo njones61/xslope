@@ -502,6 +502,56 @@ def test_series_axes():
     return fails
 
 
+GS2_CONS = os.path.join(_REPO, "docs/verification/files/geostudio/gs2_cons.xlsx")
+
+
+def test_series_held():
+    """The run holds a series' first value before its first breakpoint and its last
+    after its last: the plot draws those parts dotted, in the series' color, from
+    time 0 and to the Duration (or, with none, the latest time entered)."""
+    import matplotlib.pyplot as plt
+    fails = []
+
+    def held(path, edit=None):
+        sd = load_slope_data(path)
+        dlg = TransientDialog(sd.get("tseep"), sd, None)
+        if edit:
+            edit(dlg)
+        fig = plt.figure()
+        ax = fig.add_subplot(111)
+        dlg._draw_plot(ax)
+        out = {}
+        for a in fig.get_axes():
+            solid = {ln.get_color(): ln.get_label().split(" ")[0]
+                     for ln in a.lines if ln.get_marker() == "o"}
+            for ln in a.lines:
+                if ln.get_linestyle() == ":":
+                    out.setdefault(solid.get(ln.get_color()), []).append(
+                        tuple(map(tuple, ln.get_xydata().tolist())))
+        plt.close(fig)
+        return out
+
+    got = held(DAM)
+    want = {"pool": [((47.0, 2.0), (360.0, 2.0))]}
+    if got != want:
+        fails.append(f"earth dam: held parts {got} (expected {want})")
+    got = held(GS2_CONS)
+    want = {"res": [((0.0, 100.0), (1461.46, 100.0))]}
+    if got != want:
+        fails.append(f"gs2_cons: held parts {got} (expected {want})")
+    got = held(SHEETS_TSEEP)
+    want = {"reservoir": [], "rain": [((0.0, 1e-06), (10.0, 1e-06)),
+                                      ((20.0, 1e-06), (40.0, 1e-06))]}
+    if got.get("rain") != want["rain"] or got.get("reservoir"):
+        fails.append(f"sample sheet: held parts {got} (expected rain {want['rain']}, "
+                     "none for the reservoir, entered to the end of the run)")
+    # No Duration: the run's end is the latest time entered.
+    got = held(DAM, lambda d: d._duration.setText(""))
+    if got:
+        fails.append(f"earth dam, no duration: held parts {got} (expected none)")
+    return fails
+
+
 # ------------------------------------------------------- E. MainWindow integration
 def test_mainwindow():
     fails = []
@@ -689,6 +739,7 @@ def main():
               ("transient view + playback + flow lines", test_view),
               ("transient inputs editor + live plot", test_editor),
               ("series plot: heads left, fluxes right", test_series_axes),
+              ("series plot: held values dotted to the run's ends", test_series_held),
               ("mainwindow integration + sidecar", test_mainwindow),
               ("seep display panel (transient omits flow-net controls)", test_display_panel),
               ("transient water-level overlay", test_water_levels),

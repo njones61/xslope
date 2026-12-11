@@ -297,7 +297,10 @@ def _self_test(path=None):
 
         with tempfile.TemporaryDirectory(prefix="xslope_selftest_") as tmp:
             out = os.path.join(tmp, "selftest_report.docx")
-            generate_report(slope_data, None, None, out)
+            ok, written = generate_report(slope_data, None, None, out)
+            if not ok:
+                emit(f"[fail] word report: {written}")
+                return 12
             with zipfile.ZipFile(out) as z:
                 headers = [n for n in z.namelist() if n.startswith("word/header")]
             size = os.path.getsize(out)

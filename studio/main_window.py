@@ -2110,7 +2110,7 @@ class MainWindow(QMainWindow):
             category="profile" if profile_based else None,
             why=None if profile_based else (
                 "This model's material zones are polygons. A model's material zones "
-                "come from profile lines or from polygons, not both."))
+                "come from either profile lines or polygons."))
         # Polygons are derived from profile lines for profile-based files (edit them
         # via the profile editor); polygon-based files — and an empty project —
         # edit polygons directly.

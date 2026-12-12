@@ -489,7 +489,7 @@ none of them, is the better check there.
 ## Reading the failed state
 
 The run leaves its results on the **FEM · Results** tab. Its **Plot type**
-selector offers four plots, one at a time. The first three draw the slope, and the
+selector shows one plot at a time. The first three draw the slope, and the
 **Field state** switch beside the selector applies to all three at once, so a
 figure never mixes states. The switch opens on **At failure**. The fourth,
 **Displacement vs F**, plots each trial of the search against the largest

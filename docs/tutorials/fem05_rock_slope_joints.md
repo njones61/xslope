@@ -111,8 +111,8 @@ strength of the surface between the two faces.
 
 ![The joints editor with the two rows of this model entered](images/fem05_studio_joints_editor.png){width=1102}
 
-A new row opens with its endpoints, `c`, `phi` and `t_cut` at 0 and every other
-column blank. Only the endpoints and `phi` have to be typed. `c` at 0 is a
+A new row opens with `c`, `phi` and `t_cut` at 0 and every other column blank,
+the endpoints included. Only the endpoints and `phi` have to be typed. `c` at 0 is a
 cohesionless joint. The rest of the row — the residual strengths, the dilation
 angle, the tension cutoff, the two stiffnesses and `Jred`, which says whether the
 joint is weakened along with the rest of the model — stays as it opens, and is
@@ -214,7 +214,7 @@ nearer three on an install that does not include the
 
 The results view shows one plot at a time, picked from **Plot type** in the
 display panel: **Viscoplastic shear strain**, **Deformed mesh**, **Displacement
-vectors** or **Displacement vs F**. The rock is elastic, so no part of it can
+vectors**, **Displacement vs F**, or **Pore pressure**. The rock is elastic, so no part of it can
 strain plastically and there is no strain field to draw; everything that
 happened, happened on the two lines, and **Viscoplastic shear strain** draws as
 **Joint slip** instead: the section a flat gray, and the only colorbar the slip

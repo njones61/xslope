@@ -5988,10 +5988,17 @@ def run_pullout_switch_test(test):
                         f"{lv._edits['lp1'].text()!r}/{lv._edits['lp2'].text()!r}, "
                         f"not blank")
     else:
+        # A new row's end points are blank too, and a row with no end points is
+        # no line and is not saved; place it so the write-back has a line to carry.
+        for key, text in (('x1', "10"), ('y1', "5"), ('x2', "20"), ('y2', "5")):
+            _type(key, text)
         sd2 = dict(sd)
         editor.apply(sd2, dlg)
         added = sd2['reinforcement_lines'][-1]
-        if not all(_math.isnan(float(added.get(k))) for k in ('lp1', 'lp2')):
+        if len(sd2['reinforcement_lines']) != n0 + 1:
+            problems.append(f"the placed new line did not reach the model "
+                            f"({len(sd2['reinforcement_lines'])} lines, want {n0 + 1})")
+        elif not all(_math.isnan(float(added.get(k))) for k in ('lp1', 'lp2')):
             problems.append(f"the added line reached the model with Lp1/Lp2 = "
                             f"{added.get('lp1')!r}/{added.get('lp2')!r}")
 

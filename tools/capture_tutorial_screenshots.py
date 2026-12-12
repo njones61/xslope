@@ -3088,12 +3088,167 @@ def combo01_run_fem():
     return _grab(dlg, "combo01_studio_run_fem.png")
 
 
+#: The solved companion of COMBO-1's workbook (tools/build_combo01_solved.py): the
+#: same model with its mesh, seepage field and strength-reduction solution beside
+#: it, under the sidecar names Studio restores on open.
+COMBO01_SOLVED = os.path.join(REPO_ROOT,
+                              "docs/tutorials/files/xslope_johnson_res_solved.xlsx")
+
+
+@studio_settings.isolated
+def combo01_fem_pore_pressure():
+    """The **FEM · Results** tab after the strength reduction, with **Plot type**
+    set to **Pore pressure**: the water the run was given, read off its elements.
+
+    The whole window, so the reader sees where the view is: the tab, and the
+    Display panel with the plot type chosen. The window is brought to the state
+    the page's own sequence leaves, in the page's order, so the tab row is the
+    reader's: the workbook opened with its mesh (and the Mesh tab Build Mesh
+    adds) and its steady seepage field; the u-column edit and its Undo, which
+    leave Redo live on the toolbar; the page's Spencer search, through the
+    Run LEM dialog's own options and Studio's own run path, which adds the LEM ·
+    Search and LEM · Solution tabs; then the strength reduction's result, which
+    adds the two FEM tabs. Every file is the solved companion's
+    (tools/build_combo01_solved.py), copied under the reader's file name into a
+    scratch folder (opening a workbook in Studio can write beside it, so never
+    the shipped one). The mesh and seepage field are the page's own; the strength
+    reduction is restored from the companion's sidecars rather than re-run, by
+    the call Studio makes on open. It is the same run the page makes (same mesh,
+    same bracket, FS 1.262), and the pore pressure this view draws is its input,
+    the same at every F and in either field state.
+
+    The display options are the panel's own defaults apart from the plot type;
+    the assistant dock is hidden and the log cleared, as in ``_main_window``; the
+    status bar reads what a finished strength reduction leaves there.
+    """
+    import glob
+    import shutil
+    import tempfile
+
+    from studio.dialogs import RunLemDialog
+    from studio.main_window import MODES, MainWindow
+
+    name = "combo01_studio_fem_pore_pressure.png"
+    modes = [m[0] for m in MODES]
+    src = os.path.splitext(COMBO01_SOLVED)[0]
+    with tempfile.TemporaryDirectory() as tmp:
+        # The reader's file name; the strength-reduction sidecars stay out of the
+        # folder until the page's FEM step, so the open restores none of them.
+        stem = os.path.join(tmp, os.path.splitext(os.path.basename(COMBO01))[0])
+        held = []
+        for f in glob.glob(src + "*"):
+            dst = stem + f[len(src):]
+            if f[len(src):].startswith("_fem"):
+                held.append((f, dst))
+            else:
+                shutil.copy(f, dst)
+        win = MainWindow()
+        win.resize(1500, 950)
+        win.open_path(stem + ".xlsx")
+        for dock in ("assistant_dock", "chat_dock", "ai_dock"):
+            d = getattr(win, dock, None)
+            if d is not None:
+                d.hide()
+        win.show()
+        _settle()
+        mesh = win.doc.slope_data.get("mesh")
+        if mesh is None or not win.doc.results.get("seep_solutions"):
+            raise RuntimeError("combo01_fem_pore_pressure: the copy opened without "
+                               "its mesh and seepage solution")
+        win._show_mesh(mesh)                  # the tab Build Mesh leaves
+        _settle()
+
+        # The page's u-column step: every material set to none (one Materials
+        # edit, as the editor commits it), then Edit → Undo. Its search with
+        # u = none is not repeated: the Undo clears that result and its tabs. What
+        # the step leaves is the toolbar's Redo, live.
+        win.doc.begin_edit("Edit Materials")
+        for m in win.doc.slope_data["materials"]:
+            m["u"] = "none"
+        win.doc.commit_edit()
+        _settle()
+        win.act_undo.trigger()
+        _settle()
+        if ([m["u"] for m in win.doc.slope_data["materials"]] != ["seep"] * 3
+                or not win.doc.results.get("seep_solutions")
+                or not win.doc.can_redo()):
+            raise RuntimeError("combo01_fem_pore_pressure: the u edit and its "
+                               "Undo did not leave the page's state")
+
+        # The page's limit equilibrium run: Run LEM's own options, Spencer and
+        # Auto search, through the path the dialog's Run button takes.
+        win.set_mode_index(modes.index("LEM"))
+        _settle()
+        dlg = RunLemDialog(win, defaults=win._file_defaults("lem"),
+                           slope_data=win.doc.slope_data, document=win.doc,
+                           transient=win.transient_solution(),
+                           current_time=win.transient_current_time())
+        dlg.method.setCurrentIndex(dlg.method.findData(COMBO01_METHOD))
+        dlg.analysis.setCurrentIndex(dlg.analysis.findData("auto_search"))
+        opts = dlg.options()
+        win._last_lem_opts = opts
+        win._lem_search_tols = dlg.search_tolerances()
+        dlg.deleteLater()
+        with contextlib.redirect_stdout(io.StringIO()):
+            win._start_lem(opts)
+            t0 = time.time()
+            while win._runner is not None:
+                _app.processEvents()
+                time.sleep(0.05)
+                if time.time() - t0 > 600:
+                    raise RuntimeError("combo01_fem_pore_pressure: the search ran "
+                                       "past 10 minutes")
+        lem = win.doc.results.get("lem_solution") or {}
+        if not lem.get("results"):
+            raise RuntimeError("combo01_fem_pore_pressure: the search left no "
+                               "solution")
+        print("   Spencer search FS %.4f" % lem["results"]["FS"])
+
+        # The page's finite element run: its result as Studio restores it, then
+        # shown the way a finished run shows it (MainWindow._on_fem_succeeded).
+        win.set_mode_index(modes.index("FEM"))
+        _settle()
+        for f, dst in held:
+            shutil.copy(f, dst)
+        win._restore_fem_sidecar(mesh, stem)
+        canvas = win.fem_results_canvas
+        if canvas is None:
+            raise RuntimeError("combo01_fem_pore_pressure: no FEM solution was "
+                               "restored")
+        win.view_tabs.setCurrentWidget(canvas)
+        _settle()
+        panel = win._display_panels[canvas]
+        panel.plot_type.setCurrentIndex(panel.plot_type.findData("pore_pressure"))
+        _settle()
+        win._rerender_fem_results()
+        _settle()
+        canvas._render_timer.stop()
+        canvas._render_current()
+        win.log.clear()
+        from xslope.fem import ssrm_fs_text
+        b = win.doc.results["fem_solution"]
+        win.statusBar().showMessage(
+            f"FEM done — SSRM "
+            f"{ssrm_fs_text(b['FS'], bool(b.get('fs_is_lower_bound')))}")
+        _settle()
+        print("   tabs: %s" % " | ".join(win.view_tabs.tabText(i)
+                                         for i in range(win.view_tabs.count())))
+        pix = win.grab()
+        out = os.path.join(OUT_DIR, name)
+        pix.save(out)
+        print("-> %s  (%dx%d, offscreen main window)" % (name, pix.width(), pix.height()))
+        win.doc._dirty = False
+        win.close()
+    return out
+
+
 SHOTS.update({
     "combo01_build_mesh": combo01_build_mesh,
     "combo01_run_seep": combo01_run_seep,
     "combo01_materials": combo01_materials,
     "combo01_run_lem": combo01_run_lem,
     "combo01_run_fem": combo01_run_fem,
+    "combo01_fem_pore_pressure": combo01_fem_pore_pressure,
 })
 
 

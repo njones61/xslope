@@ -313,6 +313,21 @@ The Run FEM dialog has no water control of its own, and the mesh underneath it
 was never rebuilt — the run used the seepage answer because the materials' `u`
 column specifies it.
 
+The results show the pore pressures the run used. On the **FEM · Results** tab,
+set **Plot type** in the Display panel to **Pore pressure**:
+
+![The FEM · Results tab with Plot type set to Pore pressure](images/combo01_studio_fem_pore_pressure.png){width=1000}
+
+Each element is colored by the pore pressure it received from the seepage
+solution, highest at the bottom of the foundation under the reservoir and lower
+toward the tailwater. Ground above the water table carries no pore pressure and
+is white: the top of the upstream shell, the upper part of the core, and most of
+the downstream shell. The heavy black line is the phreatic surface, drawn as in the
+seepage results, dropping through the core to a low water table in the
+downstream shell. The plot is the same at every *F*, because the pore pressure
+is an input to the strength reduction rather than a result of it
+([Pore pressure](../fem/overview.md#pore-pressure)).
+
 ---
 
 ## How the three analyses stay consistent {#what-integration-means-here}

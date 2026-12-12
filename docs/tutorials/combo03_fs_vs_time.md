@@ -158,7 +158,7 @@ Switch the mode strip to **LEM** (`Ctrl+1`) and click **Materials** in the Input
 tree. Set the **Show parameters for:** toggles to **LEM** alone, which hides the
 conductivity and finite element columns.
 
-![The materials table as the starter file ships: unit weight, saturated unit weight, cohesion and friction angle blank, and u still at none](images/combo03_studio_materials_blank.png)
+![The materials table as the starter file ships: unit weight, cohesion and friction angle at 0, saturated unit weight blank, and u still at none](images/combo03_studio_materials_blank.png)
 
 Working across each row in the order the table lists its columns, enter
 **γ 20**, **γsat 21**, **c 0**, **φ 32** and **u = seep** for the `shell`, and

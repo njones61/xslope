@@ -233,7 +233,7 @@ twice and enter (or copy-paste) the two materials from the table above — the
 block starts at the first `name` cell. The row order fixes the
 Mat IDs the polygons reference next:
 
-![The materials editor on this problem's two soils](images/lem06_studio_materials.png){width=945}
+![The materials editor on this problem's two soils](images/lem06_studio_materials.png){width=978}
 
 ### 2. Polygons
 

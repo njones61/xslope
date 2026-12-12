@@ -311,7 +311,7 @@ We build them as we did in
 take the table above, both unit-weight columns filled at the same value because
 there is no water in this model:
 
-![The materials editor on the wall's two soils](images/lem09_studio_materials.png){width=945}
+![The materials editor on the wall's two soils](images/lem09_studio_materials.png){width=978}
 
 In **Profile lines**, paste each layer's block from the table above as its own
 line. The lower layer's block includes the wall face — the vertical run at

@@ -251,15 +251,6 @@ crosses it, read from the shear strain field; on a run that converged under
 gravity there is no failure, and the same mark is where the computed shear
 strain concentrates, named that way.
 
-### Model checks
-
-The [model-check](../usage/preflight.md) findings, in the checker's own words,
-scoped to the report: every check declares which analyses it applies to, so a
-limit equilibrium report never prints a finding about the finite element engine.
-The section is **off by default** — turn it on for a submittal where the checks
-belong on the record. Switched on with nothing to report, it states that the checks
-raised no findings.
-
 ---
 
 ## Composing the report
@@ -293,7 +284,7 @@ a checkbox and are off by default.
 **Contents.** A checkbox tree of everything the report can contain, one box per
 section. Turning a parent off dims and disables its whole branch. Each box opens
 on that section's own default, which is on for everything except **Result plots
-at the last converged state** and **Model checks**.
+at the last converged state**.
 
 What is remembered between sessions is what belongs to the person rather than to
 the project: the organization, the author, the format, the template, the
@@ -492,9 +483,6 @@ the dialog does not offer:
   documented. Four by default.
 - `progress` — a callable, called `progress(done, total, label)` once per
   figure; `planned_figures()` gives the same total up front.
-- `preflight` — a `PreflightReport` captured at solve time, for the model-checks
-  section. Without one, the checks are run against the model as the report is
-  built.
 
 `generate_report` reads one option of its own, `template`: the Word template to
 build the document on, in place of the one shipped with xslope — the same choice

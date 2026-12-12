@@ -318,7 +318,7 @@ toggles to **LEM** alone, press **Add row** twice, and enter
 (or copy-paste) the two materials from the table above — both at γ = 130 and
 φ = 37, told apart by c = 300 and 0:
 
-![The materials editor on this problem's two soils](images/lem08_studio_materials.png){width=945}
+![The materials editor on this problem's two soils](images/lem08_studio_materials.png){width=978}
 
 ### 2. Profile lines
 

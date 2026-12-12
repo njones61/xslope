@@ -476,8 +476,9 @@ does not use them; the Set 2 boundary tab left empty earlier belongs to the same
 procedure.
 
 The plot on the right redraws as you type, so the schedule is visible before
-anything is run: two markers at elevation 18 and one at elevation 2, with the ramp
-between them. Click **OK**.
+anything is run: the pool held at elevation 18 for two days, the ramp down to
+elevation 2 at day 47, and a dotted line holding it there to the end of the run.
+Click **OK**.
 
 ### Binding the reservoir boundary to the series
 

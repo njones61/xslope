@@ -109,7 +109,7 @@ the **joints** worksheet, which is reached from the Inputs tree under
 **Joints**, and every row is one line: a label, the two endpoints, and the
 strength of the surface between the two faces.
 
-![The joints editor with the two rows of this model entered](images/fem05_studio_joints_editor.png){width=1102}
+![The joints editor with the two rows of this model entered](images/fem05_studio_joints_editor.png){width=1118}
 
 A new row opens with `c`, `phi` and `t_cut` at 0 and every other column blank,
 the endpoints included. Only the endpoints and `phi` have to be typed. `c` at 0 is a

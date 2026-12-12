@@ -25,13 +25,13 @@ The dialog above asks the ACADS simple slope
 base Bishop FS = 0.985) what cohesion it needs for FS = 1.5, solving at seven values of c from
 6 to 18 kPa with Bishop's method and 30 slices. The result opens in a **Design** tab:
 
-![The design curve, with the crossing at c = 13.41 kPa](../studio/images/analysis_sensitivity_design_curve.png)
+![The design curve, with the crossing at c = 13.39 kPa](../studio/images/analysis_sensitivity_design_curve.png)
 
 The curve is the factor of safety at each solved value, with the unmodified model as a black
 square. Where the curve crosses the target line, a green diamond marks the interpolated
-crossing and the label gives the answer: **c = 13.41 kPa for FS = 1.5**. The sweep spans
-FS = 1.154 at c = 6 to FS = 1.693 at c = 18. Solving the model at the interpolated
-c = 13.41 gives FS = 1.500, so the straight-line interpolation between the c = 12 and c = 14
+crossing and the label gives the answer: **c = 13.39 kPa for FS = 1.5**. The sweep spans
+FS = 1.154 at c = 6 to FS = 1.694 at c = 18. Solving the model at the interpolated
+c = 13.39 gives FS = 1.500, so the straight-line interpolation between the c = 12 and c = 14
 solves lands the target to within 0.02%. The **Table** sub-tab lists every solved value.
 
 The [LEM-2](../tutorials/lem02_loads_on_the_crest.md) and
@@ -82,7 +82,7 @@ success, result = design(
     num_slices=30,
 )
 print(result['message'])
-# FS = 1.5 at mat:Soil:c = 13.41 (interpolated between solves).
+# FS = 1.5 at mat:Soil:c = 13.39 (interpolated between solves).
 plot_sensitivity(result['df'], target_fs=result['target_fs'])
 ```
 
@@ -101,7 +101,7 @@ plus a summary:
 | `message` | one-line human-readable summary |
 | `param`, `target_fs`, `base_value`, `runtime` | canonical ref, the target, the parameter's current value, wall-clock seconds |
 
-For the example above, `result['crossing']` is 13.41, `result['bracketed']` is `True`, and
+For the example above, `result['crossing']` is 13.39, `result['bracketed']` is `True`, and
 `result['direction']` is `'increasing'`. Over c from 3 to 9, `result['bracketed']` is
 `False`, `result['crossing']` is `None`, and `result['extend']` is `'above 9'`.
 

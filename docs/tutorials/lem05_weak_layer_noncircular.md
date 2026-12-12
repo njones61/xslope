@@ -318,7 +318,7 @@ lets the table paste as one block. In **Table view**, press **Add row** four tim
 enter (or copy-paste) the four soils in the order the table above lists them —
 the row order fixes the Mat IDs. Check the seam's row: `Soft Clay` is the only one with cohesion, and the only one whose `u` is `none`:
 
-![The materials editor on this problem's four soils](images/lem05_studio_materials.png){width=1162}
+![The materials editor on this problem's four soils](images/lem05_studio_materials.png){width=1195}
 
 Then **Profile lines**: set **Max depth (bottom boundary elevation):** to `-10`,
 and press **Add line** four times, each line taking its **Material:** and its

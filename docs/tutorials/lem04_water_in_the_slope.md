@@ -269,7 +269,7 @@ enter (or copy-paste) the three soils in the order the table above lists them â€
 the row order fixes the Mat IDs. Both unit-weight columns are filled here and
 every row's **u** is `piezo`:
 
-![The materials editor on this problem's three soils](images/lem04_studio_materials.png){width=1162}
+![The materials editor on this problem's three soils](images/lem04_studio_materials.png){width=1195}
 
 Then **Profile lines**: set **Max depth (bottom boundary elevation):** to `0`,
 and press **Add line** three times, each line taking its **Material:** and its

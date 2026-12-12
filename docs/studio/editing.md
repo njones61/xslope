@@ -28,7 +28,7 @@ input template, with a count of the items on each. Click a row to open its edito
 | **Joints** | Joint lines — slip surfaces with no reinforcement in them (FEM only); whole sets of them through [Build network](#build-network). |
 | **Line loads** | Concentrated line loads (force per unit width) on the ground surface. |
 | **Piles** | Pile lines. |
-| **Seepage BC** | Specified-head lines, specified-flux lines, and exit faces (two BC sets). |
+| **Seep BC** | Specified-head lines, specified-flux lines, and exit faces (two BC sets). |
 | **Transient** | The transient-seepage run controls and time series (see [Transient seepage](#transient-seepage)); the row reads *on* or *off*. |
 
 Editors are forms (for scalars) or tables (for tabular data). Tabular editors let

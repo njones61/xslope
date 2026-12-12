@@ -832,16 +832,16 @@ See [Transient outputs](../seep/transient.md#outputs).
 
 ## Exporting views: images and DXF
 
-Every canvas has a **Save…** button that exports the **current view**:
-
-![Save view dialog](images/analysis_save_dialog.png)
+To save a plot, right-click it and choose **Save image…**. Every plot has this
+menu: the result views, the charts, and the previews in the input editors. The file
+type is chosen in the save dialog:
 
 - **Image** — PNG, PDF, or SVG. PNG prompts for a DPI; vector formats don't. The
-  figure is saved at its true inch size, so resolution is independent of the
-  on-screen zoom.
+  whole figure is saved at its true inch size, whatever the zoom on screen.
 - **DXF (rendered view)** — the drawn picture as a layered DXF, good for dropping
-  into a CAD document. This is *lossy* as a re-import source; for that, use the
-  structured geometry export below.
+  into a CAD document. It is offered for views of the cross-section, not for charts.
+  This is *lossy* as a re-import source; for that, use the structured geometry export
+  below.
 
 ---
 

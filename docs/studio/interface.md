@@ -28,22 +28,37 @@ one back on.
 
 ## The canvas
 
-Every view — Inputs and all result tabs — is an image of a Matplotlib figure shown
-in a zoomable, pannable canvas. Each canvas has a small toolbar:
+Every view — Inputs and all result tabs — is an image of a Matplotlib figure. A view
+of the cross-section can be zoomed and panned, and has a row of view tools over it:
 
-![Canvas toolbar](images/interface_canvas_toolbar.png){width="900"}
+![View tools](images/interface_view_tools.png){width="346"}
 
 | Control | Action |
 | --- | --- |
 | **Fit** | Frame the drawing to the window. |
-| **+** / **−** | Zoom in / out. |
-| **Zoom to box** | A checkable mode — drag a rectangle to zoom into it (otherwise drag pans). |
-| **Save…** | Export the current view as a PNG / PDF / SVG image, or as a DXF (see [Export](analysis.md#exporting-views-images-and-dxf)). |
+| **Zoom in** / **Zoom out** (magnifiers with + and −) | Zoom in or out about the middle of the view. |
+| **Zoom to box** (magnifier in a frame) | A checkable mode: drag a rectangle to zoom into it. It stays on, for several zooms in a row, until it is clicked again. |
 
-You can also **wheel-zoom** anchored at the cursor and **drag to pan**. The whole
-figure — axes, title, labels, margins — zooms together like an image viewer. Text
-stays crisp because the figure is re-rendered at a resolution matched to the zoom
-level rather than scaled as pixels.
+A few views add buttons of their own at the right end of the row, such as
+**1D Details…** on **FEM · Results**.
+
+In the main window, drag the view to pan. (In an input editor's preview a drag
+edits the geometry instead; see
+[Editing geometry in the preview](editing.md#the-preview-toolbar).) With a mouse,
+the wheel zooms in and out about the pointer. On a trackpad, a two-finger scroll
+pans and a pinch zooms. The whole figure — axes, title, labels, margins — zooms
+together like an image viewer. Text stays crisp because the figure is re-rendered
+at a resolution matched to the zoom level rather than scaled as pixels.
+
+Charts fit their pane and do not zoom or pan. These are the materials editor's
+strength and conductivity curves, the transient series plot, and the result charts:
+the Monte Carlo histogram and convergence plot, the sensitivity tornado and curves,
+the Newmark, FS vs time, and design plots, and the FEM member profiles. A chart
+taller than its pane, such as a tornado with many parameters, has a vertical scroll
+bar, and the wheel or trackpad scrolls it.
+
+Right-click any plot, a cross-section or a chart, and choose **Save image…** to save
+it (see [Exporting views](analysis.md#exporting-views-images-and-dxf)).
 
 On the **Inputs** view, double-clicking a feature opens its editor with the item
 pre-selected. That view shows a select (arrow) cursor and a *"(double-click on a

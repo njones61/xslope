@@ -28,14 +28,16 @@ file format are documented under the **Usage Guide**, **Limit Equilibrium Method
 ## What you can do
 
 - **Open** a filled-out Excel problem and see its geometry and inputs rendered.
-- **Edit** every input through forms and tables; the canvas updates after each edit.
+- **Edit** every input through forms and tables, and draw and edit the geometry with
+  the mouse on an editor's preview; the canvas updates after each edit.
 - **Double-click** a feature on the canvas to open its editor directly.
 - **Undo / redo** any edit, with a labeled history of every change.
 - **Run** LEM (single surface, automated search, or reliability), build a mesh, and
   run seepage and FEM analyses, each with a run-options dialog.
 - **View** results across dedicated tabs (search, solution, reliability, seepage,
   FEM), with a context-sensitive **Display** panel for per-view plot options.
-- **Export** any view as a PNG/PDF/SVG image or as a DXF.
+- **Export** any plot as a PNG/PDF/SVG image, or a view of the section as a DXF,
+  from the plot's right-click menu.
 - **Report** the whole analysis as a formal Word document — title page, contents,
   figures, the slice table and the model checks — from
   [File → Generate Report…](reports.md).
@@ -133,12 +135,12 @@ items described under [App management](app_management.md); and **About**.
 
 ## How the documentation is organized
 
-- **[The interface](interface.md)** — the window layout: the canvas and its
-  zoom/pan, the Inputs tree, the Display and Log docks, the result tabs, and the
+- **[The interface](interface.md)** — the window layout: the plots and their view
+  tools, the Inputs tree, the Display and Log docks, the result tabs, and the
   analysis-mode switch.
-- **[Editing inputs](editing.md)** — the input editors, double-click-to-edit on
-  the canvas, undo/redo with labeled history, and the file lifecycle (New / Open /
-  Save / Save As).
+- **[Editing inputs](editing.md)** — the input editors, editing geometry with the
+  mouse on an editor's preview, double-click-to-edit on the canvas, undo/redo with
+  labeled history, and the file lifecycle (New / Open / Save / Save As).
 - **[Running analyses](analysis.md)** — building a mesh and running LEM, seepage,
   and FEM; the result views and their Display options; and image / DXF export.
 - **[AI assistant](assistant.md)** — the chat panel: choosing a model, autonomy

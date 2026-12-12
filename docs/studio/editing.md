@@ -2,28 +2,29 @@
 
 Studio is an editor for the model's inputs. Every edit you
 make updates the in-memory model and re-renders the canvas immediately. This page
-covers the editors, double-click-to-edit, undo/redo, styles, and the file
-lifecycle.
+covers the editors, editing geometry with the mouse, double-click-to-edit,
+undo/redo, styles, and the file lifecycle.
 
 ---
 
 ## The Inputs tree and the editors
 
-The **Inputs tree** (left dock) lists every input category. Click a category to
-open its editor:
+The **Inputs tree** (left dock) lists the model's inputs, one row per sheet of the
+input template, with a count of the items on each. Click a row to open its editor:
 
 ![Inputs tree](images/editing_inputs_tree.png)
 
-| Category | What you edit |
+| Category | Description |
 | --- | --- |
 | **Global parameters** | The project's units and time unit, unit weight of water, tension-crack depth/water, horizontal and vertical seismic coefficients, and the FEM-only tension SRF and K0 initial stress. |
 | **Materials** | The material table — name, unit weight, strength option and parameters, and (by mode) hydraulic and elastic properties. |
-| **Profile lines** | The profile-line geometry (master/detail); rebuilds the ground surface and material zones. |
-| **Polygons** | Polygon regions (for polygon-based models) — material zones, SSR overlays, mesh refinement regions, and joint-network regions. |
+| **Profile lines** | The profile-line geometry (master/detail); rebuilds the ground surface and material zones. Grayed in a model whose material zones are polygons. |
+| **Polygons** | The polygon sheet — material zones, SSR zones, mesh refinement regions, and joint-network regions. In a model whose material zones come from profile lines, the row reads **Polygons (overlay)** and holds the SSR, refinement, and joint-network regions only. |
+| **Circles** | The starting circles (center, radius/depth/intercept) and the circular search window. |
+| **Non-circular pts** | The non-circular surface (vertex table). |
 | **Piezometric lines** | The two piezometric lines, each with its **Type**: *piezo* or *phreatic*. |
-| **Failure surfaces** | Circles (center, radius/depth/intercept) or the non-circular surface (vertex table). |
 | **Distributed loads** | The two distributed-load sets, each load with its direction. |
-| **Reinforcement** | Reinforcement lines (rebuilt into the engine's display format). |
+| **Reinforcement lines** | Reinforcement lines (rebuilt into the engine's display format). |
 | **Joints** | Joint lines — slip surfaces with no reinforcement in them (FEM only); whole sets of them through [Build network](#build-network). |
 | **Line loads** | Concentrated line loads (force per unit width) on the ground surface. |
 | **Piles** | Pile lines. |
@@ -35,6 +36,14 @@ you add, remove, and reorder rows. Typing into a selected cell replaces its
 value, and `Delete` (`delete` on a Mac keyboard) empties the selected cells; a
 column of choices keeps its entry. `Tab` moves along the row, and from the last
 cell of the last row it adds a row and moves into its first cell.
+
+**Add row** adds a row with its coordinates blank. A row is not a point until its
+coordinates are filled in: the preview does not draw it, and **OK** does not save
+it.
+
+An editor with a preview opens at 1600 × 1000 pixels, held to three quarters of the
+screen's width and height. Studio remembers the size and pane sizes you leave each
+editor at, and opens it that way the next time.
 
 **Every table takes a block from the clipboard.** Click the cell the block starts
 at and press `Ctrl+V` (`⌘V` on macOS). Columns are separated by tabs and
@@ -125,19 +134,28 @@ aren't shown in a given editor, so editing one column never drops the others.
 The geometry editors (profile lines and polygons) use a master/detail layout — pick
 a line on the left, edit its vertices on the right. A **live preview** pane redraws
 the section as you type, with the selected line highlighted, so a mistyped vertex
-is visible before you commit:
+is visible before you commit. Points can also be moved, added, and drawn with the
+mouse on the preview; see [Editing geometry in the preview](#editing-geometry-in-the-preview).
 
 ![Profile lines editor](images/editing_geometry_dialog.png)
 
-The polygons editor is the same dialog for polygon-based models — the preview
-fills the selected zone and dims the rest:
+The polygons editor is the same dialog — the preview fills the selected zone and
+dims the rest:
 
 ![Polygons editor](images/editing_polygon_dialog.png)
 
-A model defines its geometry either through **profile lines** (stacked surfaces, with
-zones derived from them) or directly as **polygons** — never both. The Inputs tree
-marks **Polygons** editable only when there are no profile lines; otherwise edit the
-**Profile lines**. Both use the same master/detail geometry dialog.
+A model's material zones come from **profile lines** (stacked surfaces, with zones
+derived from them) or from **polygons** drawn directly, never both. SSR zones,
+refinement regions, and joint-network regions are polygons too, and a model of
+either kind can have them. The Inputs tree follows the model:
+
+- In a model built from profile lines, the polygon row reads **Polygons (overlay)**
+  and counts the SSR, refinement, and joint-network regions. Its editor offers only
+  those Types, draws the profile lines and the max-depth line under them, and snaps
+  to them. **OK** leaves the profile lines and their zones as they were.
+- In a model built from polygons, **Polygons** counts every polygon, material zones
+  and the rest together, and **Profile lines** is grayed. Its tooltip says why.
+- Until a model has a profile line or a material polygon, both rows open.
 
 **Size** is an optional local mesh size, available on every profile line and every
 polygon. Leave it blank and the region meshes at the global target size set on the
@@ -148,13 +166,15 @@ above the global size cannot make the mesh coarser there. A declared Size shows 
 item list, so a refinement is visible without opening each polygon in turn.
 
 **Type** (polygons only) says what kind of region a polygon is. `material` — the
-default — is a soil zone. The three `ssr` types are
-[SSR overlays](analysis.md#finite-element-fem): analysis regions that constrain a
-strength-reduction run and are never meshed or sliced. `refine` is neither: it is a
-pure meshing region that carries no material and no analysis meaning, so a `refine`
-polygon must have a Size, and the dialog will not close until it does. Choosing any
-Type other than `material` grays out **Mat ID** and the material name, because an
-overlay is not a soil zone and has no material:
+default — is a soil zone. Every other Type is an overlay, drawn over the material
+zones. The three `ssr` types are [SSR zones](../usage/input_template.md#ssr-zones):
+analysis regions that constrain a strength-reduction run and are never meshed or
+sliced. `refine` is a pure meshing region that carries no material and no analysis
+meaning, so a `refine` polygon must have a Size, and the dialog will not close until
+it does. `joints` marks where a joint network built with
+[Build network](#build-network) exists. Choosing any Type other than `material`
+grays out **Mat ID** and the material name, because an overlay is not a soil zone
+and has no material:
 
 ![Polygons editor on a refine region](images/editing_polygon_dialog_refine.png)
 
@@ -167,9 +187,9 @@ anything, including each other; where several apply, the smallest size applies.
 The remaining feature editors follow the same pattern — a table (or master/detail
 list) plus a live preview of the feature on the section.
 
-**Failure surfaces** is one editor or the other depending on the family the model
-uses: a circle table, or the **non-circular surface** as a list of vertices ordered
-left→right, each with a **Movement** setting (*Free*, *Horiz*, *Fixed*) that
+The failure surfaces have two editors: **Circles**, a circle table, and
+**Non-circular pts**, which opens the **non-circular surface** as a list of vertices
+ordered left→right, each with a **Movement** setting (*Free*, *Horiz*, *Fixed*) that
 governs what the search may do with that vertex. The entry and exit points slide
 along the ground surface under *Free* or *Horiz*, and a *Fixed* one stays where it
 is. A blank Movement shows, in gray, what the search does with the point — *Free* for
@@ -423,14 +443,148 @@ steady-vs-transient *run* choice lives on the Run Seepage dialog). It gathers:
 - an **Extra save times** list — a column immediately to the right of the series
   table — for saving frames at specific instants beyond the save-interval grid.
 
-The left column is one time-data block (series names, the series table, and the
-save-times list side by side); the run controls sit at the top of the right column
-with a live plot beneath them that draws every named series against time — markers at
-the defined breakpoints, the stage times as dashed reference lines — updating as you
-edit, so the drawdown curve is visible while you build it. Every field carries hover
-help, and the strip at the bottom explains the field you are in.
+The left column is one time-data block: the series names, the series table, and the
+save-times list beside it. The table is wide enough to show the time and all five
+series at once. The run controls sit at the top of the right column, with a live
+plot beneath them that draws every named series against time, updating as you edit,
+so the drawdown curve is visible while you build it. Markers show the defined breakpoints
+and dashed lines the stage times. The run holds a series at its first value before
+its first breakpoint and at its last value after its last, so a dotted line carries
+each series from time 0 to its first breakpoint and from its last breakpoint to the
+end of the run (the **Duration**, or the latest time entered when there is none).
+
+Heads and fluxes have different units, so they are read on different axes. When the
+plot has both, heads are on the left axis and fluxes on the right; a plot with one
+kind has the left axis only. A series takes its kind from the seepage boundaries that
+name it. A series that no boundary names yet is drawn as a flux if its values are all
+under a tenth of the model's height, and as a head otherwise, and the legend marks it
+*(no BC)*.
+
+Every field carries hover help, and the strip at the bottom explains the field you
+are in.
 
 ![Transient editor](images/editing_transient_editor.png)
+
+---
+
+## Editing geometry in the preview
+
+In the **Polygons**, **Profile lines**, **Piezometric lines**, and **Non-circular
+surface** editors, the points of a polygon or line can be edited with the mouse on
+the preview as well as typed into the table. A point placed on the preview goes into
+the table just as a typed one does, and nothing reaches the model until **OK**.
+
+### Selecting, moving, and adding points
+
+Click a polygon or line on the preview to select it. In the **Piezometric lines**
+editor, a click on a line switches to its tab. The selected item is highlighted with
+its points marked, and these actions work on it:
+
+| Action | Mouse and keys |
+| --- | --- |
+| Select a point | Click it. Its row is selected in the table. A click on empty space leaves no point selected. |
+| Move a point | Drag it. Press `Esc` before letting go to put it back. |
+| Nudge the selected point | Press an arrow key to move it one grid step, or ten steps with `Shift`. |
+| Add a point on an edge | Point at an edge. A **+** shows where the point will go. Click to add it there, or drag to add it and move it in one step. |
+| Add a point after the selected one | `Ctrl`-click (`Cmd`-click on macOS) away from the item. This is how a line is extended past its end. |
+| Delete the selected point | Press `Delete` or `Backspace` (`delete` on a Mac keyboard), or click the **Delete** button. |
+
+![A + on an edge of the selected polygon](images/editing_preview_insert.png){width="635"}
+
+In the **Polygons** editor, a click inside a polygon, away from its points and edges,
+selects the polygon and no point.
+
+A point that two items share, such as a corner where two polygons meet, moves with
+both of them. Hold `Shift` while dragging to move only the selected item's point. A
+point added on an edge that two polygons share goes into both, so the boundary stays
+shared. **Delete** removes a point from the selected item only, and another item with
+a point at the same place keeps its own.
+
+The points of a profile line, a piezometric line, and the non-circular surface stay
+in order across the section: a point is held between the x-coordinates of the points
+on either side of it, so a line cannot turn back on itself. A polygon whose outline
+is dragged into a crossing is drawn red, and **OK** refuses it, naming the polygon,
+until the outline is fixed. The dialog stays open with the edits kept, so the point
+can be moved or the change undone.
+
+### Drawing a new item
+
+**Add polygon** in the Polygons editor and **Add line** in the Profile lines editor
+start drawing a new item. A piezometric line or non-circular surface with no points
+is drawn the same way, starting when its tab or editor opens.
+
+1. Click to place each point. A line follows the pointer from the last point, and on
+   a polygon a dashed line shows how the outline will close.
+2. To take back the last point placed, press `Backspace` (or `Delete`). Drawing goes
+   on from the point before it.
+3. Hold `Shift` to lock the direction from the last point to a multiple of 15°.
+4. Press `Enter` or double-click to finish. A polygon also finishes with a click on
+   its first point. The item stays selected, with no point selected.
+
+Press `Esc` to cancel the drawing: a new item is removed, and the points placed on an
+empty line are taken away. **Undo** puts them back. Hold `Space` to pan without
+leaving the drawing.
+
+### Snapping
+
+A point being placed or moved snaps to the geometry near the pointer, by the snaps
+ticked under **Snap** on the toolbar. Where more than one applies, a vertex comes
+first, then a line, then lining up with a vertex, then the grid.
+
+- **Points** — within 8 screen pixels of a vertex, the point takes the vertex's exact
+  coordinates, marked by a square. **Points** also lines a point up with a vertex:
+  when the pointer is within 8 pixels of a vertex's x or y, the point takes that x or
+  y exactly, and a dashed green guide is drawn from the vertex. Lined up both ways,
+  the point goes where the two guides cross; near a line, it goes where the guide
+  crosses the line.
+- **Lines** — within 8 pixels of a line, the point lands exactly on the line, or on
+  the crossing of two lines, marked by a diamond.
+- **Grid** — the point goes to the nearest node of a grid at the step chosen beside
+  it, from 0.1 to 10 model units, marked by a cross. The grid is drawn as dots behind
+  the section while it is on. The arrow keys move a point by this step whether or not
+  **Grid** is ticked.
+
+![A point lined up with a vertex](images/editing_preview_lineup.png){width="635"}
+
+Hold `Alt` (`Option` on macOS) to place a point freely, with no snap. A point placed
+without a snap is rounded to the finest digit the pointer can set at the current
+zoom, so zoom in to place a point more precisely.
+
+An editor snaps only to what its preview draws. The Profile lines editor snaps to the
+profile lines and the max-depth line. The Polygons editor snaps to the polygons, and
+in a model built from profile lines, to the profile lines and max-depth line drawn
+under them. The Piezometric lines and Non-circular surface editors snap to their own
+lines and to the section drawn under them. A vertex scrolled out of view is not lined
+up with.
+
+### The preview toolbar
+
+![The toolbar over an editor's preview](images/editing_preview_toolbar.png){width="567"}
+
+The toolbar over the preview is one row: **Delete**, **Undo**, and **Redo**; the snap
+settings; and the view tools, which are **Fit**, zoom in, zoom out, zoom to box, and
+the hand. When the window is too narrow for the whole row, the snap settings fold
+into a **Snap ▾** menu.
+
+Every input editor's preview of the section has these view tools, and a box in its
+lower-left corner that shows the coordinates under the pointer. When a snap applies, the box shows the
+snapped point and the snap's marker. It moves to the lower-right corner while the
+pointer is over it.
+
+A drag on an editor's preview edits rather than pans. To pan, click the hand and drag
+until you click it again or press `Esc`, or hold `Space` and drag, which also works
+while drawing. The zoom buttons zoom about the middle of the view, and the mouse wheel
+and trackpad work as they do on the main window's plots (see
+[The canvas](interface.md#the-canvas)).
+
+### Undo, redo, and Cancel
+
+These four editors each keep their own undo history while they are open. Every change
+made in the dialog is one step: a point moved, added, or deleted, an item drawn,
+added, or removed, a typed cell, or a change of Type, material, or Size. Use the
+**Undo** and **Redo** buttons, or `Ctrl+Z` and `Shift+Ctrl+Z` (`⌘Z` and `⇧⌘Z` on
+macOS). **Cancel** discards every change made since the editor opened, and **OK**
+applies them all as one step on Studio's [undo stack](#undo-and-redo).
 
 ---
 
@@ -444,7 +598,8 @@ editor with the picked item pre-selected — no need to find it in the tree firs
 Studio maps the click to the drawing's coordinates and hit-tests the geometry, so
 this works on:
 
-- profile and polygon lines (opens the geometry editor at that line),
+- profile lines and polygon outlines, including SSR zones, refinement regions, and
+  joint-network regions (opens the geometry editor at that line or polygon),
 - the max-depth line, piezometric lines, distributed loads, line loads,
   reinforcement, piles,
 - failure circles and non-circular points,
@@ -485,6 +640,9 @@ Undo and redo behave as follows:
 - Undoing or redoing back to the **last-saved state** clears the dirty flag (the
   title asterisk disappears).
 - The history is capped (the most recent 100 steps are kept).
+- An editor's **OK** is one step, however many changes were made in it. The
+  geometry editors also undo step by step while they are open (see
+  [Undo, redo, and Cancel](#undo-redo-and-cancel)).
 
 ---
 

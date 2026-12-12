@@ -49,6 +49,16 @@ v21 input captures:
     vertical one's arrows straight up).
   * ``analysis_run_fem_dialog.png`` — the Run FEM dialog, now carrying Side BC.
 
+Editing geometry in the preview:
+
+  * ``editing_preview_toolbar.png`` — the row of tools over an editor's preview.
+  * ``editing_preview_insert.png`` / ``editing_preview_lineup.png`` — the Polygons
+    editor's preview on the levee model, zoomed in: the + on an edge of the selected
+    polygon, and a point being drawn that lines up with the crest's corner (the
+    dashed green guide). Both are driven by mouse events sent to the preview, as a
+    hand would.
+  * ``interface_view_tools.png`` — the main window's view tools over the Inputs view.
+
 Stability-time captures (the Run dialogs' transient controls):
 
   * ``analysis_run_lem_dialog.png`` — the Run LEM dialog on a model that carries a
@@ -98,6 +108,7 @@ show anything about) whoever runs it, and it must never touch the real keychain.
 Run:  python tools/capture_studio_screenshots.py              # regenerate every PNG
       python tools/capture_studio_screenshots.py parametric   # the Parametric set only
       python tools/capture_studio_screenshots.py crossings    # the crossing tables only
+      python tools/capture_studio_screenshots.py preview      # the preview-editing images only
       python tools/capture_studio_screenshots.py imports      # the import pickers only
 
 Exits 0 with a note if PySide6 is not installed (engine-only install — no Studio
@@ -318,6 +329,171 @@ def capture_profile_editor():
     d["profile_lines"][3]["size"] = 2.5
     return _grab(ProfileEditor().build(d, None, select=3),
                  "editing_geometry_dialog.png")
+
+
+# --------------------------------------------------------------------------- #
+# Editing geometry in the preview: the toolbar row, the + on an edge, a point
+# lined up with a vertex, and the main window's view tools
+# --------------------------------------------------------------------------- #
+# The Polygons editor on the levee model, as in the shots above. The two preview
+# shots are the preview's viewport alone, zoomed in on the levee so the gesture
+# fills it; the toolbar shot is the row alone, at a width that shows it whole.
+
+#: The editor's size for these shots: wide enough that the toolbar row is whole
+#: (narrower, its snap settings fold into a menu), and small enough that the
+#: preview's viewport, about 635 x 414 px, is a page-sized picture.
+PREVIEW_EDITOR_SIZE = (1200, 640)
+#: The levee's right slope, (30.8, 14.5) to (38, 10): its middle is where the +
+#: is shown. No other vertex lines up with it there.
+LEVEE_RIGHT_SLOPE = ((30.8, 14.5), (38.0, 10.0))
+#: The crest's right corner, which the drawn point lines up with, and where the
+#: drawing starts and the pointer rests (model units).
+LEVEE_CREST_CORNER = (30.8, 14.5)
+LINEUP_FIRST_POINT = (36.0, 18.5)
+LINEUP_POINTER_Y = 17.5
+#: How far right of the corner's x the pointer rests, in screen pixels: inside the
+#: 8 px reach of lining up (studio.vertex_edit.TOL_PX), so the guide shows.
+LINEUP_OFFSET_PX = 4
+
+
+def _preview_mouse(dlg, kind, p, mods=None):
+    """One mouse event on the preview's viewport at viewport point ``p``, as a
+    person's hand sends it (the vertex editor reads the viewport's events)."""
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+
+    mods = Qt.NoModifier if mods is None else mods
+    w = dlg._preview.canvas.view.viewport()
+    typ, button, buttons = {
+        "press": (QEvent.MouseButtonPress, Qt.LeftButton, Qt.LeftButton),
+        "release": (QEvent.MouseButtonRelease, Qt.LeftButton, Qt.NoButton),
+        "move": (QEvent.MouseMove, Qt.NoButton, Qt.NoButton),
+    }[kind]
+    _app.sendEvent(w, QMouseEvent(typ, QPointF(p), QPointF(w.mapToGlobal(p)),
+                                  button, buttons, mods))
+
+
+def _preview_editor():
+    """The levee's Polygons editor with the levee zone selected, shown at
+    :data:`PREVIEW_EDITOR_SIZE` and rendered."""
+    dlg = _polygon_dialog(select=0)
+    dlg.resize(*PREVIEW_EDITOR_SIZE)
+    dlg.show()
+    for _ in range(100):
+        _settle(2)
+        if dlg._preview.canvas.scene_transform() is not None:
+            break
+    _settle()
+    return dlg
+
+
+def _zoom_preview(dlg, x0, y0, x1, y1):
+    """Zoom the preview onto the model box (x0, y0)-(x1, y1), as the zoom box does,
+    and let the sharper render land."""
+    from PySide6.QtCore import QRectF, Qt
+
+    canvas = dlg._preview.canvas
+    a = canvas.view.mapToScene(canvas.data_to_viewport(x0, y1))
+    b = canvas.view.mapToScene(canvas.data_to_viewport(x1, y0))
+    canvas.view.fitInView(QRectF(a, b).normalized(), Qt.KeepAspectRatio)
+    canvas._schedule_refine()
+    _settle(30)
+
+
+def _grab_preview_viewport(dlg, name, top_y=None):
+    """Grab the preview's viewport, from the model elevation ``top_y`` (the empty
+    sky above it left out) down to the bottom edge, where the coordinate box is."""
+    from PySide6.QtCore import QRect
+
+    vp = dlg._preview.canvas.view.viewport()
+    top = 0
+    if top_y is not None:
+        top = max(0, dlg._preview.canvas.data_to_viewport(0.0, top_y).y())
+    out = os.path.join(OUT_DIR, name)
+    vp.grab(QRect(0, top, vp.width(), vp.height() - top)).save(out)
+    dlg.close()
+    return out
+
+
+def capture_preview_toolbar():
+    """The row of tools over an editor's preview — Delete, Undo, Redo; the snap
+    settings; Fit, the zoom magnifiers and the hand — cut at its last control (the
+    row's stretch is empty space)."""
+    from PySide6.QtCore import QRect, Qt
+    from PySide6.QtWidgets import QWidget
+
+    dlg = _preview_editor()
+    bar = dlg._vertex_edit.bar
+    right = max(w.geometry().right()
+                for w in bar.findChildren(QWidget, options=Qt.FindDirectChildrenOnly)
+                if w.isVisible())
+    out = os.path.join(OUT_DIR, "editing_preview_toolbar.png")
+    bar.grab(QRect(0, 0, right + 1, bar.height())).save(out)
+    dlg.close()
+    return out
+
+
+def capture_preview_insert():
+    """The + on an edge of the selected polygon: the pointer on the middle of the
+    levee's right slope, the edge lit, the coordinate box showing the point."""
+    dlg = _preview_editor()
+    _zoom_preview(dlg, 17.5, 8.0, 40.5, 16.5)
+    (xa, ya), (xb, yb) = LEVEE_RIGHT_SLOPE
+    p = dlg._preview.canvas.data_to_viewport((xa + xb) / 2, (ya + yb) / 2)
+    _preview_mouse(dlg, "move", p)
+    _settle()
+    return _grab_preview_viewport(dlg, "editing_preview_insert.png", top_y=16.5)
+
+
+def capture_preview_lineup():
+    """A new polygon being drawn: one point placed above the levee, and the pointer
+    just right of the crest corner's x, so the point takes that x exactly and the
+    dashed green guide runs up from the corner."""
+    from PySide6.QtWidgets import QPushButton
+
+    dlg = _preview_editor()
+    _zoom_preview(dlg, 22.0, 8.0, 41.0, 21.0)
+    add = next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add polygon")
+    add.click()
+    _settle()
+    canvas = dlg._preview.canvas
+    first = canvas.data_to_viewport(*LINEUP_FIRST_POINT)
+    _preview_mouse(dlg, "move", first)
+    _preview_mouse(dlg, "press", first)
+    _preview_mouse(dlg, "release", first)
+    _settle()
+    p = canvas.data_to_viewport(LEVEE_CREST_CORNER[0], LINEUP_POINTER_Y)
+    p.setX(p.x() + LINEUP_OFFSET_PX)
+    _preview_mouse(dlg, "move", p)
+    _settle()
+    return _grab_preview_viewport(dlg, "editing_preview_lineup.png")
+
+
+def capture_view_tools():
+    """The main window's view tools over the Inputs view — Fit, zoom in, zoom out,
+    zoom to box — and the double-click hint beside them, cut at the hint."""
+    from PySide6.QtCore import QRect
+
+    mw = _main_window()
+    canvas = mw.canvas
+    mw.view_tabs.setCurrentWidget(canvas)
+    _settle()
+    hint = canvas._hint_label
+    top = min(b.geometry().top() for b in canvas.tool_buttons().values())
+    bottom = max(b.geometry().bottom() for b in canvas.tool_buttons().values())
+    right = hint.geometry().right() if hint.isVisible() else max(
+        b.geometry().right() for b in canvas.tool_buttons().values())
+    out = os.path.join(OUT_DIR, "interface_view_tools.png")
+    pad = 4
+    # Down to the plot's frame but not onto it: the row alone.
+    low = min(bottom + pad, canvas.view.geometry().top() - 1)
+    canvas.grab(QRect(0, max(0, top - pad), right + 2 * pad,
+                      low - max(0, top - pad) + 1)).save(out)
+    return out
+
+
+PREVIEW_SHOTS = (capture_preview_toolbar, capture_preview_insert,
+                 capture_preview_lineup, capture_view_tools)
 
 
 def capture_dloads_editor():
@@ -1734,6 +1910,11 @@ def _main():
             if path:
                 print(f"  wrote {os.path.relpath(path, REPO_ROOT)}")
         return
+    if len(sys.argv) > 1 and sys.argv[1] == "preview":
+        print("capture_studio_screenshots: regenerating the preview-editing images")
+        for fn in PREVIEW_SHOTS:
+            print(f"  wrote {os.path.relpath(fn(), REPO_ROOT)}")
+        return
     if len(sys.argv) > 1 and sys.argv[1] == "crossings":
         print("capture_studio_screenshots: regenerating the crossing tables")
         for fn in CROSSING_SHOTS:
@@ -1770,7 +1951,7 @@ def _main():
                capture_assistant_settings, capture_assistant_confirm,
                capture_inputs_tree, capture_display_panel_seep,
                capture_display_dock_fem, capture_seep_data_view,
-               capture_seep_solution_view, capture_seep_flow_trace) + PARAMETRIC_SHOTS + CROSSING_SHOTS + SEISMIC_SHOTS + IMPORT_SHOTS:
+               capture_seep_solution_view, capture_seep_flow_trace) + PREVIEW_SHOTS + PARAMETRIC_SHOTS + CROSSING_SHOTS + SEISMIC_SHOTS + IMPORT_SHOTS:
         path = fn()                 # None: a shot that needs a vendor file skipped
         if path:
             print(f"  wrote {os.path.relpath(path, REPO_ROOT)}")

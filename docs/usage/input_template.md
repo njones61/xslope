@@ -50,7 +50,7 @@ The template consists of 16 worksheets, each serving a specific purpose. The tab
 | [**main**](#worksheet-main) | Global parameters and instructions | X   | X    | X   |
 | [**mat**](#worksheet-mat) | Material properties including strength, permeability, and stiffness | X   | X    | X   |
 | [**profile**](#worksheet-profile) | XY coordinates of profile lines defining slope geometry | X   | X    | X   |
-| [**polygon**](#worksheet-polygon) | Material zones defined as closed polygons (alternative to **profile**) | X   | X    | X   |
+| [**polygon**](#worksheet-polygon) | Material zones defined as closed polygons (alternative to **profile**), and SSR, refine, and joint regions | X   | X    | X   |
 | [**piezo**](#worksheet-piezo) | Piezometric lines for pore pressure calculations | X   |      | X   |
 | [**circles**](#worksheet-circles) | Circular failure surface definitions | X   |      |     |
 | [**non-circ**](#worksheet-non-circ) | Non-circular failure surface coordinates | X   |      |     |
@@ -386,8 +386,10 @@ During analysis, xslope uses these lines to:
 ## Worksheet: polygon
 
 The **polygon** worksheet is the alternative to the **profile** worksheet. Each material zone is
-drawn as a closed polygon instead of a left-to-right line. Use one sheet or the other for the
-geometry, never both.
+drawn as a closed polygon instead of a left-to-right line. Take the material zones from one sheet or
+the other, never both. The polygon sheet also holds SSR zones, refine regions, and joint regions
+(described below), and a model whose material zones are profile lines can have those too. In
+Studio, the polygon row of such a model reads **Polygons (overlay)**.
 
 ![sheet_polygon.png](images/sheet_polygon.png)
 
@@ -438,9 +440,6 @@ The soil around a search area holds the elements inside it, so a search area onl
 elements thick gives a factor of safety that is too high. Give the `ssr reduce` polygon a Size
 small enough that at least four elements span its narrowest width, then halve the Size and run
 again; if the factor of safety moves by more than about 1%, refine further.
-
-A model whose geometry is on the **profile** sheet can still have SSR zones on the **polygon**
-sheet.
 
 ### Local mesh sizes and refine regions {#refine-regions}
 

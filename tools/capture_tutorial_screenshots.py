@@ -787,21 +787,66 @@ SHOTS["lem04_piezo"] = lem04_piezo
 LEM06 = os.path.join(REPO_ROOT, "docs/lem/files/xslope_sloping_bottom.xlsx")
 
 
-def lem06_polygons():
-    """The polygons editor on the foundation zone, as LEM-6's Studio step leaves it.
+def _preview_mouse(dlg, kinds, x, y, dx=0, dy=0):
+    """Mouse events on an editor's preview at model point (x, y), ``dx``/``dy``
+    screen pixels off it: ``kinds`` from "move", "press", "release"."""
+    from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication
+    canvas = dlg._preview.canvas
+    p = canvas.data_to_viewport(x, y) + QPoint(dx, dy)
+    vp = canvas.view.viewport()
+    table = {"move": (QEvent.MouseMove, Qt.NoButton, Qt.NoButton),
+             "press": (QEvent.MouseButtonPress, Qt.LeftButton, Qt.LeftButton),
+             "release": (QEvent.MouseButtonRelease, Qt.LeftButton, Qt.NoButton)}
+    for k in kinds:
+        typ, button, buttons = table[k]
+        QApplication.sendEvent(vp, QMouseEvent(typ, QPointF(p), QPointF(vp.mapToGlobal(p)),
+                                               button, buttons, Qt.NoModifier))
+        _settle()
 
-    The second zone is selected rather than the first, because the foundation's
-    ring is the one this page is about: its four vertices are where the dipping
-    base is entered, and the preview draws that base under the section while the
-    other zone is dimmed behind it. The editor is built on a model that already
-    carries both zones — Studio edits polygons on a polygon-based project, so
-    this is the state a reader reaches by opening one, which is what the step
-    says.
+
+def lem06_polygons():
+    """The polygons editor midway through LEM-6's Studio step: the foundation
+    pasted, Grid on at step 5, and the embankment (Material 1) being drawn by
+    clicks. Three
+    corners are placed, each click a few pixels off its corner as a hand lands,
+    and the pointer rests near the foundation's corner (120, 0), its square
+    snap marker showing, with the rubber band and the dashed closing line.
+
+    Built on the completed model with the embankment taken out, so the foundation
+    is the only polygon, as the page has it when the drawing starts.
     """
+    from PySide6.QtWidgets import QComboBox, QPushButton
     from studio.editors import PolygonEditor
 
-    dlg = PolygonEditor().build(_load(LEM06), None, select=1)
-    dlg.resize(1400, 560)
+    sd = _load(LEM06)
+    sd["polygons"] = [pg for pg in sd["polygons"] if pg["mat_id"] == 1]
+    dlg = PolygonEditor().build(sd, None, select=0)
+    dlg.show()
+    _settle()
+    dlg.resize(1400, 620)
+    _settle()
+    dlg._preview.refresh_now()
+    _settle()
+    ve = dlg._vertex_edit
+    ve.bar.snap_grid.setChecked(True)
+    next(a for a in ve.bar._step_actions if float(a.text()) == 5.0).trigger()
+    _settle()
+    next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add polygon").click()
+    _settle()
+    mat = next(cb for cb in dlg.findChildren(QComboBox)
+               if any("embankment" in cb.itemText(i) for i in range(cb.count())))
+    mat.setCurrentIndex(next(i for i in range(mat.count())
+                             if "embankment" in mat.itemText(i)))
+    _settle()
+    for (x, y), (dx, dy) in zip([(0.0, 0.0), (40.0, 20.0), (120.0, 20.0)],
+                                [(3, -2), (-3, 2), (2, 3)]):
+        _preview_mouse(dlg, ("move", "press", "release"), x, y, dx, dy)
+    _preview_mouse(dlg, ("move",), 120.0, 0.0, -2, -3)
+    got = [(r["x"], r["y"]) for r in dlg.table.result_rows()]
+    if got != [(0.0, 0.0), (40.0, 20.0), (120.0, 20.0)]:
+        raise RuntimeError("lem06_polygons: the clicks wrote %s" % got)
     return _grab(dlg, "lem06_studio_polygons.png")
 
 

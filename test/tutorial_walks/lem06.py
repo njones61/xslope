@@ -1,15 +1,18 @@
 """LEM-6, Polygon Geometry: built in Studio from File → New, then the page's runs.
 
-Walked: path C (Studio) — the materials pasted, the two polygon rings pasted
-from the page's tables, the generated circles and the deep seed typed in — the
+Walked: path C (Studio) — the materials pasted, the foundation ring pasted from
+the page's table and the embankment drawn by clicks in the preview a few pixels
+off each corner (Grid on at the page's step; the saved ring must equal the page's
+table exactly), the generated circles and the deep seed typed in — the
 Studio search, the solution's slices and weight, the deep circle alone, the
 circle that will not fit (refused, then truncated as a composite surface), the
 composite search, and the weak foundation with and without composite surfaces.
 Not walked: path A (the assistant) and path B (the template cell by cell, whose
 workbook is the completed file the page's tags run).
 """
-from tutorial_walks.harness import (StepFailed, column, editable, field, page_rows,
-                                    paste, press, rows, set_field, show_parameters_for,
+from tutorial_walks.harness import (StepFailed, click_preview, column, editable, field,
+                                    page_rows, paste, press, rows, set_field,
+                                    set_grid_step, show_parameters_for, show_preview,
                                     tick, type_cells)
 
 PAGE = "lem06_polygon_geometry.md"
@@ -48,18 +51,45 @@ def walk(w):
                   "the materials saved as %s" % got)
 
     with w.step("C2: Polygons"):
+        step = p.number(r"set the grid step beside it to `(\d+)`")[0]
+        corners = [(float(x), float(y)) for x, y in ring1]
+        at = p.find(r"## C — Building it in Studio").start()
+        said = [float(p.number(r"%s at\s+\((-?\d+), (-?\d+)\)" % what, group=g,
+                               start=at)[0])
+                for what in ("the toe", "the crest break", "the back of the crest",
+                             r"the\s+right-hand corner") for g in (1, 2)]
+        w.require([tuple(said[i:i + 2]) for i in range(0, 8, 2)] == corners,
+                  "the corners the page clicks %s are not the embankment table %s"
+                  % (said, corners))
+        # A hand never lands on the exact pixel: each click is a few pixels off.
+        offsets = [(3, -2), (-3, 2), (2, 3), (-2, -3), (2, -2)]
+
         def act(dlg):
-            for ring, mat in ((ring1, "1: embankment"), (ring2, "2: foundation")):
-                press(dlg, "Add polygon")
-                t = editable(dlg)
-                w.require(t.table.rowCount() == 0, "a new polygon starts with %d row(s)" % t.table.rowCount())
-                paste(t, ring)
-                set_field(dlg, "Material", mat)
-                w.check(field(dlg, "Type").currentText() == "material", "Type does not read material")
+            press(dlg, "Add polygon")
+            t = editable(dlg)
+            w.require(t.table.rowCount() == 0, "a new polygon starts with %d row(s)" % t.table.rowCount())
+            paste(t, ring2)
+            set_field(dlg, "Material", "2: foundation")
+            w.check(field(dlg, "Type").currentText() == "material", "Type does not read material")
+            show_preview(dlg)
+            tick(dlg, "Grid", True)
+            set_grid_step(dlg, step)
+            press(dlg, "Add polygon")
+            w.require(editable(dlg).table.rowCount() == 0, "the second polygon starts with rows")
+            set_field(dlg, "Material", "1: embankment")
+            w.require(dlg._vertex_edit.drawing, "setting the Material ended the drawing")
+            for (x, y), (dx, dy) in zip(corners + corners[:1], offsets):
+                click_preview(dlg, x, y, dx, dy)
+            got = [tuple(float(v) for v in r[:2]) for r in rows(editable(dlg))]
+            w.require(got == corners, "the clicks wrote %s, not the table's %s" % (got, corners))
+            w.require(not dlg._vertex_edit.drawing, "the click on the toe did not close the ring")
+            w.check(field(dlg, "Type").currentText() == "material", "Type does not read material")
         st.edit("Polygons", act)
         polys = st.data.get("polygons") or []
         w.require(len(polys) == 2, "%d polygons saved" % len(polys))
-        for pg, ring in zip(polys, (ring1, ring2)):
+        w.check([pg.get("mat_id") for pg in polys] == [1, 0],
+                "the polygons' materials read %s" % [pg.get("mat_id") for pg in polys])
+        for pg, ring in zip(polys, (ring2, ring1)):
             got = {tuple(round(float(v), 9) for v in xy) for xy in pg["polygon"].exterior.coords}
             w.require(got == {tuple(float(v) for v in r) for r in ring},
                       "a ring saved as %s" % sorted(got))

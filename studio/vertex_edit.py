@@ -66,6 +66,9 @@ not lined up with). Lined up both ways, the point is where the two
 guides cross; near a line, where the guide crosses it (a diamond); on an edge of the
 selected item, where the guide crosses the edge; with Shift's lock, where the locked
 direction crosses the guide; with Grid on, the coordinate left free is on the grid.
+With Grid on, a point snapped onto a line (or an edge it is inserted on) also has
+its coordinate along the line on the grid, the other following the line, so a
+click near a grid node that a line passes through lands on that node.
 A crossing of two lines comes before a guide. Holding Option (Alt) places the point
 freely. A point that does not snap is rounded to the power of ten at or just under
 one screen pixel (:func:`round_step`), so the digits written are the digits the
@@ -1199,8 +1202,8 @@ class VertexEditBar(QWidget):
         self.snap_lines = QCheckBox("Lines")
         self.snap_lines.setToolTip(
             f"Snap to lines: a point within {TOL_PX} screen pixels of a line shown "
-            f"lands exactly on it, or where two lines cross (diamond marker). Points "
-            f"come first.")
+            f"lands exactly on it, or where two lines cross (diamond marker). With "
+            f"Grid on, its place along the line is on the grid. Points come first.")
         self.snap_grid = QCheckBox("Grid")
         self.snap_grid.setToolTip(
             "Snap to the grid at this step (cross marker), shown as dots behind the "
@@ -1942,6 +1945,13 @@ class VertexEditController(QObject):
             return round_to(v, self.grid_step())
         return round_to(v, round_step(px))
 
+    def _line_step(self, px):
+        """The step a point snapped onto a line is written to along the line: the
+        grid step with Grid on, so a click near a grid node on a line lands on it
+        (the coordinate along the line is on the grid, the other follows the line),
+        else the pixel step."""
+        return self.grid_step() if self.snap_grid() else round_step(px)
+
     def _place(self, raw, mods, px, items, moving=(), bounds=(None, None), edge=None):
         """Where a point placed at ``raw`` lands, the snap that put it there, and
         the alignment guides to draw: [(vertex, point)]."""
@@ -1997,7 +2007,7 @@ class VertexEditController(QObject):
                 hit = self._guide_hit([(a, b)], ax, ay, x, y, tol, inside)
                 if hit is not None:
                     return hit[0], "align", [hit[1]]
-                return _on_segment(foot, a, b, round_step(px)), "edge", []
+                return _on_segment(foot, a, b, self._line_step(px)), "edge", []
             if self.snap_lines():
                 near = self._near_segments(self._segment_array(items, moving), x, y, tol)
                 c = self._near_crossing(near, x, y, tol)
@@ -2010,7 +2020,7 @@ class VertexEditController(QObject):
                 if near:
                     s = near[0][2]
                     p = _on_segment(near[0][1], (s[0], s[1]), (s[2], s[3]),
-                                    round_step(px))
+                                    self._line_step(px))
                     if ok(p):
                         return p, "line", []
             if ax is not None or ay is not None:

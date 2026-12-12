@@ -21,10 +21,11 @@ instead, one per material zone, and the base of the model is whatever the polygo
 </div>
 <div class="tgm-obj" markdown>
 **Objectives** — Learn how to enter geometry as material-zone polygons: when
-polygons beat profile lines, how a dipping base constrains the circular search,
-and how to let circles truncate against the base instead of being refused by it.
+polygons beat profile lines, how to draw a zone point by point in Studio's
+preview, how a dipping base constrains the circular search, and how to let
+circles truncate against the base instead of being refused by it.
 </div>
-<p><span class="tg-pill">two materials</span><span class="tg-pill">polygons</span><span class="tg-pill">dipping base</span><span class="tg-pill">composite surfaces</span><span class="tg-pill">circular search</span></p>
+<p><span class="tg-pill">two materials</span><span class="tg-pill">polygons</span><span class="tg-pill">drawing in the preview</span><span class="tg-pill">dipping base</span><span class="tg-pill">composite surfaces</span><span class="tg-pill">circular search</span></p>
 <div class="tgm-model" markdown>**Completed model** — [xslope_sloping_bottom.xlsx](../lem/files/xslope_sloping_bottom.xlsx)</div>
 </div>
 
@@ -133,8 +134,9 @@ and skip the other two.
    entered.
 2. **[Build the Excel input file](#b-building-the-excel-file)** — three
    worksheets, one of them the `polygon` sheet.
-3. **[Build it in Studio](#c-building-it-in-studio)** — the polygons editor, with
-   the zones redrawing beside them.
+3. **[Build it in Studio](#c-building-it-in-studio)** — the polygons editor:
+   paste the foundation, then draw the embankment in the preview, snapping
+   each corner to the grid.
 
 Whichever you choose, rejoin at [Running the analysis](#running-the-analysis).
 
@@ -158,8 +160,9 @@ Build a model for a 20 ft embankment with a 2:1 face on a foundation whose bedro
   lines has lost the dip, because a profile-line model's bottom boundary is a
   single elevation. If both sheets came back filled, say: *"Use polygons only —
   clear the profile sheet."*
-- **Two zones, the fill first.** The order fixes the Mat IDs, and each polygon
-  names its material by ID.
+- **Two zones, each on its own material.** The order of the materials fixes
+  their IDs, the fill 1 and the foundation 2, and each polygon names its
+  material by that ID. The order of the polygons does not matter.
 - **Each ring is listed once**, four vertices apiece, with no repeated closing
   point.
 - **The zones meet along elevation 0** and neither overlaps the other. The
@@ -238,13 +241,31 @@ Mat IDs the polygons reference next:
 ### 2. Polygons
 
 Click **Polygons**. On a new project the editor opens empty: **Add polygon**
-starts the first zone — which makes this a polygon project — and **Add row**
-adds vertices, though a pasted block brings its own. Enter the embankment ring
-from the table above, or click the first `x` cell and paste it; set
-**Material:** to `1: embankment`, and leave **Type:** at `material`.
-**Add polygon** again for the foundation ring, on `2: foundation`:
+starts the first zone, which makes this a polygon project. Start with the
+foundation, because the embankment sits on it. Click the first `x` cell and paste
+the foundation ring from the table above (or **Add row** four times and type it),
+set **Material:** to `2: foundation`, and leave **Type:** at `material`.
 
-![The polygons editor on the foundation zone](images/lem06_studio_polygons.png)
+The embankment has four round-numbered corners, so draw it in the preview
+instead of typing it. Under **Snap** on the preview's toolbar, tick **Grid** and
+set the grid step beside it to `5`; dots mark the grid behind the section. Press
+**Add polygon** again, set **Material:** to `1: embankment`, and click the
+embankment's corners in turn: the toe at (0, 0), the crest break at (40, 20), the
+back of the crest at (120, 20), and the right-hand corner at (120, 0). Each click
+lands on an exact value:
+
+- The toe is on the foundation's top edge. The click snaps to that edge, and
+  with **Grid** on it lands on the grid point there, (0, 0).
+- The two crest points are in open space and go to the nearest grid points.
+- The last corner is the foundation's own corner, marked by a square as the
+  pointer nears it.
+
+Click the toe again to close the ring. The table fills as you click; check it
+against the embankment table above. [Editing geometry in the
+preview](../studio/editing.md#editing-geometry-in-the-preview) covers moving a
+point, undoing a click, and the other snaps.
+
+![Drawing the embankment: three corners placed on the grid, the pointer at the foundation's corner](images/lem06_studio_polygons.png)
 
 The help line above the rows states the rule the table depends on: *"Each
 polygon is a closed region (the ring closes automatically, so list each vertex

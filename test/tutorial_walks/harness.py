@@ -911,6 +911,51 @@ def _process(n=3):
         QApplication.processEvents()
 
 
+def show_preview(dlg, size=(1400, 900), timeout=20):
+    """Show an editor dialog at a desktop size (the walk's stand-in for exec does
+    not show it) and wait until its preview has drawn, so a click can land on it."""
+    dlg.resize(*size)
+    dlg.show()
+    canvas = dlg._preview.canvas
+    t0 = time.time()
+    while canvas.scene_transform() is None:
+        _process()
+        time.sleep(0.01)
+        if time.time() - t0 > timeout:
+            raise StepFailed("%s: the preview did not draw" % _title(dlg))
+    for _ in range(20):
+        _process()
+        time.sleep(0.01)
+
+
+def set_grid_step(dlg, step):
+    """Pick ``step`` from the preview toolbar's grid-step menu."""
+    acts = dlg._vertex_edit.bar._step_actions
+    hit = [a for a in acts if float(a.text()) == float(step)]
+    if not hit:
+        raise StepFailed("%s: the grid step menu has no %g (it has %s)"
+                         % (_title(dlg), float(step), [a.text() for a in acts]))
+    hit[0].trigger()
+    _process()
+
+
+def click_preview(dlg, x, y, dx=0, dy=0):
+    """A click on the editor's preview at model point (x, y), ``dx``/``dy`` screen
+    pixels off it, as a hand places it: move there, press, release."""
+    from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication
+    canvas = dlg._preview.canvas
+    p = canvas.data_to_viewport(x, y) + QPoint(dx, dy)
+    vp = canvas.view.viewport()
+    for typ, button, buttons in ((QEvent.MouseMove, Qt.NoButton, Qt.NoButton),
+                                 (QEvent.MouseButtonPress, Qt.LeftButton, Qt.LeftButton),
+                                 (QEvent.MouseButtonRelease, Qt.LeftButton, Qt.NoButton)):
+        QApplication.sendEvent(vp, QMouseEvent(typ, QPointF(p), QPointF(vp.mapToGlobal(p)),
+                                               button, buttons, Qt.NoModifier))
+        _process()
+
+
 def show_parameters_for(dlg, wanted):
     """Set an editor's **Show parameters for:** toggles to exactly ``wanted``
     (the words on the checkboxes: LEM, Seepage, FEM, Reliability)."""

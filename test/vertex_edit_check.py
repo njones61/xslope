@@ -162,6 +162,12 @@ Cancel, on the model itself. What is guarded:
   AC. LEFT PANES. The Piezometric dialog's tab labels in full (no scroll arrows)
      at its opening size and after its pane was dragged narrow; on the default
      screen and the 3440x1440 one.
+  AJ. GENERATE ENDS DRAWING. An empty non-circular surface opens drawing;
+     Generate fills the table and ends it, so a click after it adds no point.
+  AK. LINES ON THE GRID. With Grid on, a point snapped onto a line has its
+     coordinate along the line on the grid and stays exactly on the line (a
+     click near (10, -4) on the y = -4 line writes (10, -4); on a sloping line, x
+     on the grid and y on the line); the + on the selected line's edge the same.
   S. ZOOM ICONS. The zoom in / out / box tools are magnifier icons (no "+" or "−"
      text) with their tooltips, Fit stays the word, in an editor preview and in the
      main window's Inputs view.
@@ -2564,6 +2570,73 @@ def check_generate_ends_drawing(tmp):
         dlg.deleteLater()
 
 
+def check_line_grid(tmp):
+    """AK: with Grid on, a point snapped onto a line has its coordinate along the
+    line on the grid (x on a line flatter than 45 degrees) and stays exactly on the
+    line; the + on the selected line's edge the same. With Grid off it keeps the
+    pointer's own place along the line."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QPushButton
+    from studio.editors import ProfileEditor
+    from studio.vertex_edit import GRID_STEPS, TOL_PX, round_step
+    sd = _load(PROFILE_FILE, tmp)       # lines (0,0)(30,10)(50,10); y 0,-4,-6 from -20 to 50
+    dlg = _open(ProfileEditor().build(sd, None))
+    ve = dlg._vertex_edit
+    add = next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add line")
+    try:
+        if dlg.width() < POLY_SIZE[0] or dlg.height() < POLY_SIZE[1]:
+            dlg.resize(max(dlg.width(), POLY_SIZE[0]), max(dlg.height(), POLY_SIZE[1]))
+            _rerender(dlg)
+        ve.bar.set_step_index(GRID_STEPS.index(5.0))
+        q = _vp(dlg, 11.3, -4.0, dy=-2)
+        px = _pixel(dlg, q)
+        check("AK: the test spots are clear of other snaps at this zoom (x = 11.3 "
+              "and 21.3 are 8.7 units or more from any vertex's x)",
+              3.5 > TOL_PX * px, f"reach {TOL_PX * px:.3g}")
+        add.click()
+        _settle()
+        _mouse(dlg, "move", q)
+        snap = ve.overlay.marks()["snap"] or (None, (None, None))
+        check("AK: with Grid off, a new line's point near the y = -4 line lands on "
+              "it at the pointer's own x",
+              snap[0] == "line" and snap[1][1] == -4.0
+              and abs(snap[1][0] - 11.3) <= 2 * round_step(px), repr(snap))
+        ve.bar.snap_grid.setChecked(True)
+        _mouse(dlg, "move", q)
+        snap = ve.overlay.marks()["snap"]
+        check("AK: with Grid on (step 5) the same pointer lands on (10, -4), the "
+              "grid node on the line (diamond marker)",
+              snap == ("line", (10.0, -4.0)), repr(snap))
+        s = _vp(dlg, 11.3, 11.3 / 3.0, dx=2)          # the ground line (0,0)-(30,10)
+        _mouse(dlg, "move", s)
+        snap = ve.overlay.marks()["snap"] or (None, (None, None))
+        check("AK: ... on the sloping ground line, x on the grid (10) and y exactly "
+              "on the line (10/3)",
+              snap[0] == "line" and snap[1][0] == 10.0
+              and abs(snap[1][1] - 10.0 / 3.0) < 1e-12, repr(snap))
+        _mouse(dlg, "move", q)
+        _click(dlg, q)
+        check("AK: ... and a click writes (10, -4)", _rows(dlg) == [(10.0, -4.0)],
+              str(_rows(dlg)))
+        _key(dlg, Qt.Key_Escape)
+        _settle()
+
+        dlg.list.setCurrentRow(2)                     # y = -4 from -20 to 50
+        _rerender(dlg)
+        e = _vp(dlg, 21.3, -4.0, dy=1)
+        _mouse(dlg, "move", e)
+        m = ve.overlay.marks()
+        check("AK: with Grid on, the + on the selected line's edge sits on the grid "
+              "node (20, -4)", m["plus"] == ((20.0, -4.0), "edge"), repr(m["plus"]))
+        _click(dlg, e)
+        check("AK: ... and a click inserts exactly (20, -4)",
+              (20.0, -4.0) in _rows(dlg), str(_rows(dlg)))
+        ve.bar.snap_grid.setChecked(False)
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+
 def check_take_back(tmp):
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QPushButton
@@ -3689,7 +3762,7 @@ def run():
                        check_zoom_buttons_middle, check_profile_overlays,
                        check_deselect, check_axis_labels,
                        check_empty_start, check_generate_ends_drawing,
-                       check_take_back,
+                       check_line_grid, check_take_back,
                        check_click_distance, check_hand,
                        check_blank_rows_all_tables, check_cursor_states,
                        check_pan_at_fit, check_preview_fills, check_left_panes):

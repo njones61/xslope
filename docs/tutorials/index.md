@@ -149,7 +149,7 @@ A sand slope over a 2 ft seam of soft clay, with the failure surface entered as 
 
 An embankment on bedrock that dips across the section, entered as closed material-zone polygons instead of profile lines and with no maximum depth — then searched, and read for what the base does to it: the circles it refuses, the option that truncates one against it, and the soil change that puts the critical surface on it.
 
-<p class="tut-tags"><span class="tut-tag">two materials</span><span class="tut-tag">polygons</span><span class="tut-tag">dipping base</span><span class="tut-tag">composite surfaces</span><span class="tut-tag">circular search</span></p>
+<p class="tut-tags"><span class="tut-tag">two materials</span><span class="tut-tag">polygons</span><span class="tut-tag">drawing in the preview</span><span class="tut-tag">dipping base</span><span class="tut-tag">composite surfaces</span><span class="tut-tag">circular search</span></p>
 
 </div>
 </div>

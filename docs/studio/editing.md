@@ -538,7 +538,10 @@ first, then a line, then lining up with a vertex, then the grid.
   the point goes where the two guides cross; near a line, it goes where the guide
   crosses the line.
 - **Lines** — within 8 pixels of a line, the point lands exactly on the line, or on
-  the crossing of two lines, marked by a diamond.
+  the crossing of two lines, marked by a diamond. With **Grid** also on, the
+  point's place along the line is on the grid, so a click near a grid point that a
+  line passes through lands on that point. On a sloping line, x is on the grid (y
+  on a line steeper than 45°) and the other coordinate follows the line.
 - **Grid** — the point goes to the nearest node of a grid at the step chosen beside
   it, from 0.1 to 10 model units, marked by a cross. The grid is drawn as dots behind
   the section while it is on. The arrow keys move a point by this step whether or not

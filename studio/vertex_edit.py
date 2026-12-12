@@ -1445,7 +1445,8 @@ class VertexEditController(QObject):
     ``host`` provides the pending geometry and the writes:
     ``vertex_edit_items()`` (every edited item's vertex list, live),
     ``vertex_edit_current()`` (the active item, -1 for none),
-    ``vertex_edit_selected_row()``, ``vertex_edit_select_row(row)`` and
+    ``vertex_edit_selected_row()``, ``vertex_edit_select_row(row)`` (None selects
+    no point) and
     ``vertex_edit_apply(ops, select=None, merge=None)``, which applies a list of
     ``("move", item, row, x, y)``, ``("insert", item, at, x, y)`` and
     ``("delete", item, row)`` in order as ONE change of the dialog's history; and,
@@ -1479,6 +1480,7 @@ class VertexEditController(QObject):
         self._drawing = None        # {"item", "new", "start"} while drawing an item
         self._press = None          # viewport point of a left press the view also got
         self._grab = None           # a vertex being moved or inserted (_on_press)
+        self._click_used = False    # the last click placed a point or ended drawing
         self._hover_vp = None       # last pointer position over the viewport
         self._hover_cursor = None   # the cursor the pointer's hover asks for
         self._pending_fn = None     # the figure a dropped vertex is waiting to be in
@@ -1536,6 +1538,13 @@ class VertexEditController(QObject):
         """True while a new item is being drawn (each click places a point)."""
         return self._drawing is not None
 
+    def click_used(self):
+        """True when the last click placed a point or ended a drawing. The host's
+        own click handling (picking an item or a point) leaves such a click alone:
+        the click on a polygon's first point that closes it is not also a pick of
+        that point."""
+        return self._click_used
+
     def snap_points(self):
         return self.bar.snap_points.isChecked()
 
@@ -1562,12 +1571,15 @@ class VertexEditController(QObject):
         self.canvas.refresh_cursor()
 
     def finish_drawing(self):
-        """Keep what has been drawn and go back to the one tool."""
+        """Keep what has been drawn and go back to the one tool. The item drawn
+        stays selected and no point of it does: placing points is done."""
         if self._drawing is None:
             return
         self._drawing = None
         self.preview.set_caption_override(None)
         self.overlay.set_marks()
+        self.host.vertex_edit_select_row(None)
+        self.refresh_selection()
         self._rehover()
         self.canvas.refresh_cursor()
 
@@ -2514,6 +2526,7 @@ class VertexEditController(QObject):
                 if (self._drawing is not None and not self.canvas.zoom_box_active()
                         and not self.canvas.pan_mode()):
                     # Its first click has placed the last point; the second ends.
+                    self._click_used = True
                     self.finish_drawing()
                     return True
                 return False
@@ -2529,6 +2542,7 @@ class VertexEditController(QObject):
         return False
 
     def _on_press(self, event):
+        self._click_used = False
         if self.canvas.zoom_box_active():
             return False
         vp = event.position().toPoint()
@@ -2609,6 +2623,7 @@ class VertexEditController(QObject):
         if (self._drawing is not None and press is not None
                 and not self.canvas.zoom_box_active() and not self.canvas.pan_mode()
                 and is_click(press, vp)):
+            self._click_used = True
             self._draw_click(vp, mods)
         # The view's pan puts its open hand back on release; this tool's cursor is
         # re-asserted after it.

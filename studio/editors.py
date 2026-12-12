@@ -2961,9 +2961,13 @@ class _TableVertexHost:
         return t.selected_row() if t is not None else -1
 
     def vertex_edit_select_row(self, row):
+        """Select row ``row`` of the selected item's table; None selects none."""
         t = self._table()
         if t is not None:
-            t.select_row(row)
+            if row is None:
+                t.clear_row()
+            else:
+                t.select_row(row)
 
     def vertex_edit_apply(self, ops, select=None, merge=None):
         import contextlib
@@ -3632,7 +3636,8 @@ class TableEditorDialog(QDialog):
         vertex editor, where a click away from the surface selects no point. While
         the surface is being drawn a click places its next point instead (the
         vertex editor's)."""
-        if self._vertex_edit is not None and self._vertex_edit.drawing:
+        if self._vertex_edit is not None and (self._vertex_edit.drawing
+                                              or self._vertex_edit.click_used()):
             return
         row = self._pick_resolve(x, y, tol, self._editable.result_rows())
         if row is not None:
@@ -3888,7 +3893,8 @@ class TabbedTableEditorDialog(QDialog):
         except in a vertex editor, where a click away from every line selects no
         point. While a line is being drawn a click places its next point instead
         (the vertex editor's)."""
-        if self._vertex_edit is not None and self._vertex_edit.drawing:
+        if self._vertex_edit is not None and (self._vertex_edit.drawing
+                                              or self._vertex_edit.click_used()):
             return
         hit = self._pick_resolve(x, y, tol,
                                  [et.result_rows() for et in self._editables])
@@ -8503,7 +8509,8 @@ class MatGeometryDialog(QDialog):
 
         While a new item is being drawn a click places its next point instead (the
         vertex editor handles it), so it does not switch items here."""
-        if self._vertex_edit is not None and self._vertex_edit.drawing:
+        if self._vertex_edit is not None and (self._vertex_edit.drawing
+                                              or self._vertex_edit.click_used()):
             return
         hit = self._pick_resolve(x, y, tol, self._pending_lines())
         feature, row = hit if hit is not None else (self._cur, None)
@@ -8824,8 +8831,12 @@ class MatGeometryDialog(QDialog):
         return self.table.selected_row() if self.table is not None else -1
 
     def vertex_edit_select_row(self, row):
+        """Select row ``row`` of the selected item's table; None selects none."""
         if self.table is not None:
-            self.table.select_row(row)
+            if row is None:
+                self.table.clear_row()
+            else:
+                self.table.select_row(row)
 
     def vertex_edit_apply(self, ops, select=None, merge=None):
         """Apply the vertex editor's ``ops`` (see VertexEditController) as one step

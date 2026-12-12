@@ -43,7 +43,7 @@ Cancel, on the model itself. What is guarded:
      dialog open and the edit kept; after Undo, OK goes through.
   I. DRAW. Add polygon makes a new polygon and starts drawing it (the caption
      says how); clicks place points; a double-click or Enter finishes without
-     closing the dialog; Esc cancels and removes the new polygon, and Undo puts it
+     closing the dialog, leaving no point selected; Esc cancels and removes the new polygon, and Undo puts it
      back; OK saves the drawn ring.
   J. PROFILE LINES. A point is held between its neighbors' x; a snap target
      outside that range is passed over; Cmd-click past the selected end vertex
@@ -168,7 +168,7 @@ Cancel, on the model itself. What is guarded:
      and nothing shows without it. Drawing shows a solid line from the last point
      after the first click and a dashed closing line after the second; a click on
      the first point finishes without repeating it; then every drawing overlay is
-     gone and the selection stays.
+     gone and the polygon stays selected with no point selected.
 
 Models are copies of shipped samples in a temp folder; Studio's settings store is a
 scratch file for the length of the run (tools/studio_settings), and the size legs
@@ -1012,9 +1012,11 @@ def check_trace_new_polygon(tmp):
         _click(dlg, last)
         _mouse(dlg, "dbl", last)
         _mouse(dlg, "release", last)
-        check("I: a double-click places its point and finishes the drawing",
+        check("I: a double-click places its point and finishes the drawing, with "
+              "no point left selected",
               not ve.drawing and len(_rows(dlg)) == 5
-              and dlg._preview.caption_text() == caption)
+              and dlg._preview.caption_text() == caption
+              and dlg.table.selected_row() == -1 and ve.selection.point is None)
         ve.start_drawing()
         _key(dlg, Qt.Key_Return)
         check("I: Enter finishes a drawing and does not close the dialog",
@@ -1589,9 +1591,14 @@ def check_overlays(tmp):
               not ve.drawing and len(_rows(dlg)) == 3)
         _mouse(dlg, "move", _vp(dlg, 30.0, 22.0))
         m = ve.overlay.marks()
-        check("Q: once drawing ends its overlays are gone (the selection marker stays)",
+        check("Q: once drawing ends its overlays are gone, and the polygon drawn "
+              "stays selected with no point selected",
               m["edge"] is None and not m["rubber"] and m["snap"] is None
-              and m["plus"] is None and ve.selection.point is not None)
+              and m["plus"] is None and ve.selection.point is None
+              and dlg.table.selected_row() == -1
+              and dlg.list.currentRow() == dlg.list.count() - 1,
+              f"marker {ve.selection.point}, row {dlg.table.selected_row()}, "
+              f"polygon {dlg.list.currentRow()} of {dlg.list.count()}")
     finally:
         dlg.reject()
         dlg.deleteLater()
@@ -2546,7 +2553,9 @@ def check_take_back(tmp):
     try:
         _draw_points(dlg, [_frac(dlg, 0.2, 0.3), _frac(dlg, 0.4, 0.3)])
         _key(dlg, Qt.Key_Return)
-        ended = not ve.drawing
+        ended = not ve.drawing and dlg._editables[0].selected_row() == -1
+        _rerender(dlg)
+        _click(dlg, _vp(dlg, *_piezo_rows(dlg, 0)[-1]))     # select the last point
         _key(dlg, Qt.Key_Backspace)
         _key(dlg, Qt.Key_Backspace)
         check("V: a piezometric line emptied by Delete after drawing ended starts "

@@ -571,11 +571,11 @@ lower-left corner that shows the coordinates under the pointer. When a snap appl
 snapped point and the snap's marker. It moves to the lower-right corner while the
 pointer is over it.
 
-A drag on an editor's preview edits rather than pans. To pan, click the hand and drag
-until you click it again or press `Esc`, or hold `Space` and drag, which also works
-while drawing. The zoom buttons zoom about the middle of the view, and the mouse wheel
-and trackpad work as they do on the main window's plots (see
-[The canvas](interface.md#the-canvas)).
+A drag on an editor's preview edits rather than pans. To pan, drag with the middle
+button, hold `Space` and drag, or click the hand and drag until you click it again or
+press `Esc`. All three also work while drawing. The zoom buttons zoom about the middle
+of the view, and the scroll wheel zooms about the pointer, as on the main window's
+plots (see [The canvas](interface.md#the-canvas)).
 
 ### Undo, redo, and Cancel
 

@@ -298,6 +298,9 @@ class MplCanvas(QWidget):
         self._hand_btn = None
         self._hand_on = False
         self._space_held = False
+        # The pointer's last place during a middle-button drag, which pans any
+        # cross-section view (None when no such drag is under way).
+        self._mid_pan = None
         self._band_scene = None       # scene rect of the in-progress rubber band
         self._pick_enabled = False    # double-click selects a feature (Inputs view)
         self._click_pick_enabled = False  # single-click emits `clicked` (preview panes)
@@ -677,9 +680,47 @@ class MplCanvas(QWidget):
             self._hand_btn.setChecked(bool(on))
 
     def pan_mode(self):
-        """True while a drag on an editor preview pans and its editing gestures
-        are paused: the hand is on, or Space is held."""
+        """True while a drag pans and an editor preview's editing gestures are
+        paused: a middle-button drag is under way (any cross-section view), or, on
+        an editor preview, the hand is on or Space is held."""
+        if self._mid_pan is not None:
+            return True
         return self._hand_btn is not None and (self._hand_on or self._space_held)
+
+    def _middle_pan(self, event):
+        """A drag with the middle button (the wheel pressed) pans a cross-section
+        view, whatever tool is on, as in CAD and GIS programs. True when the event
+        was the drag's."""
+        t = event.type()
+        if (t == QEvent.MouseButtonPress and event.button() == Qt.MiddleButton
+                and self._mid_pan is None):
+            self._mid_pan = event.position().toPoint()
+            self._pan_state_changed()
+            return True
+        if self._mid_pan is None:
+            return False
+        if t == QEvent.MouseMove:
+            if not event.buttons() & Qt.MiddleButton:
+                self._end_middle_pan()        # released outside the window
+                return False
+            p = event.position().toPoint()
+            d = p - self._mid_pan
+            self._mid_pan = p
+            h, v = self.view.horizontalScrollBar(), self.view.verticalScrollBar()
+            h.setValue(h.value() - d.x())
+            v.setValue(v.value() - d.y())
+            return True
+        if t == QEvent.MouseButtonRelease and event.button() == Qt.MiddleButton:
+            self._end_middle_pan()
+            return True
+        if t in (QEvent.MouseButtonPress, QEvent.MouseButtonRelease,
+                 QEvent.MouseButtonDblClick):
+            return True                      # another button mid-pan: nothing
+        return False
+
+    def _end_middle_pan(self):
+        self._mid_pan = None
+        self._pan_state_changed()
 
     def _toggle_hand(self, on):
         self._hand_on = bool(on)
@@ -1348,7 +1389,9 @@ class MplCanvas(QWidget):
         if (self._cursor_hook is not None and not self._zoom_box_mode
                 and not self.pan_mode()):
             override = self._cursor_hook()
-        if self.pan_mode():
+        if self._mid_pan is not None:
+            cursor = Qt.ClosedHandCursor     # a middle-button drag under way
+        elif self.pan_mode():
             # The open hand while the pan tool is on (the view closes it while a
             # drag scrolls).
             cursor = Qt.OpenHandCursor
@@ -1599,6 +1642,8 @@ class MplCanvas(QWidget):
             return super().eventFilter(obj, event)
         if obj is self.view.viewport() and self._right_click(event):
             return True
+        if obj is self.view.viewport() and self._nav and self._middle_pan(event):
+            return True
         if (self._coord_box is not None and not self._coord_owner
                 and obj is self.view.viewport()):
             if event.type() == QEvent.MouseMove:
@@ -1632,16 +1677,23 @@ class MplCanvas(QWidget):
                 return True
             return False
         if obj is self.view.viewport() and event.type() == QEvent.Wheel:
-            # A real mouse wheel (angle-only, no pixelDelta) zooms; a trackpad
-            # two-finger scroll (pixelDelta set) falls through to the view's
-            # normal scrolling so it pans instead of zooming. Pinch arrives as a
-            # NativeGesture, handled above.
-            if not event.pixelDelta().isNull():
-                return super().eventFilter(obj, event)
-            factor = ZOOM_STEP if event.angleDelta().y() > 0 else 1 / ZOOM_STEP
-            self.view.scale(factor, factor)
-            self._schedule_refine()
-            self._restore_pan_cursor()
+            # The wheel zooms about the pointer, always, whatever tool is on (Norm
+            # 1021a): a mouse and a trackpad's two-finger scroll alike, since many
+            # Mac mice report smooth (pixel) scrolling just as a trackpad does and
+            # nothing tells the two apart. Panning is a drag (the middle button
+            # anywhere; in an editor preview the hand or Space). The zoom follows
+            # the distance scrolled: ZOOM_STEP per wheel notch (120), a fraction of
+            # it per small trackpad step. The glide after a flick is not taken, so
+            # the zoom stops when the fingers do. Sideways scrolling does nothing.
+            # Pinch arrives as a NativeGesture, handled above.
+            if event.phase() == Qt.ScrollMomentum:
+                return True
+            dy = event.angleDelta().y() or 2 * event.pixelDelta().y()
+            if dy:
+                factor = ZOOM_STEP ** (dy / 120.0)
+                self.view.scale(factor, factor)
+                self._schedule_refine()
+                self._restore_pan_cursor()
             return True
         if (obj is self.view.viewport()
                 and event.type() == QEvent.MouseButtonDblClick

@@ -34,9 +34,10 @@ One tool, no modes:
 * Cmd-click (Ctrl-click elsewhere) away from the item adds a point after the
   selected vertex: how a line is extended past its end or an outline continued.
 * Any other click selects the item under it; a drag on empty space does nothing.
-  Panning is the hand's (the toolbar button, until it is clicked again or Esc) or
-  Space's (while held, mid-drawing included); while either pans, these gestures
-  rest. A click is a press that moves less than the platform's drag distance.
+  Panning is the hand's (the toolbar button, until it is clicked again or Esc),
+  Space's (while held, mid-drawing included) or a middle-button drag's (the
+  canvas's own, as on every cross-section view); while any of them pans, these
+  gestures rest. The wheel always zooms. A click is a press that moves less than the platform's drag distance.
 * A new item (the dialog's Add button), or a piezometric line or non-circular
   surface with no points, is drawn: each click places a point at the end, with a
   rubber band from the last one (and a dashed closing line for a polygon); Enter, a
@@ -2684,4 +2685,5 @@ def gesture_help(item_label, closed):
             f"point to 15° steps.\n"
             f"Delete or Backspace removes the selected point; while drawing, it "
             f"takes back the last point placed.\n"
-            f"Hold Space to pan, or turn on the hand (Esc turns it off).")
+            f"Drag with the middle button or with Space held to pan, or turn on "
+            f"the hand (Esc turns it off).")

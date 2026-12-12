@@ -44,9 +44,10 @@ A few views add buttons of their own at the right end of the row, such as
 
 In the main window, drag the view to pan. (In an input editor's preview a drag
 edits the geometry instead; see
-[Editing geometry in the preview](editing.md#the-preview-toolbar).) With a mouse,
-the wheel zooms in and out about the pointer. On a trackpad, a two-finger scroll
-pans and a pinch zooms. The whole figure — axes, title, labels, margins — zooms
+[Editing geometry in the preview](editing.md#the-preview-toolbar).) A drag with
+the middle button (the wheel pressed) pans in any cross-section view. The scroll
+wheel zooms in and out about the pointer, whatever tool is on. On a trackpad, a
+two-finger scroll and a pinch zoom the same way. The whole figure — axes, title, labels, margins — zooms
 together like an image viewer. Text stays crisp because the figure is re-rendered
 at a resolution matched to the zoom level rather than scaled as pixels.
 

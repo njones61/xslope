@@ -37,7 +37,11 @@ person would press. What is guarded:
      (its own buttons at the right of the row), the FEM details locator map,
      every editor's preview and Build joint network: Fit, zoom in, zoom out and
      zoom box in the row, zoom in zooms, Fit re-fits, and a drag pans (with the
-     hand on, in a preview that has one).
+     hand on, in a preview that has one). The wheel always zooms (1021a): a
+     mouse notch, a Mac mouse's smooth scroll (pixels and angle both), a pixel
+     scroll alone (a trackpad), with the hand on as well as off; the glide after
+     a flick and a sideways scroll do nothing; a middle-button drag pans with no
+     zoom, hand or no hand.
   F. MATERIALS OPENING HEIGHT. On a 3440x1440 screen (a child process), the
      Materials editor opens, in the table view and in the list view, at the
      height every input editor opens at, min(1000, 75% of the usable height),
@@ -324,7 +328,7 @@ def _no_save_buttons(where):
           f"buttons {found}, canvases listing one {len(listed)}")
 
 
-def _wheel(canvas, angle=None, pixel=None):
+def _wheel(canvas, angle=None, pixel=None, phase=None):
     from PySide6.QtCore import QPoint, QPointF, Qt
     from PySide6.QtGui import QWheelEvent
     from PySide6.QtWidgets import QApplication
@@ -332,7 +336,8 @@ def _wheel(canvas, angle=None, pixel=None):
     p = QPointF(_middle(canvas))
     ev = QWheelEvent(p, QPointF(vp.mapToGlobal(p.toPoint())),
                      pixel or QPoint(0, 0), angle or QPoint(0, 0),
-                     Qt.NoButton, Qt.NoModifier, Qt.NoScrollPhase, False)
+                     Qt.NoButton, Qt.NoModifier,
+                     Qt.NoScrollPhase if phase is None else phase, False)
     QApplication.sendEvent(vp, ev)
     _settle(3)
 
@@ -666,6 +671,60 @@ def _check_nav_view(canvas, where, hand=False):
         canvas.set_hand(False)
     check(f"E ({where}): a drag pans" + (" (with the hand on)" if hand else ""),
           s1[2:4] != s0[2:4], f"{s0} -> {s1}")
+    canvas.fit()
+    _settle(3)
+    _check_wheel_and_middle(canvas, where, hand)
+
+
+def _check_wheel_and_middle(canvas, where, hand):
+    """E (1021a): the wheel always zooms; a middle-button drag pans."""
+    from PySide6.QtCore import QPoint, Qt
+    scale = lambda: canvas.view.transform().m11()          # noqa: E731
+    cases = [("a mouse notch", dict(angle=QPoint(0, 120)), 1.25),
+             ("a Mac mouse's smooth scroll", dict(angle=QPoint(0, 120),
+                                                  pixel=QPoint(0, 60)), 1.25),
+             ("a trackpad's pixel scroll", dict(pixel=QPoint(0, 30)),
+              1.25 ** 0.5)]
+    if hand:
+        cases.append(("a mouse notch with the hand on", dict(angle=QPoint(0, 120)),
+                      1.25))
+    for label, kw, want in cases:
+        if "hand on" in label:
+            canvas.set_hand(True)
+        s0 = scale()
+        _wheel(canvas, **kw)
+        got = scale() / s0
+        if "hand on" in label:
+            canvas.set_hand(False)
+        check(f"E ({where}): {label} zooms", abs(got - want) < 1e-6,
+              f"x{got:.4f}, want x{want:.4f}")
+        _wheel(canvas, angle=QPoint(0, -120))                  # and back out
+    canvas.fit()
+    _settle(3)
+    s0 = _state(canvas)
+    _wheel(canvas, angle=QPoint(0, 120), pixel=QPoint(0, 60),
+           phase=Qt.ScrollMomentum)
+    _wheel(canvas, angle=QPoint(120, 0), pixel=QPoint(60, 0))
+    check(f"E ({where}): the glide after a flick and a sideways scroll do nothing",
+          _state(canvas) == s0, f"{s0} -> {_state(canvas)}")
+    canvas.zoom_in()
+    _settle(3)
+    s0 = _state(canvas)
+    a, d = _middle(canvas), QPoint(-60, -40)
+    _send_mouse(canvas, "move", a)
+    _send_mouse(canvas, "press", a, button=Qt.MiddleButton)
+    panning = canvas.pan_mode()
+    for k in range(1, 5):
+        _send_mouse(canvas, "move", QPoint(a.x() + d.x() * k // 4,
+                                           a.y() + d.y() * k // 4),
+                    button=Qt.MiddleButton, held=True)
+    _send_mouse(canvas, "release", a + d, button=Qt.MiddleButton)
+    _settle(3)
+    s1 = _state(canvas)
+    check(f"E ({where}): a middle-button drag pans, without zooming, and ends "
+          f"with the release",
+          panning and not canvas.pan_mode() and s1[:2] == s0[:2]
+          and s1[2:4] != s0[2:4], f"{s0} -> {s1}, panning {panning}")
     canvas.fit()
     _settle(3)
 

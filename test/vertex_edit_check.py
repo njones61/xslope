@@ -109,6 +109,11 @@ Cancel, on the model itself. What is guarded:
      polygon model's zones and overlays together (no SSR zones row), with Profile
      lines greyed and its tooltip saying why; with no material zones yet and an
      overlay only, both rows open.
+  AH. SELECT NO POINT. In the Polygons, Piezometric lines and Non-circular
+     surface editors, a click on empty space leaves no point selected (no table
+     row, no marker) and Delete then removes nothing; in the Polygons editor a
+     click inside a polygon away from its points and edges selects that polygon
+     and no point.
   U. EMPTY STARTS. Drawing a new polygon or profile line, an empty piezometric
      line on either tab, or an empty non-circular surface places nothing until
      the first click (zero rows, no rubber band), then exactly one point where the
@@ -714,7 +719,9 @@ def check_insert_shared_delete_nudge(tmp):
               and _near(after[5], pts[1], 2 * _pixel(dlg, _vp(dlg, *pts[1])))
               and dlg.table.selected_row() == 5, str(after[3:7]))
         _click(dlg, _vp(dlg, 12.0, 30.0))
-        check("D: a plain click in open space adds nothing", len(_rows(dlg)) == len(after))
+        check("D: a plain click in open space adds nothing and selects no point",
+              len(_rows(dlg)) == len(after) and dlg.table.selected_row() == -1)
+        _click(dlg, _vp(dlg, *after[5]))
         _key(dlg, Qt.Key_Backspace)
         _key(dlg, Qt.Key_Delete)
         check("D: Backspace and Delete take the two points back",
@@ -2047,6 +2054,81 @@ def check_zoom_buttons_middle(tmp):
 # --------------------------------------------------------------------------- #
 # AG. Overlay polygons in a profile-line model
 # --------------------------------------------------------------------------- #
+def check_deselect(tmp):
+    from PySide6.QtCore import Qt
+    from studio.editors import NonCircEditor, PiezoEditor
+    sd, dlg = _poly_dialog(tmp)
+    ve = dlg._vertex_edit
+    try:
+        rows = _rows(dlg)
+        _click(dlg, _vp(dlg, *rows[1]))
+        check("AH: (Polygons) a click on a vertex selects it, with its marker",
+              dlg.table.selected_row() == 1 and ve.selection.point == rows[1])
+        _click(dlg, _vp(dlg, *_frac(dlg, 0.5, 0.05)))
+        check("AH: (Polygons) a click on empty space selects no point: no row, no "
+              "marker, the same polygon",
+              dlg.table.selected_row() == -1 and ve.selection.point is None
+              and dlg.list.currentRow() == 0,
+              f"row {dlg.table.selected_row()}, marker {ve.selection.point}, "
+              f"polygon {dlg.list.currentRow()}")
+        _key(dlg, Qt.Key_Delete)
+        check("AH: ... and Delete then removes nothing", _rows(dlg) == rows)
+        _click(dlg, _vp(dlg, *rows[1]))
+        _click(dlg, _vp(dlg, 10.0, 5.0))
+        k = dlg.list.currentRow()
+        check("AH: (Polygons) a click inside another polygon selects that polygon "
+              "and no point",
+              k not in (-1, 0) and dlg.table.selected_row() == -1
+              and ve.selection.point is None,
+              f"polygon {k}, row {dlg.table.selected_row()}")
+        _rerender(dlg)
+        corner = _rows(dlg)[0]
+        _click(dlg, _vp(dlg, *corner))
+        sel = dlg.table.selected_row()
+        _click(dlg, _vp(dlg, 10.0, 5.0))
+        check("AH: (Polygons) a click inside the selected polygon, away from its "
+              "points and edges, selects no point and keeps the polygon",
+              sel == 0 and dlg.table.selected_row() == -1
+              and ve.selection.point is None and dlg.list.currentRow() == k,
+              f"selected first {sel}; then row {dlg.table.selected_row()}, "
+              f"marker {ve.selection.point}, polygon {dlg.list.currentRow()}")
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+    sd = _load(PROFILE_FILE, tmp)
+    dlg = _open(PiezoEditor().build(sd, None))
+    ve = dlg._vertex_edit
+    try:
+        line = _piezo_rows(dlg, 0)
+        _click(dlg, _vp(dlg, *line[0]))
+        check("AH: (Piezometric lines) a click on a vertex selects it",
+              dlg._editables[0].selected_row() == 0 and ve.selection.point == line[0])
+        _click(dlg, _vp(dlg, *_frac(dlg, 0.5, 0.05)))
+        check("AH: (Piezometric lines) a click on empty space selects no point",
+              dlg._editables[0].selected_row() == -1 and ve.selection.point is None,
+              f"row {dlg._editables[0].selected_row()}, marker {ve.selection.point}")
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+    sd = _load(NONCIRC_FILE, tmp)
+    dlg = _open(NonCircEditor().build(sd, None))
+    ve = dlg._vertex_edit
+    try:
+        pts = [(r["X"], r["Y"]) for r in dlg.result_rows()]
+        _click(dlg, _vp(dlg, *pts[1]))
+        check("AH: (Non-circular surface) a click on a vertex selects it",
+              dlg._editable.selected_row() == 1 and ve.selection.point == pts[1])
+        _click(dlg, _vp(dlg, *_frac(dlg, 0.5, 0.05)))
+        check("AH: (Non-circular surface) a click on empty space selects no point",
+              dlg._editable.selected_row() == -1 and ve.selection.point is None,
+              f"row {dlg._editable.selected_row()}, marker {ve.selection.point}")
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+
 def check_profile_overlays(tmp):
     """A profile-line model's material zones are its profile lines', so its
     polygon sheet holds only overlays. The Inputs list says "Polygons (overlay)"
@@ -3500,6 +3582,7 @@ def run():
                        check_toolbar_row, check_overlays, check_zoom_icons,
                        check_angle_lock, check_align, check_visible_only,
                        check_zoom_buttons_middle, check_profile_overlays,
+                       check_deselect,
                        check_empty_start,
                        check_take_back,
                        check_click_distance, check_hand,

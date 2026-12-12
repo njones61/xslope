@@ -1060,6 +1060,13 @@ class _EditableTable(QWidget):
         if 0 <= i < self.table.rowCount():
             self.table.selectRow(i)
 
+    def clear_row(self):
+        """Select no row (a click in a vertex editor's preview away from every
+        point). The current-cell change takes the preview's selection marker
+        away."""
+        self.table.clearSelection()
+        self.table.setCurrentCell(-1, -1)
+
     def column_at(self, widget):
         """Logical column index for a focused ``widget``: the current column when
         the table itself holds focus, else the column of the cell widget that owns
@@ -3621,14 +3628,17 @@ class TableEditorDialog(QDialog):
     def _on_preview_click(self, x, y, tol):
         """A click in the preview: resolve it to a table row and select that row
         (the selection-changed path then re-renders the preview with the new
-        emphasis). Beyond tolerance the resolver returns None → no-op. While the
-        surface is being drawn a click places its next point instead (the vertex
-        editor's)."""
+        emphasis). Beyond tolerance the resolver returns None → no-op, except in a
+        vertex editor, where a click away from the surface selects no point. While
+        the surface is being drawn a click places its next point instead (the
+        vertex editor's)."""
         if self._vertex_edit is not None and self._vertex_edit.drawing:
             return
         row = self._pick_resolve(x, y, tol, self._editable.result_rows())
         if row is not None:
             self._editable.select_row(row)
+        elif self._vertex_edit is not None:
+            self._editable.clear_row()
 
     def _build_toggle_bar(self, tags, fields):
         from PySide6.QtWidgets import QCheckBox
@@ -3874,14 +3884,18 @@ class TabbedTableEditorDialog(QDialog):
     def _on_preview_click(self, x, y, tol):
         """A click in the preview: resolve to (tab, row), switch to that tab (its
         line 'becomes active') and select the row. The tab-change / selection paths
-        re-render the preview. Beyond tolerance the resolver returns None → no-op.
-        While a line is being drawn a click places its next point instead (the
-        vertex editor's)."""
+        re-render the preview. Beyond tolerance the resolver returns None → no-op,
+        except in a vertex editor, where a click away from every line selects no
+        point. While a line is being drawn a click places its next point instead
+        (the vertex editor's)."""
         if self._vertex_edit is not None and self._vertex_edit.drawing:
             return
         hit = self._pick_resolve(x, y, tol,
                                  [et.result_rows() for et in self._editables])
         if hit is None:
+            i = self._tabs.currentIndex()
+            if self._vertex_edit is not None and 0 <= i < len(self._editables):
+                self._editables[i].clear_row()
             return
         tab, row = hit
         if 0 <= tab < self._tabs.count():
@@ -8484,21 +8498,24 @@ class MatGeometryDialog(QDialog):
         """A click in the preview: resolve to (feature, row). Select that item in the
         list (switching feature loads its vertex table via _on_select); if the hit was
         on a vertex, also select that vertex row. Selection re-renders the preview.
+        A click that is not on a point (empty space, an edge, a zone's inside)
+        leaves no point selected.
 
         While a new item is being drawn a click places its next point instead (the
         vertex editor handles it), so it does not switch items here."""
         if self._vertex_edit is not None and self._vertex_edit.drawing:
             return
         hit = self._pick_resolve(x, y, tol, self._pending_lines())
-        if hit is None:
-            return
-        feature, row = hit
+        feature, row = hit if hit is not None else (self._cur, None)
         if not (0 <= feature < len(self._lines)):
             return
         if feature != self._cur:
             self.list.setCurrentRow(feature)     # -> _on_select rebuilds self.table
-        if row is not None and self.table is not None:
-            self.table.select_row(row)
+        if self.table is not None:
+            if row is not None:
+                self.table.select_row(row)
+            else:
+                self.table.clear_row()
 
     def _pending_lines(self):
         """The current items with the SELECTED one's coords/material taken live from

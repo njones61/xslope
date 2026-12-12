@@ -13157,6 +13157,10 @@ AUDIT_CHECK_MODULES = {
     # pan, the cross-section views keeping theirs; the Materials editor's opening
     # height and the Transient seepage editor's series table shown in full.
     'plot_tools': ('plot_tools_check.py', 'roundtrip'),
+    # Editing geometry in the input editors' previews (GitHub #14): selecting,
+    # dragging, inserting, drawing, snapping and lining up, undo/redo/Cancel, the
+    # preview toolbar and hand, axis labels, and Generate ending a drawing.
+    'vertex_edit': ('vertex_edit_check.py', 'roundtrip'),
     # Every tutorial page walked as written, Studio offscreen and the engine, in one
     # process per page (591a): about two hours for the 31 pages, so the gate runs it.
     'tutorial_walk': ('tutorial_walk_check.py', 'tutorials'),

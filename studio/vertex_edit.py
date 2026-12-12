@@ -1607,6 +1607,20 @@ class VertexEditController(QObject):
         self._rehover()
         self.canvas.refresh_cursor()
 
+    def stop_drawing(self):
+        """The host filled the item drawn from elsewhere (a generator): drawing
+        ends, nothing is removed, and no point is selected."""
+        if self._drawing is None:
+            return
+        self._drawing = None
+        self._grab = None
+        self.preview.set_caption_override(None)
+        self.overlay.set_marks()
+        self.host.vertex_edit_select_row(None)
+        self.refresh_selection()
+        self._rehover()
+        self.canvas.refresh_cursor()
+
     def item_changed(self):
         """The host selected another item (or none), or its geometry was replaced
         (an undo): drop any drag and hover marks, which belong to what was there.

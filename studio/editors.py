@@ -3565,6 +3565,11 @@ class TableEditorDialog(QDialog):
             if how is None:
                 return
         self._editable.replace_rows(existing + rows if how == "append" else rows)
+        if self._vertex_edit is not None:
+            # The surface is the generator's now: a drawing under way (an empty
+            # surface opens drawing) ends, keeping the rows, rather than going on
+            # to add the next click after them.
+            self._vertex_edit.stop_drawing()
         self._refit_columns()          # generated numbers may be wider than typed ones
         self._show_generate_summary(message, len(rows), how if existing else "fill")
         self._schedule_preview()
@@ -5763,6 +5768,7 @@ class _LineListView(QWidget):
         splitter.setStretchFactor(2, 1)
         splitter.setSizes([200, 380, 470])
         self.splitter = splitter
+        self.form_pane = form_pane
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -6262,7 +6268,10 @@ class _LineEditorDialog(QDialog):
         def _layout(width):
             if self._list_view is not None:
                 m = layout.contentsMargins()
-                _split_rest(self._list_view.splitter, [200, 380], width,
+                # The form at the width its labels and fields need (a long
+                # label such as Tend1's per-width unit), never under 380.
+                form_w = max(380, self._list_view.form_pane.sizeHint().width())
+                _split_rest(self._list_view.splitter, [200, form_w], width,
                             (m.left(), m.right()))
 
         self._geometry = _EditorGeometry(self, title, self._geometry_splitters)
@@ -10135,14 +10144,22 @@ class TransientDialog(QDialog):
                 target.plot([xs[-1], run_end], [ys[-1], ys[-1]], ls=":", lw=1.5,
                             color=f"C{c}")
         any_series = bool(lines)
-        # Rapid-drawdown stage times as dashed reference lines.
+        # Rapid-drawdown stage times as dashed reference lines. Two stages close
+        # together on a long run (a 50-day drawdown in a 1000-day run) would print
+        # their labels over each other, so the second then goes a line lower.
+        stages = []
         for key, lbl in (("_stage_1", "Stage 1"), ("_stage_2", "Stage 2")):
             v = _tseep_optf(getattr(self, key).text())
             if v is not None:
                 ax.axvline(v, color="crimson", ls="--", lw=1.0)
-                ax.annotate(lbl, xy=(v, 1.0), xycoords=("data", "axes fraction"),
-                            xytext=(3, -3), textcoords="offset points",
-                            ha="left", va="top", fontsize=8, color="crimson")
+                stages.append((v, lbl))
+        x0, x1 = ax.get_xlim()
+        span = abs(x1 - x0) or 1.0
+        for i, (v, lbl) in enumerate(stages):
+            close = i > 0 and abs(v - stages[i - 1][0]) / span < 0.12
+            ax.annotate(lbl, xy=(v, 1.0), xycoords=("data", "axes fraction"),
+                        xytext=(3, -14 if close else -3), textcoords="offset points",
+                        ha="left", va="top", fontsize=8, color="crimson")
         if any_series:
             # On the top axes (the right one when there are two), so it draws over
             # every line, listing them in column order. Its "best" spot is chosen

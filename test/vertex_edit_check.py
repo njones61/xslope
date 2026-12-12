@@ -2529,6 +2529,41 @@ def _draw_points(dlg, pts):
     return shown
 
 
+def check_generate_ends_drawing(tmp):
+    """AJ: an empty non-circular surface opens drawing; Generate fills the table
+    and ends it, so the next click on the preview adds nothing after the rows and
+    the drawing prompt goes from the caption."""
+    from studio.editors import CATEGORY_EDITORS
+    nonc = _load(NONCIRC_FILE, tmp)
+    sd = dict(nonc, non_circ=[])
+    dlg = _open(CATEGORY_EDITORS["non_circ"].build(sd, None))
+    try:
+        ve = dlg._vertex_edit
+        drawing0 = ve.drawing
+        caption0 = dlg._preview.caption_text()
+        import contextlib, io
+        with contextlib.redirect_stdout(io.StringIO()):
+            dlg._run_generate()
+        _settle()
+        rows = [(r["X"], r["Y"]) for r in dlg.result_rows()]
+        caption1 = dlg._preview.caption_text()
+        check("AJ: an empty surface draws; Generate fills it and drawing ends, the "
+              "prompt gone from the caption and no point selected",
+              drawing0 and not ve.drawing and len(rows) >= 3
+              and caption1 != caption0 and "Click to place" not in caption1
+              and dlg._editable.selected_row() in (None, -1),
+              f"drawing {drawing0} -> {ve.drawing}, {len(rows)} rows, caption "
+              f"{caption1[:50]!r}, selected {dlg._editable.selected_row()}")
+        x0, y0 = rows[0]
+        _click(dlg, _vp(dlg, x0 - 5.0, y0 + 5.0))
+        after = [(r["X"], r["Y"]) for r in dlg.result_rows()]
+        check("AJ: ... and a click on the preview after it adds no point",
+              after == rows, f"{len(rows)} -> {len(after)} rows")
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+
 def check_take_back(tmp):
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QPushButton
@@ -3653,7 +3688,7 @@ def run():
                        check_angle_lock, check_align, check_visible_only,
                        check_zoom_buttons_middle, check_profile_overlays,
                        check_deselect, check_axis_labels,
-                       check_empty_start,
+                       check_empty_start, check_generate_ends_drawing,
                        check_take_back,
                        check_click_distance, check_hand,
                        check_blank_rows_all_tables, check_cursor_states,

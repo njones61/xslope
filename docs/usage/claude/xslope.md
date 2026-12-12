@@ -2059,9 +2059,7 @@ net, so no stream function is stored.
 **Time-history plots at a point** (a common ask — Studio has no display option for this, so
 users are sent to you): each frame carries nodal arrays, so pick the nearest node and stack a
 quantity over `frames`. Overlay the driving series from `slope_data["tseep"]` so the response
-reads against its cause. For the standard station overview (reservoir level, water table at an
-x-station, boundary in/outflow), `plot_transient_history(seep_data, solution, station=x)` is
-already built.
+reads against its cause.
 
 ```python
 nodes = np.asarray(seep_data["nodes"], float)

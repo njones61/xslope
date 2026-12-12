@@ -11,8 +11,8 @@ them or say nothing. This writes what a solved transient model carries:
                             balance, the stage times and the provenance
 
 The mesh is the one the sample's shipped figures are drawn on
-(docs/seep/images/tseep_history.py and tools/make_earth_dam_tseep_figures.py
-carry the same characteristic lengths), so a report of the model shows the same
+(tools/make_earth_dam_tseep_figures.py carries the same characteristic
+lengths), so a report of the model shows the same
 run the documentation does.
 
 Deterministic: same mesh, same march, same frames. Re-running reproduces every

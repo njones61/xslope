@@ -13619,15 +13619,14 @@ def test_tseep_section():
         fails.append(f"the march never says what its reservoir face does as the "
                      f"level passes a node: {text!r}")
 
-    # Four states, each drawn for every field the frame carries, plus the history.
+    # Four states, each drawn for every field the frame carries.
     # The pool falls from t = 2 to t = 47, so the states are the full pool, one
     # part way down, the drawn-down state, and the section long after.
     sources = [f.source for f in report.figures()]
     times = [0.0, 15.0, 47.0, 360.0]
     want = (["seep model", "seep kr", "seep kr_head", "seepage bc1 mesh"]
             + [f"seepage tseep {t:g} {p['variable']}"
-               for t in times for p in SEEP_PANELS]
-            + ["seepage tseep history"])
+               for t in times for p in SEEP_PANELS])
     if sources != want:
         fails.append(f"the transient report drew {sources}, expected {want}")
     from xslope.report import planned_figures, resolve_options
@@ -13639,8 +13638,7 @@ def test_tseep_section():
 
     # Each state is captioned for the instant it is, in time order.
     captioned = [f.caption for f in report.figures()
-                 if f.source.startswith("seepage tseep ")
-                 and f.source != "seepage tseep history"]
+                 if f.source.startswith("seepage tseep ")]
     stamps = [c.split("—")[-1].strip() for c in captioned]
     if stamps != [f"t = {t:g} day" for t in times for _p in SEEP_PANELS]:
         fails.append(f"the frame captions are {stamps}")
@@ -13684,8 +13682,7 @@ def test_tseep_mesh_figure_marks_what_it_says():
             fails.append(f"{name} marks {n_head} specified-head and {n_exit} "
                          f"exit-face nodes; the wording this checks names both")
 
-        report = _tseep_report(xlsx, options={"seep_transient_figures": False,
-                                              "seep_transient_history": False})
+        report = _tseep_report(xlsx, options={"seep_transient_figures": False})
         caption = next((f.caption for f in report.figures()
                         if f.source == "seepage bc1 mesh"), None)
         if caption != "Seepage mesh and the boundary conditions fixed on it":
@@ -13802,14 +13799,11 @@ def test_tseep_frame_selection():
             fails.append(f"{name}: the frames toggle off still drew states")
 
     # And the toggle really removes them from the report, leaving the march it
-    # still describes and the history it still draws.
+    # still describes.
     report = _tseep_report(options={"seep_transient_figures": False})
     sources = [f.source for f in report.figures()]
-    if any(s.startswith("seepage tseep ") and s != "seepage tseep history"
-           for s in sources):
+    if any(s.startswith("seepage tseep ") for s in sources):
         fails.append(f"the frames toggle off left frame figures: {sources}")
-    if "seepage tseep history" not in sources:
-        fails.append("the frames toggle took the history figure with it")
     if _tseep_section(report) is None:
         fails.append("the frames toggle took the whole transient subsection")
     return fails
@@ -13929,93 +13923,6 @@ def test_tseep_carries_no_flow_net():
         if kw.get("variable") == "head" and solution.get("phi") is not None:
             fails.append("a head figure was drawn from a state carrying a stream "
                          "function")
-    return fails
-
-
-def test_tseep_history_figure():
-    """The march over time is drawn, and the sentence names the traces it carries.
-
-    The frame figures are the field at four instants. The history is every instant
-    the march saved, of the quantities that have one number: the level the section
-    is being driven by, the water table and the seepage face it reaches, and the
-    two boundary rates whose difference IS the water coming out of storage.
-    """
-    fails = []
-    import numpy as np
-    from xslope.plot_seep import transient_has_history, transient_history
-    from xslope.report import tseep_bundles
-
-    _slope_data, solutions = _tseep_solutions()
-    bundle = tseep_bundles(solutions)[0]
-    seep_data, march = bundle["seep_data"], bundle["transient"]
-
-    if not transient_has_history(seep_data, march):
-        fails.append("the sample march carries no history, so the figure is "
-                     "never drawn")
-        return fails
-    history = transient_history(seep_data, march)
-    for key in ("level", "phreatic", "exit_point", "inflow", "outflow"):
-        trace = history[key]
-        if trace is None:
-            fails.append(f"the sample march reads no {key} trace")
-            continue
-        if len(trace) != len(march["times"]):
-            fails.append(f"the {key} trace has {len(trace)} values for "
-                         f"{len(march['times'])} saved states")
-        if not np.any(np.isfinite(trace)):
-            fails.append(f"the {key} trace is entirely undefined")
-    # The traces are the march, not constants: a level that never fell and a
-    # water table that never moved would draw a history of flat lines.
-    for key in ("level", "phreatic", "exit_point", "outflow"):
-        trace = np.asarray(history[key], dtype=float)
-        if float(np.nanmax(trace) - np.nanmin(trace)) <= 0:
-            fails.append(f"the {key} trace never changes over the march")
-    # The drawdown is read off the series' own breakpoints, not entered here.
-    if history["drawdown"] != (2.0, 47.0):
-        fails.append(f"the drawdown interval read off the schedule is "
-                     f"{history['drawdown']}, expected (2.0, 47.0)")
-
-    report = _tseep_report()
-    figure = next((f for f in report.figures()
-                   if f.source == "seepage tseep history"), None)
-    if figure is None:
-        fails.append("the transient report drew no history figure")
-        return fails
-    sub = _tseep_section(report)
-    text = " ".join(b.text for b in (sub.blocks if sub else []) if b.kind == "prose")
-    for named in ("the level the reservoir boundary is held at",
-                  "the phreatic elevation at x = ",
-                  "the top of the seepage face",
-                  "the boundary inflow", "the boundary outflow"):
-        if named not in text:
-            fails.append(f"the history sentence does not name {named!r}: {text!r}")
-    station = f"{history['station']:.4g}"
-    if station not in text:
-        fails.append(f"the station the water table is followed at, {station}, is "
-                     f"not stated: {text!r}")
-
-    # The toggle takes the figure and its sentence, and leaves the states.
-    off = _tseep_report(options={"seep_transient_history": False})
-    sources = [f.source for f in off.figures()]
-    if "seepage tseep history" in sources:
-        fails.append("the history toggle off still drew the history")
-    if not any(s.startswith("seepage tseep ") for s in sources):
-        fails.append("the history toggle took the frame figures with it")
-    off_text = " ".join(b.text for b in off.blocks("prose"))
-    if "the top of the seepage face" in off_text:
-        fails.append("the history toggle left the sentence describing the figure")
-
-    # A march with no boundary rates and no reservoir has no history to draw, and
-    # is not asked for one.
-    bare = {"frames": [{"time": t, "head": fr["head"], "u": fr["u"]}
-                       for t, fr in zip(march["times"], march["frames"])],
-            "times": march["times"]}
-    empty = dict(seep_data)
-    empty["seepage_bc"] = {}
-    empty["head_series_bindings"] = []
-    if transient_has_history(empty, bare):
-        fails.append("a march with neither a water level nor a boundary rate was "
-                     "reported to carry a history")
     return fails
 
 
@@ -14160,7 +14067,7 @@ def test_tseep_dialog_rows():
     for key, _label, _tip, children in CONTENT_TREE:
         for child_key, _l, _t in children:
             parents[child_key] = key
-    for key in ("seep_transient_figures", "seep_transient_history"):
+    for key in ("seep_transient_figures",):
         if key not in DEFAULT_OPTIONS:
             fails.append(f"{key} is not an option the builder reads")
         elif DEFAULT_OPTIONS[key] is not True:
@@ -14181,17 +14088,17 @@ def test_tseep_dialog_rows():
                        model_path=TSEEP_XLSX, default_method="bishop")
     try:
         opts = dlg.options()
-        for key in ("seep_transient_figures", "seep_transient_history"):
+        for key in ("seep_transient_figures",):
             if opts.get(key) is not True:
                 fails.append(f"the dialog opens with {key}={opts.get(key)!r}")
             item = dlg._items.get(key) if hasattr(dlg, "_items") else None
             if item is None:
                 fails.append(f"the dialog has no widget for {key}")
         from PySide6.QtCore import Qt
-        for key in ("seep_transient_figures", "seep_transient_history"):
+        for key in ("seep_transient_figures",):
             dlg._items[key].setCheckState(0, Qt.Unchecked)
         opts = dlg.options()
-        for key in ("seep_transient_figures", "seep_transient_history"):
+        for key in ("seep_transient_figures",):
             if opts.get(key) is not False:
                 fails.append(f"unticking {key} still reports {opts.get(key)!r}")
     finally:
@@ -21680,7 +21587,6 @@ CHECKS = [
      test_tseep_frames_share_one_scale),
     ("a transient state is contours, not a flow net",
      test_tseep_carries_no_flow_net),
-    ("the march over time is drawn and named", test_tseep_history_figure),
     ("both bases are documented, and each says which",
      test_tseep_dual_basis),
     ("a march solved in Studio reaches the report",

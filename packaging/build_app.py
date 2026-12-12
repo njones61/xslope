@@ -309,6 +309,10 @@ EXPECTED_MARKERS = [
     "[ok] assistant request with tools",
     "[ok] gmsh",
     "[ok] bishop FS",
+    # A Word report, header and all. python-docx reads its default header through
+    # docx/parts/../templates, and the 1.1.2 Mac bundle had no docx/parts folder:
+    # every report failed on a user's Mac with this test green (GitHub #15).
+    "[ok] word report",
     # Save animation writes through Pillow's GIF writer and matplotlib's animation
     # module: a ten-frame flow-trace GIF of a small solved rectangle.
     "[ok] flow trace gif",

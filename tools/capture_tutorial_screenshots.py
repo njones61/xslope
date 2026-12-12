@@ -94,6 +94,26 @@ def _grab(dlg, name, settle=True):
     return out
 
 
+def _circles_sized(dlg):
+    """The circles editor at the height an input editor opens at on a full-size
+    screen (``studio.editors._EDITOR_OPEN_MAX``), at a page-friendly width. The
+    offscreen screen is 800 x 800, where the editor opens at 75% of it and its
+    form leaves the preview a strip. Resized once shown: showing it sizes it for
+    the screen it is on."""
+    from studio.editors import _EDITOR_OPEN_MAX
+    dlg.show()
+    _settle()
+    dlg.resize(600, _EDITOR_OPEN_MAX[1])
+    _settle()
+    # The preview re-fits a resize on a debounce timer; drawn now, as
+    # _size_preview does.
+    dlg._preview.refresh_now()
+    _settle()
+    dlg._preview.canvas._render_current()
+    _settle()
+    return dlg
+
+
 def _build_mesh_dialog(defaults):
     """Open Build mesh the way ``MainWindow._build_mesh`` opens it.
 
@@ -363,7 +383,7 @@ def lem01_circles():
     dlg = CirclesEditor().build(d, None)
     with contextlib.redirect_stdout(io.StringIO()):
         dlg._run_generate()
-    return _grab(dlg, "lem01_studio_circles.png")
+    return _grab(_circles_sized(dlg), "lem01_studio_circles.png")
 
 
 def lem01_run_lem():
@@ -655,7 +675,7 @@ def lem03_circles():
     dlg = CirclesEditor().build(d, None)
     with contextlib.redirect_stdout(io.StringIO()):
         dlg._run_generate()
-    return _grab(dlg, "lem03_studio_circles.png")
+    return _grab(_circles_sized(dlg), "lem03_studio_circles.png")
 
 
 SHOTS["lem03_materials"] = lem03_materials
@@ -1009,7 +1029,7 @@ def lem10_circles():
     shallow = dict(d["circles"][0])
     shallow.update({"Xo": 16.875, "Yo": 30.0, "Depth": 0.0, "R": None})
     dlg = CirclesEditor().build(dict(d, circles=[shallow]), None)
-    return _grab(dlg, "lem10_studio_circles.png")
+    return _grab(_circles_sized(dlg), "lem10_studio_circles.png")
 
 
 LEM10_JB = os.path.join(REPO_ROOT, "docs/lem/files/xslope_james_bay.xlsx")
@@ -1121,7 +1141,7 @@ def lem04_circles():
     """
     from studio.editors import CirclesEditor
 
-    return _grab(CirclesEditor().build(_load(LEM04), None),
+    return _grab(_circles_sized(CirclesEditor().build(_load(LEM04), None)),
                  "lem04_studio_circles.png")
 
 
@@ -1197,7 +1217,7 @@ def lem06_circles():
     """
     from studio.editors import CirclesEditor
 
-    return _grab(CirclesEditor().build(_load(LEM06), None),
+    return _grab(_circles_sized(CirclesEditor().build(_load(LEM06), None)),
                  "lem06_studio_circles.png")
 
 
@@ -1252,7 +1272,8 @@ def lem08_circles():
 
     d = _load(LEM08)
     d = dict(d, circles=[dict(c, R=0.0) for c in d["circles"]])
-    return _grab(CirclesEditor().build(d, None), "lem08_studio_circles.png")
+    return _grab(_circles_sized(CirclesEditor().build(d, None)),
+                 "lem08_studio_circles.png")
 
 
 def lem08_run_lem():
@@ -2743,45 +2764,12 @@ def fem04_run_fem_wall():
     return _grab(dlg, "fem04_studio_run_fem_wall.png")
 
 
-def fem04_wall_details():
-    """The 1D Details panel on the wall with its tip fixed: lateral displacement,
-    shear, bending moment and soil reaction down its length.
-
-    The moment capacity the row declares draws a dashed line on the moment panel;
-    no Ito & Matsui envelope is drawn, because the row declares no diameter — which
-    is correct for a member with no gaps for soil to arch across, and is the point
-    the page reads off this shot.
-
-    The run is made HERE rather than read from a sidecar: the tutorial files ship
-    no companions, so the panel is photographed on a solve at the page's own
-    settings, which takes about a minute.
-    """
-    from studio.fem_details_dialog import FemDetailsDialog
-    from xslope.fem import build_fem_data, solve_ssrm
-
-    data = _fem04_meshed(FEM04_WALL_DONE)
-    data["pile_lines"][0]["tip_fixity"] = "fixed"
-    with contextlib.redirect_stdout(io.StringIO()):
-        fem_data = build_fem_data(data, data["mesh"])
-        result = solve_ssrm(fem_data, F_min=FEM04_BRACKET[0],
-                            F_max=FEM04_BRACKET[1], tolerance=FEM04_TOLERANCE,
-                            debug_level=0, failure_criterion=FEM04_CRITERION,
-                            max_iterations=FEM04_MAX_ITERATIONS)
-    dlg = FemDetailsDialog(fem_data, result["last_solution"], data,
-                           model_path=FEM04_WALL_DONE,
-                           failure_solution=result.get("failure_solution"))
-    dlg.resize(1140, 660)
-    dlg.list.setCurrentRow(dlg.list.count() - 1)
-    return _grab(dlg, "fem04_studio_wall_1d_details.png")
-
-
 SHOTS.update({
     "fem04_piles_table": fem04_piles_table,
     "fem04_run_fem_piles": fem04_run_fem_piles,
     "fem04_wall_row": fem04_wall_row,
     "fem04_build_mesh_1d": fem04_build_mesh_1d,
     "fem04_run_fem_wall": fem04_run_fem_wall,
-    "fem04_wall_details": fem04_wall_details,
 })
 
 
@@ -3338,6 +3326,16 @@ def _size_preview(dlg, slope_data, width=_PREVIEW_MAX_WIDTH):
     target = w1 if slope <= 0 else w0 + (want - v0) / slope
     dlg.resize(int(min(max(target, w0), width)), dlg.height())
     _settle()
+    # The form's sizeHint can still leave a visible table scrolling (a tab's table
+    # under the preview's toolbar row): grow until every one shows all its rows.
+    from PySide6.QtWidgets import QTableView
+    for _ in range(60):
+        clipped = [t for t in dlg.findChildren(QTableView)
+                   if t.isVisible() and t.verticalScrollBar().maximum() > 0]
+        if not clipped:
+            break
+        dlg.resize(dlg.width(), dlg.height() + 8)
+        _settle()
     dlg._preview.refresh_now()
     _settle()
     dlg._preview.canvas._render_current()
@@ -3625,7 +3623,7 @@ def combo03_circles():
     """
     from studio.editors import CirclesEditor
 
-    return _grab(CirclesEditor().build(_load(COMBO03), None),
+    return _grab(_circles_sized(CirclesEditor().build(_load(COMBO03), None)),
                  "combo03_studio_circles.png")
 
 
@@ -4742,6 +4740,12 @@ def main(argv=None):
         return 1
     with studio_settings.redirected(prefix="capture_tutorial"), _app_defaults():
         for name in names:
+            # Each shot from a fresh editor geometry: an editor remembers the size
+            # and splits it was left at, so a shot would otherwise open where the
+            # one before it left the same editor (the table view's split, say).
+            from PySide6.QtCore import QSettings     # the redirected store here
+            from studio.editors import _EditorGeometry
+            QSettings("XSlope", "XSlope Studio").remove(_EditorGeometry.KEY)
             SHOTS[name]()
         for name in sessions:
             SESSIONS[name](dry_run=dry_run)

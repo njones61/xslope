@@ -1399,7 +1399,7 @@ def capture_sensitivity_fs_time_result():
     _quiet(runner._run_fs_vs_time)
     if err or not bundle:
         raise RuntimeError("FS-vs-time run failed: %s" % err.get("msg", "no result"))
-    canvas = SweepCanvas()
+    canvas = SweepCanvas(nav=False)        # as the app builds it: a chart
     canvas.resize(1000, 620)
     canvas.show()
     _settle()
@@ -1471,7 +1471,7 @@ def _grab_result(name, render, table, size=(760, 540)):
     from studio.main_window import SweepCanvas
     from studio.sweep_table import SweepResultView
 
-    view = SweepResultView(SweepCanvas())
+    view = SweepResultView(SweepCanvas(nav=False))   # as the app builds it
     view.resize(*size)
     view.show()
     _settle()

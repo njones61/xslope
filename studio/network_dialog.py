@@ -371,6 +371,8 @@ class BuildNetworkDialog(QDialog):
                                 "(joint color) over the model's existing joint "
                                 "lines (gray). Nothing is written until OK.",
             hand=False)
+        from .editors import _length_unit, _unit_labels_for
+        self._preview.set_length_unit(_length_unit(_unit_labels_for(self._sd)))
         return self._preview
 
     # -- the model's own vocabulary ---------------------------------------

@@ -296,6 +296,11 @@ def _unit_labels_for(slope_data):
     return labels(system, (slope_data or {}).get("time_unit"))
 
 
+def _length_unit(unit_labels):
+    """The length unit ("m", "ft") of a ``_unit_labels_for`` dict, or None."""
+    return (unit_labels or {}).get("length") or None
+
+
 # --------------------------------------------------------------------------- #
 # Per-element vs per-unit-width labeling for the reinforcement / pile editors.
 #
@@ -3029,7 +3034,7 @@ class TableEditorDialog(QDialog):
                  usage_toggles=None, preview_draw=None, preview_caption=None,
                  pick_resolve=None, field_help=None, unit_labels=None,
                  generate=None, preview_below=False, extra_widget=None,
-                 dim_rule=None, vertex_edit=None):
+                 dim_rule=None, vertex_edit=None, length_unit=None):
         # vertex_edit: the vertex editor's spec for a table of points (the
         #   non-circular surface): {"keys": (x key, y key), "order": None |
         #   "ascending" | "monotone", "new_values": {...} for an inserted point's
@@ -3074,6 +3079,9 @@ class TableEditorDialog(QDialog):
                 lambda ax: self._preview_draw(ax, self._editable.result_rows(),
                                               self._editable.selected_row()),
                 caption=preview_caption)
+            # The axes' unit: ``length_unit`` from an editor whose table headers
+            # carry none, else the length of ``unit_labels``.
+            self._preview.set_length_unit(length_unit or _length_unit(self._unit_labels))
             if self._pick_resolve is not None:
                 self._preview.clicked.connect(self._on_preview_click)
             if vertex_edit is not None:
@@ -3693,7 +3701,8 @@ class TabbedTableEditorDialog(QDialog):
 
     def __init__(self, title, tabs, parent=None, help_text=None,
                  preview_draw=None, preview_caption=None, pick_resolve=None,
-                 field_help=None, unit_labels=None, tab_props=None, vertex_edit=None):
+                 field_help=None, unit_labels=None, tab_props=None, vertex_edit=None,
+                 length_unit=None):
         # vertex_edit: as TableEditorDialog's, for the ACTIVE tab's line (the
         #   piezometric lines); every tab's line is an edited item, so a vertex two
         #   lines share moves in both.
@@ -3763,6 +3772,9 @@ class TabbedTableEditorDialog(QDialog):
                     ax, [et.result_rows() for et in self._editables],
                     self._tabs.currentIndex()),
                 caption=preview_caption)
+            # The axes' unit: ``length_unit`` from an editor whose table headers
+            # carry none, else the length of ``unit_labels``.
+            self._preview.set_length_unit(length_unit or _length_unit(self._unit_labels))
             if self._pick_resolve is not None:
                 self._preview.clicked.connect(self._on_preview_click)
             if vertex_edit is not None:
@@ -5737,6 +5749,7 @@ class _LineListView(QWidget):
         self._preview = PreviewPane(
             lambda ax: self._preview_draw(ax, self._rows, self._cur),
             caption=preview_caption)
+        self._preview.set_length_unit(_length_unit(self._unit_labels))
         self._preview.clicked.connect(self._on_preview_click)
 
         splitter = QSplitter(Qt.Horizontal)
@@ -6351,6 +6364,7 @@ class _LineEditorDialog(QDialog):
             lambda ax: self._preview_draw(ax, self._table.result_rows(),
                                           self._table.selected_row()),
             caption=self._preview_caption)
+        self._table_preview.set_length_unit(_length_unit(self._unit_labels))
         self._table_preview.clicked.connect(self._on_table_preview_click)
         # The preview sits BELOW the table: these editors carry a dozen or more
         # columns, and a side-by-side preview forced the dialog wider than a
@@ -6762,6 +6776,7 @@ class CirclesEditor(CategoryEditor):
                             "bars on the ground surface, the center box dashed.",
             pick_resolve=lambda x, y, tol, rows: _pick_circles(rows, x, y, tol, slope_data),
             field_help=CIRCLES_HELP,
+            length_unit=_length_unit(_unit_labels_for(slope_data)),
             generate=_circles_generate_spec(slope_data),
             dim_rule=self.dim_keys,
             # Seven columns and a section drawing do not both fit across a dialog:
@@ -6981,6 +6996,7 @@ class NonCircEditor(CategoryEditor):
                             "surface. With no points, click to draw it.",
             pick_resolve=lambda x, y, tol, rows: _pick_noncirc(rows, x, y, tol),
             field_help=NONCIRC_HELP,
+            length_unit=_length_unit(_unit_labels_for(slope_data)),
             generate=_noncirc_generate_spec(slope_data),
             # The search reads the surface left to right (a right-to-left list is
             # reversed: search.noncirc_left_to_right) and moves each point only
@@ -7049,6 +7065,7 @@ class PiezoEditor(CategoryEditor):
                             "line is drawn by clicking its points.",
             pick_resolve=lambda x, y, tol, rpt: _pick_piezo(rpt, x, y, tol),
             field_help=PIEZO_HELP,
+            length_unit=_length_unit(_unit_labels_for(slope_data)),
             tab_props=[{"label": "Type", "items": PIEZO_TYPES,
                         "value": bool(slope_data.get(key)), "help": PIEZO_TYPE_HELP}
                        for key in ("piezo_phreatic", "piezo_phreatic2")],
@@ -7167,6 +7184,7 @@ class DloadsEditor(CategoryEditor):
                     "rest dimmed; a vertical load's arrows stand straight up). Click a "
                     "load block to select it (switching set if it belongs to the "
                     "other tab).")
+        dlg._preview.set_length_unit(_length_unit(_unit_labels_for(slope_data)))
 
         def on_pick(x, y, tol):
             hit = _pick_dloads((w1.pending_blocks(), w2.pending_blocks()), x, y, tol)
@@ -7382,6 +7400,7 @@ class _SeepBcSetWidget(QWidget):
                 caption="Preview shows this set's boundaries on the section "
                         "(selected boundary bold; others dimmed). Click a boundary "
                         "to select it.")
+            self._preview.set_length_unit(_length_unit(_unit_labels_for(slope_data)))
             self._preview.clicked.connect(self._on_preview_click)
             splitter = QSplitter(Qt.Horizontal)
             splitter.addWidget(left_pane)
@@ -8420,6 +8439,7 @@ class MatGeometryDialog(QDialog):
                 lambda ax: self._preview_draw(ax, self._pending_lines(), self._cur,
                                               self.result_max_depth()),
                 caption=preview_caption)
+            self._preview.set_length_unit(_length_unit(_unit_labels_for(slope_data)))
             if self._pick_resolve is not None:
                 self._preview.clicked.connect(self._on_preview_click)
             from .vertex_edit import EditHistory, VertexEditController
@@ -9612,7 +9632,8 @@ class LineLoadsEditor(CategoryEditor):
                             "in the force direction, head on the point of application. "
                             "Click a load's arrow to select it.",
             pick_resolve=lambda x, y, tol, rows: _pick_line_loads(rows, x, y, tol, slope_data),
-            field_help=LLOADS_HELP)
+            field_help=LLOADS_HELP,
+            length_unit=_length_unit(_unit_labels_for(slope_data)))
 
     def apply(self, slope_data, dlg):
         # A row whose point is not typed is no load, and is not saved.

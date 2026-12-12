@@ -109,6 +109,11 @@ Cancel, on the model itself. What is guarded:
      polygon model's zones and overlays together (no SSR zones row), with Profile
      lines greyed and its tooltip saying why; with no material zones yet and an
      overlay only, both rows open.
+  AI. AXIS LABELS. Every editor preview of the section (Starting circles,
+     Non-circular surface, Piezometric lines, Distributed loads, Seepage
+     boundaries, Piles, Reinforcement, Joints, Line loads, Profile lines,
+     Polygons, Build joint network) labels its axes "x (ft)" and "y (ft)" in an
+     imperial model and plain "x" and "y" in a model that declares no units.
   AH. SELECT NO POINT. In the Polygons, Piezometric lines and Non-circular
      surface editors, a click on empty space leaves no point selected (no table
      row, no marker) and Delete then removes nothing; in the Polygons editor a
@@ -2136,6 +2141,62 @@ def check_deselect(tmp):
         dlg.deleteLater()
 
 
+def check_axis_labels(tmp):
+    from studio.canvas import PreviewPane
+    from studio.editors import CATEGORY_EDITORS
+    from studio.network_dialog import BuildNetworkDialog
+    keys = ("circles", "non_circ", "piezo", "dloads", "seep_bc", "piles", "reinforce",
+            "joints", "line_loads", "profile")
+
+    def labels(dlg):
+        """(xlabel, ylabel) of every section preview in ``dlg``, drawn now."""
+        dlg.show()
+        _settle(5)
+        got = []
+        for pane in dlg.findChildren(PreviewPane):
+            if not pane._section or not pane.isVisible():
+                continue                 # a hidden view's preview draws when shown
+            pane.refresh_now()
+            for _ in range(60):
+                _settle(2)
+                if pane.canvas.figure.axes:
+                    break
+            if not pane.canvas.figure.axes:
+                got.append("not drawn")
+                continue
+            ax = pane.canvas.figure.axes[0]
+            got.append((ax.get_xlabel(), ax.get_ylabel()))
+        return got
+
+    for unit_system, want in (("imperial", ("x (ft)", "y (ft)")), (None, ("x", "y"))):
+        sd = _load(PROFILE_FILE, tmp)
+        sd["unit_system"] = unit_system
+        bad = []
+        for key in keys:
+            dlg = CATEGORY_EDITORS[key].build(sd, None)
+            try:
+                got = labels(dlg)
+                if not got or any(g != want for g in got):
+                    bad.append(f"{key}: {got}")
+            finally:
+                dlg.reject()
+                dlg.deleteLater()
+        poly = _load(POLY_FILE, tmp)
+        poly["unit_system"] = unit_system
+        for name, make in (("polygons", lambda: CATEGORY_EDITORS["polygons"].build(poly, None)),
+                           ("build network", lambda: BuildNetworkDialog(poly))):
+            dlg = make()
+            try:
+                got = labels(dlg)
+                if not got or any(g != want for g in got):
+                    bad.append(f"{name}: {got}")
+            finally:
+                dlg.reject()
+                dlg.deleteLater()
+        check(f"AI: every editor preview labels its axes {want[0]!r} and {want[1]!r} "
+              f"({unit_system or 'no unit system declared'})", not bad, "; ".join(bad))
+
+
 def check_profile_overlays(tmp):
     """A profile-line model's material zones are its profile lines', so its
     polygon sheet holds only overlays. The Inputs list says "Polygons (overlay)"
@@ -3591,7 +3652,7 @@ def run():
                        check_toolbar_row, check_overlays, check_zoom_icons,
                        check_angle_lock, check_align, check_visible_only,
                        check_zoom_buttons_middle, check_profile_overlays,
-                       check_deselect,
+                       check_deselect, check_axis_labels,
                        check_empty_start,
                        check_take_back,
                        check_click_distance, check_hand,

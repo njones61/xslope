@@ -1846,6 +1846,10 @@ class PreviewPane(QWidget):
         super().__init__(parent)
         self._draw_fn = draw_fn
         self._dxf = dxf
+        # A section (``coords`` and ``nav``) has its axes labeled x and y, with
+        # the model's length unit when it declares one (set_length_unit).
+        self._section = bool(coords and nav)
+        self._length_unit = None
         # ``nav`` False: a chart (a time series), with no toolbar, zoom or pan
         # (see MplCanvas); it then has no pan tool either.
         self.canvas = MplCanvas(nav=nav)
@@ -1927,6 +1931,18 @@ class PreviewPane(QWidget):
         self._timer.stop()
         self._render()
 
+    def set_length_unit(self, unit):
+        """The model's length unit for the axis labels ("x (ft)", "y (ft)"), or
+        None for a model that declares no unit system (plain "x" and "y")."""
+        self._length_unit = unit or None
+
+    def _draw_section(self, ax):
+        self._draw_fn(ax)
+        unit = self._length_unit
+        ax.set_xlabel(f"x ({unit})" if unit else "x")
+        ax.set_ylabel(f"y ({unit})" if unit else "y")
+
     def _render(self):
         # Every redraw after an edit keeps the user's zoom and pan; Fit re-frames.
-        self.canvas.render_axes(self._draw_fn, dxf=self._dxf, keep_view=True)
+        draw = self._draw_section if self._section else self._draw_fn
+        self.canvas.render_axes(draw, dxf=self._dxf, keep_view=True)

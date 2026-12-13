@@ -240,19 +240,36 @@ Mat IDs the polygons reference next:
 
 ### 2. Polygons
 
-Click **Polygons**. On a new project the editor opens empty: **Add polygon**
-starts the first zone, which makes this a polygon project. Start with the
-foundation, because the embankment sits on it. Click the first `x` cell and paste
-the foundation ring from the table above (or **Add row** four times and type it),
-set **Material:** to `2: foundation`, and leave **Type:** at `material`.
+Click **Polygons** in the **Inputs** tree. The editor shows the list of polygons
+on the left, the selected polygon's vertices in the middle, and the section on
+the right. On a new project all three are empty. Unlike the profile-lines editor,
+it has no **Max depth** field, because in a polygon model the bottom of the zones
+is the base of the model.
 
-The embankment has four round-numbered corners, so draw it in the preview
-instead of typing it. Under **Snap** on the preview's toolbar, tick **Grid** and
-set the grid step beside it to `5`; dots mark the grid behind the section. Press
-**Add polygon** again, set **Material:** to `1: embankment`, and click the
-embankment's corners in turn: the toe at (0, 0), the crest break at (40, 20), the
-back of the crest at (120, 20), and the right-hand corner at (120, 0). Each click
-lands on an exact value:
+There are two ways to enter a polygon. You can type or paste its vertices into
+the table, or you can click its corners in the preview. Both fill the same table,
+and you can mix them: click a zone or a vertex in the preview to select it, type
+over a drawn point to correct it, or drag a typed one in the preview. This
+tutorial uses both. It pastes the foundation, then draws the embankment on top of
+it, so the embankment's corners can snap to the foundation. Geometry already
+drawn in CAD doesn't need entering at all: **File → Import DXF…** builds a polygon
+project from a drawing's closed regions (see
+[DXF Import/Export](../usage/dxf.md#importing-polygons-from-a-dxf)).
+
+**Paste the foundation.** Press **Add polygon**. Adding the first polygon makes
+this a polygon project. Set **Material:** to `2: foundation` and leave **Type:** at
+`material`. Click the first `x` cell and paste the foundation ring from the table
+above, or press **Add row** four times and type it. List each corner once, because
+the ring closes itself. The zone appears in the preview, filled in its material's
+color, with the hatched base under it following the dip.
+
+**Draw the embankment.** Its corners are all round numbers, so a grid makes them
+easy to hit. Under **Snap** on the preview's toolbar, tick **Grid** and set the
+grid step beside it to `5`; dots mark the grid behind the section. Press
+**Add polygon** again, set **Material:** to `1: embankment`, and click the corners
+in turn: the toe at (0, 0), the crest break at (40, 20), the back of the crest at
+(120, 20), and the right-hand corner at (120, 0). Each click lands on an exact
+value:
 
 - The toe is on the foundation's top edge. The click snaps to that edge, and
   with **Grid** on it lands on the grid point there, (0, 0).
@@ -260,27 +277,13 @@ lands on an exact value:
 - The last corner is the foundation's own corner, marked by a square as the
   pointer nears it.
 
-Click the toe again to close the ring. The table fills as you click; check it
-against the embankment table above. [Editing geometry in the
-preview](../studio/editing.md#editing-geometry-in-the-preview) covers moving a
-point, undoing a click, and the other snaps.
-
 ![Drawing the embankment: three corners placed on the grid, the pointer at the foundation's corner](images/lem06_studio_polygons.png)
 
-The help line above the rows states the rule the table depends on: *"Each
-polygon is a closed region (the ring closes automatically, so list each vertex
-once)."*
-
-The editor differs from the profile-lines editor in two ways, both because of
-the polygon geometry. There is no **Max depth** field, because a polygon model's bottom
-boundary is drawn rather than typed. And the preview beside the table draws
-filled zones instead of lines — the selected zone outlined and hatched, the
-other dimmed — with the hatched base beneath them following the dip. Click a
-zone or a vertex in that preview to select it. Click **OK**.
-
-Geometry drawn in CAD can be brought in as polygons: **File → Import DXF…** builds a
-polygon project from a drawing's closed regions —
-[DXF Import/Export](../usage/dxf.md#importing-polygons-from-a-dxf).
+Click the toe again to close the ring. The table fills as you click; check it
+against the embankment table above. The selected zone is outlined and hatched,
+and the other is dimmed. [Editing geometry in the
+preview](../studio/editing.md#editing-geometry-in-the-preview) covers moving a
+point, undoing a click, and the other snaps. Click **OK**.
 
 ### 3. Starting circles
 

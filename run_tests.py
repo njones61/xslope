@@ -13439,6 +13439,30 @@ def run_assistant_guardrails_test(test):
     return 0.0, None
 
 
+def run_chatgpt_plan_test(test):
+    """The assistant's ChatGPT plan route (Sign in with ChatGPT).
+
+    The check lives in test/chatgpt_plan_check.py: a stand-in for OpenAI's sign-in
+    and Responses servers on 127.0.0.1, settings in a scratch file, no keychain,
+    so it touches no real account, token or network.
+
+    Returns (0.0, None) on success, else (None, message) — a pass/fail test.
+    """
+    import importlib.util
+
+    path = Path(__file__).parent / 'test' / 'chatgpt_plan_check.py'
+    if not path.exists():
+        return None, f"missing {path}"
+    os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+    spec = importlib.util.spec_from_file_location('chatgpt_plan_check', path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    failures = mod.run()
+    if failures:
+        return None, "; ".join(failures[:6])
+    return 0.0, None
+
+
 def run_assistant_suite_test(test):
     """The scored scenario suite that measures the assistant (`tools/assistant_suite.py`).
 
@@ -19848,6 +19872,8 @@ def _dispatch_test(test):
         return run_assistant_models_test(test)
     if test_type == 'assistant_guardrails':
         return run_assistant_guardrails_test(test)
+    if test_type == 'chatgpt_plan':
+        return run_chatgpt_plan_test(test)
     if test_type == 'assistant_suite':
         return run_assistant_suite_test(test)
     if test_type == 'quad_mesh':
@@ -20033,7 +20059,7 @@ def _expected_and_tol(test, default_tolerance):
                        'report', 'report_finalize',
                        'report_template_field', 'report_no_resolve',
                        'assistant_models', 'assistant_guardrails',
-                       'assistant_suite',
+                       'chatgpt_plan', 'assistant_suite',
                        'fs_vs_time',
                        'seep_elements', 'seep_exit_collapse', 'seep_cycle',
                        'seep_no_exit_satunsat',
@@ -21149,6 +21175,13 @@ def main():
         tests.append({'type': 'assistant_guardrails',
                       'file': 'assistant guardrails (rules + input checks)',
                       'method': '-', 'source': 'assistant_guardrails'})
+        # Guard the ChatGPT plan route: the sign-in's parameters, token renewal
+        # and sign-out, the chat-to-Responses translation, the streamed reply,
+        # the plan's errors, and the Settings dialog's sign-in row. Against a
+        # stand-in for OpenAI's servers on 127.0.0.1: no account, no network.
+        tests.append({'type': 'chatgpt_plan',
+                      'file': 'assistant ChatGPT plan route',
+                      'method': '-', 'source': 'chatgpt_plan'})
         # Guard the scored scenario suite that measures the assistant: the
         # registry, the planted faults (on copies — never the repository's own
         # models), the scorers themselves (each one run against a session built

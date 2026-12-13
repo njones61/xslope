@@ -65,6 +65,23 @@ PROVIDERS = {
         # are sent that way and the agent loop keeps its one message format.
         "responses_match": r"^(gpt-5\.(?:[6-9]|\d\d)|gpt-(?:[6-9]|\d\d))",
     },
+    "chatgpt": {
+        # The user's ChatGPT plan (Plus, Pro) instead of an API key: signed in
+        # once in the browser (studio/ai/chatgpt_plan.py), and every request goes
+        # to OpenAI's Responses API with that sign-in's token. No key and no
+        # per-token bill; the plan's own usage limits apply. ``signin`` marks the
+        # provider whose credential is a sign-in rather than a key.
+        "label": "ChatGPT plan (sign in)", "prefix": "", "needs_key": False,
+        "signin": True,
+        # The models the plan offers, listed by OpenAI for the signed-in account;
+        # these are only the never-connected fallback.
+        "models": ["gpt-6.2-sol", "gpt-6.1-sol"],
+        # Gets the Studio brief (OpenAI caches the prompt prefix itself). Vision
+        # per model, by the same names as the OpenAI provider's.
+        "tools": True, "vision": None, "skill": True,
+        "vision_match": r"^(gpt-4o(?!.*search)|gpt-4\.1|gpt-4-turbo|gpt-[56](?!.*search)|"
+                        r"o1(?!-mini)|o3(?!-mini)|o4-mini|chatgpt-4o)",
+    },
     "kimi": {
         # Moonshot AI's OpenAI-compatible endpoint. litellm routes it natively
         # under the `moonshot/` prefix (its default base is this same URL), so
@@ -250,6 +267,9 @@ class AssistantConfig:
     # --- derived ---------------------------------------------------------
     def is_ready(self):
         spec = PROVIDERS[self.provider()]
+        if spec.get("signin"):
+            from .chatgpt_plan import ChatGPTPlan
+            return ChatGPTPlan(self._s).signed_in()
         if spec["needs_key"] and not self.api_key(self.provider()):
             return False
         return True
@@ -301,10 +321,15 @@ class AssistantConfig:
         return bool(spec.get("prompt_cache") or spec.get("skill"))
 
     def completion_kwargs(self):
-        """The provider-specific kwargs for ``litellm.completion(...)``."""
+        """The provider-specific kwargs for ``litellm.completion(...)``.
+
+        For the ChatGPT plan the agent loop calls ``chatgpt_plan.completion``
+        instead (``plan_route``), which takes the same messages and tools."""
         prov = self.provider()
         spec = PROVIDERS[prov]
         model = self.model()
+        if spec.get("signin"):
+            return {"model": model, "plan_route": "chatgpt"}
         route = spec.get("responses_match")
         if route and re.search(route, str(model).lower()):
             # LiteLLM's chat-to-Responses bridge (see PROVIDERS["openai"]).

@@ -1603,9 +1603,21 @@ class AssistantModelsRunner(RunnerThread):
         out = {"provider": self._provider, "models": None, "error": "",
                "manifest": None, "manifest_checked": bool(self._want_manifest)}
         if self._want_models:
-            out["models"], out["error"] = model_list.fetch_models(
-                self._provider, api_key=self._api_key, base_url=self._base_url,
-                url=self._models_url)
+            api_key = self._api_key
+            if self._provider == "chatgpt" and not api_key:
+                # The plan's list is the signed-in account's: its token stands in
+                # for a key (renewed here, off the GUI thread, if it is stale).
+                from .ai.chatgpt_plan import ChatGPTPlan, PlanError
+                try:
+                    api_key = ChatGPTPlan().access_token()
+                except PlanError:
+                    api_key = ""
+            if self._provider == "chatgpt" and not api_key:
+                out["error"] = "Sign in with ChatGPT to list your plan's models."
+            else:
+                out["models"], out["error"] = model_list.fetch_models(
+                    self._provider, api_key=api_key, base_url=self._base_url,
+                    url=self._models_url)
         if self._want_manifest:
             try:
                 out["manifest"] = model_list.fetch_manifest(url=self._manifest_url)

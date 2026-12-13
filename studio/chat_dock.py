@@ -362,6 +362,7 @@ class ChatDock(QWidget):
         self.model_label = QLabel()
         self.model_label.setWordWrap(True)        # wraps so the dock can be narrow
         self.model_label.setStyleSheet("color:#444;")
+        self.model_label.setOpenExternalLinks(True)   # the plan's Manage usage link
         # Buttons on their own row; the model label sits just below them so it has
         # the full dock width instead of being squeezed beside the buttons.
         btn_row = QHBoxLayout()
@@ -421,12 +422,26 @@ class ChatDock(QWidget):
 
     # --- actions ---------------------------------------------------------
     def _refresh_model_label(self):
-        self.model_label.setText(self._assistant.config.display_name())
+        config = self._assistant.config
+        from .ai.config import PROVIDERS
+        if PROVIDERS.get(config.provider(), {}).get("signin"):
+            # OpenAI's guidance for an app on the user's plan: say so where the
+            # model is shown, with the way to manage the plan's usage.
+            from html import escape
+            from .ai.chatgpt_plan import USAGE_URL
+            self.model_label.setTextFormat(Qt.RichText)
+            self.model_label.setText(
+                f"Using ChatGPT plan · {escape(config.model())} · "
+                f'<a href="{USAGE_URL}">Manage usage</a>')
+            return
+        self.model_label.setTextFormat(Qt.PlainText)
+        self.model_label.setText(config.display_name())
 
     def _open_settings(self):
         from .ai.settings_dialog import AssistantSettingsDialog
-        if AssistantSettingsDialog(self._assistant.config, self).exec():
-            self._refresh_model_label()
+        AssistantSettingsDialog(self._assistant.config, self).exec()
+        # A sign-in or sign-out in the dialog stands even if it is cancelled.
+        self._refresh_model_label()
 
     def _clear(self):
         """Start a fresh conversation: wipe the transcript and the model's message

@@ -17,7 +17,7 @@ import threading
 
 from PySide6.QtCore import QObject, QThread, Signal
 
-from .config import AssistantConfig
+from .config import PROVIDERS, AssistantConfig
 
 MAX_TOKENS = 32000
 
@@ -1455,6 +1455,11 @@ def _reply_message(resp):
                                  tool_calls=calls or None)
 
 
+#: Marks a failure message that is already the user's sentence (the ChatGPT plan
+#: route explains its own errors), so ``_friendly`` passes it through.
+PLAN_MESSAGE = "[plan] "
+
+
 def _zero_usage():
     return {"input": 0, "cached_input": 0, "output": 0}
 
@@ -1563,10 +1568,17 @@ class _AgentWorker(QThread):
         Returns None when cancelled, and re-raises what the request raised.
         """
         box = {}
+        kwargs = dict(kwargs)
+        if kwargs.pop("plan_route", None) == "chatgpt":
+            # The ChatGPT plan: OpenAI's Responses API with the sign-in's token,
+            # through its own client (studio/ai/chatgpt_plan.py).
+            from .chatgpt_plan import completion as complete
+        else:
+            complete = litellm.completion
 
         def call():
             try:
-                box["resp"] = litellm.completion(**kwargs)
+                box["resp"] = complete(**kwargs)
             except BaseException as exc:      # handed back to the worker below
                 box["exc"] = exc
 
@@ -1650,6 +1662,11 @@ class _AgentWorker(QThread):
                     break
             self.done.emit()
         except Exception as exc:
+            from .chatgpt_plan import PlanError, friendly_error
+            if isinstance(exc, PlanError):
+                # Already the user's sentence: what happened and what to do.
+                self.failed.emit(PLAN_MESSAGE + friendly_error(exc))
+                return
             self.failed.emit(f"{type(exc).__name__}: {exc}")
 
     def _run(self, name, args):
@@ -1807,9 +1824,14 @@ class Assistant(QObject):
         if self.is_busy():
             return
         if not self.config.is_ready():
-            self.failed.emit("No API key set for "
-                             f"{self.config.display_name()}. Open the assistant "
-                             "Settings to add one (or switch to a local Ollama model).")
+            if PROVIDERS.get(self.config.provider(), {}).get("signin"):
+                self.failed.emit("Sign in with ChatGPT in the assistant's Settings "
+                                 "to use your ChatGPT plan.")
+            else:
+                self.failed.emit("No API key set for "
+                                 f"{self.config.display_name()}. Open the assistant "
+                                 "Settings to add one (or switch to a local Ollama "
+                                 "model).")
             return
         self._messages.append({"role": "user",
                                "content": self._user_content(user_text, images)})
@@ -2004,6 +2026,8 @@ class Assistant(QObject):
     def _friendly(self, message):
         """Turn a raw provider/litellm error into a short, actionable line."""
         import re
+        if message.startswith(PLAN_MESSAGE):
+            return message[len(PLAN_MESSAGE):]
         m = message.lower()
         prov = self.config.provider()
         if "credit balance is too low" in m or "plans & billing" in m:

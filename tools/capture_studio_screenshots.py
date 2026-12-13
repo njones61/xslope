@@ -1266,6 +1266,30 @@ def capture_assistant_settings():
         return _grab(dlg, "assistant_settings.png")
 
 
+def capture_assistant_signin():
+    """The Assistant settings dialog with the ChatGPT plan chosen, before signing
+    in: the Continue with ChatGPT button where the key field is for the other
+    providers. A throwaway settings file, no keychain and no model listing, as
+    for :func:`capture_assistant_settings`."""
+    import tempfile
+    from PySide6.QtCore import QSettings
+    import studio.ai.chatgpt_plan as cp
+    from studio.ai.config import AssistantConfig
+    from studio.ai.settings_dialog import AssistantSettingsDialog
+
+    saved = cp._keyring
+    cp._keyring = lambda: None               # never read anyone's sign-in
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = QSettings(os.path.join(tmp, "capture.ini"), QSettings.IniFormat)
+            settings.setValue("ai/provider", "chatgpt")
+            dlg = AssistantSettingsDialog(AssistantConfig(settings), auto_refresh=False)
+            dlg.resize(dlg.sizeHint())
+            return _grab(dlg, "assistant_signin.png")
+    finally:
+        cp._keyring = saved
+
+
 def capture_assistant_confirm():
     """The confirm-before-run dialog, built by the assistant's own ``_confirm_run``.
 
@@ -2081,7 +2105,8 @@ def _main():
                capture_materials_table, capture_materials_list,
                capture_materials_table_color,
                capture_dxf_wizard, capture_global_form,
-               capture_assistant_settings, capture_assistant_confirm,
+               capture_assistant_settings, capture_assistant_signin,
+               capture_assistant_confirm,
                capture_inputs_tree, capture_display_panel_seep,
                capture_display_dock_fem, capture_seep_data_view,
                capture_seep_solution_view, capture_seep_flow_trace) + PREVIEW_SHOTS + PARAMETRIC_SHOTS + CROSSING_SHOTS + SEISMIC_SHOTS + IMPORT_SHOTS:

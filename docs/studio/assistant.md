@@ -205,6 +205,10 @@ the model summary keep the count that low. Building a model from a sketch costs 
 it is more turns; a long autonomous build is the case to watch, and the running
 turn total is on screen while it works.
 
+These are per-token costs on an API key. On the [ChatGPT plan](#chatgpt-plan) the
+same turns count against the plan's usage limits instead, and a Claude plan's
+[monthly API credit](#claude-api-credits) pays for them before anything is billed.
+
 ---
 
 ## Choosing a model
@@ -216,6 +220,7 @@ a dialog to pick the provider and model and store credentials:
 | --- | --- | --- |
 | **Claude** (Anthropic) | The current Claude family | Tool use + vision; prompt caching keeps the large system prompt cheap on repeat turns. |
 | **OpenAI / GPT** | The current GPT family | Tool use + vision; the prompt prefix is cached server-side. |
+| **ChatGPT plan** (sign in) | The GPT models your plan offers | Runs on a ChatGPT Plus or Pro subscription instead of an API key: you sign in, and use counts against the plan's limits rather than being billed per token. Tool use + vision. See [Signing in with ChatGPT](#chatgpt-plan). |
 | **Kimi** (Moonshot AI) | The K-series vision models (`kimi-k2.6`, `kimi-k2.5`, `kimi-k3`, `kimi-latest`) and the `moonshot-v1` vision previews | Tool use + vision, with server-side prefix caching, so it gets the full system prompt. |
 | **Z.ai (GLM)** | The vision models: the GLM-**V** family (`glm-5v-turbo`, `glm-4.6v`, …) and the GLM-5.3 Flash models | Tool use + vision. The text GLMs are not offered — see below. |
 | **Ollama** (local) | Vision models only (`llava`, `llama3.2-vision`, `gemma3`, `qwen2.5vl`, `minicpm-v`, …) | Runs on your machine — free, no API key, fully offline. Whether a given local model can run code depends on the model. |
@@ -235,14 +240,16 @@ you want one.
 
 | Provider | Create a key at |
 | --- | --- |
-| Claude (Anthropic) | [platform.claude.com/settings/keys](https://platform.claude.com/settings/keys) |
+| Claude (Anthropic) | [platform.claude.com/keys/api-keys](https://platform.claude.com/keys/api-keys) |
 | OpenAI | [platform.openai.com/api-keys](https://platform.openai.com/api-keys) |
 | Kimi (Moonshot AI) | [platform.kimi.ai/console/api-keys](https://platform.kimi.ai/console/api-keys) |
 | Z.ai (GLM) | [z.ai/manage-apikey/apikey-list](https://z.ai/manage-apikey/apikey-list) |
 
 Calls are billed to the account the key belongs to, so a new account usually
 needs a payment method or a prepaid balance before its first call, and money
-added to the account serves every key on it. Most providers show a new key
+added to the account serves every key on it. A Claude Max, Ultra, or Team plan
+includes a monthly API credit that pays for Claude calls; see
+[Claude plans with API credits](#claude-api-credits). Most providers show a new key
 only once, so copy it when you create it. Providers move these pages from time
 to time; if a link no longer works, sign in at the provider's site and look for
 API keys.
@@ -268,6 +275,84 @@ explain a call, or a snippet written for you to read, is never run. Every other
 provider on the list uses tool calling, where the request to run a snippet is a
 message of its own — so on those, code that appears in a reply is text, whatever
 it looks like.
+
+### Signing in with ChatGPT {#chatgpt-plan}
+
+A ChatGPT Plus or Pro plan can pay for the assistant in place of an API key. Choose
+**ChatGPT plan (sign in)** as the provider, and the API key field is replaced by a
+**Continue with ChatGPT** button.
+
+![Assistant settings with the ChatGPT plan chosen, before signing in: the Continue with ChatGPT button in place of the API key field](images/assistant_signin.png)
+
+1. Click **Continue with ChatGPT**. Your browser opens OpenAI's sign-in page.
+2. Sign in to ChatGPT and approve the two permissions XSLOPE Studio asks for: your
+   identity (name and email address) and use of your ChatGPT plan.
+3. The browser shows **Signed in**. Return to Studio, which now names the account it
+   is signed in to. The first time, a note confirms that the assistant uses your plan.
+
+Press **Refresh** to list the models your plan offers. The caption in the dock then
+reads *Using ChatGPT plan · model · Manage usage*, and **Manage usage** opens
+ChatGPT's usage settings.
+
+Nothing is billed per token: each request counts against the plan's usage limits.
+On Plus, the assistant shares a five-hour limit with ChatGPT itself and with any
+other app using the plan; Pro has no five-hour limit. When a limit is reached, the
+assistant says so and links to ChatGPT's usage settings.
+
+| Account | Description |
+| --- | --- |
+| ChatGPT Plus or Pro | Works. |
+| ChatGPT Free | Not eligible. OpenAI's page reports that a required permission is unavailable and offers an **Upgrade** button, and the sign-in does not finish. |
+| An account in an organization's workspace | Works only if the workspace's administrator allows open-source apps to use the plan. Otherwise OpenAI's page reports that your organization restricts access to this open-source app. |
+
+If your browser is already signed in to a different ChatGPT account, such as a work
+account, OpenAI's page may go straight to it. To sign in with another account, leave
+Studio's *Finish signing in* box open, copy the address from the tab Studio opened,
+and paste it into a private (Incognito) window. The return to Studio works from a
+private window too.
+
+The sign-in is kept in the operating system's keychain (Keychain on macOS,
+Credential Manager on Windows), like an API key, and Studio renews it as it is used.
+If the assistant goes unused on the plan for 30 days, OpenAI asks you to sign in
+again. **Sign out**, in the same dialog, ends Studio's access; you can also review or
+remove XSLOPE Studio's access in ChatGPT's settings.
+
+### Claude plans with API credits {#claude-api-credits}
+
+Claude Max, Ultra, and Team plans include a monthly credit for the Claude API, which
+pays for the assistant's Claude calls made with an ordinary API key. The credit is
+\$100 a month on Max and \$200 on Ultra. Team plans get \$20 for each Standard seat
+and \$100 for each Premium seat, pooled and capped at \$500. Free, Pro, and
+Enterprise plans have none. Anthropic's page on
+[API credits for subscribers](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers)
+has the current amounts and terms.
+
+The credit goes to a Claude Console organization that you link to your plan:
+
+1. On claude.ai, in a web browser, open **Settings → Billing** (on a Team plan,
+   **Organization settings → Billing**, as an owner of the plan) and find
+   **API credits**.
+2. Select the Console organization that should receive the credit, and link it. If
+   you have no Console organization, you can create one during this step.
+3. In the [Claude Console](https://platform.claude.com), with that organization
+   selected, open **Keys → API keys** and create a key, or use one the organization
+   already has. Enter it in Studio's settings with **Claude (Anthropic)** as the
+   provider.
+
+Every key in the linked organization spends the credit, including keys made before
+the plan was linked. A few terms to know:
+
+- Each plan links to one organization, and only Anthropic support can change it
+  afterward, so link the organization whose key Studio uses. Linking needs the Admin
+  or Billing role in that organization.
+- A new subscriber can claim the credit after 7 days on the plan.
+- The credit arrives each billing cycle and expires at its end; an unused amount
+  does not carry over. What is left shows under **Promotional credits** on the
+  Console's **Billing** page.
+- The credit is spent before any credit you have bought. When it runs out, calls use
+  bought credit; with none, they stop until the next month's credit arrives.
+- The credit pays for API use only. It does not change your usage limits in the
+  Claude apps or in Claude Code.
 
 ### Models
 

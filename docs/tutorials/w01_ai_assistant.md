@@ -65,10 +65,11 @@ credentials. To supply them, click **Settings…**.
 ![The Assistant settings dialog on a fresh install: Provider set to Claude (Anthropic), Model to claude-opus-5-5, an empty API key field, a disabled Base URL field, and Confirm before running code unchecked](images/w01_settings.png){width=482}
 
 **Provider** — the services Studio can talk to. This release offers
-**Claude (Anthropic)**, **OpenAI**, **Kimi (Moonshot AI)** and **Z.ai (GLM)**,
-which are hosted and bill for what you use, and **Ollama**, which runs a model on
-your own machine, free, and sends nothing anywhere; the list may change from
-release to release. Where a provider's catalog
+**Claude (Anthropic)**, **OpenAI**, **Kimi (Moonshot AI)**, and **Z.ai (GLM)**,
+which are hosted and bill for what you use; **ChatGPT plan**, which runs on a
+ChatGPT Plus or Pro subscription instead of an API key; and **Ollama**, which runs
+a model on your own machine, free, and sends nothing anywhere. The list may change
+from release to release. Where a provider's catalog
 mixes models that read images with text-only ones, only the models that read an
 image are listed, and the caption under the box says so; every Claude model on
 the list reads images. Handing the assistant a sketch of a cross section
@@ -81,20 +82,25 @@ for its list again.
 
 **API key** — the key from your provider's account page. It is masked as you type
 and stored in your operating system's keychain, not in a settings file. Ollama
-needs no key, and the field is disabled when Ollama is selected.
+needs no key, and the field is disabled when Ollama is selected. With
+**ChatGPT plan** selected, the field is replaced by a **Continue with ChatGPT**
+button that signs in through your browser; see
+[Signing in with ChatGPT](../studio/assistant.md#chatgpt-plan).
 
 Each hosted provider issues keys from its own developer console:
 
 | Provider | Create a key at |
 | --- | --- |
-| Claude (Anthropic) | [platform.claude.com/settings/keys](https://platform.claude.com/settings/keys) |
+| Claude (Anthropic) | [platform.claude.com/keys/api-keys](https://platform.claude.com/keys/api-keys) |
 | OpenAI | [platform.openai.com/api-keys](https://platform.openai.com/api-keys) |
 | Kimi (Moonshot AI) | [platform.kimi.ai/console/api-keys](https://platform.kimi.ai/console/api-keys) |
 | Z.ai (GLM) | [z.ai/manage-apikey/apikey-list](https://z.ai/manage-apikey/apikey-list) |
 
 Calls are billed to the account the key belongs to, so a new account usually
 needs a payment method or a prepaid balance before its first call, and money
-added to the account serves every key on it. Most providers show a new key
+added to the account serves every key on it. A Claude Max, Ultra, or Team plan
+includes a monthly API credit that serves every key in the organization it is
+linked to; see [Claude plans with API credits](../studio/assistant.md#claude-api-credits). Most providers show a new key
 only once, so copy it when you create it. Providers move these pages from time
 to time; if a link no longer works, sign in at the provider's site and look for
 API keys.
@@ -160,10 +166,20 @@ takes half the total time for about a tenth of the cost, because
 The same eight conversations cost between \$0.25 and \$1.30 on the four other
 models compared under [Other models](#other-models).
 
+A subscription you may already have can pay for this instead. A Claude Max, Ultra,
+or Team plan includes a monthly credit for the Claude API — \$100 a month on Max —
+which an ordinary API key spends before anything is billed; the eight conversations
+above would use less than 1% of it. A ChatGPT Plus or Pro plan runs the assistant
+with no API key at all: choose **ChatGPT plan** as the provider and sign in, and the
+requests count against the plan's usage limits instead of being billed per token.
+[Claude plans with API credits](../studio/assistant.md#claude-api-credits) and
+[Signing in with ChatGPT](../studio/assistant.md#chatgpt-plan) give the steps for
+each.
+
 Prices change; the current ones are on each provider's pricing page:
 [Anthropic](https://claude.com/pricing),
 [OpenAI](https://developers.openai.com/api/docs/pricing),
-[Moonshot AI](https://platform.kimi.ai/docs/pricing) and
+[Moonshot AI](https://platform.kimi.ai/docs/pricing), and
 [Z.ai](https://docs.z.ai/guides/overview/pricing); Ollama is free. The turns,
 calls, tokens and times are listed session by session in
 [w1_sessions.txt](files/w1_sessions.txt), and [Other models](#other-models),

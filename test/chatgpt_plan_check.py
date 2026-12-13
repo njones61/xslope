@@ -11,7 +11,11 @@ token or network is touched. What is guarded:
      exchanged for tokens; the account and the plan grant are kept. A second
      sign-in uses the issued client and no name hint. A redirect with the wrong
      state is refused. A browser connection that sends nothing (Chrome connects
-     ahead of time) does not hold up the redirect that follows it.
+     ahead of time) does not hold up the redirect that follows it. A code that
+     OpenAI turns down (invalid_grant) right after registering the app starts one
+     more trip with the issued client ID (no second registration); a second
+     refusal is reported. The opt-in diagnostic log records the steps but never
+     a code or a token.
   B. TOKENS. A stale access token is renewed with the refresh token, which is
      replaced by the rotated one; an ended grant (invalid_grant) clears the sign-in
      and asks for a new one; sign-out revokes the refresh token and forgets it.
@@ -78,6 +82,7 @@ class FakeOpenAI:
         self.refresh_count = 0
         self.nonce = None
         self.refresh_error = None
+        self.code_errors = []              # errors for the next code exchanges
         self.responses_reply = None        # (status, headers, body-bytes)
         outer = self
 
@@ -116,7 +121,9 @@ class FakeOpenAI:
                 outer.requests.append(("POST", self.path, dict(self.headers), raw))
                 if self.path.startswith("/token"):
                     f = dict(urllib.parse.parse_qsl(raw))
-                    if f.get("grant_type") == "authorization_code":
+                    if f.get("grant_type") == "authorization_code" and outer.code_errors:
+                        self._send(400, {"error": outer.code_errors.pop(0)})
+                    elif f.get("grant_type") == "authorization_code":
                         self._send(200, {
                             "access_token": "at-1", "refresh_token": "rt-1",
                             "expires_in": 3600, "token_type": "Bearer",
@@ -275,6 +282,47 @@ def _check_sign_in(cp, fake, settings):
     check("A: an idle browser connection does not hold up the redirect after it",
           ok is True and idle and time.time() - t0 < 5,
           f"{ok!r}, {time.time() - t0:.1f} s")
+    _check_code_retry(cp, fake, settings)
+
+
+def _check_code_retry(cp, fake, settings):
+    log = os.path.join(tempfile.mkdtemp(), "plan_debug.jsonl")
+    os.environ["XSLOPE_CHATGPT_DEBUG"] = log
+    try:
+        settings.remove("ai/chatgpt/client_id")          # a first sign-in again
+        plan = cp.ChatGPTPlan(settings)
+        fake.code_errors = ["invalid_grant"]
+        trips = []
+        ok = plan.sign_in(_browser_for(fake, trips, client_id="oaiapp_new"), timeout=20)
+        qs = [q for _, q in trips]
+        check("A: a code turned down after registering starts one more trip with the "
+              "issued client and no name hint, and then signs in",
+              ok is True and len(qs) == 2 and qs[0].get("client_id") == "dynamic_agent_client"
+              and qs[1].get("client_id") == "oaiapp_new" and "agent_name_hint" not in qs[1]
+              and plan.client_id() == "oaiapp_new",
+              f"{ok!r}, trips {[q.get('client_id') for q in qs]}")
+        settings.remove("ai/chatgpt/client_id")
+        fake.code_errors = ["invalid_grant", "invalid_grant"]
+        trips = []
+        try:
+            plan.sign_in(_browser_for(fake, trips, client_id="oaiapp_new"), timeout=20)
+            msg = None
+        except cp.PlanError as exc:
+            msg = str(exc)
+        check("A: a second refusal is reported after two trips, not retried again",
+              msg is not None and "invalid_grant" in msg and len(trips) == 2,
+              f"{msg!r}, {len(trips)} trips")
+        text = open(log, encoding="utf-8").read()
+        events = [json.loads(line)["event"] for line in text.splitlines()]
+        check("A: the diagnostic log records the steps but no code or token",
+              {"authorize", "callback", "exchange", "retry"} <= set(events)
+              and "code-123" not in text and "at-1" not in text and "rt-1" not in text,
+              repr(events[:6]))
+    finally:
+        os.environ.pop("XSLOPE_CHATGPT_DEBUG", None)
+        fake.code_errors = []
+        settings.setValue("ai/chatgpt/client_id", "oaiapp_test")
+        shutil.rmtree(os.path.dirname(log), ignore_errors=True)
 
 
 def _check_tokens(cp, fake, settings):

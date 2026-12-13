@@ -94,6 +94,20 @@ def _b64url(raw):
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
 
 
+def _debug(event, **fields):
+    """Append one line to the file named by XSLOPE_CHATGPT_DEBUG, if set: a
+    diagnostic of the sign-in steps. It never records a code or a token."""
+    path = os.environ.get("XSLOPE_CHATGPT_DEBUG")
+    if not path:
+        return
+    try:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"t": time.strftime("%H:%M:%S"), "event": event,
+                                **fields}, default=str) + "\n")
+    except OSError:
+        pass
+
+
 def _oauth_code(body):
     """The ``error`` code of a token-endpoint reply (flat OAuth or nested)."""
     err = body.get("error") if isinstance(body, dict) else None
@@ -315,9 +329,11 @@ class ChatGPTPlan:
             return _ACCESS["token"]
 
     # --- sign-in --------------------------------------------------------------
-    def authorize_url(self, redirect_uri, state, nonce, challenge):
-        """The browser URL that starts the sign-in."""
-        client = self.client_id()
+    def authorize_url(self, redirect_uri, state, nonce, challenge, client=None):
+        """The browser URL that starts the sign-in. ``client`` is an issued client
+        ID to sign in with (default: the saved one; none means a first sign-in,
+        which registers the app by name)."""
+        client = client or self.client_id()
         params = {"client_id": client or FIRST_CLIENT}
         if not client:
             params["agent_name_hint"] = AGENT_NAME
@@ -343,7 +359,40 @@ class ChatGPTPlan:
         ``open_browser(url)`` shows the URL (the dialog passes the system
         browser). Blocks until done, ``cancelled()`` turns true, or ``timeout``
         seconds pass, so it runs on a worker thread. Returns whether plan usage was
-        granted; raises :class:`PlanError` on a failed or refused sign-in."""
+        granted; raises :class:`PlanError` on a failed or refused sign-in.
+
+        OpenAI warns that the one-time code can fail just after the app is
+        registered. When the exchange says ``invalid_grant``, the sign-in starts
+        once more with the client ID just issued, so the app is not registered a
+        second time and the browser goes straight back."""
+        retry_client = None
+        for attempt in (1, 2):
+            q, redirect_uri, verifier, nonce, sent = self._authorize(
+                open_browser, cancelled, timeout, port, retry_client)
+            back = q.get("client_id")
+            if sent != FIRST_CLIENT and back and back != sent:
+                raise PlanError("OpenAI answered for a different registration of "
+                                "XSLOPE Studio than this sign-in asked for. Try "
+                                "signing in again.")
+            issued = back or (sent if sent != FIRST_CLIENT else "")
+            if not q.get("code") or not issued or issued == FIRST_CLIENT:
+                raise PlanError("OpenAI did not finish registering XSLOPE Studio. "
+                                "Try signing in again.")
+            r, body = self._exchange(q["code"], issued, verifier, redirect_uri,
+                                     token_url)
+            if r.status_code == 200:
+                self._s.setValue("ai/chatgpt/client_id", issued)
+                return self._keep(body, nonce=nonce)
+            if attempt == 1 and _oauth_code(body) == "invalid_grant":
+                retry_client = issued
+                _debug("retry", client=issued)
+                continue
+            raise PlanError(_exchange_refusal(r, body, q.get("scope")),
+                            code=_oauth_code(body), status=r.status_code)
+
+    def _authorize(self, open_browser, cancelled, timeout, port, client):
+        """One trip through the browser: returns the redirect's query, the
+        redirect URI, the PKCE verifier, the nonce and the client ID sent."""
         verifier = _b64url(secrets.token_bytes(48))
         challenge = _b64url(hashlib.sha256(verifier.encode("ascii")).digest())
         state = _b64url(secrets.token_bytes(24))
@@ -367,8 +416,20 @@ class ChatGPTPlan:
                     self.end_headers()
                     return
                 q = {k: v[0] for k, v in urllib.parse.parse_qs(url.query).items()}
+                _debug("callback", keys=sorted(q), client=q.get("client_id"),
+                       scope=q.get("scope"), state_ok=q.get("state") == state,
+                       code_len=len(q.get("code") or ""),
+                       code_chars="".join(sorted({c for c in (q.get("code") or "")
+                                                  if not c.isalnum()})),
+                       error=q.get("error"), error_description=q.get("error_description"))
+                if "query" in box:               # a repeat of the same redirect
+                    return self._page(box["ok"])
                 box["query"] = q
-                ok = "code" in q and q.get("state") == state
+                box["ok"] = "code" in q and q.get("state") == state
+                self._page(box["ok"])
+                done.set()
+
+            def _page(self, ok):
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.end_headers()
@@ -377,15 +438,17 @@ class ChatGPTPlan:
                     text=("You can close this tab and return to XSLOPE Studio."
                           if ok else "Return to XSLOPE Studio and try again."))
                     .encode("utf-8"))
-                done.set()
 
         server = _listen_with(Handler, port)
         redirect_uri = f"http://127.0.0.1:{server.server_address[1]}{CALLBACK_PATH}"
         thread = threading.Thread(target=server.serve_forever, daemon=True,
                                   name="chatgpt-sign-in")
         thread.start()
+        url = self.authorize_url(redirect_uri, state, nonce, challenge, client=client)
+        sent = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(url).query))["client_id"]
+        _debug("authorize", client=sent, redirect_uri=redirect_uri)
         try:
-            open_browser(self.authorize_url(redirect_uri, state, nonce, challenge))
+            open_browser(url)
             start = time.time()
             while not done.wait(0.2):
                 if cancelled():
@@ -403,26 +466,25 @@ class ChatGPTPlan:
                             code=q.get("error"))
         if q.get("state") != state:
             raise PlanError("The sign-in did not match this request (state).")
-        code = q.get("code")
-        issued = q.get("client_id") or self.client_id()
-        if not code or not issued or issued == FIRST_CLIENT:
-            raise PlanError("OpenAI did not finish registering XSLOPE Studio. "
-                            "Try signing in again.")
+        return q, redirect_uri, verifier, nonce, sent
+
+    def _exchange(self, code, client, verifier, redirect_uri, token_url=None):
+        """Trade the one-time code for tokens: returns (response, JSON body)."""
         httpx = _http()
         try:
             r = httpx.post(token_url or TOKEN_URL, data={
-                "grant_type": "authorization_code", "client_id": issued,
+                "grant_type": "authorization_code", "client_id": client,
                 "code": code, "code_verifier": verifier,
                 "redirect_uri": redirect_uri, "resource": RESOURCE}, timeout=30)
         except Exception as exc:
             raise PlanError(f"Could not reach OpenAI to finish signing in "
                             f"({exc.__class__.__name__}).") from exc
         body = _json(r)
-        if r.status_code != 200:
-            raise PlanError(_exchange_refusal(r, body, q.get("scope")),
-                            code=_oauth_code(body), status=r.status_code)
-        self._s.setValue("ai/chatgpt/client_id", issued)
-        return self._keep(body, nonce=nonce)
+        hdrs = getattr(r, "headers", {}) or {}
+        _debug("exchange", status=r.status_code, client=client,
+               body=(None if r.status_code == 200 else body),
+               request_id=hdrs.get("x-request-id") or hdrs.get("openai-request-id"))
+        return r, body
 
     def sign_out(self, revoke_url=None):
         """Revoke the grant at OpenAI and forget it here. Returns whether OpenAI

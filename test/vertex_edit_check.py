@@ -168,6 +168,10 @@ Cancel, on the model itself. What is guarded:
      coordinate along the line on the grid and stays exactly on the line (a
      click near (10, -4) on the y = -4 line writes (10, -4); on a sloping line, x
      on the grid and y on the line); the + on the selected line's edge the same.
+  AL. TYPING ENDS DRAWING (Norm 1023a). A block pasted into a new polygon's
+     table ends its drawing, so a click on the preview adds no point and Esc
+     removes nothing; a new profile line's drawing ends at the first typed cell
+     (Add row leaves it on), and Tab still carries the typing along the row.
   S. ZOOM ICONS. The zoom in / out / box tools are magnifier icons (no "+" or "−"
      text) with their tooltips, Fit stays the word, in an editor preview and in the
      main window's Inputs view.
@@ -2637,6 +2641,77 @@ def check_line_grid(tmp):
         dlg.deleteLater()
 
 
+def check_typing_ends_drawing(tmp):
+    """AL (Norm 1023a): a new polygon starts drawing; a block pasted into its
+    table ends it, so a later click on the preview adds no point and Esc takes
+    nothing away. A new profile line's drawing ends at the first cell typed, and
+    Tab still carries the typing along the row."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QKeySequence
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication, QPushButton
+    from studio.editors import ProfileEditor
+    sd, dlg = _poly_dialog(tmp)
+    ve = dlg._vertex_edit
+    try:
+        n = dlg.list.count()
+        next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add polygon").click()
+        _settle()
+        drawing0 = ve.drawing
+        ring = [(4.0, 18.0), (12.0, 18.0), (12.0, 24.0)]
+        QApplication.clipboard().setText("\n".join(f"{x:g}\t{y:g}" for x, y in ring))
+        t = dlg.table.table
+        t.setFocus()
+        QTest.keySequence(t, QKeySequence.Paste)
+        _settle()
+        caption = dlg._preview.caption_text()
+        check("AL: Add polygon starts drawing; pasting a block into its table ends "
+              "it, the drawing prompt gone from the caption",
+              drawing0 and not ve.drawing and _rows(dlg) == ring
+              and not caption.startswith("Click to place points"),
+              f"drawing {drawing0} -> {ve.drawing}, rows {_rows(dlg)}, "
+              f"caption {caption[:40]!r}")
+        _click(dlg, _vp(dlg, 8.0, 30.0))
+        check("AL: ... so a click on the preview after it adds no point",
+              _rows(dlg) == ring, str(_rows(dlg)))
+        _key(dlg, Qt.Key_Escape)
+        _settle()
+        check("AL: ... and Esc takes nothing away (the pasted polygon stays)",
+              dlg.list.count() == n + 1 and _rows(dlg) == ring,
+              f"{dlg.list.count()} polygons, rows {_rows(dlg)}")
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+    sd = _load(PROFILE_FILE, tmp)
+    dlg = _open(ProfileEditor().build(sd, None))
+    ve = dlg._vertex_edit
+    try:
+        next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add line").click()
+        _settle()
+        drawing0 = ve.drawing
+        next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add row").click()
+        _settle()
+        still = ve.drawing
+        t = dlg.table.table
+        t.setFocus()
+        t.setCurrentCell(0, 0)
+        QTest.keyClicks(t, "7")
+        QTest.keyClick(t.focusWidget() or t, Qt.Key_Tab)
+        _settle()
+        after_x = ve.drawing
+        QTest.keyClicks(QApplication.focusWidget() or t, "3")
+        QTest.keyClick(QApplication.focusWidget() or t, Qt.Key_Return)
+        _settle()
+        check("AL: Add line starts drawing and Add row leaves it on; the first cell "
+              "typed ends it, and Tab carries the typing to y",
+              drawing0 and still and not after_x and _rows(dlg) == [(7.0, 3.0)],
+              f"drawing {drawing0}/{still}/{after_x}, rows {_rows(dlg)}")
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+
 def check_take_back(tmp):
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QPushButton
@@ -3762,7 +3837,8 @@ def run():
                        check_zoom_buttons_middle, check_profile_overlays,
                        check_deselect, check_axis_labels,
                        check_empty_start, check_generate_ends_drawing,
-                       check_line_grid, check_take_back,
+                       check_line_grid, check_typing_ends_drawing,
+                       check_take_back,
                        check_click_distance, check_hand,
                        check_blank_rows_all_tables, check_cursor_states,
                        check_pan_at_fit, check_preview_fills, check_left_panes):

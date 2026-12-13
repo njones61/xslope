@@ -525,6 +525,11 @@ Press `Esc` to cancel the drawing: a new item is removed, and the points placed 
 empty line are taken away. **Undo** puts them back. Hold `Space` to pan without
 leaving the drawing.
 
+Typing a cell or pasting a block into the table also ends the drawing, since the
+points now come from the table. A later click on the preview adds no point, and
+`Esc` removes nothing. To go on adding points by clicking, select the last point and
+`Ctrl`-click (`Cmd`-click on macOS) away from the item, as for any existing item.
+
 ### Snapping
 
 A point being placed or moved snaps to the geometry near the pointer, by the snaps

@@ -583,6 +583,12 @@ class _ClipboardTable(_TabGrowsTable):
             return
         super().keyPressEvent(event)
 
+    def commitData(self, editor):
+        # A cell's editor committing is the user's own typing; the table's other
+        # writes (Add row, a paste, a point placed on a preview) never pass here.
+        super().commitData(editor)
+        self._owner._user_typed()
+
     def _tab_columns(self):
         # The data columns only: the Materials swatch is a display color, not a
         # cell to type in.
@@ -688,7 +694,8 @@ class _EditableTable(QWidget):
 
     def __init__(self, fields, rows, new_row, parent=None, swatch_state=None,
                  on_change=None, on_select=None, dim_rule=None, unit_labels=None,
-                 preset_spec=None, dim_on_edit=False, extra_actions=None):
+                 preset_spec=None, dim_on_edit=False, extra_actions=None,
+                 on_typed=None):
         super().__init__(parent)
         self._fields = fields
         self._new_row = new_row
@@ -704,6 +711,10 @@ class _EditableTable(QWidget):
         # change. Suppressed while the table populates so construction is silent.
         self._on_change = on_change
         self._on_select = on_select
+        # Optional hook for a cell typed or a block pasted by the user (never a
+        # write made through the table's own methods): a preview's drawing ends
+        # then, as the points now come from the table.
+        self._on_typed = on_typed
         # Optional per-row disable rule: row_dict -> set of field keys to gray out
         # (kept read-only, value retained). The Materials editor uses it to mirror
         # the mat-sheet conditional formatting (the cells a row's choices leave unread).
@@ -979,6 +990,8 @@ class _EditableTable(QWidget):
             self._suppress_notify = prev
         self._show_paste_summary(len(block), width, skipped)
         self._emit_change()
+        if self._on_typed is not None:
+            self._on_typed()
 
     def clear_selection(self):
         """Delete on the grid: empty the selected cells (``_blank_selected_cells``),
@@ -1242,6 +1255,11 @@ class _EditableTable(QWidget):
             finally:
                 self._suppress_notify = prev
         self._emit_change()
+
+    def _user_typed(self):
+        """A cell's editor committed what the user typed (``_ClipboardTable``)."""
+        if self._on_typed is not None:
+            self._on_typed()
 
     def _refresh_blank_text(self):
         """Re-word each blank ``as_typed`` cell's placeholder for where its row now
@@ -3066,7 +3084,8 @@ class TableEditorDialog(QDialog):
         self._editable = _EditableTable(fields, rows, new_row,
                                         on_change=on_change, on_select=on_select,
                                         unit_labels=self._unit_labels,
-                                        dim_rule=dim_rule)
+                                        dim_rule=dim_rule,
+                                        on_typed=self._typed_into_table)
         if usage_toggles:
             layout.addLayout(self._build_toggle_bar(usage_toggles, fields))
         else:
@@ -3172,6 +3191,14 @@ class TableEditorDialog(QDialog):
             self._history.record()
         if self._vertex_edit is not None:
             self._vertex_edit.refresh_selection()
+
+    def _typed_into_table(self):
+        """A cell typed or a block pasted into the table: the points come from the
+        table now, so a drawing in progress ends (Norm 1023a), and a later click
+        on the preview adds no point and Esc takes nothing away."""
+        ve = getattr(self, "_vertex_edit", None)
+        if ve is not None:
+            ve.stop_drawing(select_none=False)
 
     def _capture(self):
         rows = self._editable.result_rows()
@@ -3742,7 +3769,8 @@ class TabbedTableEditorDialog(QDialog):
         self._tab_combos = []
         for i, (tab_title, fields, rows, new_row) in enumerate(tabs):
             et = _EditableTable(fields, rows, new_row, on_change=on_change,
-                                unit_labels=self._unit_labels)
+                                unit_labels=self._unit_labels,
+                                on_typed=self._typed_into_table)
             prop = tab_props[i] if tab_props else None
             if prop is None:
                 self._tabs.addTab(et, tab_title)
@@ -3850,6 +3878,14 @@ class TabbedTableEditorDialog(QDialog):
             self._history.record()
         if self._vertex_edit is not None:
             self._vertex_edit.refresh_selection()
+
+    def _typed_into_table(self):
+        """A cell typed or a block pasted into the table: the points come from the
+        table now, so a drawing in progress ends (Norm 1023a), and a later click
+        on the preview adds no point and Esc takes nothing away."""
+        ve = getattr(self, "_vertex_edit", None)
+        if ve is not None:
+            ve.stop_drawing(select_none=False)
 
     def _capture(self):
         data = (tuple(tuple(tuple(sorted(r.items())) for r in et.result_rows())
@@ -8649,7 +8685,8 @@ class MatGeometryDialog(QDialog):
         ln = self._lines[idx] if valid else {"coords": []}
         rows = [{"x": x, "y": y} for (x, y) in ln["coords"]]
         self.table = _EditableTable(self.XY, rows, _new_vertex,
-                                    on_change=self._on_table_edit)
+                                    on_change=self._on_table_edit,
+                                    on_typed=self._typed_into_table)
         self._holder.addWidget(self.table)
         self._wire_help()
         if self._vertex_edit is not None:
@@ -8734,6 +8771,14 @@ class MatGeometryDialog(QDialog):
     def _on_max_depth_text(self, *_):
         self._schedule_preview()
         self._record(merge="max_depth")
+
+    def _typed_into_table(self):
+        """A cell typed or a block pasted into the table: the points come from the
+        table now, so a drawing in progress ends (Norm 1023a), and a later click
+        on the preview adds no point and Esc takes nothing away."""
+        ve = getattr(self, "_vertex_edit", None)
+        if ve is not None:
+            ve.stop_drawing(select_none=False)
 
     def _on_table_edit(self, *_):
         self._schedule_preview()

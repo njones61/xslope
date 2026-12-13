@@ -1610,16 +1610,19 @@ class VertexEditController(QObject):
         self._rehover()
         self.canvas.refresh_cursor()
 
-    def stop_drawing(self):
-        """The host filled the item drawn from elsewhere (a generator): drawing
-        ends, nothing is removed, and no point is selected."""
+    def stop_drawing(self, select_none=True):
+        """The host filled the item drawn from elsewhere (a generator, or rows
+        typed or pasted into its table): drawing ends and nothing is removed.
+        With ``select_none`` no point is left selected; without it the table's
+        selection stays where the typing left it."""
         if self._drawing is None:
             return
         self._drawing = None
         self._grab = None
         self.preview.set_caption_override(None)
         self.overlay.set_marks()
-        self.host.vertex_edit_select_row(None)
+        if select_none:
+            self.host.vertex_edit_select_row(None)
         self.refresh_selection()
         self._rehover()
         self.canvas.refresh_cursor()

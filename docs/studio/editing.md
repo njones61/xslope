@@ -261,7 +261,9 @@ so the difference is visible while you set it:
 
 Direction belongs to the load, not to the set, so a model may mix the two, and
 deleting or re-picking loads never moves a direction onto a different load. **Set 2**
-is the second rapid-drawdown stage and works the same way.
+is the second rapid-drawdown stage and works the same way. A load can also be drawn
+and edited on the preview by clicking along the ground surface (see
+[Seepage boundaries and distributed loads](#boundaries-and-loads)).
 
 **Line loads** are concentrated forces per unit width acting at a point on the
 ground surface (a facing plate, a crane pad). Each row is a point, a magnitude
@@ -364,7 +366,9 @@ sheet is written in, and a boundary given another type moves to its group. An ex
 face is optional, and a set may have several, such as a downstream slope and a
 drain's outlet. An exit face may be a single point, which the preview draws as a
 dot. The preview draws every boundary in the set over the section with the selected
-one highlighted, and clicking a boundary there selects it. A new boundary starts as
+one highlighted, and clicking a boundary there selects it. A boundary is drawn and
+edited there by clicking along the model's outline (see
+[Seepage boundaries and distributed loads](#boundaries-and-loads)). A new boundary starts as
 a head with its value blank, and the list names it *blank* until a value is
 entered; a value cleared from its field stays blank rather than becoming 0, which is
 a real head. The model checks name a blank value before any run that
@@ -475,7 +479,9 @@ In the **Polygons**, **Profile lines**, **Piezometric lines**, and **Non-circula
 surface** editors, the points of a polygon or line can be edited with the mouse on
 the preview as well as typed into the table. So can the lines of the
 **Reinforcement**, **Piles**, and **Joints** editors and the points of the **Line
-loads** editor (see [Lines and line loads](#lines-and-loads)). A point placed on the
+loads** editor (see [Lines and line loads](#lines-and-loads)), and the boundaries and
+loads of the **Seep BC** and **Distributed loads** editors (see
+[Seepage boundaries and distributed loads](#boundaries-and-loads)). A point placed on the
 preview goes into the table just as a typed one does, and nothing reaches the model
 until **OK**.
 
@@ -492,7 +498,8 @@ its points marked, and these actions work on it:
 | Nudge the selected point | Press an arrow key to move it one grid step, or ten steps with `Shift`. |
 | Add a point on an edge | Point at an edge. A **+** shows where the point will go. Click to add it there, or drag to add it and move it in one step. |
 | Add a point after the selected one | `Ctrl`-click (`Cmd`-click on macOS) away from the item. This is how a line is extended past its end. |
-| Delete the selected point | Press `Delete` or `Backspace` (`delete` on a Mac keyboard), or click the **Delete** button. |
+| Delete the selected point | Press `Delete` or `Backspace` (`delete` on a Mac keyboard). |
+| Delete the whole item | With the item selected and none of its points (click empty space to clear the point), press `Delete` or `Backspace`. **Undo** puts it back. A piezometric line and the non-circular surface are not removed this way. |
 
 ![A + on an edge of the selected polygon](images/editing_preview_insert.png){width="635"}
 
@@ -502,7 +509,7 @@ selects the polygon and no point.
 A point that two items share, such as a corner where two polygons meet, moves with
 both of them. Hold `Shift` while dragging to move only the selected item's point. A
 point added on an edge that two polygons share goes into both, so the boundary stays
-shared. **Delete** removes a point from the selected item only, and another item with
+shared. `Delete` removes a point from the selected item only, and another item with
 a point at the same place keeps its own.
 
 The points of a profile line, a piezometric line, and the non-circular surface stay
@@ -515,11 +522,14 @@ can be moved or the change undone.
 ### Drawing a new item
 
 **Add polygon** in the Polygons editor and **Add line** in the Profile lines editor
-start drawing a new item. A piezometric line or non-circular surface with no points
-is drawn the same way, starting when its tab or editor opens.
+start drawing a new item. The new item's table gets one blank row with the cursor in
+it, so its points can be typed or pasted instead. A piezometric line or non-circular
+surface with no points opens with a blank row too, and is drawn the same way, starting
+when its tab or editor opens.
 
-1. Click to place each point. A line follows the pointer from the last point, and on
-   a polygon a dashed line shows how the outline will close.
+1. Click to place each point. The first click fills the blank row. A line follows
+   the pointer from the last point, and on a polygon a dashed line shows how the
+   outline will close.
 2. To take back the last point placed, press `Backspace` (or `Delete`). Drawing goes
    on from the point before it.
 3. Hold `Shift` to lock the direction from the last point to a multiple of 15°.
@@ -527,8 +537,9 @@ is drawn the same way, starting when its tab or editor opens.
    its first point. The item stays selected, with no point selected.
 
 Press `Esc` to cancel the drawing: a new item is removed, and the points placed on an
-empty line are taken away. **Undo** puts them back. Hold `Space` to pan without
-leaving the drawing.
+empty line are taken away. **Undo** puts them back. While drawing, `Esc` and `Enter`
+cancel or finish the drawing wherever the keyboard is in the editor, never the editor
+itself. Hold `Space` to pan without leaving the drawing.
 
 Typing a cell or pasting a block into the table also ends the drawing, since the
 points now come from the table. A later click on the preview adds no point, and
@@ -556,13 +567,45 @@ face, with `Shift` held to keep it level:
 
 ![A new reinforcement layer being drawn](images/editing_preview_segment.png){width="549"}
 
-A line cannot lose one end, so these editors have no **Delete** button. **Remove**
-(**Remove selected** in the table view) takes the whole line away.
+A line cannot lose one end, so `Delete` on the preview removes the whole selected
+line, as **Remove** (**Remove selected** in the table view) does.
 
 In the **Line loads** editor, a load sits on the ground surface. Click **Add row**,
 then click where the load goes: it lands on the nearest point of the ground surface.
 A dragged load slides along the ground, and the left and right arrow keys move it one
-grid step along it.
+grid step along it. `Delete` removes the selected load.
+
+### Seepage boundaries and distributed loads {#boundaries-and-loads}
+
+In the **Seep BC** editor, a boundary lies on the model's outline: the ground
+surface, the sides, and the bottom. In the **Distributed loads** editor, a load lies
+on the ground surface. Both are drawn by clicking along that line. Each click lands
+on the nearest point of the line, and the line's corners between two clicks are
+added for you:
+
+| Action | Mouse and keys |
+| --- | --- |
+| Draw a new boundary or load | Click **Add boundary** or **Add load**, then click along the line. (Or type or paste the points into the blank row the new item's table gets.) From the last point to the pointer, the drawing follows the outline or the ground surface round its corners. Press `Enter` or double-click to finish. |
+| Take back the last click | Press `Backspace` (or `Delete`) while drawing. The corners that click added go with it. |
+| Select a point | Click it. Its row is selected in the table. |
+| Slide an end | Drag it along the line. The corners it passes are added, and the ones it leaves are removed. An end stops short of the nearest point you placed yourself, so the boundary never turns back over itself. |
+| Extend from an end | Select the end and `Ctrl`-click (`Cmd`-click on macOS) farther along the line. |
+| Delete an end | Select it and press `Delete`. |
+| Delete a whole boundary or load | With it selected and none of its points, press `Delete`. |
+
+![A new seepage boundary being drawn over the crest](images/editing_preview_path.png){width="673"}
+
+Round the outline, a boundary goes the shorter way between two clicks. To take it the
+long way, click a point partway along. A double-click at one spot makes a boundary
+one point long, which an exit face may be. A point between the ends is the outline's
+own, so it is selected but not moved, and `Delete` leaves it in place. The arrow
+keys do not move these points.
+
+A load's points run from left to right. A click to the left of a load extends its
+left end, and a click between its ends adds nothing. A corner that a load gains when
+an end is dragged or extended takes the stress interpolated between the points on
+either side of it, or the end's stress when it lies beyond the end. The points of a
+new load start at a stress of 0.
 
 ### Snapping
 
@@ -597,15 +640,18 @@ profile lines and the max-depth line. The Polygons editor snaps to the polygons,
 in a model built from profile lines, to the profile lines and max-depth line drawn
 under them. The Piezometric lines, Non-circular surface, Reinforcement, Piles, and
 Joints editors snap to their own lines and to the section drawn under them. In the
-Line loads editor, **Points** snaps a load to a corner of the ground surface. A vertex
-scrolled out of view is not lined up with.
+Line loads editor, **Points** snaps a load to a corner of the ground surface. In the
+Seep BC and Distributed loads editors, **Points** snaps a point to a corner of the
+outline or the ground surface, or to another boundary's or load's point on it, and
+**Lines** snaps it to where a line of the section meets it; a load also snaps to
+where a piezometric line meets the ground. A vertex scrolled out of view is not lined up with.
 
 ### The preview toolbar
 
 ![The toolbar over an editor's preview](images/editing_preview_toolbar.png){width="567"}
 
-The toolbar over the preview is one row: **Delete** (in the editors whose items have
-any number of points), **Undo**, and **Redo**; the snap settings; and the view tools,
+The toolbar over the preview is one row: **Undo** and **Redo**; the snap settings; and
+the view tools,
 which are **Fit**, zoom in, zoom out, zoom to box, and the hand. When the window is too narrow for the whole row, the snap settings fold
 into a **Snap ▾** menu.
 
@@ -624,7 +670,8 @@ plots (see [The canvas](interface.md#the-canvas)).
 
 These editors each keep their own undo history while they are open. Every change
 made in the dialog is one step: a point moved, added, or deleted, an item drawn,
-added, or removed, a typed cell, or a change of Type, material, or Size. Use the
+added, or removed, a typed cell or value, or a change of Type, Direction, material,
+or Size. Use the
 **Undo** and **Redo** buttons, or `Ctrl+Z` and `Shift+Ctrl+Z` (`⌘Z` and `⇧⌘Z` on
 macOS). **Cancel** discards every change made since the editor opened, and **OK**
 applies them all as one step on Studio's [undo stack](#undo-and-redo).

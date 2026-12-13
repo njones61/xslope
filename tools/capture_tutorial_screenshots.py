@@ -253,7 +253,28 @@ def _line_table(dlg, through):
             if len(sizes) == 2 and sp.isAncestorOf(tbl) and deficit:
                 sp.setSizes([sizes[0] + deficit, max(1, sizes[1])])
         _settle()
+    # The table's pane keeps what its rows need and no more: rows grown past it
+    # (the loop above overshoots when the deficit is measured before the pane has
+    # settled) would leave the preview, which carries its own toolbar row, a strip
+    # in which the section draws small. What is spare goes to the preview, and the
+    # preview gets at least LINE_TABLE_PREVIEW_PX.
+    for sp in dlg.findChildren(QSplitter):
+        sizes = sp.sizes()
+        if len(sizes) == 2 and sp.isAncestorOf(tbl):
+            spare = max(0, tbl.viewport().height() - want)
+            if spare:
+                sp.setSizes([sizes[0] - spare, sizes[1] + spare])
+                _settle()
+            short = LINE_TABLE_PREVIEW_PX - sp.sizes()[1]
+            if short > 0:
+                _grow_preview(dlg, short)
     return dlg
+
+
+#: The least height a line editor's section preview (its toolbar row, plot and
+#: caption) is photographed at under the table: the section's own height in it is
+#: what the reader reads the lines against.
+LINE_TABLE_PREVIEW_PX = 360
 
 
 def _grow_preview(dlg, extra):

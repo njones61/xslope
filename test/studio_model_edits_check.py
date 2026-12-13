@@ -1,11 +1,14 @@
 """Standing check on four Studio editor defects the 1.1.0 tutorial pass met.
 
-1. **A new profile line or polygon starts with no vertex rows.** It used to start
-   with one (0, 0) row "ready to type into", so a tutorial step that pressed Add row
-   once per point left a fourth row, and entering the points from the top left that
-   (0, 0) at the END of the line: LEM-1's embankment became (0,0) (20,20) (60,20)
-   (0,0). Every other point table in Studio starts empty, and a pasted block grows
-   the table to its own length either way.
+1. **A new profile line or polygon starts with one BLANK vertex row, never a
+   (0, 0) one.** It once started with a (0, 0) row "ready to type into", so a
+   tutorial step that pressed Add row once per point left a fourth row, and entering
+   the points from the top left that (0, 0) at the END of the line: LEM-1's
+   embankment became (0,0) (20,20) (60,20) (0,0). The row it starts with now is
+   blank (Norm, 2026-12-13: a row to type or paste into, which the first click on
+   the preview fills), and a blank row is no point: the line is the points entered,
+   however many rows were added, and a pasted block grows the table to its own
+   length.
 
 2. **A profile line whose x values turn back is refused, with the line and the
    point named.** The zones are built from the lines left to right, so such a line
@@ -33,6 +36,7 @@ Skips cleanly (exit 0) when PySide6 is not installed.
 """
 import contextlib
 import io
+import math
 import os
 import sys
 
@@ -107,7 +111,7 @@ def _accepted(dlg):
 
 
 # --------------------------------------------------------------------------- #
-# 1. A new item's vertex table starts empty
+# 1. A new item's vertex table starts with one blank row, which is no point
 # --------------------------------------------------------------------------- #
 def test_new_line_starts_empty():
     from studio.editors import PolygonEditor, ProfileEditor
@@ -120,13 +124,17 @@ def test_new_line_starts_empty():
     for name, editor, blank in blanks:
         dlg = editor.build(blank, None)
         dlg._add_line()
-        n = dlg.table.table.rowCount()
-        out += _fail(n == 0, f"{name}: a new item starts with {n} vertex row(s); "
-                             f"Add row is then one short of a stray row")
+        rows = dlg.table.result_rows()
+        blank_row = (len(rows) == 1 and isinstance(rows[0]["x"], float)
+                     and math.isnan(rows[0]["x"]) and math.isnan(rows[0]["y"]))
+        out += _fail(blank_row, f"{name}: a new item starts with {rows}, not one "
+                                f"blank row")
         for _ in range(3):
             dlg.table._add_row()
         n = dlg.table.table.rowCount()
-        out += _fail(n == 3, f"{name}: Add row three times on a new item gives {n} rows")
+        out += _fail(n == 4, f"{name}: Add row three times on a new item gives {n} rows")
+        got = dlg.result_lines()[0]["coords"]
+        out += _fail(got == [], f"{name}: a new item's blank rows saved as points: {got}")
         dlg.deleteLater()
 
     # LEM-1's step as the 1.1.0 page first wrote it: Add line, Add row three times,
@@ -484,7 +492,7 @@ def test_poissons_ratio_header():
 
 
 CHECKS = [
-    ("a new profile line or polygon starts empty", test_new_line_starts_empty),
+    ("a new profile line or polygon starts with one blank row", test_new_line_starts_empty),
     ("a profile line that turns back is refused", test_turned_back_line_refused),
     ("the model checks name a turned-back line", test_turned_back_line_in_the_model_checks),
     ("a blank bottom elevation stays blank", test_blank_bottom_stays_blank),

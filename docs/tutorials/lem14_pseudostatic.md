@@ -201,8 +201,8 @@ so the result is judged against the minimum of the method that set the reduction
 
 ### Entering the water table
 
-Click **Piezometric lines**. On **Line 1**, leave **Type** at piezo, add 17 rows, and enter (or paste) the points
-below:
+Click **Piezometric lines**. On **Line 1**, leave **Type** at piezo. The empty line opens with one blank row:
+add 16 more rows, and enter (or paste) the points below:
 
 | x | y |
 | :---: | :---: |

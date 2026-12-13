@@ -442,7 +442,8 @@ Click **Profile lines**, then **Add line**:
    not a thickness: it places the impervious base 10 m below the ground surface.
 2. Set **Material:** to `1: soil`.
 3. Copy the two columns of the vertex table above and paste them into the
-   grid in one stroke — or **Add row** six times and type them.
+   grid in one stroke — or type them, pressing **Add row** five times for the
+   rows after the first.
 
 There are two ways to enter a line: type or paste its points into the table, or
 click them in the preview. Both fill the same table, and you can mix them. This
@@ -476,7 +477,8 @@ Press **Add boundary**, and fill the upstream boundary:
    up a slope, and changes nothing on a level boundary that is under water at all
    times. The `flux` and `exit face` types come up in later tutorials.
 2. **Head value (m):** = `13`.
-3. **Add row** twice, and enter `0, 10` and `20, 10`.
+3. Enter `0, 10` in the blank row the new boundary starts with, then **Add row**
+   once and enter `20, 10`.
 
 ![The seepage boundary conditions on the upstream head](images/seep01_studio_seep_bc.png)
 

@@ -76,8 +76,8 @@ def walk(w):
                   "the material saved as %r" % ({k: m.get(k) for k in
                                                  ("name", "gamma", "option", "c", "phi", "u")},))
 
-    with w.step("C3: Profile lines, Add line, Add row, three points"):
-        n_rows = p.count(r"\*\*Add row\*\* (\w+)(?: times?)?(?:, for \w+ rows,)? and enter `0, 0`")
+    with w.step("C3: Profile lines, Add line, the blank row and Add row, three points"):
+        n_rows = p.count(r"then \*\*Add row\*\* (\w+) and enter `20, 20`")
         pts = [(0, 0), (20, 20), (60, 20)]
 
         def prof(dlg):
@@ -87,9 +87,10 @@ def walk(w):
             for _ in range(n_rows):
                 press(dlg, "Add row")
             t = editable(dlg)
+            # The new line's own blank row and the rows Add row adds.
             w.require(t.table.rowCount() == len(pts),
-                      "Add row %d time(s) on a new line gives %d rows for the page's %d "
-                      "points" % (n_rows, t.table.rowCount(), len(pts)))
+                      "the blank row and Add row %d time(s) on a new line give %d rows "
+                      "for the page's %d points" % (n_rows, t.table.rowCount(), len(pts)))
             type_cells(t, pts)
         st.edit("Profile lines", prof)
         lines = st.data.get("profile_lines") or []

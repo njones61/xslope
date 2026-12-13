@@ -291,8 +291,9 @@ on the material you just created, closed from below by the rigid base. Click
 1. Set **Max depth (bottom boundary elevation):** to `0`. This is an *elevation*,
    not a thickness: it places a horizontal rigid base at the toe of the slope.
 2. Set **Material:** to `1: soil`.
-3. **Add row** three times and enter `0, 0` / `20, 20` / `60, 20` — the toe, the
-   crest break at the top of the 1:1 face, and the back of the crest.
+3. Enter `0, 0` in the blank row the new line starts with, then **Add row** twice
+   and enter `20, 20` / `60, 20`. The three points are the toe, the crest break at
+   the top of the 1:1 face, and the back of the crest.
 
 There are two ways to enter a line: type or paste its points into the table, or
 click them in the preview. Both fill the same table, and you can mix them. This

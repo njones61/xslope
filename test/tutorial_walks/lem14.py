@@ -101,15 +101,15 @@ def walk(w):
         check_block(log, "Critical FS = 0.855", "strength factor %s" % f)
 
     with w.step("Entering the water table"):
-        n = p.count(r"leave \*\*Type\*\* at piezo, add (\d+) rows")
-        pts = page_rows(p.table(r"add \d+ rows, and enter \(or paste\) the points"))
+        n = p.count(r"The empty line opens with one blank row: add (\d+) more rows")
+        pts = page_rows(p.table(r"add \d+ more rows, and enter \(or paste\) the points"))
 
         def act(dlg):
             for _ in range(n):
                 press(dlg, "Add row")
             t = editable(dlg)
-            w.require(t.table.rowCount() == len(pts), "%d Add row clicks give %d rows for %d points"
-                      % (n, t.table.rowCount(), len(pts)))
+            w.require(t.table.rowCount() == len(pts), "the blank row and %d Add row clicks "
+                      "give %d rows for %d points" % (n, t.table.rowCount(), len(pts)))
             paste(t, pts)
         st.edit("Piezometric lines", act)
         got = [tuple(map(float, xy)) for xy in st.data.get("piezo_line") or []]

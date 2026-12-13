@@ -116,12 +116,13 @@ Cancel, on the model itself. What is guarded:
      imperial model and plain "x" and "y" in a model that declares no units.
   AH. SELECT NO POINT. In the Polygons, Piezometric lines and Non-circular
      surface editors, a click on empty space leaves no point selected (no table
-     row, no marker) and Delete then removes nothing; in the Polygons editor a
+     row, no marker), and Delete then removes the whole polygon (Norm 1027a),
+     which Undo puts back; in the Polygons editor a
      click inside a polygon away from its points and edges selects that polygon
      and no point.
   U. EMPTY STARTS. Drawing a new polygon or profile line, an empty piezometric
      line on either tab, or an empty non-circular surface places nothing until
-     the first click (zero rows, no rubber band), then exactly one point where the
+     the first click (one blank row, no rubber band), then exactly one point where the
      marker showed; OK on an untouched empty item, or with a row added by Add row
      and left blank, writes no point (never (0, 0)); a blank row is no point in the
      preview and anchors no rubber band; a line that turns back across a blank
@@ -129,7 +130,7 @@ Cancel, on the model itself. What is guarded:
   V. TAKE BACK. Backspace while drawing (piezometric line, non-circular surface,
      new polygon) takes back the last point placed — not the selected one — and
      drawing goes on from the point before it, or, with none left, waits for a
-     first click; Undo while drawing takes back the last click the same way; a
+     first click with the item's one blank row; Undo while drawing takes back the last click the same way; a
      line emptied by Delete after drawing ended starts drawing again.
   W. CLICK OR DRAG. The threshold is the platform's drag distance: a click with
      6 px of jitter places a point while drawing, inserts at the +, and selects a
@@ -181,11 +182,39 @@ Cancel, on the model itself. What is guarded:
      other end is a multiple of 15 degrees; the middle dragged moves the line
      whole, its length and angle kept; Undo takes a drag back. A click on an end
      selects it (its x and y cells in the table, its fields tinted in the list);
-     Delete removes nothing, and the toolbar has no Delete button. Typing a cell
-     ends a drawing. OK saves the ends drawn.
+     Delete on an end removes the whole line (a line cannot lose one end) and Undo
+     puts it back; the toolbar has no Delete button. Typing a cell ends a drawing.
+     OK saves the ends drawn.
   AN. LINE LOADS. Add row starts drawing; one click above the ground places the
      load on the ground surface and ends drawing; a dragged load stays on the
      ground; the arrow keys move it along the ground.
+  AO. SEEPAGE BOUNDARIES. Add boundary starts drawing (the caption says to click
+     along the outline); a click lands on the outline; the rubber band follows the
+     outline round its corners; a click farther along adds the corners between, the
+     shorter way round, and a click partway takes the long way; Backspace takes
+     back a click with its corners; Esc removes a new boundary; a double-click
+     makes one point; a point on a vertical side lands on it. A dragged end slides
+     along the outline with the corners following, and stops short of its anchor;
+     a corner between the ends is selected, not moved, and Delete leaves it; Delete
+     removes an end; Cmd-click extends from either end. A click on another
+     boundary's point selects it and its row. Undo covers drags, Type and value.
+  AP. DISTRIBUTED LOADS. Drawn along the ground left to right whichever way it is
+     clicked; a click between the ends adds nothing; Backspace takes back a click;
+     a slid end keeps its stress and the corners it still passes keep theirs, a
+     corner newly passed is interpolated, a corner left goes; ends stop short of
+     their anchors; Delete takes an end; Cmd-click past an end extends it with the
+     end's stress; set 2's tab draws set 2's load.
+  AQ. DELETE A WHOLE ITEM. With an item selected and none of its points, Delete
+     or Backspace on the preview removes the item (Seep BC, distributed loads,
+     polygons) and Undo puts it back; a line load goes on Delete whichever is
+     selected; a piezometric line is not removed, and its tooltip offers no such
+     delete.
+  AR. A NEW ITEM'S BLANK ROW. Add polygon, Add line, Add boundary and Add load
+     give the new item one blank row with the cursor in it; a block pasted there
+     fills it and the rows after, ending the drawing; the first click on the
+     preview fills it; an empty piezometric line or non-circular surface opens
+     with one. While drawing, Esc from the table takes the new item away and Enter
+     from the list finishes, the dialog staying open.
   S. ZOOM ICONS. The zoom in / out / box tools are magnifier icons (no "+" or "−"
      text) with their tooltips, Fit stays the word, in an editor preview and in the
      main window's Inputs view.
@@ -827,7 +856,8 @@ def check_insert_shared_delete_nudge(tmp):
         items3 = _items(dlg)
         check("E: Backspace on a traced point snapped onto another polygon's vertex "
               "leaves that polygon untouched",
-              traced == [(0.0, 10.0)] and _rows(dlg) == [] and items3[:n_items] == items,
+              traced == [(0.0, 10.0)] and _blank_only(_rows(dlg))
+              and items3[:n_items] == items,
               f"traced {traced}")
         dlg._history.undo()
         dlg._history.undo()
@@ -1024,9 +1054,9 @@ def check_trace_new_polygon(tmp):
 
         add.click()
         _settle()
-        check("I: Add polygon makes an empty item and starts drawing it, the "
+        check("I: Add polygon makes an item with one blank row and starts drawing it, the "
               "caption saying how",
-              dlg.list.count() == n_items + 1 and _rows(dlg) == [] and ve.drawing
+              dlg.list.count() == n_items + 1 and _blank_only(_rows(dlg)) and ve.drawing
               and dlg._preview.caption_text().startswith(
                   "Click to place points — Enter or double-click to finish, Esc to "
                   "cancel"))
@@ -1162,7 +1192,7 @@ def check_piezo(tmp):
         check("K: line 1 is left alone", _piezo_rows(dlg, 0) == line)
         _key(dlg, Qt.Key_Escape)
         check("K: Esc cancels the drawing and takes the points placed away again",
-              _piezo_rows(dlg, 1) == [] and not ve.drawing and dlg.isVisible())
+              _blank_only(_piezo_rows(dlg, 1)) and not ve.drawing and dlg.isVisible())
         dlg._history.undo()
         check("K: ... and Undo puts them back", _piezo_rows(dlg, 1) == line2)
     finally:
@@ -2107,8 +2137,14 @@ def check_deselect(tmp):
               and dlg.list.currentRow() == 0,
               f"row {dlg.table.selected_row()}, marker {ve.selection.point}, "
               f"polygon {dlg.list.currentRow()}")
+        n_poly = dlg.list.count()
         _key(dlg, Qt.Key_Delete)
-        check("AH: ... and Delete then removes nothing", _rows(dlg) == rows)
+        gone = dlg.list.count() == n_poly - 1
+        dlg._history.undo()
+        _settle()
+        check("AH: ... and Delete then removes the whole polygon (Norm 1027a), which "
+              "Undo puts back", gone and dlg.list.count() == n_poly
+              and _rows(dlg) == rows, f"gone {gone}, {dlg.list.count()} of {n_poly}")
         _click(dlg, _vp(dlg, *rows[1]))
         _click(dlg, _vp(dlg, 10.0, 5.0))
         k = dlg.list.currentRow()
@@ -2379,9 +2415,9 @@ def check_empty_start(tmp):
         _mouse(dlg, "move", _vp(dlg, *at))
         marks = ve.overlay.marks()
         shown = marks["snap"][1] if marks["snap"] else None
-        check(f"U ({name}): drawing an item with no points: zero rows, nothing "
+        check(f"U ({name}): drawing an item with no points: one blank row, nothing "
               f"anchored, before the first click",
-              ve.drawing and before == [] and not marks["rubber"],
+              ve.drawing and _blank_only(before) and not marks["rubber"],
               f"rows {before}, rubber {marks['rubber']}")
         _click(dlg, _vp(dlg, *at))
         after = rows_fn()
@@ -2719,7 +2755,8 @@ def check_typing_ends_drawing(tmp):
         _settle()
         check("AL: Add line starts drawing and Add row leaves it on; the first cell "
               "typed ends it, and Tab carries the typing to y",
-              drawing0 and still and not after_x and _rows(dlg) == [(7.0, 3.0)],
+              drawing0 and still and not after_x
+              and [r for r in _rows(dlg) if _finite(r[0])] == [(7.0, 3.0)],
               f"drawing {drawing0}/{still}/{after_x}, rows {_rows(dlg)}")
     finally:
         dlg.reject()
@@ -2869,10 +2906,20 @@ def check_segment_editors(tmp):
                       f"selected {host.vertex_edit_selected_row()}, shown {shown}")
                 _key(v, Qt.Key_Delete)
                 _settle()
-                check(f"{tag}: Delete removes nothing, and there is no Delete button",
-                      len(dlg.result_rows()) == n0 + 1 and _ends(dlg, n0) == (a4, b4)
-                      and ve.bar.btn_delete.isHidden(),
-                      f"rows {len(dlg.result_rows())}, {_ends(dlg, n0)}")
+                gone = len(dlg.result_rows()) == n0
+                dlg._history.undo()
+                _settle()
+                check(f"{tag}: Delete on an end removes the whole line (a line cannot "
+                      f"lose one end), Undo puts it back; there is no Delete button",
+                      gone and len(dlg.result_rows()) == n0 + 1
+                      and _ends(dlg, n0) == (a4, b4)
+                      and not hasattr(ve.bar, "btn_delete"),
+                      f"gone {gone}, rows {len(dlg.result_rows())}, {_ends(dlg, n0)}")
+                if mode == "table":
+                    dlg._table.select_row(n0)
+                else:
+                    dlg._list_view.select_row(n0)
+                _settle()
 
                 # Esc after one click takes the new row away
                 add.click()
@@ -2964,6 +3011,621 @@ def check_line_loads(tmp):
         dlg.deleteLater()
 
 
+def _open_preview(preview):
+    """Wait until ``preview`` has rendered; a shim the harness reads it through."""
+    for _ in range(100):
+        _settle(2)
+        if preview.canvas.scene_transform() is not None:
+            break
+    _settle()
+    return _ViewShim(preview)
+
+
+def _bc_rows(w):
+    return [(r["x"], r["y"]) for r in w.table.result_rows()] if w.table else []
+
+
+def _grid_one(ve, points=True):
+    """Grid snapping on at a step of 1 (a point placed along a line lands on a whole
+    number), and Points and Lines snapping as ``points`` says."""
+    from studio.vertex_edit import GRID_STEPS
+    ve.bar.snap_grid.setChecked(True)
+    ve.bar.set_step_index(GRID_STEPS.index(1.0))
+    ve.bar.snap_points.setChecked(points)
+    ve.bar.snap_lines.setChecked(points)
+
+
+def check_seep_bc(tmp):
+    """AO: a seepage boundary is drawn and edited along the model's outline."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QPushButton
+    from shapely.geometry import LinearRing, Point
+    from studio.editors import SeepBcEditor, _domain_outline
+    src = os.path.join(_REPO, "docs", "inputs", "slope", "xslope_dam.xlsx")
+    sd = _load(src, tmp)
+    ring = _domain_outline(sd)
+    lr = LinearRing(ring)
+    corners = set(ring)
+    dlg = SeepBcEditor().build(sd, None)
+    dlg.resize(1500, 900)
+    dlg.show()
+    w = dlg._sets[0]
+    ve = w._ve
+    v = _open_preview(w._preview)
+    _grid_one(ve)
+    add = next(b for b in w.findChildren(QPushButton) if b.text() == "Add boundary")
+
+    def off(rows):
+        return max((lr.distance(Point(p)) for p in rows), default=0.0)
+
+    try:
+        n0 = len(w._bcs)
+        add.click()
+        _settle()
+        check("AO: Add boundary starts drawing a new boundary (the caption says to "
+              "click along the outline)",
+              ve.drawing and len(w._bcs) == n0 + 1
+              and "along the model's outline" in ve._draw_caption, repr(ve._draw_caption))
+        _click(v, _vp(v, 300.0, 322.0))
+        _settle()
+        p = _bc_rows(w)[0]
+        check("AO: the first click lands on the outline (the crest)",
+              p == (300.0, 317.0), repr(p))
+        _mouse(v, "move", _vp(v, 640.0, 197.0))
+        _settle()
+        rubber = ve.overlay.marks()["rubber"]
+        want = [p, (311.0, 317.0), (581.0, 227.0), (638.0, 227.0), (638.0, 197.0)]
+        check("AO: the rubber band follows the outline round its corners to the pointer",
+              len(rubber) == 1 and rubber[0][0] == want, repr(rubber))
+        _click(v, _vp(v, 640.0, 197.0))
+        _settle()
+        check("AO: a click farther along adds the outline's corners between, the "
+              "shorter way round", _bc_rows(w) == want, repr(_bc_rows(w)))
+        _key(v, Qt.Key_Backspace)
+        _settle()
+        check("AO: Backspace takes back the last click with its corners",
+              _bc_rows(w) == [p] and ve.drawing, repr(_bc_rows(w)))
+        _click(v, _vp(v, 640.0, 197.0))
+        _settle()
+        _key(v, Qt.Key_Return)
+        _settle()
+        first = _bc_rows(w)
+        check("AO: Enter finishes; every point is on the outline",
+              not ve.drawing and first == want and off(first) < 1e-9, repr(first))
+        row_first = w._cur
+
+        # The shorter way round, and a click partway for the long way.
+        add.click()
+        _settle()
+        _click(v, _vp(v, -160.0, 197.0))
+        _settle()
+        _click(v, _vp(v, 640.0, 197.0))
+        _settle()
+        got = _bc_rows(w)
+        check("AO: between the two sides the boundary goes the shorter way round, "
+              "along the bottom",
+              got == [(-158.0, 197.0), (-158.0, 182.0), (638.0, 182.0), (638.0, 197.0)],
+              repr(got))
+        _key(v, Qt.Key_Backspace)
+        _settle()
+        _click(v, _vp(v, 100.0, 262.0))
+        _settle()
+        _click(v, _vp(v, 640.0, 197.0))
+        _settle()
+        _key(v, Qt.Key_Return)
+        _settle()
+        got = _bc_rows(w)
+        tops = [(-158.0, 197.0), (-158.0, 227.0), (0.0, 227.0), (270.0, 317.0),
+                (311.0, 317.0), (581.0, 227.0), (638.0, 227.0), (638.0, 197.0)]
+        check("AO: a click partway takes it the long way round, over the top",
+              [q for q in got if q in corners] == tops and len(got) == len(tops) + 1
+              and got[3][0] == 100.0 and off(got) < 1e-9, repr(got))
+
+        # Esc on a new boundary takes it away; a double-click makes one point.
+        n1 = len(w._bcs)
+        add.click()
+        _settle()
+        _click(v, _vp(v, 450.0, 280.0))
+        _settle()
+        _key(v, Qt.Key_Escape)
+        _settle()
+        check("AO: Esc while a new boundary is drawn takes it away",
+              len(w._bcs) == n1 and not ve.drawing, f"{n1} -> {len(w._bcs)}")
+        add.click()
+        _settle()
+        q = _vp(v, -160.0, 212.0)
+        _click(v, q)
+        _mouse(v, "dbl", q)
+        _mouse(v, "release", q)
+        _settle()
+        check("AO: a point on a vertical side lands on it, and a double-click makes "
+              "a boundary one point long",
+              not ve.drawing and _bc_rows(w) == [(-158.0, 212.0)], repr(_bc_rows(w)))
+
+        # An end slides along the outline; the corners follow; not past its anchor.
+        w.list.setCurrentRow(row_first)
+        _rerender(v)
+        _drag(v, _vp(v, 638.0, 197.0), _vp(v, 640.0, 215.0))
+        _rerender(v)
+        got = _bc_rows(w)
+        check("AO: a dragged end slides along the outline and the corners it passes "
+              "follow it",
+              got == [p, (311.0, 317.0), (581.0, 227.0), (638.0, 227.0), (638.0, 215.0)],
+              repr(got))
+        before = got
+        _drag(v, _vp(v, 638.0, 215.0), _vp(v, 200.0, 294.0))
+        _rerender(v)
+        got = _bc_rows(w)
+        check("AO: an end dragged back past its anchor stops short of it (the boundary "
+              "never turns back over itself)",
+              got[0] == p and got[-1][0] > p[0] and off(got) < 1e-9
+              and len(got) == len(set(got)), repr(got))
+        dlg._history.undo()
+        _rerender(v)
+        check("AO: Undo puts the slid end and its corners back",
+              _bc_rows(w) == before, repr(_bc_rows(w)))
+        _drag(v, _vp(v, 581.0, 227.0), _vp(v, 560.0, 260.0))
+        _rerender(v)
+        check("AO: a corner between the ends is selected, not moved",
+              _bc_rows(w) == before and w.table.selected_row() == 2,
+              f"{_bc_rows(w)} row {w.table.selected_row()}")
+        _key(v, Qt.Key_Delete)
+        _settle()
+        check("AO: Delete on a corner between the ends removes nothing",
+              _bc_rows(w) == before, repr(_bc_rows(w)))
+        _click(v, _vp(v, *before[-1]))
+        _key(v, Qt.Key_Delete)
+        _settle()
+        check("AO: Delete removes the selected end",
+              _bc_rows(w) == before[:-1], repr(_bc_rows(w)))
+        _click(v, _vp(v, 638.0, 227.0))
+        _grid_one(ve, points=False)
+        _click(v, _vp(v, 640.0, 190.0), Qt.ControlModifier)
+        _settle()
+        _grid_one(ve)
+        got = _bc_rows(w)
+        check("AO: Cmd-click extends the boundary from its selected end, with the "
+              "corners between",
+              got == before[:-1] + [(638.0, 197.0), (638.0, 190.0)], repr(got))
+        _click(v, _vp(v, *p))
+        _click(v, _vp(v, 100.0, 262.0), Qt.ControlModifier)
+        _settle()
+        got = _bc_rows(w)
+        check("AO: ... and from its first point, when that is selected",
+              got[1:3] == [(270.0, 317.0), p] and got[0][0] == 100.0
+              and off(got) < 1e-9, repr(got))
+
+        # A click on another boundary's point selects it and that row.
+        _click(v, _vp(v, 0.0, 227.0))
+        _settle()
+        check("AO: a click on another boundary's point selects that boundary and "
+              "its row", w._cur == 0 and w.table.selected_row() == 1
+              and _bc_rows(w)[1] == (0.0, 227.0),
+              f"row {w._cur} point {w.table.selected_row()}")
+        res = w.result()
+        drawn = [list(map(tuple, h["coords"])) for h in res["specified_heads"]]
+        check("AO: OK saves the drawn boundaries", got in drawn and len(drawn) == 4,
+              repr(drawn))
+        # The dialog's undo covers a boundary's value and Type too.
+        w.list.setCurrentRow(row_first)
+        _settle()
+        w.value_edit.setText("2")
+        w.value_edit.setText("250")
+        w.type_combo.setCurrentText("flux")
+        _settle()
+        flux = w._bcs[w._cur]["type"] == "flux"
+        dlg._history.undo()
+        _settle()
+        b = w._bcs[w._cur]
+        t1, v1 = b["type"], w.value_edit.text()
+        dlg._history.undo()
+        _settle()
+        v2 = w.value_edit.text()
+        check("AO: Undo takes back a Type change, then the value typed (one step)",
+              flux and (t1, v1, v2) == ("head", "250", ""), repr((flux, t1, v1, v2)))
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+
+def check_dloads(tmp):
+    """AP: a distributed load is drawn and edited along the ground surface."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QPushButton
+    from studio.editors import DloadsEditor
+    src = os.path.join(_REPO, "docs", "inputs", "slope", "xslope_reinf.xlsx")
+    sd = _load(src, tmp)
+    dlg = DloadsEditor().build(sd, None)
+    dlg.resize(1500, 900)
+    dlg = _open(dlg)
+    ve = dlg._vertex_edit
+    w = dlg._sets[0]
+    # Whole numbers along the ground, and no snap to the crest's two corners, 2
+    # apart: the corners a load takes are the ground's own, snapped or not.
+    _grid_one(ve, points=False)
+
+    def rows():
+        return [(r["X"], r["Y"], r["Normal"]) for r in w.table.result_rows()]
+
+    def xy():
+        return [(x, y) for x, y, _n in rows()]
+
+    try:
+        next(b for b in w.findChildren(QPushButton) if b.text() == "Add load").click()
+        _settle()
+        drawing0 = ve.drawing
+        _click(dlg, _vp(dlg, 45.0, 26.0))
+        _settle()
+        _click(dlg, _vp(dlg, 22.0, 20.0))
+        _settle()
+        got = xy()
+        check("AP: Add load starts drawing; a click left of the first goes before it, "
+              "with the ground's corners between, left to right",
+              drawing0 and len(got) == 4 and got[1:] == [(30.0, 24.0), (32.0, 24.0),
+                                                       (45.0, 24.0)]
+              and got[0][0] == 23.0 and abs(got[0][1] - 18.4) < 1e-9, repr(got))
+        _click(dlg, _vp(dlg, 38.0, 26.0))
+        _settle()
+        check("AP: a click between the load's ends adds nothing", xy() == got,
+              repr(xy()))
+        _key(dlg, Qt.Key_Backspace)
+        _settle()
+        check("AP: Backspace takes back the last click and its corners",
+              xy() == [(45.0, 24.0)], repr(xy()))
+        _click(dlg, _vp(dlg, 22.0, 20.0))
+        _settle()
+        _key(dlg, Qt.Key_Return)
+        _settle()
+        check("AP: Enter finishes", not ve.drawing and xy() == got, repr(xy()))
+        # Stresses typed at the ends; the corners keep theirs through a slide.
+        w.table.set_row_values(0, {"Normal": 10.0})
+        w.table.set_row_values(1, {"Normal": 12.0})
+        w.table.set_row_values(3, {"Normal": 20.0})
+        _rerender(dlg)
+        _drag(dlg, _vp(dlg, 45.0, 24.0), _vp(dlg, 60.0, 30.0))
+        _rerender(dlg)
+        r = rows()
+        check("AP: a dragged end slides along the ground; its stress and the corners' "
+              "stay", [n for _x, _y, n in r] == [10.0, 12.0, 0.0, 20.0]
+              and r[-1][:2] == (60.0, 24.0), repr(r))
+        x0, y0 = r[0][:2]
+        _drag(dlg, _vp(dlg, 60.0, 24.0), _vp(dlg, 31.0, 26.0))
+        _rerender(dlg)
+        r = rows()
+        check("AP: a corner a dragged end no longer passes goes; the one it still "
+              "passes keeps its stress", r == [(x0, y0, 10.0), (30.0, 24.0, 12.0),
+                                               (31.0, 24.0, 20.0)], repr(r))
+        _drag(dlg, _vp(dlg, 31.0, 24.0), _vp(dlg, 60.0, 26.0))
+        _rerender(dlg)
+        r = rows()
+        want = 12.0 + (20.0 - 12.0) * 2.0 / 30.0
+        check("AP: a corner a dragged end newly passes takes the stress interpolated "
+              "between its neighbors", len(r) == 4 and r[2][:2] == (32.0, 24.0)
+              and abs(r[2][2] - want) < 1e-9 and r[3] == (60.0, 24.0, 20.0), repr(r))
+        _drag(dlg, _vp(dlg, 60.0, 24.0), _vp(dlg, 10.0, 6.0))
+        _rerender(dlg)
+        r = rows()
+        check("AP: an end dragged back past its anchor stops short of it",
+              r[0][:2] == (x0, y0) and r[-1][0] > x0 and r[-1][2] == 20.0,
+              repr(r))
+        dlg._history.undo()
+        _rerender(dlg)
+        _drag(dlg, _vp(dlg, x0, y0), _vp(dlg, 70.0, 26.0))
+        _rerender(dlg)
+        r = rows()
+        check("AP: so does the first end dragged past its anchor",
+              len(r) == 2 and r[0][0] < r[1][0] == 60.0 and r[0][2] == 10.0, repr(r))
+        dlg._history.undo()
+        _rerender(dlg)
+        # Delete takes an end; Cmd-click extends past an end.
+        _click(dlg, _vp(dlg, x0, y0))
+        _key(dlg, Qt.Key_Delete)
+        _settle()
+        _key(dlg, Qt.Key_Delete)
+        _settle()
+        r1 = rows()
+        _click(dlg, _vp(dlg, 10.0, 6.0), Qt.ControlModifier)
+        _settle()
+        r2 = rows()
+        check("AP: Delete takes the first end, then the next; Cmd-click left of the "
+              "load extends it with the ground's corners, the new points taking the "
+              "end's stress", r1[0][:2] == (32.0, 24.0) and len(r2) == len(r1) + 2
+              and r2[1][:2] == (30.0, 24.0)
+              and [n for _x, _y, n in r2[:3]] == [r1[0][2]] * 3, f"{r1} -> {r2}")
+        res = dlg._sets[0].result_blocks()
+        check("AP: OK saves the drawn load", len(res) == 2 and len(res[1]) == len(r2),
+              repr(res))
+        # Set 2: its own blocks, on the same preview.
+        dlg.findChild(__import__("PySide6.QtWidgets", fromlist=["QTabWidget"])
+                      .QTabWidget).setCurrentIndex(1)
+        _rerender(dlg)
+        w2 = dlg._sets[1]
+        n2 = len(w2._blocks)
+        next(b for b in w2.findChildren(QPushButton) if b.text() == "Add load").click()
+        _settle()
+        _click(dlg, _vp(dlg, 50.0, 26.0))
+        _click(dlg, _vp(dlg, 70.0, 26.0))
+        _key(dlg, Qt.Key_Return)
+        _settle()
+        got2 = [(r["X"], r["Y"]) for r in w2.table.result_rows()]
+        check("AP: set 2's tab draws set 2's load",
+              len(w2._blocks) == n2 + 1 and got2 == [(50.0, 24.0), (70.0, 24.0)]
+              and len(dlg._sets[0]._blocks) == 2, repr(got2))
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+
+def check_delete_whole(tmp):
+    """AQ: Delete with an item selected and none of its points removes the item
+    (Norm 1027a), where the dialog removes items; Undo puts it back."""
+    from PySide6.QtCore import Qt
+    from studio.editors import (DloadsEditor, LineLoadsEditor, PiezoEditor,
+                                SeepBcEditor)
+
+    def focus(v):
+        v._preview.canvas.view.setFocus()
+        _settle(2)
+
+    # Seep BC: a boundary.
+    sd = _load(os.path.join(_REPO, "docs", "inputs", "slope", "xslope_dam.xlsx"), tmp)
+    dlg = SeepBcEditor().build(sd, None)
+    dlg.resize(1500, 900)
+    dlg.show()
+    try:
+        w = dlg._sets[0]
+        v = _open_preview(w._preview)
+        w.list.setCurrentRow(0)
+        w.table.clear_row()
+        n = len(w._bcs)
+        focus(v)
+        _key(v, Qt.Key_Delete)
+        _settle()
+        gone = len(w._bcs) == n - 1
+        dlg._history.undo()
+        _settle()
+        tip = w._preview.canvas.view.viewport().toolTip()
+        check("AQ: Seep BC: Delete with a boundary selected and no point removes the "
+              "boundary; Undo puts it back; the tooltip says so",
+              gone and len(w._bcs) == n and "the whole boundary" in tip,
+              f"gone {gone}, {len(w._bcs)} of {n}")
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+    # Distributed loads: a load, through the preview both sets share.
+    sd = _load(os.path.join(_REPO, "docs", "inputs", "slope", "xslope_reinf.xlsx"), tmp)
+    dlg = DloadsEditor().build(sd, None)
+    dlg.resize(1500, 900)
+    dlg = _open(dlg)
+    try:
+        w = dlg._sets[0]
+        w.list.setCurrentRow(0)
+        w.table.clear_row()
+        focus(dlg)
+        _key(dlg, Qt.Key_Backspace)
+        _settle()
+        gone = len(w._blocks) == 0
+        dlg._history.undo()
+        _settle()
+        check("AQ: Distributed loads: Backspace with a load selected and no point "
+              "removes the load; Undo puts it back",
+              gone and len(w._blocks) == 1 and len(w.result_blocks()[0]) == 2,
+              f"gone {gone}, {len(w._blocks)}")
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+    # Polygons: a polygon selected by a click inside it.
+    sd, dlg = _poly_dialog(tmp)
+    try:
+        n = len(dlg._lines)
+        dlg.list.setCurrentRow(0)
+        dlg.table.clear_row()
+        focus(dlg)
+        _key(dlg, Qt.Key_Delete)
+        _settle()
+        gone = len(dlg._lines) == n - 1
+        dlg._history.undo()
+        _settle()
+        check("AQ: Polygons: Delete with a polygon selected and no point removes the "
+              "polygon; Undo puts it back", gone and len(dlg._lines) == n,
+              f"gone {gone}, {len(dlg._lines)} of {n}")
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+    # Line loads: a load is one point, so Delete takes the load whichever is selected.
+    sd = _load(os.path.join(_REPO, "docs", "inputs", "slope", "xslope_reinf.xlsx"), tmp)
+    sd["line_loads"] = [{"label": "a", "x": 50.0, "y": 24.0, "P": 10.0, "angle": -90.0}]
+    dlg = LineLoadsEditor().build(sd, None)
+    dlg.resize(1400, 900)
+    dlg = _open(dlg)
+    try:
+        _click(dlg, _vp(dlg, 50.0, 24.0))
+        _settle()
+        _key(dlg, Qt.Key_Delete)
+        _settle()
+        gone = len(dlg._editable.result_rows()) == 0
+        dlg._history.undo()
+        _settle()
+        check("AQ: Line loads: Delete on a load's point removes the load; Undo puts "
+              "it back", gone and len(dlg._editable.result_rows()) == 1,
+              f"gone {gone}, rows {len(dlg._editable.result_rows())}")
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+    # Piezometric lines: a line is its tab, which Delete does not remove.
+    sd = _load(PROFILE_FILE, tmp)
+    dlg = _open(PiezoEditor().build(sd, None))
+    try:
+        before = _piezo_rows(dlg, 0)
+        dlg._editables[0].clear_row()
+        focus(dlg)
+        _key(dlg, Qt.Key_Delete)
+        _settle()
+        tip = dlg._preview.canvas.view.viewport().toolTip()
+        check("AQ: Piezometric lines: Delete with no point selected removes nothing, "
+              "and the tooltip offers no whole-line delete",
+              _piezo_rows(dlg, 0) == before and "the whole" not in tip,
+              repr(_piezo_rows(dlg, 0)))
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+
+def _focus_key(key, target=None):
+    """Send ``key`` to ``target``, else to whatever has the keyboard, as a
+    person's key press goes. False when nothing has it."""
+    from PySide6.QtCore import QEvent, Qt
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtWidgets import QApplication
+    w = target if target is not None else QApplication.focusWidget()
+    if w is None:
+        return False
+    QApplication.sendEvent(w, QKeyEvent(QEvent.KeyPress, key, Qt.NoModifier))
+    _settle()
+    # The release goes where the keyboard is now (the press may have replaced
+    # the widget it went to).
+    w = QApplication.focusWidget()
+    if w is not None:
+        QApplication.sendEvent(w, QKeyEvent(QEvent.KeyRelease, key, Qt.NoModifier))
+    _settle()
+    return True
+
+
+def check_new_item_blank_row(tmp):
+    """AR: Add gives a new item one blank row with the cursor in it, to type or
+    paste into, which the first click on the preview fills; an empty line opens
+    with one; while drawing, Esc and Enter from the table or list cancel or finish
+    the drawing, never the dialog."""
+    from PySide6.QtCore import QEvent, Qt
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtWidgets import QApplication, QPushButton
+    from studio.editors import (DloadsEditor, NonCircEditor, PiezoEditor,
+                                ProfileEditor, SeepBcEditor)
+    reinf = os.path.join(_REPO, "docs", "inputs", "slope", "xslope_reinf.xlsx")
+    dam = os.path.join(_REPO, "docs", "inputs", "slope", "xslope_dam.xlsx")
+
+    def editors():
+        """(name, dialog, the shim the preview is read through, its vertex tools,
+        the widget holding the list and Add (a set's, in a two-set dialog: each
+        set has its own Add), Add's label, the table getter, the item count, the
+        (x, y) keys, a point on the preview)."""
+        sd, dlg = _poly_dialog(tmp)
+        yield ("Polygons", dlg, dlg, dlg._vertex_edit, dlg, "Add polygon",
+               lambda: dlg.table, lambda: len(dlg._lines), ("x", "y"), (10.0, 26.0))
+        dlg = _open(ProfileEditor().build(_load(PROFILE_FILE, tmp), None))
+        yield ("Profile lines", dlg, dlg, dlg._vertex_edit, dlg, "Add line",
+               lambda: dlg.table, lambda: len(dlg._lines), ("x", "y"), (10.0, 5.0))
+        dlg = SeepBcEditor().build(_load(dam, tmp), None)
+        dlg.resize(1500, 900)
+        dlg.show()
+        w = dlg._sets[0]
+        v = _open_preview(w._preview)
+        yield ("Seep BC", dlg, v, w._ve, w, "Add boundary", lambda: w.table,
+               lambda: len(w._bcs), ("x", "y"), (-160.0, 212.0))
+        dlg = DloadsEditor().build(_load(reinf, tmp), None)
+        dlg.resize(1500, 900)
+        dlg = _open(dlg)
+        w1 = dlg._sets[0]
+        yield ("Distributed loads", dlg, dlg, dlg._vertex_edit, w1, "Add load",
+               lambda: w1.table, lambda: len(w1._blocks), ("X", "Y"), (60.0, 26.0))
+
+    for name, dlg, v, ve, scope, label, table, count, (kx, ky), pt in editors():
+        try:
+            dlg.activateWindow()
+            _settle()
+            add = next(b for b in scope.findChildren(QPushButton) if b.text() == label)
+            lst = scope.list
+            n = count()
+            add.click()
+            _settle()
+            t = table()
+            rows = t.result_rows()
+            blank = (len(rows) == 1 and not _finite(rows[0].get(kx))
+                     and t.table.currentRow() == 0
+                     and QApplication.focusWidget() is t.table)
+            # Esc from the table: the drawing, and the new item, go; the dialog stays.
+            _focus_key(Qt.Key_Escape, t.table)
+            check(f"AR: {name}: Add gives the new item one blank row, the cursor in "
+                  f"it; Esc from the table takes the new item away and leaves the "
+                  f"dialog open", blank and count() == n and dlg.isVisible()
+                  and not ve.drawing, f"blank {blank}, {count()} of {n}, "
+                  f"visible {dlg.isVisible()}, drawing {ve.drawing}")
+            # Paste at the blank row: the block's points, and drawing ends.
+            add.click()
+            _settle()
+            QApplication.clipboard().setText("1\t2\n3\t4\n")
+            QApplication.sendEvent(table().table, QKeyEvent(QEvent.KeyPress, Qt.Key_V,
+                                                            Qt.ControlModifier))
+            _settle()
+            got = [(r[kx], r[ky]) for r in table().result_rows()]
+            check(f"AR: {name}: a block pasted at the blank row fills it and the rows "
+                  f"after it, and drawing ends", got == [(1.0, 2.0), (3.0, 4.0)]
+                  and not ve.drawing, f"{got}, drawing {ve.drawing}")
+            dlg._history.undo()
+            dlg._history.undo()
+            _settle()
+            # The first click on the preview fills the blank row; Enter from the
+            # list finishes.
+            add.click()
+            _settle()
+            _click(v, _vp(v, *pt))
+            _settle()
+            got = [(r[kx], r[ky]) for r in table().result_rows()]
+            _focus_key(Qt.Key_Return, lst)
+            check(f"AR: {name}: the first click fills the blank row (no second row); "
+                  f"Enter from the list finishes the drawing, the dialog open",
+                  len(got) == 1 and _finite(got[0][0]) and not ve.drawing
+                  and dlg.isVisible(), f"{got}, drawing {ve.drawing}")
+        finally:
+            dlg.reject()
+            dlg.deleteLater()
+
+    # An empty piezometric line and an empty non-circular surface open with one.
+    sd = _load(PROFILE_FILE, tmp)
+    sd["piezo_line2"] = []
+    dlg = _open(PiezoEditor().build(sd, None))
+    try:
+        dlg._tabs.setCurrentIndex(1)
+        _rerender(dlg)
+        rows0 = _piezo_rows(dlg, 1)
+        _click(dlg, _vp(dlg, 10.0, 0.0))
+        _settle()
+        rows1 = _piezo_rows(dlg, 1)
+        check("AR: Piezometric lines: an empty line opens with one blank row, which "
+              "the first click fills", len(rows0) == 1 and not _finite(rows0[0][0])
+              and len(rows1) == 1 and _finite(rows1[0][0]), f"{rows0} -> {rows1}")
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+    sd = _load(PROFILE_FILE, tmp)
+    sd["non_circ"] = []
+    dlg = _open(NonCircEditor().build(sd, None))
+    try:
+        rows = dlg._editable.result_rows()
+        check("AR: Non-circular surface: an empty surface opens with one blank row",
+              len(rows) == 1 and not _finite(rows[0].get("X")), repr(rows))
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+
+def _blank_only(rows):
+    """True for a table holding one blank row and nothing else: a new item's, or
+    one drawn back to nothing (Norm: Add gives a row to type or paste into)."""
+    return len(rows) == 1 and not _finite(rows[0][0])
+
+
+def _finite(v):
+    try:
+        return math.isfinite(float(v))
+    except (TypeError, ValueError):
+        return False
+
+
 def check_take_back(tmp):
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QPushButton
@@ -3018,9 +3680,9 @@ def check_take_back(tmp):
             for _ in range(5):
                 _key(dlg, Qt.Key_Backspace)
             empty = rows_fn(dlg)
-            check(f"V ({name}): Backspace past the first point leaves the item empty "
-                  f"and drawing on, waiting for a first click",
-                  empty == [] and ve.drawing
+            check(f"V ({name}): Backspace past the first point leaves the item with "
+                  f"its one blank row and drawing on, waiting for a first click",
+                  _blank_only(empty) and ve.drawing
                   and dlg._preview.caption_text() == caption, f"{empty}")
             one = _draw_points(dlg, more[:1])
             check(f"V ({name}): ... and the next click is its one point",
@@ -4091,6 +4753,8 @@ def run():
                        check_empty_start, check_generate_ends_drawing,
                        check_line_grid, check_typing_ends_drawing,
                        check_segment_editors, check_line_loads,
+                       check_seep_bc, check_dloads, check_delete_whole,
+                       check_new_item_blank_row,
                        check_take_back,
                        check_click_distance, check_hand,
                        check_blank_rows_all_tables, check_cursor_states,

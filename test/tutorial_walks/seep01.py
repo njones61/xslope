@@ -61,7 +61,8 @@ def walk(w):
         w.check(str(m.get("unsat") or "lf") == mat[1][4], "unsat reads %r" % m.get("unsat"))
 
     with w.step("C3: Profile lines"):
-        n = p.count(r"or \*\*Add row\*\* (\w+) times and type them")
+        n = p.count(r"or type them, pressing \*\*Add row\*\* (\w+) times for the rows after "
+                    r"the first")
 
         def act(dlg):
             press(dlg, "Add line")
@@ -70,7 +71,8 @@ def walk(w):
             for _ in range(n):
                 press(dlg, "Add row")
             t = editable(dlg)
-            w.require(t.table.rowCount() == len(verts), "Add row %d times gives %d rows for %d vertices"
+            w.require(t.table.rowCount() == len(verts), "the blank row and Add row %d "
+                      "times give %d rows for %d vertices"
                       % (n, t.table.rowCount(), len(verts)))
             type_cells(t, verts)
         st.edit("Profile lines", act)
@@ -79,7 +81,7 @@ def walk(w):
 
     with w.step("C4: Boundary conditions"):
         bcs = p.table(r"\*\*Boundary conditions\*\* — two specified-head blocks")
-        n = p.count(r"3\. \*\*Add row\*\* (\w+), and enter")
+        n = p.count(r"then \*\*Add row\*\* (\w+) and enter `20, 10`")
 
         def act(dlg):
             s1 = seep_bc_set(dlg, 0)
@@ -91,8 +93,8 @@ def walk(w):
                 for _ in range(n):
                     press(s1, "Add row")
                 t = editable(s1)
-                w.require(t.table.rowCount() == 2, "Add row %d times on a new head gives %d rows"
-                          % (n, t.table.rowCount()))
+                w.require(t.table.rowCount() == 2, "the blank row and Add row %d time(s) "
+                          "on a new head give %d rows" % (n, t.table.rowCount()))
                 pts = [r[3].strip("()").split(","), r[4].strip("()").split(",")]
                 type_cells(t, [[a.strip() for a in pt] for pt in pts])
         st.edit("Seep BC", act)

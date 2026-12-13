@@ -94,21 +94,22 @@ def walk(w):
         got = [[tuple(map(float, xy)) for xy in l["coords"]] for l in st.data["profile_lines"]]
         w.require(got == [[tuple(map(float, r)) for r in pts] for pts in lines],
                   "the profile lines saved as %s" % got)
-        n_pz = p.count(r"on the \*\*Line 1\*\* tab, \*\*Add row\*\* (\w+) for")
+        n_pz = p.count(r"the empty line opens with, and \*\*Add row\*\* (\w+) for")
 
         def z_act(dlg):
             for _ in range(n_pz):
                 press(dlg, "Add row")
             t = editable(dlg)
-            w.require(t.table.rowCount() == len(piezo), "Add row %d times gives %d rows"
-                      % (n_pz, t.table.rowCount()))
+            w.require(t.table.rowCount() == len(piezo), "the blank row and Add row %d "
+                      "time(s) give %d rows" % (n_pz, t.table.rowCount()))
             paste(t, piezo)
         st.edit("Piezometric lines", z_act)
         w.require([tuple(map(float, xy)) for xy in st.data["piezo_line"]] ==
                   [tuple(map(float, r)) for r in piezo], "the piezometric line saved wrong")
 
     with w.step("C2: The failure surface, typed"):
-        n = p.count(r"Press \*\*Add row\*\* (\w+) times and fill them from the table above")
+        n = p.count(r"Enter the first point in the blank row, press \*\*Add row\*\* (\w+) "
+                    r"times, and fill the rest from the table above")
         quoted = " ".join(p.find(r"what a blank Movement means: \*\"(Points ordered .+?)\"\*").group(1).split())
         seen = {}
 
@@ -117,8 +118,8 @@ def walk(w):
             for _ in range(n):
                 press(dlg, "Add row")
             t = editable(dlg)
-            w.require(t.table.rowCount() == len(surf), "Add row %d times gives %d rows"
-                      % (n, t.table.rowCount()))
+            w.require(t.table.rowCount() == len(surf), "the blank row and Add row %d "
+                      "times give %d rows" % (n, t.table.rowCount()))
             paste(t, surf)
             seen["rows"] = rows(t)
             return "reject"
@@ -134,7 +135,9 @@ def walk(w):
         seen = {}
 
         def act(dlg):
-            w.require(editable(dlg).table.rowCount() == 0, "the table is not empty")
+            # An empty surface opens with one blank row, which is no point.
+            w.require(all(c in ("", None) for r in rows(editable(dlg)) for c in r[:2]),
+                      "the table holds points: %s" % rows(editable(dlg)))
             press(dlg, "Generate from the weak zone")
             st.settle(5)
             seen["summary"] = [" ".join(l.text().split()) for l in labels(dlg)

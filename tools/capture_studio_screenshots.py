@@ -47,6 +47,8 @@ v21 input captures:
   * ``editing_dloads_editor.png`` — the Distributed loads editor showing two loads
     with different Directions, one normal and one vertical (the preview draws the
     vertical one's arrows straight up).
+  * ``editing_line_loads_editor.png`` — the Line loads editor with two loads on the
+    embankment's crest, the first selected and its arrow emphasized.
   * ``analysis_run_fem_dialog.png`` — the Run FEM dialog, now carrying Side BC.
 
 Editing geometry in the preview:
@@ -61,6 +63,9 @@ Editing geometry in the preview:
   * ``editing_preview_segment.png`` — the Reinforcement editor drawing a new
     layer: one end placed on the face, the pointer at the other with Shift held,
     and the coordinate box giving the line's length and angle.
+  * ``editing_preview_path.png`` — the Seep BC editor drawing a new boundary on the
+    earth dam: one point on the upstream slope, the pointer on the downstream one,
+    and the rubber band following the outline over the crest's corners.
 
 Stability-time captures (the Run dialogs' transient controls):
 
@@ -545,8 +550,58 @@ def capture_preview_segment():
     return out
 
 
+#: The seepage boundary drawn in the path shot, on the earth dam: its first point
+#: halfway up the upstream slope, and the pointer halfway down the downstream one,
+#: so the rubber band runs over the crest's two corners to the pointer.
+PATH_FIRST_POINT = (21.0, 9.0)
+PATH_POINTER = (82.0, 12.0)
+
+
+def capture_preview_path():
+    """A new seepage boundary being drawn along the model's outline: Add boundary,
+    one point placed on the crest, and the pointer down the right side, so the
+    rubber band follows the outline round its corners to the pointer."""
+    from types import SimpleNamespace
+    from PySide6.QtCore import QRect
+    from PySide6.QtWidgets import QPushButton
+    from xslope.fileio import load_slope_data
+    from studio.editors import SeepBcEditor
+
+    dlg = SeepBcEditor().build(_quiet(load_slope_data, DAM), None)
+    dlg.resize(*PREVIEW_EDITOR_SIZE)
+    dlg.show()
+    w = dlg._sets[0]
+    view = SimpleNamespace(_preview=w._preview)
+    for _ in range(100):
+        _settle(2)
+        if view._preview.canvas.scene_transform() is not None:
+            break
+    _settle()
+    _zoom_preview(view, -4.0, -4.0, 114.0, 27.0)
+    add = next(b for b in w.findChildren(QPushButton) if b.text() == "Add boundary")
+    add.click()
+    _settle()
+    canvas = view._preview.canvas
+    pa = canvas.data_to_viewport(*PATH_FIRST_POINT)
+    for kind in ("move", "press", "release"):
+        _preview_mouse(view, kind, pa)
+    _settle()
+    _preview_mouse(view, "move", canvas.data_to_viewport(*PATH_POINTER))
+    _settle()
+    vp = canvas.view.viewport()
+    # From above the crest to just under the base: the dam, not the empty band the
+    # equal-aspect axes leave below it.
+    top = max(0, canvas.data_to_viewport(0.0, 27.0).y())
+    bottom = min(vp.height(), canvas.data_to_viewport(0.0, -6.0).y())
+    out = os.path.join(OUT_DIR, "editing_preview_path.png")
+    vp.grab(QRect(0, top, vp.width(), bottom - top)).save(out)
+    dlg.close()
+    return out
+
+
 PREVIEW_SHOTS = (capture_preview_toolbar, capture_preview_insert,
-                 capture_preview_lineup, capture_view_tools, capture_preview_segment)
+                 capture_preview_lineup, capture_view_tools, capture_preview_segment,
+                 capture_preview_path)
 
 
 def capture_dloads_editor():
@@ -566,6 +621,30 @@ def capture_dloads_editor():
     dlg._preview.canvas._render_current()
     _settle()
     out = os.path.join(OUT_DIR, "editing_dloads_editor.png")
+    dlg.grab().save(out)
+    dlg.close()
+    return out
+
+
+def capture_line_loads_editor():
+    """Line loads editor with two loads on the embankment's crest — a facing plate
+    straight down and a crane pad leaning out — the first selected, so the preview
+    draws its arrow emphasized beside the other's dimmed one."""
+    from xslope.fileio import load_slope_data
+    from studio.editors import LineLoadsEditor
+
+    d = _quiet(load_slope_data, EMBANKMENT)
+    d["line_loads"] = [
+        {"label": "Facing plate", "x": 30.0, "y": 20.0, "P": 500.0, "angle": -90.0},
+        {"label": "Crane pad", "x": 50.0, "y": 20.0, "P": 250.0, "angle": -75.0}]
+    dlg = LineLoadsEditor().build(d, None)
+    dlg.resize(1100, 560)
+    dlg.show()
+    _settle()
+    dlg._editable.select_row(0)
+    dlg._preview.refresh_now()
+    _settle()
+    out = os.path.join(OUT_DIR, "editing_line_loads_editor.png")
     dlg.grab().save(out)
     dlg.close()
     return out
@@ -1985,6 +2064,7 @@ def _main():
     for fn in (capture_run_dialog, capture_playbar, capture_transient_editor,
                capture_polygon_editor, capture_polygon_editor_refine,
                capture_profile_editor, capture_dloads_editor,
+               capture_line_loads_editor,
                capture_run_fem_dialog, capture_run_lem_preflight,
                capture_run_lem_methods, capture_run_lem_dialog,
                capture_sensitivity_fs_time_dialog,

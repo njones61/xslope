@@ -59,8 +59,10 @@ def walk(w):
 
     with w.step("C2: Profile lines, two lines with the page's Add row counts"):
         depth = p.number(r"set \*\*Max depth \(bottom boundary elevation\):\*\* to `(-?\d+)`")[0]
-        n1 = p.count(r"`1: embankment`, and \*\*Add row\*\* (\w+)(?: times)? for")
-        n2 = p.count(r"`2: foundation`, and \*\*Add row\*\* (\w+) for")
+        n1 = p.count(r"`1: embankment`, enter `0, 0` in the blank row, and \*\*Add row\*\* "
+                     r"(\w+) for")
+        n2 = p.count(r"`2: foundation`, enter `-30, 0` in the blank row, and \*\*Add row\*\* "
+                     r"(\w+) for")
 
         def act(dlg):
             set_field(dlg, "Max depth (bottom boundary elevation)", depth)
@@ -71,8 +73,8 @@ def walk(w):
                     press(dlg, "Add row")
                 t = editable(dlg)
                 w.require(t.table.rowCount() == len(tbl) - 1,
-                          "line %s: Add row %d time(s) gives %d rows for %d points"
-                          % (mat, n_rows, t.table.rowCount(), len(tbl) - 1))
+                          "line %s: the blank row and Add row %d time(s) give %d rows "
+                          "for %d points" % (mat, n_rows, t.table.rowCount(), len(tbl) - 1))
                 type_cells(t, page_rows(tbl))
         st.edit("Profile lines", act)
         lines = st.data["profile_lines"]

@@ -96,7 +96,7 @@ def walk(w):
                   "the profile lines saved as %s" % got)
 
     with w.step("C2: The piezometric line"):
-        n = p.count(r"Press \*\*Add row\*\* (\w+) times and enter the points from the table above")
+        n = p.count(r"the empty line opens with, then \*\*Add row\*\* (\w+) times for the rest")
         seen = {}
 
         def act(dlg):
@@ -104,8 +104,9 @@ def walk(w):
             for _ in range(n):
                 press(dlg, "Add row")
             t = editable(dlg)
-            w.require(t.table.rowCount() == len(piezo), "Add row %d times gives %d rows for %d "
-                      "points" % (n, t.table.rowCount(), len(piezo)))
+            w.require(t.table.rowCount() == len(piezo), "the blank row and Add row %d "
+                      "times give %d rows for %d points"
+                      % (n, t.table.rowCount(), len(piezo)))
             paste(t, piezo)
         st.edit("Piezometric lines", act)
         w.check(str(seen["type"]).startswith("piezo"), "Type reads %r, not piezo" % seen["type"])

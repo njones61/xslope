@@ -49,9 +49,10 @@ One tool, no modes:
   Shift keeps its other meaning: drag this item's copy alone.
 * The selected vertex keeps a filled marker of its own through hover, pans, zooms
   and redraws, until another is selected.
-* Delete or Backspace on the preview (or the Delete button) removes the selected
-  vertex from the selected item only: another item with a vertex at the same point
-  keeps it. The arrow keys move the selected vertex by the grid step (Shift: ten).
+* Delete or Backspace on the preview removes the selected vertex from the selected
+  item only: another item with a vertex at the same point keeps it. With the item
+  selected and no point of it, they remove the whole item (Norm 1027a). The arrow
+  keys move the selected vertex by the grid step (Shift: ten).
 
 Snapping, in priority order: **Points** (a vertex within :data:`TOL_PX` screen
 pixels: a square marks it), **Lines** (the nearest point on a line, or where two
@@ -102,6 +103,8 @@ DRAW_CAPTIONS = {
     "segment": ("Click one end, then the other — Esc to cancel; Shift locks to 15°; "
                 "hold Space to pan"),
     "point": "Click to place the point — Esc to cancel; hold Space to pan",
+    "path": ("Click along the {along}; the corners between clicks are added — Enter "
+             "or double-click to finish, Esc to cancel; hold Space to pan"),
 }
 #: How many points an item of each kind has; a line has as many as are placed.
 MAX_POINTS = {"segment": 2, "point": 1}
@@ -593,6 +596,51 @@ def path_corners(line, closed, a, b, way="short", tol=1e-9):
             out.append((d, pts[k]))
     out.sort(key=lambda e: e[0])
     return [q for _d, q in out]
+
+
+def _line_length(line, closed):
+    """The length of polyline ``line`` measured along it (round a ring when
+    ``closed``)."""
+    pts = list(line)
+    return sum(math.hypot(q[0] - p[0], q[1] - p[1])
+               for p, q in zip(pts, pts[1:] + (pts[:1] if closed else [])))
+
+
+def path_drag_rows(coords, row, line, closed, tol=1e-9):
+    """How an end of a boundary drawn along ``line`` (a ring when ``closed``)
+    slides: its anchor, the nearest point inward from the end that is not one of
+    the line's own vertices (the far end when every point between is one), and
+    which way the boundary runs from the anchor to the end. The points between the
+    end and its anchor are the corners the slide recomputes; every other point
+    stays. Returns {"anchor", "forward"} (forward: the ring's own order; on an open
+    line, the line's), or {"anchor": None} for a boundary one point long, and None
+    when ``row`` is not an end."""
+    real = [k for k, c in enumerate(coords)
+            if math.isfinite(c[0]) and math.isfinite(c[1])]
+    if not real or row not in (real[0], real[-1]):
+        return None
+    if len(real) == 1:
+        return {"anchor": None, "forward": True}
+    first = row == real[0]
+    inward = real[1:] if first else real[-2::-1]
+
+    def corner(p):
+        return any(math.hypot(p[0] - v[0], p[1] - v[1]) <= tol for v in line)
+
+    anchor = next((k for k in inward if not corner(coords[k])), inward[-1])
+    between = [k for k in inward if (k < anchor if first else k > anchor)]
+    s_a = _arc_position(line, closed, coords[anchor])
+    s_e = _arc_position(line, closed, coords[row])
+    if not closed:
+        return {"anchor": anchor, "forward": s_e > s_a}
+    total = _line_length(line, closed)
+    fwd = (s_e - s_a) % total if total > 0 else 0.0
+    if between:
+        mid = coords[between[len(between) // 2]]
+        forward = (_arc_position(line, closed, mid) - s_a) % total < fwd
+    else:
+        forward = fwd <= total - fwd
+    return {"anchor": anchor, "forward": forward}
 
 
 def segment_readout(a, b, step=None):
@@ -1168,11 +1216,6 @@ def _icon_pixmap(kind, px, color):
         path.lineTo(pt(0.20, 0.30))
         p.drawPath(path)
         p.drawPolyline([pt(0.34, 0.14), pt(0.17, 0.30), pt(0.34, 0.46)])
-    elif kind == "delete":
-        p.drawPolygon([pt(0.06, 0.50), pt(0.30, 0.22), pt(0.92, 0.22),
-                       pt(0.92, 0.78), pt(0.30, 0.78)])
-        p.drawLine(pt(0.48, 0.38), pt(0.72, 0.62))
-        p.drawLine(pt(0.72, 0.38), pt(0.48, 0.62))
     p.end()
     return pm
 
@@ -1217,8 +1260,9 @@ def _key_text(std):
 class VertexEditBar(QWidget):
     """The one row of tools over an editor's preview, in three groups:
 
-    * edit — Delete, Undo and Redo as icon buttons (the editing itself is one tool
-      on the preview, with no mode to switch: see VertexEditController);
+    * edit — Undo and Redo as icon buttons (the editing itself is one tool on the
+      preview, with no mode to switch, and Delete is the key's: see
+      VertexEditController);
     * snap — Points, Lines, Grid and the grid step;
     * view — the preview's own Fit, zoom in, zoom out, zoom-to-box and hand
       tools, taken out of the row the canvas drew them in.
@@ -1242,7 +1286,6 @@ class VertexEditBar(QWidget):
                  parent=None):
         super().__init__(parent)
         self.setObjectName("vertex_toolbar")
-        noun = item_label.lower()
         pal = self.palette()
         text = pal.buttonText().color().name()
         dim = pal.color(pal.ColorGroup.Disabled, pal.ColorRole.ButtonText).name()
@@ -1256,12 +1299,9 @@ class VertexEditBar(QWidget):
         row.setContentsMargins(0, 2, 0, 2)
         row.setSpacing(4)
 
-        # --- edit group: Delete, Undo, Redo ---------------------------------
-        self.btn_delete = self._button(
-            "", f"Delete the selected vertex from this {noun} (Delete or "
-            f"{_key_text('Backspace')})",
-            icon=_row_icon("delete", icon_px, text, disabled=dim), square=True)
-        row.addWidget(self.btn_delete)
+        # --- edit group: Undo, Redo -------------------------------------------
+        # No Delete button: the Delete and Backspace keys are how a drawing program
+        # deletes, and the list's own Remove takes an item with the mouse (Norm).
         self.btn_undo = self.btn_redo = None
         if undo:
             from PySide6.QtGui import QKeySequence
@@ -1274,7 +1314,7 @@ class VertexEditBar(QWidget):
                 icon=_row_icon("redo", icon_px, text, disabled=dim), square=True)
             row.addWidget(self.btn_undo)
             row.addWidget(self.btn_redo)
-        row.addWidget(_Separator(H, pal.mid().color().name()))
+            row.addWidget(_Separator(H, pal.mid().color().name()))
 
         # --- snap group (folds into a menu button when the row is short) ------
         self._snap_group = QWidget()
@@ -1365,7 +1405,7 @@ class VertexEditBar(QWidget):
             row.addWidget(b)
         row.addStretch(1)
 
-        for b in (self.btn_delete, self.btn_undo, self.btn_redo, self.grid_step,
+        for b in (self.btn_undo, self.btn_redo, self.grid_step,
                   self._snap_menu_btn):
             if b is not None:
                 b.setFixedHeight(H)
@@ -1547,7 +1587,7 @@ class VertexEditController(QObject):
     ``("move", item, row, x, y)``, ``("insert", item, at, x, y)`` and
     ``("delete", item, row)`` in order as ONE change of the dialog's history; and,
     for a host with an Add button, ``vertex_edit_remove_item()`` (Esc while drawing
-    a new item).
+    a new item; Delete with the item selected and none of its points).
 
     ``closed`` makes the last-to-first edge an edge (polygons). ``order`` is the
     items' ordering rule: None, "ascending" (profile lines) or "monotone"
@@ -1570,11 +1610,22 @@ class VertexEditController(QObject):
     coordinate box also shows its length and angle. ``along`` (a callable giving a
     polyline of (x, y)) keeps every point placed on that line, the nearest point of
     it to the pointer: a line load on the ground surface. ``along_label`` names the
-    line in the preview's help."""
+    line in the preview's help.
+
+    "path" is a boundary drawn along ``along`` (a ring when ``along_closed``: the
+    model's outline; else an open line: the ground surface): every point is on it,
+    and each click adds the line's own vertices between the last point and the
+    click as well as the click, the rubber band following the line. Round a ring
+    the shorter way (Norm 1024a: a click partway takes it the long way); along an
+    open line a click before the first point or past the last extends that end,
+    so the points keep the line's order. Only an end is dragged: it slides along
+    the line and the corners between it and its anchor (:func:`path_drag_rows`)
+    are recomputed, never past the anchor. Delete removes an end; Cmd-click
+    extends from the selected end; there is no "+" on an edge."""
 
     def __init__(self, preview, host, closed=False, order=None, model=((), ()),
                  item_label="item", history=None, draw_empty=False, kind="line",
-                 along=None, along_label="ground surface"):
+                 along=None, along_label="ground surface", along_closed=False):
         super().__init__(preview)
         self.preview = preview
         self.canvas = preview.canvas
@@ -1585,9 +1636,12 @@ class VertexEditController(QObject):
         self.draw_empty = bool(draw_empty)
         self.kind = kind
         self.max_points = MAX_POINTS.get(kind)
+        self.path = kind == "path"
         self._along = along
+        self._along_closed = bool(along_closed)
         self.along_label = along_label
-        self._draw_caption = DRAW_CAPTIONS.get(kind, DRAW_CAPTION)
+        self._draw_caption = DRAW_CAPTIONS.get(kind, DRAW_CAPTION).format(
+            along=along_label)
         pts, segs = model
         self.model_points = [p for p in (_finite_xy(*q) for q in pts or ()) if p is not None]
         self.model_segs = np.array([[a[0], a[1], b[0], b[1]] for a, b in segs or ()],
@@ -1606,10 +1660,6 @@ class VertexEditController(QObject):
         self.bar = VertexEditBar(item_label, undo=history is not None,
                                  grid_step=default_grid_step(self._extent()),
                                  canvas=self.canvas)
-        self.bar.btn_delete.clicked.connect(self.delete_selected)
-        # A segment or a point loses no point on its own: its row's Remove button
-        # takes the whole item away.
-        self.bar.btn_delete.setVisible(self.max_points is None)
         for cb in (self.bar.snap_points, self.bar.snap_lines):
             cb.toggled.connect(lambda _on: self._rehover())
         self.bar.snap_grid.toggled.connect(self._on_grid_toggled)
@@ -1639,8 +1689,9 @@ class VertexEditController(QObject):
         self._viewport = self.canvas.view.viewport()
         self._viewport.installEventFilter(self)
         self._view.installEventFilter(self)
-        self._viewport.setToolTip(gesture_help(item_label, closed, kind, along_label
-                                               if along is not None else None))
+        self._viewport.setToolTip(gesture_help(
+            item_label, closed, kind, along_label if along is not None else None,
+            removable=hasattr(host, "vertex_edit_remove_item")))
         self.canvas.set_cursor_hook(self._cursor)
         self.canvas.pan_changed.connect(self._on_pan_changed)
         # The caption is as tall as the drawing line from the start, so starting
@@ -1685,7 +1736,13 @@ class VertexEditController(QObject):
             return
         if self._grab is not None:
             self.cancel_drag()
-        self._drawing = {"item": cur, "new": bool(new), "start": len(items[cur])}
+        real = [k for k, c in enumerate(items[cur]) if math.isfinite(c[0])]
+        # The drawing's points start after the item's last point: a blank row the
+        # item opened with (Add gives a new item one to type into) is the first
+        # click's to fill.
+        self._drawing = {"item": cur, "new": bool(new),
+                         "start": real[-1] + 1 if real else 0}
+        self._watch_window()
         self.preview.set_caption_override(self._draw_caption)
         self._rehover()
         self.canvas.refresh_cursor()
@@ -1717,10 +1774,13 @@ class VertexEditController(QObject):
         if d["new"] and cur == d["item"] and hasattr(self.host, "vertex_edit_remove_item"):
             self.host.vertex_edit_remove_item()
         elif cur == d["item"] and 0 <= cur < len(items):
-            placed = list(range(d["start"], len(items[cur])))
+            coords = items[cur]
+            placed = [r for r in range(d["start"], len(coords))
+                      if math.isfinite(coords[r][0])]
             if placed:
+                ops = [("delete", cur, r) for r in reversed(placed)]
                 self.host.vertex_edit_apply(
-                    [("delete", cur, r) for r in reversed(placed)],
+                    ops + self._keep_blank_row(cur, len(coords) - len(placed)),
                     select=d["start"] - 1 if d["start"] else None)
         self.refresh_selection()
         self._rehover()
@@ -1782,21 +1842,35 @@ class VertexEditController(QObject):
         self.selection.set_point(xy)
 
     def delete_selected(self):
-        """Remove the selected vertex from the selected item only — never from
-        another item that has a vertex at the same point (that item's outline is
-        its own to change), and select the vertex before it. While drawing, the
-        last point placed is taken back instead (see :meth:`take_back_point`)."""
+        """Delete or Backspace on the preview. Remove the selected vertex from the
+        selected item only — never from another item that has a vertex at the same
+        point (that item's outline is its own to change), and select the vertex
+        before it. With the item selected and none of its points, remove the whole
+        item (Norm 1027a), as Delete does to a selected object in a drawing
+        program; so too an item that cannot lose one point (a two-point line, a
+        line load), whichever of its points is selected. An item the dialog cannot
+        remove (a piezometric line's tab, the non-circular surface) stays. While
+        drawing, the last point placed is taken back instead (see
+        :meth:`take_back_point`)."""
         if self._grab is not None:
             return
         if self._drawing is not None:
             self.take_back_point()
             return
-        if self.max_points is not None:
-            return                  # a segment's or a point's row goes whole
         items, cur = self._items()
-        row = self.host.vertex_edit_selected_row()
-        if not (0 <= cur < len(items)) or row is None or not (0 <= row < len(items[cur])):
+        if not (0 <= cur < len(items)):
             return
+        row = self.host.vertex_edit_selected_row()
+        if (self.max_points is not None or row is None
+                or not (0 <= row < len(items[cur]))):
+            self._remove_item()
+            return
+        if self.path:
+            # A boundary loses a point only at an end: a corner between is the
+            # line's own, and a point taken from the middle would cut across it.
+            real = [k for k, c in enumerate(items[cur]) if math.isfinite(c[0])]
+            if row not in (real[0], real[-1]):
+                return
         left = len(items[cur]) - 1
         self.host.vertex_edit_apply([("delete", cur, row)],
                                     select=max(0, row - 1) if left else None)
@@ -1806,6 +1880,41 @@ class VertexEditController(QObject):
         if (self.draw_empty and self._drawing is None and 0 <= cur < len(items)
                 and not any(math.isfinite(p[0]) for p in items[cur])):
             self.start_drawing(new=False)
+        self.refresh_selection()
+        self._rehover()
+
+    def _keep_blank_row(self, cur, rows_left):
+        """The insert that leaves item ``cur`` one blank row when the points taken
+        back or cancelled were all its rows: a new item opens with a row to type or
+        paste into, and drawing it back to nothing leaves it that way."""
+        if rows_left > 0 or self.max_points is not None:
+            return []
+        nan = float("nan")
+        return [("insert", cur, 0, nan, nan)]
+
+    def _watch_window(self):
+        """Esc and Enter anywhere in the dialog cancel or finish a drawing, not the
+        dialog: watch the dialog's own key events (a key the focused field does
+        not use reaches the dialog, which would take Esc as Cancel and Enter as
+        OK). Once per window."""
+        try:
+            win = self.canvas.window()
+        except RuntimeError:
+            return
+        if win is not None and win is not self._view and win is not getattr(
+                self, "_window", None):
+            win.installEventFilter(self)
+            self._window = win
+
+    def _remove_item(self):
+        """The selected item taken away whole, through the host's own Remove (one
+        change of the dialog's history), when the host has one."""
+        remove = getattr(self.host, "vertex_edit_remove_item", None)
+        if remove is None:
+            return
+        self._grab = None
+        self.overlay.set_marks()
+        remove()
         self.refresh_selection()
         self._rehover()
 
@@ -1834,10 +1943,26 @@ class VertexEditController(QObject):
                   if math.isfinite(coords[r][0])]
         if not placed:
             return
+        if self.path and d.get("groups"):
+            # A boundary's click placed its corners too: they all go with it, from
+            # the end that click extended.
+            side, n = d["groups"].pop()
+            rows = placed[:n] if side == "front" else placed[-n:]
+            left = [k for k in placed if k not in rows]
+            ops = [("delete", cur, k) for k in sorted(rows, reverse=True)]
+            sel = None
+            if left:
+                sel = placed[0] if side == "front" else left[-1]
+            self.host.vertex_edit_apply(
+                ops + self._keep_blank_row(cur, len(coords) - len(rows)), select=sel)
+            self.refresh_selection()
+            self._rehover()
+            return
         r = placed[-1]
         before = [k for k in range(r) if math.isfinite(coords[k][0])]
-        self.host.vertex_edit_apply([("delete", cur, r)],
-                                    select=before[-1] if before else None)
+        self.host.vertex_edit_apply(
+            [("delete", cur, r)] + self._keep_blank_row(cur, len(coords) - 1),
+            select=before[-1] if before else None)
         self.refresh_selection()
         self._rehover()
 
@@ -1857,7 +1982,9 @@ class VertexEditController(QObject):
         items, cur = self._items()
         row = self.host.vertex_edit_selected_row()
         if (self._grab is not None or not (0 <= cur < len(items)) or row is None
-                or not (0 <= row < len(items[cur]))):
+                or not (0 <= row < len(items[cur])) or self.path):
+            # A boundary's point stays on its line, which may run up a side: the
+            # arrows keep their meaning of scrolling the view.
             return False
         step = self.grid_step() * (NUDGE_FAST if fast else 1)
         p = items[cur][row]
@@ -1950,7 +2077,7 @@ class VertexEditController(QObject):
         """The (item, row) vertices that move with row ``row`` of item ``cur``:
         itself, and with ``shared`` every vertex of another item at its point."""
         members = [(cur, row)]
-        if shared and self.max_points is None:
+        if shared and self.max_points is None and not self.path:
             for i, rows in self._group(items, items[cur][row], skip_item=cur).items():
                 members.extend((i, r) for r in rows)
         return members
@@ -2096,14 +2223,15 @@ class VertexEditController(QObject):
 
     def _place_along(self, raw, mods, px, items, moving, line):
         """A point kept on ``line``: its nearest point to the pointer. Snapping
-        picks the line's own vertex within reach (Points), else where another line
-        crosses it (Lines), else rounds the coordinate along it to the grid step
-        (Grid on) or the pixel step, the other coordinate following the line.
-        Option/Alt places it at the pixel step along the line."""
+        picks the line's own vertex within reach, or a point of another edited item
+        lying on the line (a boundary's end where the next begins) (Points), else
+        where another line crosses it (Lines), else rounds the coordinate along it
+        to the grid step (Grid on) or the pixel step, the other coordinate following
+        the line. Option/Alt places it at the pixel step along the line."""
         tol = TOL_PX * px
         x, y = raw
         best = None
-        for a, b in zip(line, line[1:]):
+        for _k, a, b in _segments(line, self._along_closed):
             foot, d = _project(x, y, a, b)
             if best is None or d < best[0]:
                 best = (d, foot, a, b)
@@ -2113,6 +2241,18 @@ class VertexEditController(QObject):
                 k = _nearest(line, foot[0], foot[1], tol)
                 if k is not None:
                     return line[k], "point", []
+                on_line = []
+                for i, coords in enumerate(items):
+                    for r, c in enumerate(coords):
+                        if ((i, r) in moving or not math.isfinite(c[0])
+                                or math.hypot(c[0] - foot[0], c[1] - foot[1]) > tol):
+                            continue
+                        if min(_project(c[0], c[1], p, q)[1]
+                               for _k, p, q in _segments(line, self._along_closed)) <= 0.5 * px:
+                            on_line.append(c)
+                k = _nearest(on_line, foot[0], foot[1], tol)
+                if k is not None:
+                    return on_line[k], "point", []
             if self.snap_lines():
                 segs = self._segment_array(items, moving)
                 for _d2, _f, sg in self._near_segments(segs, foot[0], foot[1], tol):
@@ -2236,7 +2376,7 @@ class VertexEditController(QObject):
         "where", "snap", "ops", "bounds"} for a point inserted where the pointer is
         on that edge (after snapping), or None when no edge is in reach."""
         items, cur = self._items()
-        if (self.max_points is not None or not (0 <= cur < len(items))
+        if (self.max_points is not None or self.path or not (0 <= cur < len(items))
                 or len(items[cur]) < 2):
             return None
         raw, px = self._data(vp), self._pixel(vp)
@@ -2270,6 +2410,8 @@ class VertexEditController(QObject):
         """A point placed after the selected vertex (``append``: after the last, as
         while drawing) at ``vp``: {"at", "where", "snap", "prev", "next", "ops"}, or
         None with no active item or no plot."""
+        if self.path:
+            return self._path_plan(vp, mods, append)
         items, cur = self._items()
         if not (0 <= cur < len(items)):
             return None
@@ -2280,6 +2422,15 @@ class VertexEditController(QObject):
         n = len(coords)
         r = self.host.vertex_edit_selected_row()
         at = n if append or r is None or not (0 <= r < n) else r + 1
+        fill = None
+        if append:
+            # A blank row after the last point (the one a new item opens with, or
+            # one added to type into) takes the point rather than a new row.
+            real = [k for k in range(n) if math.isfinite(coords[k][0])]
+            fill = next((k for k in range(real[-1] + 1 if real else 0, n)
+                         if not math.isfinite(coords[k][0])), None)
+            if fill is not None:
+                at = fill
         # The neighbors are the nearest real points on either side: a blank row
         # (one added to type into) is no point, so it anchors nothing.
         before = next((k for k in range(at - 1, -1, -1)
@@ -2296,10 +2447,82 @@ class VertexEditController(QObject):
         real = [c for c in coords if math.isfinite(c[0])]
         nxt = (coords[after] if after < n
                else real[0] if self.closed and len(real) >= 2 else None)
+        op = ("move" if fill is not None else "insert", cur, at, where[0], where[1])
         return {"at": at, "where": where, "snap": snap, "prev": prev, "next": nxt,
                 "guides": guides,
                 "locked": bool(mods & Qt.ShiftModifier and prev is not None),
-                "ops": [("insert", cur, at, where[0], where[1])]}
+                "ops": [op]}
+
+    def _path_plan(self, vp, mods, append=False):
+        """A click on a boundary drawn along its line (``kind`` "path"): the point
+        where the pointer is on the line, with the line's corners between the
+        boundary's end and it before it. Round a ring the boundary grows from its
+        last point the shorter way (while drawing, or Cmd-click with any point but
+        the first selected) or from its first (Cmd-click with the first selected);
+        along an open line it grows from whichever end the click is beyond, so the
+        points keep the line's order, and a click between its ends adds nothing.
+        {"at" (the row selected after), "where", "snap", "prev" (the end it grows
+        from), "next": None, "trace" (the rubber band: the end, the corners, the
+        point), "side" ("front" | "end"), "guides": [], "ops"}, or None with no
+        active item or no plot."""
+        items, cur = self._items()
+        if not (0 <= cur < len(items)):
+            return None
+        raw, px = self._data(vp), self._pixel(vp)
+        if raw is None or px is None:
+            return None
+        coords = items[cur]
+        line = self._along_line()
+        where, snap, _guides = self._place(raw, mods, px, items)
+        real = [k for k, c in enumerate(coords)
+                if math.isfinite(c[0]) and math.isfinite(c[1])]
+        plan = {"where": where, "snap": snap, "prev": None, "next": None,
+                "trace": None, "guides": [], "locked": False, "side": "end",
+                "at": len(coords), "ops": []}
+        if not real:
+            # The item's first point: into its blank row, when it has one.
+            blank = next((k for k, c in enumerate(coords)
+                          if not math.isfinite(c[0])), None)
+            if blank is not None:
+                plan.update(at=blank, ops=[("move", cur, blank, where[0], where[1])])
+            else:
+                plan["ops"] = [("insert", cur, len(coords), where[0], where[1])]
+            return plan
+        closed = self._along_closed
+        tol = self._same_tol()
+        if line is not None and not closed:
+            s = _arc_position(line, False, where)
+            s0 = _arc_position(line, False, coords[real[0]])
+            s1 = _arc_position(line, False, coords[real[-1]])
+            lo, hi = sorted((s0, s1))
+            if lo - tol <= s <= hi + tol:
+                return plan                # between its ends: no point
+            # The end the click is beyond: the one nearer it along the line.
+            front = (s0 <= s1) if s < lo else (s0 > s1)
+        else:
+            r = self.host.vertex_edit_selected_row()
+            front = not append and len(real) > 1 and r == real[0]
+        end = coords[real[0]] if front else coords[real[-1]]
+        if math.hypot(where[0] - end[0], where[1] - end[1]) <= tol:
+            return plan                    # never the same point twice
+        corners = []
+        if line is not None:
+            a, b = (where, end) if front else (end, where)
+            corners = path_corners(line, closed, a, b, way="short", tol=tol)
+        if front:
+            at = real[0]
+            pts = [where] + corners
+            select = at
+            trace = [end] + corners[::-1] + [where]
+        else:
+            at = real[-1] + 1
+            pts = corners + [where]
+            select = at + len(corners)
+            trace = [end] + corners + [where]
+        plan.update(at=select, prev=end, trace=trace, side="front" if front else "end",
+                    ops=[("insert", cur, at + k, float(p[0]), float(p[1]))
+                         for k, p in enumerate(pts)])
+        return plan
 
     def _place_locked(self, raw, prev, mods, px, items, bounds, moving=()):
         """Shift while drawing or extending: the point on the line from ``prev`` at
@@ -2479,7 +2702,9 @@ class VertexEditController(QObject):
                 xy = items[cur][row]
                 self.overlay.set_marks(ring=xy, **keep)
                 self._show(xy, exact=True)
-                self._hover_cursor = Qt.SizeAllCursor
+                # A boundary's corner between its ends is selected, not moved.
+                if not self.path or self._path_end(items[cur], row):
+                    self._hover_cursor = Qt.SizeAllCursor
             elif edge is not None:
                 # The edge lit, and the "+" where a click would put the point.
                 self.overlay.set_marks(edge=(edge["a"], edge["b"]),
@@ -2521,7 +2746,9 @@ class VertexEditController(QObject):
             return
         where = plan["where"]
         rubber = []
-        if plan["prev"] is not None:
+        if plan.get("trace"):
+            rubber.append((plan["trace"], not tracing))    # along the line
+        elif plan["prev"] is not None:
             rubber.append(([plan["prev"], where], not tracing))
         if plan["next"] is not None:
             rubber.append(([where, plan["next"]], True))
@@ -2573,6 +2800,117 @@ class VertexEditController(QObject):
                                               bounds=self._group_bounds(items, members))
         self._grab["step"] = round_step(px)
         return where, snap, members, items, guides
+
+    @staticmethod
+    def _path_end(coords, row):
+        """True when row ``row`` is the first or last point of ``coords``."""
+        real = [k for k, c in enumerate(coords) if math.isfinite(c[0])]
+        return bool(real) and row in (real[0], real[-1])
+
+    def _path_drag_start(self, items, cur, row):
+        """The slide of a boundary's end ``row``: its anchor and direction
+        (:func:`path_drag_rows`), with the anchor's place along the line, or None
+        for a point that is not an end (or no line)."""
+        line = self._along_line()
+        if line is None:
+            return None
+        info = path_drag_rows(items[cur], row, line, self._along_closed,
+                              tol=self._same_tol())
+        if info is None:
+            return None
+        if info["anchor"] is not None:
+            a = items[cur][info["anchor"]]
+            info["s_a"] = _arc_position(line, self._along_closed, a)
+            info["total"] = _line_length(line, self._along_closed)
+            info["last"] = self._path_along(info, items[cur][row], line)
+        info["corners"] = None
+        return info
+
+    def _path_along(self, info, p, line):
+        """How far along the line from the anchor point ``p`` is, the way the
+        boundary runs from it (round a ring, 0 to the ring's length)."""
+        s = _arc_position(line, self._along_closed, p)
+        if self._along_closed:
+            total = info["total"]
+            return ((s - info["s_a"]) % total if info["forward"]
+                    else (info["s_a"] - s) % total)
+        return s - info["s_a"] if info["forward"] else info["s_a"] - s
+
+    def _update_path_drag(self, vp, mods):
+        """A boundary's end slid along its line: the corners between it and its
+        anchor follow it (recomputed the way the boundary runs). The end stops
+        short of its anchor: a place on the anchor's far side (or round a ring,
+        a jump across it) is passed over and the end stays where it last was."""
+        grab = self._grab
+        info = grab["path"]
+        items, cur = self._items()
+        raw, px = self._data(vp), self._pixel(vp)
+        line = self._along_line()
+        if raw is None or px is None or line is None or not (0 <= cur < len(items)):
+            return
+        row = grab["row"]
+        where, snap, _guides = self._place(raw, mods, px, items, moving=[(cur, row)])
+        anchor = info["anchor"]
+        if anchor is not None:
+            s = self._path_along(info, where, line)
+            tol = self._same_tol()
+            ok = s > tol
+            if self._along_closed:
+                ok = (ok and s < info["total"] - tol
+                      and abs(s - info["last"]) <= 0.5 * info["total"])
+            if not ok:
+                return                   # stays where it last was
+            info["last"] = s
+            a = items[cur][anchor]
+            info["corners"] = path_corners(line, self._along_closed, a, where,
+                                           way="forward" if info["forward"] else "back",
+                                           tol=tol)
+            trace = [a] + info["corners"] + [where]
+        else:
+            trace = []
+        grab["place"] = where
+        self.overlay.set_marks(snap=(snap, where) if snap else None, dot=where,
+                               lines=[trace] if trace else [])
+        self.refresh_selection()
+        self._show(where, round_step(px), exact=snap is not None, kind=snap)
+
+    def _path_drag_ops(self, grab, cur, coords):
+        """The writes of a slid end: the end moved (so its other columns stay its
+        own), the corners between it and its anchor that it no longer passes out,
+        and the ones it now passes in. A corner it still passes is kept, with
+        whatever else its row holds (a load's stress typed there). Returns (ops, the
+        end's row after them)."""
+        info, row, where = grab["path"], grab["row"], grab["place"]
+        anchor = info["anchor"]
+        move = ("move", cur, row, float(where[0]), float(where[1]))
+        if anchor is None:
+            return [move], row
+        corners = info["corners"] or []
+        tol = self._same_tol()
+        # The rows between the anchor and the end, in order going out from the
+        # anchor, as the new corners are; both follow the line from the anchor, so
+        # what they share is a run at the anchor's side.
+        old = (list(range(anchor - 1, row, -1)) if row < anchor
+               else list(range(anchor + 1, row)))
+        keep = 0
+        while (keep < min(len(old), len(corners))
+               and math.hypot(coords[old[keep]][0] - corners[keep][0],
+                              coords[old[keep]][1] - corners[keep][1]) <= tol):
+            keep += 1
+        gone, new = old[keep:], corners[keep:]
+        ops = [("delete", cur, k) for k in sorted(gone, reverse=True)]
+        if row < anchor:
+            # The end is first: it keeps its row; the new corners go after it, the
+            # one nearest the end first.
+            ops.append(move)
+            ops += [("insert", cur, row + 1 + k, float(p[0]), float(p[1]))
+                    for k, p in enumerate(new[::-1])]
+            return ops, row
+        end = row - len(gone)
+        ops.append(("move", cur, end, float(where[0]), float(where[1])))
+        ops += [("insert", cur, end + k, float(p[0]), float(p[1]))
+                for k, p in enumerate(new)]
+        return ops, end + len(new)
 
     def _other_end(self, coords, row):
         """A segment's other end from row ``row``, or None (not a segment, or the
@@ -2670,6 +3008,8 @@ class VertexEditController(QObject):
             return self._update_insert_drag(vp, mods)
         if self._grab.get("body") is not None:
             return self._update_body_drag(vp, mods)
+        if self._grab.get("path") is not None:
+            return self._update_path_drag(vp, mods)
         where, snap, members, items, guides = self._drag_place(vp, mods)
         if where is None:
             return
@@ -2713,6 +3053,19 @@ class VertexEditController(QObject):
     def _commit_drag(self):
         grab, self._grab = self._grab, None
         where = grab.get("place")
+        if grab.get("path") is not None:
+            items, cur = self._items()
+            if (where is None or tuple(where) == tuple(grab["origin"])
+                    or not (0 <= cur < len(items))):
+                self.overlay.set_marks()
+                self.refresh_selection()
+                return
+            ops, sel = self._path_drag_ops(grab, cur, items[cur])
+            self._pending_fn = self.canvas._draw_fn
+            self.host.vertex_edit_apply(ops, select=sel)
+            self.overlay.set_marks(**self.overlay.drag_marks())
+            self.refresh_selection()
+            return
         if grab.get("body") is not None:
             ends = grab.get("ends")
             items, cur = self._items()
@@ -2755,7 +3108,7 @@ class VertexEditController(QObject):
 
     # --- placing points --------------------------------------------------------
     def _apply_plan(self, plan):
-        if plan is not None:
+        if plan is not None and plan["ops"]:
             self.host.vertex_edit_apply(plan["ops"], select=plan["at"])
             self.refresh_selection()
 
@@ -2769,7 +3122,11 @@ class VertexEditController(QObject):
             return                       # off the plot: no point (and no marker)
         if self._own_vertex(vp) is not None:
             return                       # never the same point twice in a row
-        self._apply_plan(self._end_plan(vp, mods, append=True))
+        plan = self._end_plan(vp, mods, append=True)
+        self._apply_plan(plan)
+        if self.path and plan is not None and plan["ops"] and self._drawing is not None:
+            # A click and the corners it brought: taken back together.
+            self._drawing.setdefault("groups", []).append((plan["side"], len(plan["ops"])))
         if self.max_points is not None:
             items, cur = self._items()
             if 0 <= cur < len(items) and len(items[cur]) >= self.max_points:
@@ -2818,6 +3175,8 @@ class VertexEditController(QObject):
     def _filter(self, obj, event):
         view, vp_widget = self._view, self._viewport
         t = event.type()
+        if obj is getattr(self, "_window", None) and obj is not None:
+            return self._on_window_key(event) if t == QEvent.KeyPress else False
         if obj is vp_widget:
             if t == QEvent.MouseButtonPress and event.button() == Qt.LeftButton:
                 return self._on_press(event)
@@ -2869,6 +3228,14 @@ class VertexEditController(QObject):
             self.host.vertex_edit_select_row(row)
             self._grab = {"row": row, "press": vp, "origin": items[cur][row],
                           "dragging": False, "place": None, "members": []}
+            if self.path:
+                # A boundary's end slides along its line; a corner between its
+                # ends is the line's own, and is only selected.
+                info = self._path_drag_start(items, cur, row)
+                if info is None:
+                    self._grab["fixed"] = True
+                else:
+                    self._grab["path"] = info
             self.refresh_selection()
             return True                  # kept from the view: it would start a pan
         edge = None if mods & Qt.ControlModifier else self._edge_plan(vp, mods)
@@ -2892,7 +3259,7 @@ class VertexEditController(QObject):
         mods = event.modifiers()
         self._last_vp = vp
         if self._grab is not None:
-            if self._grab.get("extend"):
+            if self._grab.get("extend") or self._grab.get("fixed"):
                 return True
             if not self._grab["dragging"]:
                 if is_click(self._grab["press"], vp):
@@ -2940,6 +3307,27 @@ class VertexEditController(QObject):
         QTimer.singleShot(0, self.canvas.refresh_cursor)
         return False
 
+    def _on_window_key(self, event):
+        """A key the focused field did not use, reaching the dialog while this
+        preview's item is drawn: Esc cancels the drawing and Enter finishes it, as
+        on the preview, rather than closing the dialog. The preview of a tab not
+        shown leaves them alone."""
+        if self._drawing is None or not self.preview.isVisible():
+            return False
+        if event.modifiers() not in (Qt.NoModifier, Qt.KeypadModifier):
+            return False
+        key = event.key()
+        # Done once the key's own delivery is over: cancelling a new item removes
+        # it, and the dialog rebuilds the table the key came from.
+        if key == Qt.Key_Escape:
+            QTimer.singleShot(0, self.cancel_drawing)
+            return True
+        if key in (Qt.Key_Return, Qt.Key_Enter):
+            if self.max_points is None:
+                QTimer.singleShot(0, self.finish_drawing)
+            return True
+        return False
+
     _ARROWS = {Qt.Key_Left: (-1, 0), Qt.Key_Right: (1, 0),
                Qt.Key_Up: (0, 1), Qt.Key_Down: (0, -1)}
 
@@ -2981,26 +3369,41 @@ class VertexEditController(QObject):
         return False
 
 
-def gesture_help(item_label, closed, kind="line", along=None):
+def gesture_help(item_label, closed, kind="line", along=None, removable=False):
     """How the one tool is used, in a sentence per gesture: the preview's tooltip.
-    ``along`` names the line a point is kept on (a line load's ground surface)."""
+    ``along`` names the line a point is kept on (a line load's ground surface).
+    ``removable``: the dialog removes an item, so Delete with no point selected
+    takes the whole item."""
     noun = item_label.lower()
     pan = (f"Drag with the middle button or with Space held to pan, or turn on "
            f"the hand (Esc turns it off).")
+    whole = (f"; with no point selected, the whole {noun}" if removable else "")
     if kind == "segment":
         return (f"Click a {noun} to select it.\n"
                 f"Drag an end of the selected {noun} to move it (Shift: keep its "
                 f"direction from the other end at 15° steps).\n"
                 f"Drag the middle of the selected {noun} to move it whole.\n"
                 f"To add a {noun}, click Add, then click one end and then the "
-                f"other (Shift locks the direction to 15° steps).\n" + pan)
+                f"other (Shift locks the direction to 15° steps).\n"
+                f"Delete or Backspace removes the selected {noun}.\n" + pan)
     if kind == "point":
         on = f" along the {along}" if along else ""
         put = f" on the {along}" if along else ""
         return (f"Click a {noun} to select it.\n"
                 f"Drag the selected {noun}'s point to move it{on}.\n"
-                f"To add a {noun}, click Add, then click{put} where it goes.\n" + pan)
+                f"To add a {noun}, click Add, then click{put} where it goes.\n"
+                f"Delete or Backspace removes the selected {noun}.\n" + pan)
     ext = "Cmd-click" if sys.platform == "darwin" else "Ctrl-click"
+    if kind == "path":
+        line = along or "boundary"
+        return (f"Click a {noun} to select it.\n"
+                f"To add a {noun}, click Add, then click along the {line}: the "
+                f"corners between clicks are added. Enter or a double-click "
+                f"finishes.\n"
+                f"Drag an end of the selected {noun} to slide it along the {line}.\n"
+                f"{ext} to extend the selected {noun} from its end.\n"
+                f"Delete or Backspace removes the selected end{whole}; while "
+                f"drawing, it takes back the last click.\n" + pan)
     shape = "outline" if closed else noun
     return (f"Click a {noun} to select it.\n"
             f"Drag a point of the selected {noun} to move it (Shift: this {noun}'s "
@@ -3010,7 +3413,7 @@ def gesture_help(item_label, closed, kind="line", along=None):
             f"{ext} to add a point after the selected one (extend the {shape}).\n"
             f"While drawing or {ext}ing, Shift locks the direction from the last "
             f"point to 15° steps.\n"
-            f"Delete or Backspace removes the selected point; while drawing, it "
-            f"takes back the last point placed.\n"
+            f"Delete or Backspace removes the selected point{whole}; while "
+            f"drawing, it takes back the last point placed.\n"
             f"Drag with the middle button or with Space held to pan, or turn on "
             f"the hand (Esc turns it off).")

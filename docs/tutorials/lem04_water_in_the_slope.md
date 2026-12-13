@@ -285,9 +285,9 @@ the three lines stacked down the section:
 Click **Piezometric lines**. The editor holds the two lines on tabs — the
 water table on **Line 1**, and **Line 2 (rapid drawdown)**, which stays empty
 here. Leave **Type**, above the table, at *piezo*: the pore pressure under the
-line is then the full static head, γw times the depth below the line. Press
-**Add row** eight times and enter the points from the table above, left to
-right.
+line is then the full static head, γw times the depth below the line. Enter the
+points from the table above, left to right: the first in the blank row the empty
+line opens with, then **Add row** seven times for the rest.
 
 ![The piezometric-lines editor holding the water table](images/lem04_studio_piezo.png)
 

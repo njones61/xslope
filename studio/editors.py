@@ -504,6 +504,27 @@ class _ClearKeyFilter(QObject):
         return super().eventFilter(obj, event)
 
 
+class _ListDeleteKey(QObject):
+    """Delete or Backspace on an editor's list of items removes the selected item,
+    as its Remove button does: an item selected in the list is deleted by the key
+    as one selected on the preview is (Norm 1027a)."""
+
+    def __init__(self, remove, parent):
+        super().__init__(parent)
+        self._remove = remove
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.KeyPress and _is_clear_key(event):
+            self._remove()
+            return True
+        return super().eventFilter(obj, event)
+
+
+def _delete_key_removes(lst, remove):
+    """Give list ``lst`` the Delete key: ``remove`` takes its selected item."""
+    lst.installEventFilter(_ListDeleteKey(remove, lst))
+
+
 class _AlignedEditDelegate(QStyledItemDelegate):
     """Opens a cell's editor with the cell's own alignment. Qt's default editor is
     a line edit aligned left whatever the cell says, so a right-aligned number
@@ -1081,6 +1102,16 @@ class _EditableTable(QWidget):
         emphasis — the visual acknowledgement of the pick."""
         if 0 <= i < self.table.rowCount():
             self.table.selectRow(i)
+
+    def start_typing(self, row=0):
+        """The cursor on row ``row``'s first cell and the keyboard on the table: a
+        new item's blank row, ready to type into or paste at."""
+        if not (0 <= row < self.table.rowCount()):
+            return
+        col = next((j for j in range(self.table.columnCount())
+                    if not self.table.isColumnHidden(j)), 0)
+        self.table.setCurrentCell(row, col)
+        self.table.setFocus(Qt.OtherFocusReason)
 
     def clear_row(self):
         """Select no row (a click in a vertex editor's preview away from every
@@ -2262,7 +2293,8 @@ def _draw_seep_bc_preview(ax, entries, selected, slope_data, style, set_no=1):
             # has no line to draw: a dot marks it, as plot.py draws it on the canvas
             # (marker 'o', 2.5 x the line width).
             dot = len(coords) == 1
-            lw = 2.0
+            # Dimmed, as context; wide enough that the dashes read over the zones.
+            lw = 3.0
             ax.plot(xs, ys, color=colors.get(kind, "darkblue"),
                     linestyle=styles.get(kind, "--"), linewidth=lw,
                     marker="o" if dot else None, markersize=2.5 * lw,
@@ -3139,7 +3171,8 @@ class _RowsVertexHost:
         self._schedule()
 
     def vertex_edit_remove_item(self):
-        """Esc while a new item is drawn: its row goes again."""
+        """Esc while a new item is drawn, or Delete on the preview with the item
+        selected and none of its points: its row goes."""
         v = self._view()
         cur = self.vertex_edit_current()
         if v is not None and cur >= 0:
@@ -3221,6 +3254,10 @@ class TableEditorDialog(QDialog):
         # choices leave unread, as the worksheet does (the circles' Option).
         self._ve_kind = (vertex_edit or {}).get("kind", "line")
         rows_are_items = vertex_edit is not None and self._ve_kind != "line"
+        if vertex_edit is not None and not rows_are_items and not rows:
+            # An empty line (the non-circular surface) opens with one blank row,
+            # to type or paste into, which the first click on the preview fills.
+            rows = [new_row()]
         self._editable = _EditableTable(fields, rows, new_row,
                                         on_change=on_change, on_select=on_select,
                                         unit_labels=self._unit_labels,
@@ -3756,7 +3793,9 @@ class TableEditorDialog(QDialog):
             if reason:
                 QMessageBox.information(self, "Nothing was generated", reason)
             return
-        existing = self._editable.result_rows()
+        # A blank row (an empty surface opens with one, to type into) is no point:
+        # nothing to lose, nothing to ask about, and not kept by an append.
+        existing = _point_rows(self._editable.result_rows(), self._fields)
         how = "replace"
         if existing:                       # nothing to lose = nothing to ask about
             how = self._ask_generate_disposition(len(existing), len(rows), message)
@@ -3947,6 +3986,10 @@ class TabbedTableEditorDialog(QDialog):
         on_change = self._on_table_edit if preview_draw is not None else None
         self._tab_combos = []
         for i, (tab_title, fields, rows, new_row) in enumerate(tabs):
+            if vertex_edit is not None and not rows:
+                # An empty line opens with one blank row, to type or paste into,
+                # which the first click on the preview fills.
+                rows = [new_row()]
             et = _EditableTable(fields, rows, new_row, on_change=on_change,
                                 unit_labels=self._unit_labels,
                                 on_typed=self._typed_into_table)
@@ -4188,6 +4231,16 @@ class _BlockListWidget(QWidget):
                         for i, blk in enumerate(blocks or [])]
         self._cur = -1
         self.table = None
+        # The vertex tools on the owning dialog's preview (studio/vertex_edit.py), set
+        # by it after construction: the controller, the dialog's undo history, the
+        # block's point keys, what Add does next (draw the new block), and how a
+        # point the tools insert fills its other columns (fill_inserted(rows,
+        # inserted) -> {row: values}).
+        self._ve = None
+        self._history = None
+        self._xy_keys = ("X", "Y")
+        self._on_added = None
+        self._fill_inserted = None
         # Context-sensitive help: set by the owning dialog AFTER construction (it
         # needs the dialog's layout/button box built first — see attach_help), then
         # applied retroactively via _wire_help() to whichever table exists then and
@@ -4201,6 +4254,7 @@ class _BlockListWidget(QWidget):
         body.addLayout(left)
         self.list = QListWidget()
         self.list.currentRowChanged.connect(self._on_select)
+        _delete_key_removes(self.list, lambda: self._remove_block())
         left.addWidget(self.list)
         lb = QHBoxLayout()
         b_add = QPushButton(f"Add {block_label.lower()}")
@@ -4281,16 +4335,35 @@ class _BlockListWidget(QWidget):
             self.table.setParent(None)
             self.table = None
         if not (0 <= idx < len(self._blocks)):
+            if self._ve is not None:
+                self._ve.item_changed()
             return
         self.table = _EditableTable(self._fields, self._blocks[idx]["rows"],
                                     self._new_row, on_change=self._notify,
-                                    unit_labels=self._unit_labels)
+                                    unit_labels=self._unit_labels,
+                                    on_typed=self._typed_into_table)
         self._holder.addWidget(self.table)
         self._wire_help()
         if self.prop_combo is not None:
             self.prop_combo.blockSignals(True)
             self.prop_combo.setCurrentIndex(self._prop_index(self._blocks[idx]["prop"]))
             self.prop_combo.blockSignals(False)
+        self.wire_vertex_edit()
+
+    def wire_vertex_edit(self):
+        """The preview's selection marker follows the block table's current row,
+        and the vertex tools let go of whatever belonged to the block before."""
+        if self._ve is None:
+            return
+        if self.table is not None:
+            self.table.table.currentCellChanged.connect(self._ve.refresh_selection)
+        self._ve.item_changed()
+
+    def _typed_into_table(self):
+        """A cell typed or a block pasted: the points come from the table now, so a
+        drawing in progress ends (Norm 1023a)."""
+        if self._ve is not None:
+            self._ve.stop_drawing(select_none=False)
 
     def help_key_for_widget(self, widget):
         """The field key ``widget`` edits — the per-block property combo's key, or
@@ -4317,10 +4390,16 @@ class _BlockListWidget(QWidget):
 
     def _add_block(self):
         self._commit_current()
-        self._blocks.append({"rows": [], "prop": self._prop_default})
+        # One blank row, the cursor in it: ready to type or paste into, and (with
+        # the vertex tools) the row the first click on the preview fills.
+        self._blocks.append({"rows": [self._new_row()], "prop": self._prop_default})
         self._refresh_list()
         self.list.setCurrentRow(len(self._blocks) - 1)
         self._notify()
+        if self._on_added is not None:
+            self._on_added()        # the new block is drawn on the preview
+        if self.table is not None:
+            self.table.start_typing(0)
 
     def _remove_block(self):
         idx = self.list.currentRow()
@@ -4377,6 +4456,113 @@ class _BlockListWidget(QWidget):
         if self._prop_spec is None:
             return []
         return [b["prop"] for b in self._blocks]
+
+    # --- undo history (the owning dialog's) ------------------------------------
+    def history_state(self):
+        """Every block's rows and property as plain values, the selected block's
+        live from its table and combo."""
+        out = []
+        for i, b in enumerate(self._blocks):
+            rows, prop = b["rows"], b["prop"]
+            if i == self._cur and self.table is not None:
+                rows = self.table.result_rows()
+                if self.prop_combo is not None:
+                    prop = self._prop_value_at(self.prop_combo.currentIndex())
+            out.append((tuple(tuple(sorted(r.items())) for r in rows), prop))
+        return tuple(out)
+
+    def history_selection(self):
+        return (self._cur, self.table.selected_row() if self.table is not None else -1)
+
+    def restore_state(self, data, sel):
+        self._blocks = [{"rows": [dict(r) for r in rows], "prop": prop}
+                        for rows, prop in data]
+        cur, row = sel
+        if not (0 <= cur < len(self._blocks)):
+            cur = len(self._blocks) - 1
+        self._cur = -1                     # nothing to commit: the table is stale
+        self._refresh_list()
+        self.list.blockSignals(True)
+        self.list.setCurrentRow(cur)
+        self.list.blockSignals(False)
+        self._cur = cur
+        self._load(cur)
+        if self.table is not None and 0 <= row < self.table.table.rowCount():
+            self.table.select_row(row)
+        self._notify()
+
+    # --- vertex editing in the preview (studio/vertex_edit.py) ------------------
+    # The selected block's points are written through its table, as typed ones
+    # are; all of it pending until OK.
+    def vertex_edit_items(self):
+        kx, ky = self._xy_keys
+        blocks = [list(b["rows"]) for b in self._blocks]
+        if 0 <= self._cur < len(blocks) and self.table is not None:
+            blocks[self._cur] = self.table.result_rows()
+        return [[(r.get(kx), r.get(ky)) for r in rows] for rows in blocks]
+
+    def vertex_edit_current(self):
+        if self.table is None or not (0 <= self._cur < len(self._blocks)):
+            return -1
+        return self._cur
+
+    def vertex_edit_selected_row(self):
+        return self.table.selected_row() if self.table is not None else -1
+
+    def vertex_edit_select_row(self, row):
+        if self.table is not None:
+            if row is None:
+                self.table.clear_row()
+            else:
+                self.table.select_row(row)
+
+    def vertex_edit_apply(self, ops, select=None, merge=None):
+        """Apply the vertex editor's ``ops`` to the selected block's table as one
+        step of the history; a point inserted has its other columns filled by
+        ``fill_inserted`` (a load's stress), else the new row's defaults."""
+        import contextlib
+        if self.table is None:
+            return
+        kx, ky = self._xy_keys
+        batch = (self._history.batch(merge) if self._history is not None
+                 else contextlib.nullcontext())
+        inserted = []
+        with batch:
+            for op in ops:
+                if op[1] != self._cur:
+                    continue
+                if op[0] == "move":
+                    self.table.set_row_values(op[2], {kx: op[3], ky: op[4]})
+                elif op[0] == "insert":
+                    self.table.insert_row(op[2], {kx: op[3], ky: op[4]})
+                    inserted = [k + 1 if k >= op[2] else k for k in inserted] + [op[2]]
+                elif op[0] == "delete":
+                    self.table.remove_row(op[2])
+                    inserted = [k - 1 if k > op[2] else k for k in inserted
+                                if k != op[2]]
+            if inserted and self._fill_inserted is not None:
+                fills = self._fill_inserted(self.table.result_rows(), sorted(inserted))
+                for k, values in (fills or {}).items():
+                    self.table.set_row_values(k, values)
+        if select is not None and 0 <= select < self.table.table.rowCount():
+            self.table.select_row(select)
+        self._notify()
+
+    def vertex_edit_remove_item(self):
+        """Esc while a new block is drawn, or Delete on the preview with the block
+        selected and none of its points: it goes."""
+        self._remove_block()
+
+
+class _ActiveHost:
+    """The vertex editor's host for a preview shared by tabs (the two distributed-
+    load sets): every call goes to the active tab's widget."""
+
+    def __init__(self, active):
+        self._active = active
+
+    def __getattr__(self, name):
+        return getattr(self._active(), name)
 
 
 # --------------------------------------------------------------------------- #
@@ -6021,6 +6207,7 @@ class _LineListView(QWidget):
         v.setContentsMargins(0, 0, 0, 0)
         self.list = QListWidget()
         self.list.currentRowChanged.connect(self._on_select)
+        _delete_key_removes(self.list, lambda: self._remove())
         v.addWidget(self.list, 1)
         bar = QHBoxLayout()
         add = QPushButton("Add")
@@ -7628,18 +7815,76 @@ class DloadsEditor(CategoryEditor):
                     "their own colors; the active tab's selected load emphasized, the "
                     "rest dimmed; a vertical load's arrows stand straight up). Click a "
                     "load block to select it (switching set if it belongs to the "
-                    "other tab).")
+                    "other tab). Drag an end to slide it along the ground. Add load, "
+                    "then clicks along the ground, draws a new one; the corners "
+                    "between clicks are added.")
         dlg._preview.set_length_unit(_length_unit(_unit_labels_for(slope_data)))
 
+        # The vertex tools: a load is drawn by clicking along the ground surface,
+        # which adds the surface's corners between clicks; one undo history for
+        # the dialog, both sets.
+        from .vertex_edit import EditHistory, VertexEditController, install_undo_shortcuts
+
+        def active_set():
+            i = tabs.currentIndex()
+            return (w1, w2)[i] if i in (0, 1) else w1
+
+        def capture():
+            return ((w1.history_state(), w2.history_state()),
+                    (tabs.currentIndex(), w1.history_selection(), w2.history_selection()))
+
+        def restore(data, sel, fallback=None):
+            for k, (w, state) in enumerate(zip((w1, w2), data)):
+                pick = sel[k + 1]
+                if fallback is not None and (len(state) != len(w._blocks)
+                                             or not (0 <= pick[0] < len(state))):
+                    pick = fallback[k + 1]
+                w.restore_state(state, pick)
+            if 0 <= sel[0] < tabs.count():
+                tabs.setCurrentIndex(sel[0])
+
+        history = EditHistory(capture, restore, dlg)
+        ground = _ground_coords(slope_data)
+        ve = VertexEditController(
+            dlg._preview, _ActiveHost(active_set), model=_dload_snap_model(slope_data),
+            item_label="load", history=history, draw_empty=True, kind="path",
+            along=(lambda: ground) if len(ground) >= 2 else None,
+            along_label="ground surface")
+        dlg._vertex_edit = ve
+
+        def edited():
+            schedule()
+            history.record()
+            ve.refresh_selection()
+
+        for w in (w1, w2):
+            w._on_change = edited
+            w._history = history
+            w._ve = ve
+            w._on_added = lambda: ve.start_drawing(new=True)
+            w._fill_inserted = _dload_fill_inserted
+            w.wire_vertex_edit()
+        tabs.currentChanged.connect(lambda *_: ve.item_changed())
+
         def on_pick(x, y, tol):
+            if ve.drawing or ve.click_used():
+                return                  # the click placed a point of the load drawn
             hit = _pick_dloads((w1.pending_blocks(), w2.pending_blocks()), x, y, tol)
             if hit is None:
+                w = active_set()
+                if w.table is not None:
+                    w.table.clear_row()
                 return
             si, bi = hit
             tabs.setCurrentIndex(si)                 # -> the block's set becomes active
             w = (w1, w2)[si]
             if 0 <= bi < w.list.count():
                 w.list.setCurrentRow(bi)
+            if w.table is not None:
+                pts = [(r.get("X"), r.get("Y")) for r in w.table.result_rows()]
+                k = _nearest_point_row(pts, x, y, tol)
+                if k is not None:
+                    w.table.select_row(k)
 
         dlg._preview.clicked.connect(on_pick)
         split = QSplitter(Qt.Horizontal)
@@ -7673,6 +7918,10 @@ class DloadsEditor(CategoryEditor):
         dlg._geometry = _EditorGeometry(dlg, dlg.windowTitle(), lambda: {"main": split})
         dlg._geometry.open(parent, (dlg.width(), dlg.height()), _layout)
         dlg._preview.refresh_now()
+        history.start()
+        install_undo_shortcuts(dlg, history)
+        dlg._history = history
+        ve.item_changed()               # an empty load opens drawing
         return dlg
 
     def apply(self, slope_data, dlg):
@@ -7741,8 +7990,16 @@ class _SeepBcSetWidget(QWidget):
     narrow width — the points table is only x/y — and the preview absorbs the rest."""
 
     def __init__(self, bc, parent=None, unit_labels=None, constant_only=False,
-                 slope_data=None, style=None, set_no=1):
+                 slope_data=None, style=None, set_no=1, history=None, outline=None,
+                 snap_model=None):
+        # history: the owning dialog's EditHistory, which gives the preview the
+        #   vertex tools (studio/vertex_edit.py): a boundary is drawn by clicking
+        #   along ``outline`` (the model's outline, a ring of (x, y)), which adds
+        #   the outline's corners between clicks. snap_model: what else a point
+        #   snaps to (the section the preview draws).
         super().__init__(parent)
+        self._history = history
+        self._ve = None
         from xslope.fileio import _SEEP_BC_TABLES
         bc = bc or {}
         self._unit_labels = unit_labels
@@ -7783,6 +8040,7 @@ class _SeepBcSetWidget(QWidget):
         left.setContentsMargins(0, 0, 0, 0)
         self.list = QListWidget()
         self.list.currentRowChanged.connect(self._on_select)
+        _delete_key_removes(self.list, lambda: self._remove_boundary())
         left.addWidget(self.list)
         lb = QHBoxLayout()
         self._b_add = QPushButton("Add boundary")
@@ -7829,6 +8087,8 @@ class _SeepBcSetWidget(QWidget):
                 "belong on Set 1.")
         vrow.addWidget(self.value_edit, 1)
         self.value_edit.textChanged.connect(self._relabel_current)
+        self.value_edit.textChanged.connect(
+            lambda *_: self._record(merge=("value", self._cur)))
         right.addLayout(vrow)
         self._holder = QVBoxLayout()
         right.addLayout(self._holder, 1)
@@ -7844,9 +8104,19 @@ class _SeepBcSetWidget(QWidget):
                     slope_data, style, set_no),
                 caption="Preview shows this set's boundaries on the section "
                         "(selected boundary bold; others dimmed). Click a boundary "
-                        "to select it.")
+                        "to select it. Drag an end to slide it along the outline. "
+                        "Add boundary, then clicks along the outline, draws a new "
+                        "one; the corners between clicks are added.")
             self._preview.set_length_unit(_length_unit(_unit_labels_for(slope_data)))
             self._preview.clicked.connect(self._on_preview_click)
+            if history is not None:
+                from .vertex_edit import VertexEditController
+                ring = list(outline or [])
+                self._ve = VertexEditController(
+                    self._preview, self, model=snap_model or ((), ()),
+                    item_label="boundary", history=history, draw_empty=True,
+                    kind="path", along=(lambda: ring) if len(ring) >= 3 else None,
+                    along_label="model's outline", along_closed=True)
             splitter = QSplitter(Qt.Horizontal)
             splitter.addWidget(left_pane)
             splitter.addWidget(mid_pane)
@@ -7959,6 +8229,8 @@ class _SeepBcSetWidget(QWidget):
         if not has:
             self.value_label.setVisible(False)
             self.value_edit.setVisible(False)
+            if self._ve is not None:
+                self._ve.item_changed()
             return
         b = self._bcs[idx]
         t = b["type"]
@@ -7974,9 +8246,31 @@ class _SeepBcSetWidget(QWidget):
         self.value_edit.blockSignals(False)
         rows = [{"x": x, "y": y} for (x, y) in b["coords"]]
         self.table = _EditableTable(XY_FIELDS, rows, _new_vertex,
-                                    on_change=self._schedule_preview)
+                                    on_change=self._on_table_edit,
+                                    on_typed=self._typed_into_table)
         self._holder.addWidget(self.table)
         self._wire_help()
+        if self._ve is not None:
+            # The preview's selection marker follows the table's current row.
+            self.table.table.currentCellChanged.connect(self._ve.refresh_selection)
+            self._ve.item_changed()
+
+    def _on_table_edit(self, *_):
+        self._schedule_preview()
+        self._record()
+        if self._ve is not None:
+            self._ve.refresh_selection()
+
+    def _typed_into_table(self):
+        """A cell typed or a block pasted: the points come from the table now, so a
+        drawing in progress ends (Norm 1023a)."""
+        if self._ve is not None:
+            self._ve.stop_drawing(select_none=False)
+
+    def _record(self, merge=None):
+        """The change just made, as one step of the dialog's undo history."""
+        if self._history is not None:
+            self._history.record(merge)
 
     def _on_type_changed(self, new):
         """A boundary given another type: a head and a reservoir keep the value
@@ -8007,6 +8301,7 @@ class _SeepBcSetWidget(QWidget):
             self._on_select(row)
         else:
             self.list.setCurrentRow(row)
+        self._record()
 
     def help_key_for_widget(self, widget):
         """The field key ``widget`` edits: 'type', 'head' or 'flux' (the value
@@ -8046,7 +8341,12 @@ class _SeepBcSetWidget(QWidget):
                  "coords": _finite_coords(b["coords"])} for b in self._bcs]
 
     def _on_preview_click(self, x, y, tol):
-        """Select the boundary nearest the preview click (within tolerance)."""
+        """Select the boundary nearest the preview click (within tolerance), and
+        its point there when the click is on one. A click away from every boundary
+        selects no point. While a boundary is drawn a click places its next point
+        instead (the vertex tools')."""
+        if self._ve is not None and (self._ve.drawing or self._ve.click_used()):
+            return
         from shapely.geometry import LineString, Point
         pt = Point(x, y)
         best, best_d = None, float("inf")
@@ -8060,8 +8360,16 @@ class _SeepBcSetWidget(QWidget):
                 continue
             if d < best_d:
                 best, best_d = i, d
-        if best is not None and best_d <= tol:
-            self.list.setCurrentRow(best)
+        if best is None or best_d > tol:
+            if self._ve is not None and self.table is not None:
+                self.table.clear_row()
+            return
+        self.list.setCurrentRow(best)
+        if self.table is not None:
+            pts = [(r["x"], r["y"]) for r in self.table.result_rows()]
+            k = _nearest_point_row(pts, x, y, tol)
+            if k is not None:
+                self.table.select_row(k)
 
     # --- add / remove -------------------------------------------------------
     def _add_boundary(self):
@@ -8071,7 +8379,9 @@ class _SeepBcSetWidget(QWidget):
         # A head to start with, as the sheet's type cell is preset. Blank, not 0: a
         # head of 0 is a real head, and one nobody entered is what the model checks
         # (seep.bc_value_missing) ask for before a run.
-        b = {"type": "head", "value": None, "coords": []}
+        # One blank point row, the cursor in it: ready to type or paste into, and
+        # the row the first click on the preview fills.
+        b = {"type": "head", "value": None, "coords": [(float("nan"), float("nan"))]}
         row = self._place(b)
         self._cur = -1                     # rows below shifted; avoid a stale commit
         self._refresh()
@@ -8079,6 +8389,13 @@ class _SeepBcSetWidget(QWidget):
             self._on_select(row)
         else:
             self.list.setCurrentRow(row)
+        self._record()
+        # A new boundary has no points yet, and the next thing to do is place them:
+        # each click along the outline adds one, until Enter (Esc takes it away).
+        if self._ve is not None:
+            self._ve.start_drawing(new=True)
+        if self.table is not None:
+            self.table.start_typing(0)
 
     def _remove_boundary(self):
         idx = self.list.currentRow()
@@ -8095,6 +8412,84 @@ class _SeepBcSetWidget(QWidget):
             self._on_select(row)
         else:
             self.list.setCurrentRow(row)
+        self._record()
+
+    # --- undo history (the owning dialog's) ------------------------------------
+    def history_state(self):
+        """Every boundary's type, value and points as plain values, the selected
+        one's live from its fields and table."""
+        self._commit()
+        return tuple((b["type"], b["value"], tuple(tuple(c) for c in b["coords"]))
+                     for b in self._bcs)
+
+    def history_selection(self):
+        return (self._cur, self.table.selected_row() if self.table is not None else -1)
+
+    def restore_state(self, data, sel):
+        self._bcs = [{"type": t, "value": v, "coords": [tuple(c) for c in coords]}
+                     for t, v, coords in data]
+        cur, row = sel
+        if not (0 <= cur < len(self._bcs)):
+            cur = len(self._bcs) - 1
+        self._cur = -1                     # nothing to commit: the table is stale
+        self._refresh()
+        self.list.blockSignals(True)
+        self.list.setCurrentRow(cur)
+        self.list.blockSignals(False)
+        self._cur = cur
+        self._load(cur)
+        if self.table is not None and 0 <= row < self.table.table.rowCount():
+            self.table.select_row(row)
+        self._schedule_preview()
+
+    # --- vertex editing in the preview (studio/vertex_edit.py) ------------------
+    # The selected boundary's points are written through its table, as typed ones
+    # are; all of it pending until OK.
+    def vertex_edit_items(self):
+        self._commit()
+        return [list(b["coords"]) for b in self._bcs]
+
+    def vertex_edit_current(self):
+        if self.table is None or not (0 <= self._cur < len(self._bcs)):
+            return -1
+        return self._cur
+
+    def vertex_edit_selected_row(self):
+        return self.table.selected_row() if self.table is not None else -1
+
+    def vertex_edit_select_row(self, row):
+        if self.table is not None:
+            if row is None:
+                self.table.clear_row()
+            else:
+                self.table.select_row(row)
+
+    def vertex_edit_apply(self, ops, select=None, merge=None):
+        """Apply the vertex editor's ``ops`` to the selected boundary's table as one
+        step of the dialog's history."""
+        import contextlib
+        if self.table is None:
+            return
+        batch = (self._history.batch(merge) if self._history is not None
+                 else contextlib.nullcontext())
+        with batch:
+            for op in ops:
+                if op[1] != self._cur:
+                    continue
+                if op[0] == "move":
+                    self.table.set_row_values(op[2], {"x": op[3], "y": op[4]})
+                elif op[0] == "insert":
+                    self.table.insert_row(op[2], {"x": op[3], "y": op[4]})
+                elif op[0] == "delete":
+                    self.table.remove_row(op[2])
+        if select is not None and 0 <= select < self.table.table.rowCount():
+            self.table.select_row(select)
+        self._schedule_preview()
+
+    def vertex_edit_remove_item(self):
+        """Esc while a new boundary is drawn, or Delete on the preview with the
+        boundary selected and none of its points: it goes."""
+        self._remove_boundary()
 
     def result(self):
         # A blank (untyped) row is no point and is not saved (_finite_coords).
@@ -8143,11 +8538,39 @@ class SeepBcEditor(CategoryEditor):
         tabs = QTabWidget()
         _ul = _unit_labels_for(slope_data)
         _style = _doc_style(parent)
+        # One undo history for the dialog: both sets, each boundary's type, value
+        # and points. Each set's preview has its own vertex tools on it.
+        from .vertex_edit import EditHistory, install_undo_shortcuts
+        sets = []
+
+        def capture():
+            return (tuple(w.history_state() for w in sets),
+                    (tabs.currentIndex(),) + tuple(w.history_selection() for w in sets))
+
+        def restore(data, sel, fallback=None):
+            for k, (w, state) in enumerate(zip(sets, data)):
+                pick = sel[k + 1]
+                # A step that added, removed or retyped a boundary moved the rows
+                # (a Type change moves it to its group): the step's own row may be
+                # another boundary now, so the restored state's selection is shown.
+                moved = [s[0] for s in state] != [b["type"] for b in w._bcs]
+                if fallback is not None and (moved or not (0 <= pick[0] < len(state))):
+                    pick = fallback[k + 1]
+                w.restore_state(state, pick)
+            if 0 <= sel[0] < tabs.count():
+                tabs.setCurrentIndex(sel[0])
+
+        history = EditHistory(capture, restore, dlg)
+        outline = _domain_outline(slope_data)
+        model = _section_snap_model(slope_data)
         w1 = _SeepBcSetWidget(slope_data.get("seepage_bc"), unit_labels=_ul,
-                              slope_data=slope_data, style=_style, set_no=1)
+                              slope_data=slope_data, style=_style, set_no=1,
+                              history=history, outline=outline, snap_model=model)
         w2 = _SeepBcSetWidget(slope_data.get("seepage_bc2"), unit_labels=_ul,
                               constant_only=True,
-                              slope_data=slope_data, style=_style, set_no=2)
+                              slope_data=slope_data, style=_style, set_no=2,
+                              history=history, outline=outline, snap_model=model)
+        sets.extend((w1, w2))
         tabs.addTab(w1, "Set 1")
         tabs.addTab(w2, "Set 2 (rapid drawdown)")
         # A tab shown for the first time renders its preview at the real viewport
@@ -8184,6 +8607,9 @@ class SeepBcEditor(CategoryEditor):
 
         dlg._geometry = _EditorGeometry(dlg, dlg.windowTitle(), _splitters)
         dlg._geometry.open(parent, (dlg.width(), dlg.height()), _layout)
+        history.start()
+        install_undo_shortcuts(dlg, history)
+        dlg._history = history
         return dlg
 
     def apply(self, slope_data, dlg):
@@ -8705,6 +9131,105 @@ def _ground_coords(slope_data):
     return [(float(x), float(y)) for x, y in gs.coords]
 
 
+def _domain_outline(slope_data):
+    """The model's outline (the domain polygon's exterior, the largest piece's for
+    a model in pieces), as a ring of (x, y) without the repeated first point: the
+    line a seepage boundary is drawn along. [] without geometry."""
+    dom = (slope_data or {}).get("domain_polygon")
+    if dom is None or getattr(dom, "is_empty", True):
+        return []
+    parts = getattr(dom, "geoms", None)
+    if parts is not None:
+        parts = [p for p in parts if hasattr(p, "exterior")]
+        if not parts:
+            return []
+        dom = max(parts, key=lambda p: p.area)
+    if not hasattr(dom, "exterior"):
+        return []
+    ring = [(float(x), float(y)) for x, y in dom.exterior.coords]
+    if len(ring) > 1 and ring[0] == ring[-1]:
+        ring = ring[:-1]
+    return ring
+
+
+def _dload_snap_model(slope_data):
+    """What a distributed load's point snaps to besides the ground surface it is
+    kept on: the section, and the piezometric line(s) the dloads preview draws
+    with it (a load standing for ponded water ends where the water meets the
+    ground)."""
+    from .vertex_edit import section_geometry, snap_model, _coords
+    lines = list(section_geometry(slope_data))
+    for key in ("piezo_line", "piezo_line2"):
+        c = _coords((slope_data or {}).get(key))
+        if len(c) >= 2:
+            lines.append((c, False))
+    return snap_model(lines)
+
+
+def _nearest_point_row(pts, x, y, tol):
+    """The row of ``pts`` ((x, y) per table row, blanks as None or NaN) nearest
+    (x, y) within ``tol``, or None."""
+    best, best_d = None, tol
+    for k, p in enumerate(pts):
+        try:
+            px, py = float(p[0]), float(p[1])
+        except (TypeError, ValueError):
+            continue
+        if not (math.isfinite(px) and math.isfinite(py)):
+            continue
+        d = math.hypot(px - x, py - y)
+        if d <= best_d:
+            best, best_d = k, d
+    return best
+
+
+def _dload_fill_inserted(rows, inserted):
+    """The stress of each load point the vertex tools inserted (rows ``inserted``
+    of ``rows``): between two points that were already there, interpolated by
+    distance along the load, so a uniform load stays uniform and a sloping one
+    straight; past an end, that end's. A load being drawn has no points of its
+    own yet, and its new rows keep the 0 they start with."""
+    new = set(inserted)
+
+    def xy(r):
+        try:
+            x, y = float(r.get("X")), float(r.get("Y"))
+        except (TypeError, ValueError):
+            return None
+        return (x, y) if math.isfinite(x) and math.isfinite(y) else None
+
+    def stress(r):
+        try:
+            v = float(r.get("Normal"))
+        except (TypeError, ValueError):
+            return None
+        return v if math.isfinite(v) else None
+
+    along, s, prev = [], 0.0, None
+    for r in rows:
+        p = xy(r)
+        if p is not None and prev is not None:
+            s += math.hypot(p[0] - prev[0], p[1] - prev[1])
+        if p is not None:
+            prev = p
+        along.append(s)
+    keep = [k for k, r in enumerate(rows)
+            if k not in new and xy(r) is not None and stress(r) is not None]
+    out = {}
+    for k in inserted:
+        before = [j for j in keep if j < k]
+        after = [j for j in keep if j > k]
+        if before and after:
+            a, b = before[-1], after[0]
+            span = along[b] - along[a]
+            t = (along[k] - along[a]) / span if span > 0 else 0.0
+            va, vb = stress(rows[a]), stress(rows[b])
+            out[k] = {"Normal": va + t * (vb - va)}
+        elif before or after:
+            out[k] = {"Normal": stress(rows[before[-1] if before else after[0]])}
+    return out
+
+
 class MatGeometryDialog(QDialog):
     """Master/detail editor over a list of material-tagged coordinate sequences:
     the items list (left) + the selected item's material and vertex table (right).
@@ -8815,6 +9340,7 @@ class MatGeometryDialog(QDialog):
         left.setContentsMargins(0, 0, 0, 0)
         self.list = QListWidget()
         self.list.currentRowChanged.connect(self._on_select)
+        _delete_key_removes(self.list, lambda: self._remove_line())
         left.addWidget(self.list)
         lbtns = QHBoxLayout()
         b_add = QPushButton(f"Add {item_label.lower()}")
@@ -9269,18 +9795,20 @@ class MatGeometryDialog(QDialog):
         self._commit_current()
         # As the workbook's profile and polygon sheets are laid out: item N starts on
         # material N (the last material once N runs past them). Its vertex table
-        # starts empty, as every other point table does: Add row makes exactly the
-        # rows asked for, and a pasted block grows the table to its own length. A
-        # starting (0, 0) row was a vertex nobody typed, and one row too many left
-        # it at the end of the line, where it turned the line back to the origin.
+        # starts with one BLANK row, the cursor in it: ready to type a point into
+        # or paste a block at (a pasted block grows the table to its own length),
+        # and the row the first click on the preview fills. Blank, never (0, 0): a
+        # blank row is no point, where a starting (0, 0) row was a vertex nobody
+        # typed, and turned the line back to the origin.
         n = len(self._lines)
         mat_id = min(n, len(self._materials) - 1) if self._materials else 0
         # An overlay-only dialog has no material zones to add: a new polygon is
         # the first overlay Type, and carries no material.
         kind = self._type_items[0][1] if self._overlay_only else "material"
+        nan = float("nan")
         self._lines.append({"mat_id": mat_id if kind == "material" else None,
-                            "coords": [], "kind": kind, "size": None, "label": None,
-                            "stray_mat_id": None})
+                            "coords": [(nan, nan)], "kind": kind, "size": None,
+                            "label": None, "stray_mat_id": None})
         self._refresh_list()
         self.list.setCurrentRow(len(self._lines) - 1)
         self._schedule_preview()
@@ -9289,9 +9817,12 @@ class MatGeometryDialog(QDialog):
         # each click in the preview now adds one, until Enter (Esc takes it away).
         if self._vertex_edit is not None:
             self._vertex_edit.start_drawing(new=True)
+        if self.table is not None:
+            self.table.start_typing(0)
 
     def vertex_edit_remove_item(self):
-        """Esc while drawing a new item: remove it again (one undoable change)."""
+        """Esc while drawing a new item, or Delete on the preview with the item
+        selected and none of its points: remove it (one undoable change)."""
         self._remove_line()
 
     # --- vertex editing in the preview (studio/vertex_edit.py) ------------------

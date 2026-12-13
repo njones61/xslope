@@ -147,8 +147,8 @@ The editor holds two sets on tabs — **Set 1** and **Set 2 (rapid drawdown)**.
 Set 1 is what an ordinary analysis uses; Set 2 is the second stage of a rapid
 drawdown, and stays empty here.
 
-1. Press **Add row** twice and enter `25, 20, 750` and `35, 20, 750` under **X**,
-   **Y** and **Normal**.
+1. Enter `25, 20, 750` in the blank row the new load starts with, then **Add row**
+   once and enter `35, 20, 750`, under **X**, **Y** and **Normal**.
 2. Leave **Direction:** at **Normal (perpendicular to the line)**. On the level
    crest the perpendicular *is* straight down, so the two options describe the
    same force — the choice is made further down this page, on the face.

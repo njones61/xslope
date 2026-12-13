@@ -259,7 +259,8 @@ project from a drawing's closed regions (see
 **Paste the foundation.** Press **Add polygon**. Adding the first polygon makes
 this a polygon project. Set **Material:** to `2: foundation` and leave **Type:** at
 `material`. Click the first `x` cell and paste the foundation ring from the table
-above, or press **Add row** four times and type it. List each corner once, because
+above, or type it, pressing **Add row** three times for the corners after the
+first. List each corner once, because
 the ring closes itself. The zone appears in the preview, filled in its material's
 color, with the hatched base under it following the dip.
 

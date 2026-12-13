@@ -329,8 +329,8 @@ inside the section:
 
 ![The profile lines editor on the top of the clay seam](images/lem05_studio_profile.png)
 
-Click **Piezometric lines** and, on the **Line 1** tab, **Add row** twice for
-`-20, -2` and `50, -2`. **Line 2 (rapid drawdown)** stays empty:
+Click **Piezometric lines** and, on the **Line 1** tab, enter `-20, -2` in the
+blank row the empty line opens with, and **Add row** once for `50, -2`. **Line 2 (rapid drawdown)** stays empty:
 
 ![The piezometric-lines editor holding the flat water table](images/lem05_studio_piezo.png)
 
@@ -342,7 +342,8 @@ and what a blank Movement means: *"Points ordered left→right. A blank Movement
 Free for the first and last points (they slide along the ground surface) and Fixed
 for the points between; Fixed pins an end point too."*
 
-Press **Add row** four times and fill them from the table above: `0, 0, Free`,
+Enter the first point in the blank row, press **Add row** three times, and fill
+the rest from the table above: `0, 0, Free`,
 `10.6823, -5.8, Horiz`, `30, -5.8, Horiz`, `39.1221, 10, Free` — or skip the
 typing and press the generator described in the
 [next step](#3-generating-the-surface), which builds exactly these four rows.

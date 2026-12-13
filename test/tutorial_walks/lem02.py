@@ -63,7 +63,7 @@ def walk(w):
         unloaded = w.lem(dict(st.data), "spencer")
 
     with w.step("C: the distributed load"):
-        n = p.count(r"1\. Press \*\*Add row\*\* (\w+) and enter")
+        n = p.count(r"then \*\*Add row\*\* (\w+) and enter `35, 20, 750`")
         seen = {}
 
         def act(dlg):
@@ -74,8 +74,9 @@ def walk(w):
             for _ in range(n):
                 press(dlg, "Add row")
             t = editable(dlg)
-            w.require(t.table.rowCount() == len(load), "Add row %d times gives %d rows for %d "
-                      "points" % (n, t.table.rowCount(), len(load)))
+            w.require(t.table.rowCount() == len(load), "the blank row and Add row %d "
+                      "time(s) give %d rows for %d points"
+                      % (n, t.table.rowCount(), len(load)))
             type_cells(t, load)
             seen["dir"] = value(field(dlg, "Direction"))
         st.edit("Distributed loads", act)

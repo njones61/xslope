@@ -67,7 +67,9 @@ def walk(w):
         def act(dlg):
             press(dlg, "Add polygon")
             t = editable(dlg)
-            w.require(t.table.rowCount() == 0, "a new polygon starts with %d row(s)" % t.table.rowCount())
+            w.require(t.table.rowCount() == 1 and rows(t)[0][0] in ("", None),
+                      "a new polygon starts with %d row(s), not one blank row"
+                      % t.table.rowCount())
             set_field(dlg, "Material", "2: foundation")
             paste(t, ring2)
             w.check(field(dlg, "Type").currentText() == "material", "Type does not read material")
@@ -75,7 +77,9 @@ def walk(w):
             tick(dlg, "Grid", True)
             set_grid_step(dlg, step)
             press(dlg, "Add polygon")
-            w.require(editable(dlg).table.rowCount() == 0, "the second polygon starts with rows")
+            w.require(editable(dlg).table.rowCount() == 1,
+                      "the second polygon starts with %d rows, not one blank row"
+                      % editable(dlg).table.rowCount())
             set_field(dlg, "Material", "1: embankment")
             w.require(dlg._vertex_edit.drawing, "setting the Material ended the drawing")
             for (x, y), (dx, dy) in zip(corners + corners[:1], offsets):

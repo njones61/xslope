@@ -42,7 +42,7 @@ import time
 import types
 import urllib.parse
 import uuid
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 # --- OpenAI's documented values ---------------------------------------------
 AUTHORIZE_URL = "https://auth.openai.com/api/accounts/authorize"
@@ -352,6 +352,11 @@ class ChatGPTPlan:
         done = threading.Event()
 
         class Handler(BaseHTTPRequestHandler):
+            # A browser may open a connection and send nothing on it (Chrome
+            # connects ahead of time); drop such a connection after a while
+            # rather than keep its thread waiting.
+            timeout = 15
+
             def log_message(self, *args):        # quiet: no console noise
                 pass
 
@@ -492,10 +497,16 @@ def _keyring_service():
 
 
 def _listen(port=None):
-    """A loopback HTTP server on 127.0.0.1: the preferred port when free, else any."""
+    """A loopback HTTP server on 127.0.0.1: the preferred port when free, else any.
+
+    Each connection gets its own thread, so a browser connection that never sends
+    a request (Chrome opens them ahead of time) cannot hold up the redirect that
+    finishes the sign-in, or the shutdown when the user cancels."""
     for p in ([port] if port is not None else [PREFERRED_PORT, 0]):
         try:
-            return HTTPServer(("127.0.0.1", p), BaseHTTPRequestHandler)
+            server = ThreadingHTTPServer(("127.0.0.1", p), BaseHTTPRequestHandler)
+            server.daemon_threads = True
+            return server
         except OSError:
             continue
     raise PlanError("Could not open a local port for the sign-in.")

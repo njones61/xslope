@@ -10,7 +10,8 @@ token or network is touched. What is guarded:
      127.0.0.1 loopback redirect); the redirect's code and issued client ID are
      exchanged for tokens; the account and the plan grant are kept. A second
      sign-in uses the issued client and no name hint. A redirect with the wrong
-     state is refused.
+     state is refused. A browser connection that sends nothing (Chrome connects
+     ahead of time) does not hold up the redirect that follows it.
   B. TOKENS. A stale access token is renewed with the refresh token, which is
      replaced by the rotated one; an ended grant (invalid_grant) clears the sign-in
      and asks for a new one; sign-out revokes the refresh token and forgets it.
@@ -36,6 +37,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import socket
 import sys
 import tempfile
 import threading
@@ -192,7 +194,7 @@ def run():
     return list(FAILURES)
 
 
-def _browser_for(fake, captured, client_id="oaiapp_test", tamper=False):
+def _browser_for(fake, captured, client_id="oaiapp_test", tamper=False, idle=None):
     """An 'open the browser' that plays OpenAI: reads the URL, then sends the
     loopback redirect a signed-in user's browser would."""
     def open_browser(url):
@@ -202,6 +204,10 @@ def _browser_for(fake, captured, client_id="oaiapp_test", tamper=False):
 
         def redirect():
             time.sleep(0.2)
+            if idle is not None:          # a connection that never sends a request
+                port = urllib.parse.urlparse(q["redirect_uri"]).port
+                idle.append(socket.create_connection(("127.0.0.1", port), timeout=5))
+                time.sleep(0.3)
             back = {"code": "code-123", "state": q["state"] + ("x" if tamper else ""),
                     "scope": "chatgpt.tokens.use.direct openid", "client_id": client_id}
             urllib.request.urlopen(q["redirect_uri"] + "?" + urllib.parse.urlencode(back),
@@ -257,6 +263,18 @@ def _check_sign_in(cp, fake, settings):
     except cp.PlanError:
         refused = True
     check("A: a redirect whose state is not this sign-in's is refused", refused)
+    idle = []
+    t0 = time.time()
+    try:
+        ok = plan.sign_in(_browser_for(fake, [], idle=idle), timeout=8)
+    except cp.PlanError as exc:
+        ok = f"refused: {exc}"
+    finally:
+        for sock in idle:
+            sock.close()
+    check("A: an idle browser connection does not hold up the redirect after it",
+          ok is True and idle and time.time() - t0 < 5,
+          f"{ok!r}, {time.time() - t0:.1f} s")
 
 
 def _check_tokens(cp, fake, settings):

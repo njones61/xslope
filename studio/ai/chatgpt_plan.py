@@ -175,7 +175,7 @@ class ChatGPTPlan:
         raw = None
         if kr is not None:
             try:
-                raw = kr.get_password(_keyring_service(), _KEYRING_REFRESH)
+                raw = _keyring_get(kr)
             except Exception:
                 raw = None
         if not raw:
@@ -186,13 +186,9 @@ class ChatGPTPlan:
         kr = _keyring()
         if kr is not None:
             try:
+                _keyring_delete(kr)
                 if token:
-                    kr.set_password(_keyring_service(), _KEYRING_REFRESH, token)
-                else:
-                    try:
-                        kr.delete_password(_keyring_service(), _KEYRING_REFRESH)
-                    except Exception:
-                        pass
+                    _keyring_set(kr, token)
                 self._s.remove("ai/chatgpt/refresh_fallback")
                 return
             except Exception:
@@ -407,6 +403,56 @@ class ChatGPTPlan:
                 confirmed = False
         self._forget()
         return confirmed
+
+
+#: The longest piece of a token kept in one keychain entry. Windows Credential
+#: Manager holds at most 2,560 bytes of UTF-16 in one credential (1,280
+#: characters); a longer token is kept as numbered pieces under the same name, so
+#: it stays in the keychain on every system rather than falling back to settings.
+_CHUNK = 1000
+
+
+def _keyring_set(kr, token):
+    service = _keyring_service()
+    if len(token) <= _CHUNK:
+        kr.set_password(service, _KEYRING_REFRESH, token)
+        return
+    pieces = [token[i:i + _CHUNK] for i in range(0, len(token), _CHUNK)]
+    for i, piece in enumerate(pieces):
+        kr.set_password(service, f"{_KEYRING_REFRESH}.{i}", piece)
+    kr.set_password(service, _KEYRING_REFRESH, f"pieces:{len(pieces)}")
+
+
+def _keyring_get(kr):
+    service = _keyring_service()
+    head = kr.get_password(service, _KEYRING_REFRESH)
+    if head and head.startswith("pieces:"):
+        n = int(head.split(":", 1)[1])
+        parts = [kr.get_password(service, f"{_KEYRING_REFRESH}.{i}") for i in range(n)]
+        if any(p is None for p in parts):
+            return None
+        return "".join(parts)
+    return head
+
+
+def _keyring_delete(kr):
+    """Remove the token and any pieces of it (a missing entry is not an error)."""
+    service = _keyring_service()
+    try:
+        head = kr.get_password(service, _KEYRING_REFRESH)
+    except Exception:
+        head = None
+    names = [_KEYRING_REFRESH]
+    if head and head.startswith("pieces:"):
+        try:
+            names += [f"{_KEYRING_REFRESH}.{i}" for i in range(int(head.split(":", 1)[1]))]
+        except ValueError:
+            pass
+    for name in names:
+        try:
+            kr.delete_password(service, name)
+        except Exception:
+            pass
 
 
 def _keyring_service():

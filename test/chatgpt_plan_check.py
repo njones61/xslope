@@ -26,6 +26,9 @@ token or network is touched. What is guarded:
   E. WIRING. The provider is ready only when signed in; the agent loop calls the
      plan route for it; the model list reads the plan's own list; the Settings
      dialog swaps the key field for the sign-in row and says who is signed in.
+  F. KEYCHAIN. A sign-in pass longer than Windows Credential Manager holds in one
+     entry (1,280 characters) is kept as pieces and read back whole; a shorter
+     one replacing it leaves no pieces behind; sign-out removes them all.
 """
 
 from __future__ import annotations
@@ -179,6 +182,7 @@ def run():
         _check_request(cp)
         _check_reply(cp, fake, settings)
         _check_wiring(cp, fake, settings, app)
+        _check_keychain(cp, settings)
     finally:
         for k, v in saved.items():
             setattr(cp, k, v)
@@ -442,6 +446,55 @@ def _check_wiring(cp, fake, settings, app):
     check("E: another provider shows the key field again",
           form.isRowVisible(dlg.api_key) and not form.isRowVisible(dlg.signin_row))
     dlg.reject()
+
+
+class _CredManager:
+    """A keychain that refuses a secret longer than Windows Credential Manager
+    takes in one entry."""
+
+    LIMIT = 1280
+
+    def __init__(self):
+        self.store = {}
+
+    def set_password(self, service, name, value):
+        if len(value) > self.LIMIT:
+            raise ValueError("credential too large")
+        self.store[(service, name)] = value
+
+    def get_password(self, service, name):
+        return self.store.get((service, name))
+
+    def delete_password(self, service, name):
+        if (service, name) not in self.store:
+            raise KeyError(name)
+        del self.store[(service, name)]
+
+
+def _check_keychain(cp, settings):
+    kr = _CredManager()
+    real = cp._keyring
+    cp._keyring = lambda: kr
+    try:
+        plan = cp.ChatGPTPlan(settings)
+        long_token = "r" * 1500 + "s" * 1500
+        plan._store_refresh_token(long_token)
+        whole = plan._refresh_token() == long_token
+        sizes = [len(v) for v in kr.store.values()]
+        in_settings = bool(settings.value("ai/chatgpt/refresh_fallback", ""))
+        check("F: a pass longer than one Credential Manager entry is kept as pieces "
+              "in the keychain and read back whole",
+              whole and len(kr.store) > 1 and max(sizes) <= _CredManager.LIMIT
+              and not in_settings, f"{len(kr.store)} entries, sizes {sizes}")
+        plan._store_refresh_token("short-token")
+        check("F: a shorter pass replacing it leaves no pieces behind",
+              plan._refresh_token() == "short-token" and len(kr.store) == 1,
+              repr(list(kr.store)))
+        plan._store_refresh_token(long_token)
+        plan._store_refresh_token("")
+        check("F: signing out removes every piece", not kr.store, repr(list(kr.store)))
+    finally:
+        cp._keyring = real
 
 
 def main():

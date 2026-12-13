@@ -8761,13 +8761,9 @@ class PilesEditor(CategoryEditor):
             dynamic_spec={"driver": "S",
                           "fields": {"V_cap": "force", "M_cap": "moment",
                                      "area": "area"}},
-            help_text="List view edits one pile at a time as a grouped form beside a "
-                      "live section preview; the table view is available for bulk entry "
-                      "of many piles. Both views edit the same rows, so switching is "
-                      "lossless. Leave H blank for auto Ito & Matsui force. I / Area "
-                      "auto-compute from D when blank. θ is auto-derived from the pile "
-                      "axis. Vcap/Mcap require S (spacing). Appl: active = allowable "
-                      "force; passive = ultimate capacity ÷ FS.",
+            help_text="Each row is one pile. List view edits one pile at a time; Table "
+                      "view shows them all, for entering many at once. Click a field "
+                      "to see what it means in the help line at the bottom.",
             usage_toggles=["lem", "fem"],
             preview_caption="Preview shows the pile rows on the section (selected "
                             "row bold with □ cap and ▽ tip markers; others dimmed). "
@@ -8893,20 +8889,10 @@ class JointsEditor(CategoryEditor):
             lambda x, y, tol, rows: _pick_line_rows(rows, x, y, tol),
             view_state="joints", parent=parent,
             unit_labels=_unit_labels_for(slope_data),
-            help_text="A joint line is a slip surface with no reinforcement in "
-                      "it — a rock joint, a bedding plane, a block-on-block "
-                      "contact, a wall-soil interface. The finite element mesh "
-                      "splits along it and the two faces slide on the "
-                      "Mohr-Coulomb strength c and phi, parting where the normal "
-                      "stress on the joint passes t_cut in tension. A reinforcement line that is also a "
-                      "slip surface belongs on the reinforce sheet with its Joint "
-                      "column set instead, so that the sheet between the two "
-                      "faces is still there. A joint that is weaker once it has "
-                      "slipped states c_res and phi_res, and a rough one that "
-                      "rides up as it slides states dil. Blank kn and ks are "
-                      "derived from the adjacent soil; the strength reduction "
-                      "reduces the joint with the soil unless Jred says No. "
-                      "FEM only.",
+            help_text="Each row is one joint line: a rock joint, a bedding plane or a "
+                      "contact the finite element mesh splits along (FEM only). List "
+                      "view edits one line at a time; Table view shows them all. Click "
+                      "a field to see what it means in the help line at the bottom.",
             usage_toggles=["fem"],
             preview_caption="Preview shows the joint lines on the section "
                             "(selected line bold with its endpoints; others "
@@ -10545,21 +10531,10 @@ class ReinforcementEditor(CategoryEditor):
             preset_spec=self.PRESET_SPEC,
             dim_rule=self.dim_keys,
             readout_spec=self.PULLOUT_READOUT,
-            help_text="List view edits one line at a time as a grouped form beside a "
-                      "live section preview; the table view is available for bulk entry "
-                      "of the many lines of a tiered wall. Both views edit the same rows, "
-                      "so switching is lossless. A line develops its pullout capacity one "
-                      "of two ways: over the development lengths Lp1/Lp2 (0 = fully "
-                      "anchored), or, when Adhesion and Delta are both filled, from the "
-                      "effective overburden through them. Lp1/Lp2 are grayed, values "
-                      "intact, while Adhesion and Delta are both filled; kn, ks and Jred "
-                      "are grayed unless Joint is Yes. The LEM tension distribution on the "
-                      "preview is derived from whichever law is in force. Picking a Type "
-                      "fills Dir and Appl "
-                      "— change either afterwards to override it — and a blank Type is a "
-                      "generic tensile line. Tend1/Tend2 are the "
-                      "end-anchorage capacities; capacities and E/Area are per-unit-width "
-                      "(Spacing divides discrete supports).",
+            help_text="Each row is one reinforcement line. List view edits one line at "
+                      "a time; Table view shows them all, for entering many at once. "
+                      "Click a field to see what it means in the help line at the "
+                      "bottom.",
             usage_toggles=["lem", "fem"],
             preview_caption="Preview shows the reinforcement lines on the section "
                             "(selected line bold with its endpoints and pullout-length "

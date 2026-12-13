@@ -94,6 +94,40 @@ def _b64url(raw):
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
 
 
+def _oauth_code(body):
+    """The ``error`` code of a token-endpoint reply (flat OAuth or nested)."""
+    err = body.get("error") if isinstance(body, dict) else None
+    return err.get("code") if isinstance(err, dict) else err
+
+
+def _exchange_refusal(r, body, callback_scope=None):
+    """The message for a refused code exchange: the status, OpenAI's code and
+    its own reason, whether the browser step granted plan use, and the request
+    ID, so the user (or support) can tell what OpenAI objected to."""
+    code = _oauth_code(body)
+    reason = None
+    if isinstance(body, dict):
+        err = body.get("error")
+        reason = (body.get("error_description")
+                  or (err.get("message") if isinstance(err, dict) else None)
+                  or body.get("detail") or body.get("message"))
+    text = f"OpenAI refused the sign-in (HTTP {r.status_code}"
+    text += f", {code})." if code else ")."
+    if reason:
+        reason = str(reason).strip()
+        text += f" OpenAI's reason: {reason}" + ("" if reason[-1:] in ".!?" else ".")
+    if callback_scope is not None and PLAN_SCOPE not in callback_scope.split():
+        text += " This ChatGPT account did not grant ChatGPT plan use."
+    rid = None
+    try:
+        rid = r.headers.get("x-request-id") or r.headers.get("openai-request-id")
+    except Exception:
+        pass
+    if rid:
+        text += f" (request {rid})"
+    return text
+
+
 def _jwt_claims(token):
     """The claims of a JWT, decoded without checking its signature: used only for
     the account's display name and the sign-in's nonce, never as a credential."""
@@ -380,11 +414,8 @@ class ChatGPTPlan:
                             f"({exc.__class__.__name__}).") from exc
         body = _json(r)
         if r.status_code != 200:
-            raise PlanError(f"OpenAI refused the sign-in (HTTP {r.status_code}"
-                            + (f", {body.get('error')}" if isinstance(body, dict)
-                               and body.get("error") else "") + ").",
-                            code=body.get("error") if isinstance(body, dict) else None,
-                            status=r.status_code)
+            raise PlanError(_exchange_refusal(r, body, q.get("scope")),
+                            code=_oauth_code(body), status=r.status_code)
         self._s.setValue("ai/chatgpt/client_id", issued)
         return self._keep(body, nonce=nonce)
 

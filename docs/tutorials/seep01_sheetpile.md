@@ -444,6 +444,12 @@ Click **Profile lines**, then **Add line**:
 3. Copy the two columns of the vertex table above and paste them into the
    grid in one stroke — or **Add row** six times and type them.
 
+There are two ways to enter a line: type or paste its points into the table, or
+click them in the preview. Both fill the same table, and you can mix them. This
+tutorial pastes them from the table above.
+[LEM-6](lem06_polygon_geometry.md#c-building-it-in-studio) draws a zone by
+clicking, with each corner snapping to a grid.
+
 ![The profile lines editor](images/seep01_studio_profile.png)
 
 The preview redraws as you type, so the sheetpile shows up as soon as its three

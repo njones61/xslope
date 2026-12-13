@@ -294,6 +294,12 @@ on the material you just created, closed from below by the rigid base. Click
 3. **Add row** three times and enter `0, 0` / `20, 20` / `60, 20` — the toe, the
    crest break at the top of the 1:1 face, and the back of the crest.
 
+There are two ways to enter a line: type or paste its points into the table, or
+click them in the preview. Both fill the same table, and you can mix them. This
+tutorial types them, since there are only three.
+[LEM-6](lem06_polygon_geometry.md#c-building-it-in-studio) draws a zone by
+clicking, with each corner snapping to a grid.
+
 ![The profile lines editor](images/lem01_studio_profile.png)
 
 The preview redraws as you type, so a mistyped vertex shows up before you commit

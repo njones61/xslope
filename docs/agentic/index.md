@@ -1,0 +1,136 @@
+---
+title: "Agentic Coding with XSLOPE"
+description: "Using an AI coding agent such as Claude Code or OpenAI Codex with the XSLOPE Python package to build models, run analyses, and automate studies outside Studio."
+---
+
+# Agentic Coding with XSLOPE
+
+An AI coding agent is a program that works in a folder on your computer on your
+behalf. You describe what you want in plain language, and the agent writes Python,
+runs it, reads the output and the plots, and fixes what went wrong, asking you when
+it needs a decision. With the XSLOPE Python package installed, the agent can build
+input workbooks, run limit equilibrium, seepage, and finite element analyses, and
+turn the results into tables, plots, and reports.
+
+[Claude Code](https://claude.com/claude-code) and
+[OpenAI Codex](https://developers.openai.com/codex) are two such agents. Both run in
+a terminal or an editor, and both are included with the paid Claude and ChatGPT
+plans, so the work runs on a subscription you may already have rather than on an
+API key.
+
+## Studio's assistant and a coding agent
+
+The two do different jobs and share the same engine.
+
+| Tool | Description |
+| --- | --- |
+| Studio's [AI assistant](../studio/assistant.md) | Works on the one model open in Studio. It edits the inputs you see on the canvas, runs analyses, and explains results. The best choice for building and checking a model interactively. |
+| A coding agent | Works across files and folders, outside Studio. The best choice for work that spans many models or runs: parameter studies, batches of models, custom plots, comparisons with published results, and workflows you want to repeat. |
+
+A model built by an agent is an ordinary XSLOPE input workbook, so it opens in
+Studio for a visual check, and a model built in Studio can be handed to an agent for
+a study.
+
+## Setting up
+
+1. Install the Python package: `pip install "xslope[fem]"` includes seepage and
+   finite element analysis (see [Python package](../getting_started/install.md#python-package)).
+2. Install an agent: [Claude Code](https://claude.com/claude-code) or
+   [OpenAI Codex](https://developers.openai.com/codex), and sign in with your Claude
+   or ChatGPT account.
+
+3. Make a project folder for the work and open the agent in it. Keep the input
+   workbooks, scripts, and results for one job together, so the agent can find them
+   and you can see what it made.
+
+4. Give the agent the XSLOPE skill as its reference. The skill describes the input
+   template, the analysis functions, and the modeling rules the engine expects, so
+   the agent writes working code on the first try instead of guessing. In Claude
+   Code, the [Claude Code Skill](../usage/claude/index.md) page shows how to add it as
+   the `/xslope` command. Other agents can read the same file,
+   [xslope.md](../usage/claude/xslope.md): save it in the project folder and tell
+   the agent to follow it, or name it in the folder's `AGENTS.md`, the file Codex
+   reads at the start of every session.
+
+## Good practice
+
+- **Describe the problem as an engineer would.** Give the geometry, the materials
+  and their strengths, the water conditions, the loads, and the units. Say which
+  analysis you want and why. A sketch or a photo of a cross section is a good start;
+  a table of properties beside it is better.
+- **Check the section before any analysis.** Ask the agent to plot the inputs and
+  show you the plot. A wrong layer or a misplaced water table is easy to see in the
+  picture and hard to find in a factor of safety.
+- **Check the answer against something independent.** A hand calculation, an
+  infinite-slope estimate, a published example, or a second method. Ask the agent
+  to make the comparison and say how close it is.
+- **Keep models as input workbooks.** Ask for an `.xlsx` built from the XSLOPE
+  template rather than a model held only in a script. You can open it in Studio,
+  check it, and reuse it.
+- **Read the code it writes.** The agent's scripts are short and plain Python.
+  Read them before relying on a result, and keep them with the results, so the
+  study can be run again.
+- **Ask it to explain.** When a result surprises you, ask why: which surface
+  controls, which material governs, what changed between two runs.
+
+## Example prompts
+
+Each prompt below is written as you would type it to the agent, in a folder holding
+the files it names.
+
+**Build a model from a sketch.**
+
+```text
+Here is a photo of the cross section from the site report. Build an XSLOPE input
+workbook for it in metric units and plot the inputs so I can check the geometry.
+Ask me for any property the sketch doesn't give.
+```
+
+**Compare the limit equilibrium methods.**
+
+```text
+Run a circular search on levee.xlsx with every limit equilibrium method XSLOPE has.
+Give me a table of the factor of safety for each method and where each critical
+circle enters and exits the ground, and tell me which method you would report.
+```
+
+**Factor of safety against pool level.**
+
+```text
+For dam.xlsx, set the reservoir level from 10 m to 30 m in 2 m steps. At each level,
+run the seepage analysis and then a Spencer search with the seepage pore pressures.
+Plot factor of safety against pool level, and save the plot and a CSV of the results.
+```
+
+**Run a folder of models.**
+
+```text
+Run every workbook in the models folder with Spencer's method and write a summary
+to summary.xlsx: file name, factor of safety, and the critical circle's center and
+radius. Flag any model with a factor of safety below 1.3.
+```
+
+**Reproduce a published example.**
+
+```text
+The attached PDF is a worked example of a slope with a weak clay layer. Build the
+model in XSLOPE, analyze it with the same method the example uses, and compare your
+factor of safety and critical surface with the published ones. Explain any
+difference.
+```
+
+**Make a study repeatable.**
+
+```text
+Turn what we just did into a script, drawdown_study.py, that takes an input
+workbook and a list of drawdown levels, runs the rapid drawdown analysis at each
+one, and writes the results table and plot. Add a short README that says how to
+run it.
+```
+
+## See also
+
+- [Claude Code Skill](../usage/claude/index.md): adding the XSLOPE skill to Claude
+  Code, and the skill's own examples.
+- [AI Assistant](../studio/assistant.md): the assistant inside Studio.
+- [API reference](../api/fileio.md): the modules an agent's scripts call.

@@ -415,4 +415,5 @@ assistant is **document-first** — it populates the live `slope_data` of the op
 project and never writes an input file, so the two carry different references and
 neither is a subset of the other. They are two front ends to the same engine, and
 which one fits depends on where you are working rather than on what you are asking
-for.
+for. [Agentic Coding with XSLOPE](../agentic/index.md) covers working with a coding
+agent outside Studio.

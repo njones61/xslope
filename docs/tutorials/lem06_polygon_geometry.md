@@ -279,8 +279,9 @@ value:
 
 ![Drawing the embankment: three corners placed on the grid, the pointer at the foundation's corner](images/lem06_studio_polygons.png)
 
-Click the toe again to close the ring. The table fills as you click; check it
-against the embankment table above. The selected zone is outlined and hatched,
+To close the ring, click the toe again, double-click the last corner instead of
+single-clicking it, or click the last corner and press `Enter`. The table fills as
+you click; check it against the embankment table above. The selected zone is outlined and hatched,
 and the other is dimmed. [Editing geometry in the
 preview](../studio/editing.md#editing-geometry-in-the-preview) covers moving a
 point, undoing a click, and the other snaps. Click **OK**.

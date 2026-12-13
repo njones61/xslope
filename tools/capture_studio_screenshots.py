@@ -58,6 +58,9 @@ Editing geometry in the preview:
     dashed green guide). Both are driven by mouse events sent to the preview, as a
     hand would.
   * ``interface_view_tools.png`` — the main window's view tools over the Inputs view.
+  * ``editing_preview_segment.png`` — the Reinforcement editor drawing a new
+    layer: one end placed on the face, the pointer at the other with Shift held,
+    and the coordinate box giving the line's length and angle.
 
 Stability-time captures (the Run dialogs' transient controls):
 
@@ -492,8 +495,58 @@ def capture_view_tools():
     return out
 
 
+#: The new geogrid layer drawn in the segment shot: from the face (y = 0.8 x on the
+#: reinforced-wall sample) out level to the other layers' length, between the top
+#: layer (y = 20) and the crest (y = 24).
+SEGMENT_NEW_LAYER = ((27.5, 22.0), (47.5, 22.0))
+
+
+def capture_preview_segment():
+    """A new reinforcement layer being drawn, in the list view: Add, one end placed
+    on the face, and the pointer at the other end with Shift held (a few pixels of
+    a hand's wobble, which the lock takes out), so the rubber band runs level and
+    the coordinate box gives the length and angle."""
+    from types import SimpleNamespace
+    from PySide6.QtCore import QRect, Qt
+    from PySide6.QtWidgets import QPushButton
+    from xslope.fileio import load_slope_data
+    from studio.editors import ReinforcementEditor
+
+    dlg = ReinforcementEditor().build(_quiet(load_slope_data, REINFORCE), None)
+    dlg.set_view_mode("list")
+    dlg.resize(*PREVIEW_EDITOR_SIZE)
+    dlg.show()
+    lv = dlg._list_view
+    view = SimpleNamespace(_preview=lv._preview)
+    for _ in range(100):
+        _settle(2)
+        if view._preview.canvas.scene_transform() is not None:
+            break
+    _settle()
+    _zoom_preview(view, -4.0, -2.0, 52.0, 27.0)
+    add = next(b for b in lv.findChildren(QPushButton) if b.text() == "Add")
+    add.click()
+    _settle()
+    canvas = view._preview.canvas
+    a, b = SEGMENT_NEW_LAYER
+    pa = canvas.data_to_viewport(*a)
+    for kind in ("move", "press", "release"):
+        _preview_mouse(view, kind, pa)
+    _settle()
+    pb = canvas.data_to_viewport(*b)
+    pb.setY(pb.y() + 3)
+    _preview_mouse(view, "move", pb, Qt.ShiftModifier)
+    _settle()
+    vp = canvas.view.viewport()
+    top = max(0, canvas.data_to_viewport(0.0, 27.0).y())
+    out = os.path.join(OUT_DIR, "editing_preview_segment.png")
+    vp.grab(QRect(0, top, vp.width(), vp.height() - top)).save(out)
+    dlg.close()
+    return out
+
+
 PREVIEW_SHOTS = (capture_preview_toolbar, capture_preview_insert,
-                 capture_preview_lineup, capture_view_tools)
+                 capture_preview_lineup, capture_view_tools, capture_preview_segment)
 
 
 def capture_dloads_editor():

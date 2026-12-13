@@ -695,10 +695,14 @@ class _EditableTable(QWidget):
     def __init__(self, fields, rows, new_row, parent=None, swatch_state=None,
                  on_change=None, on_select=None, dim_rule=None, unit_labels=None,
                  preset_spec=None, dim_on_edit=False, extra_actions=None,
-                 on_typed=None):
+                 on_typed=None, on_add=None):
         super().__init__(parent)
         self._fields = fields
         self._new_row = new_row
+        # Optional hook for the Add row button, given the new row's index: a
+        # preview whose rows are items (a reinforcement line, a line load) starts
+        # drawing the new one.
+        self._on_add = on_add
         # Optional preset rule: one choice column FILLS others (reinforcement's Type
         # -> Dir/Appl). See _apply_preset_row for what picking one does.
         self._preset = preset_spec or None
@@ -1318,6 +1322,23 @@ class _EditableTable(QWidget):
         self._rebuild_swatches()
         self._apply_dim_all()
         self._emit_change()
+        if self._on_add is not None:
+            self._on_add(i)
+
+    def highlight_point(self, i, keys):
+        """Show which point of row ``i`` a preview has selected: its two cells
+        (``keys``: the x and y field keys) selected, the x one current. None
+        leaves the table as it is."""
+        if keys is None or not (0 <= i < self.table.rowCount()):
+            return
+        cols = [self._key_column(k) for k in keys]
+        if any(c is None for c in cols):
+            return
+        from PySide6.QtWidgets import QTableWidgetSelectionRange
+        self.table.setCurrentCell(i, cols[0])
+        self.table.clearSelection()
+        lo, hi = min(cols), max(cols)
+        self.table.setRangeSelected(QTableWidgetSelectionRange(i, lo, i, hi), True)
 
     def _remove_rows(self):
         for r in sorted({idx.row() for idx in self.table.selectedIndexes()}, reverse=True):
@@ -1395,6 +1416,11 @@ class _EditableTable(QWidget):
         self._rebuild_swatches()
         self._apply_dim_all()
         self._emit_change()
+
+    def point_rows(self):
+        """The rows as :meth:`result_rows` reads them (the vertex editor's view of
+        a table whose rows are items)."""
+        return self.result_rows()
 
     def result_rows(self):
         out = []
@@ -3014,6 +3040,114 @@ class _TableVertexHost:
         self._schedule()
 
 
+class _RowsVertexHost:
+    """The vertex editor's view of a table whose rows are the items
+    (studio/vertex_edit.py): item ``i`` is row ``i``'s points, one for each (x key,
+    y key) pair of ``ends`` that is filled in, in order — a reinforcement line's,
+    pile's or joint's two ends, a line load's one point. The row selected is the
+    item. Which of its points is selected is kept here and shown in the view by
+    selecting that point's cells (``view.highlight_point``). Every write goes
+    through the view, as a typed edit does, and one gesture is one step of the
+    history.
+
+    ``view()`` is the table (``_EditableTable``) or the list view
+    (``_LineListView``), which both offer ``point_rows``, ``selected_row``,
+    ``set_row_values``, ``remove_row`` and ``highlight_point``."""
+
+    def __init__(self, view, ends, history, schedule):
+        self._view = view                  # () -> the view
+        self._ends = [tuple(e) for e in ends]
+        self._history = history            # () -> EditHistory | None
+        self._schedule = schedule
+        self._point = None                 # (row, end) of the selected point
+
+    def _rows(self):
+        v = self._view()
+        return v.point_rows() if v is not None else []
+
+    def _filled(self, row):
+        """The ends of ``row`` that are filled in, as indices into ``ends``."""
+        return [k for k, (kx, ky) in enumerate(self._ends) if _xy(row, kx, ky) is not None]
+
+    def vertex_edit_items(self):
+        return [[_xy(r, *self._ends[k]) for k in self._filled(r)] for r in self._rows()]
+
+    def vertex_edit_current(self):
+        v = self._view()
+        return v.selected_row() if v is not None else -1
+
+    def vertex_edit_selected_row(self):
+        cur = self.vertex_edit_current()
+        if self._point is None or self._point[0] != cur:
+            return None
+        rows = self._rows()
+        if not (0 <= cur < len(rows)):
+            return None
+        filled = self._filled(rows[cur])
+        return filled.index(self._point[1]) if self._point[1] in filled else None
+
+    def vertex_edit_select_row(self, row):
+        """Select point ``row`` of the selected item (an index into its filled
+        points); None selects no point and leaves the item selected."""
+        v = self._view()
+        cur = self.vertex_edit_current()
+        self._point = None
+        if row is not None and v is not None:
+            rows = self._rows()
+            filled = self._filled(rows[cur]) if 0 <= cur < len(rows) else []
+            if 0 <= row < len(filled):
+                self._point = (cur, filled[row])
+        if v is not None and self._point is not None:
+            v.highlight_point(cur, self._ends[self._point[1]])
+
+    def cell_selected(self, row, key):
+        """The view's current cell moved to field ``key`` of row ``row``: a point's
+        x or y cell selects that point, any other cell none."""
+        self._point = None
+        for k, pair in enumerate(self._ends):
+            if key in pair:
+                self._point = (row, k)
+
+    def vertex_edit_apply(self, ops, select=None, merge=None):
+        import contextlib
+        v = self._view()
+        if v is None:
+            return
+        history = self._history()
+        nan = float("nan")
+        with (history.batch(merge) if history is not None else contextlib.nullcontext()):
+            for op in ops:
+                i = op[1]
+                rows = self._rows()
+                if not (0 <= i < len(rows)):
+                    continue
+                filled = self._filled(rows[i])
+                if op[0] == "move" and 0 <= op[2] < len(filled):
+                    kx, ky = self._ends[filled[op[2]]]
+                    v.set_row_values(i, {kx: op[3], ky: op[4]})
+                elif op[0] == "insert":
+                    # A point placed while drawing goes into the first blank end.
+                    blank = [k for k in range(len(self._ends)) if k not in filled]
+                    if blank:
+                        kx, ky = self._ends[blank[0]]
+                        v.set_row_values(i, {kx: op[3], ky: op[4]})
+                elif op[0] == "delete" and 0 <= op[2] < len(filled):
+                    kx, ky = self._ends[filled[op[2]]]
+                    v.set_row_values(i, {kx: nan, ky: nan})
+        if select is not None:
+            self.vertex_edit_select_row(select)
+        self._schedule()
+
+    def vertex_edit_remove_item(self):
+        """Esc while a new item is drawn: its row goes again."""
+        v = self._view()
+        cur = self.vertex_edit_current()
+        if v is not None and cur >= 0:
+            self._point = None
+            v.remove_row(cur)
+            self._schedule()
+
+
 class TableEditorDialog(QDialog):
     """Editable table over a list of dict records.
 
@@ -3058,6 +3192,10 @@ class TableEditorDialog(QDialog):
         #   "ascending" | "monotone", "new_values": {...} for an inserted point's
         #   other columns, "model": (points, segments) to snap to, "item_label"}.
         #   With it the preview gets the vertex tools, and the dialog an undo history.
+        #   With "kind": "point" (or "segment") each ROW is an item instead (a line
+        #   load), with "ends": [(x key, y key), ...] its points and "along" (a
+        #   callable giving a polyline) the line its points are kept on; Add row
+        #   then draws the new item.
         super().__init__(parent)
         self.setWindowTitle(title)
         self._title = title
@@ -3081,11 +3219,14 @@ class TableEditorDialog(QDialog):
         on_select = self._schedule_preview if preview_draw is not None else None
         # ``dim_rule`` (row dict -> keys to gray) grays the cells a row's own
         # choices leave unread, as the worksheet does (the circles' Option).
+        self._ve_kind = (vertex_edit or {}).get("kind", "line")
+        rows_are_items = vertex_edit is not None and self._ve_kind != "line"
         self._editable = _EditableTable(fields, rows, new_row,
                                         on_change=on_change, on_select=on_select,
                                         unit_labels=self._unit_labels,
                                         dim_rule=dim_rule,
-                                        on_typed=self._typed_into_table)
+                                        on_typed=self._typed_into_table,
+                                        on_add=self._added_row if rows_are_items else None)
         if usage_toggles:
             layout.addLayout(self._build_toggle_bar(usage_toggles, fields))
         else:
@@ -3106,17 +3247,28 @@ class TableEditorDialog(QDialog):
             if vertex_edit is not None:
                 from .vertex_edit import EditHistory, VertexEditController
                 self._history = EditHistory(self._capture, self._restore, self)
-                self._ve_host = _TableVertexHost(
-                    lambda: [self._editable], lambda: 0, vertex_edit["keys"],
-                    vertex_edit.get("new_values"), lambda: self._history,
-                    self._schedule_preview)
+                if rows_are_items:
+                    self._ve_host = _RowsVertexHost(
+                        lambda: self._editable, vertex_edit["ends"],
+                        lambda: self._history, self._schedule_preview)
+                else:
+                    self._ve_host = _TableVertexHost(
+                        lambda: [self._editable], lambda: 0, vertex_edit["keys"],
+                        vertex_edit.get("new_values"), lambda: self._history,
+                        self._schedule_preview)
                 self._vertex_edit = VertexEditController(
                     self._preview, self._ve_host, order=vertex_edit.get("order"),
                     model=vertex_edit.get("model") or ((), ()),
                     item_label=vertex_edit.get("item_label", "item"),
-                    history=self._history, draw_empty=True)
-                self._editable.table.currentCellChanged.connect(
-                    self._vertex_edit.refresh_selection)
+                    history=self._history, draw_empty=True, kind=self._ve_kind,
+                    along=vertex_edit.get("along"),
+                    along_label=vertex_edit.get("along_label", "ground surface"))
+                if rows_are_items:
+                    self._editable.table.currentCellChanged.connect(
+                        self._rows_cell_changed)
+                else:
+                    self._editable.table.currentCellChanged.connect(
+                        self._vertex_edit.refresh_selection)
             split = QSplitter(Qt.Vertical if preview_below else Qt.Horizontal)
             split.addWidget(self._editable)
             split.addWidget(self._preview)
@@ -3199,6 +3351,25 @@ class TableEditorDialog(QDialog):
         ve = getattr(self, "_vertex_edit", None)
         if ve is not None:
             ve.stop_drawing(select_none=False)
+
+    def _added_row(self, index):
+        """Add row on a table whose rows are items (the line loads): the new item
+        is drawn — a click places it — and Esc takes it away again."""
+        ve = getattr(self, "_vertex_edit", None)
+        if ve is None:
+            return
+        self._editable.select_row(index)
+        ve.start_drawing(new=True)
+
+    def _rows_cell_changed(self, row, col, prev_row, _prev_col):
+        """The table's current cell moved (rows are items): a point's x or y cell
+        selects that point; another row is another item."""
+        key = self._fields[col].key if 0 <= col < len(self._fields) else None
+        self._ve_host.cell_selected(row, key)
+        if row != prev_row:
+            self._vertex_edit.item_changed()
+        else:
+            self._vertex_edit.refresh_selection()
 
     def _capture(self):
         rows = self._editable.result_rows()
@@ -3680,6 +3851,14 @@ class TableEditorDialog(QDialog):
                                               or self._vertex_edit.click_used()):
             return
         row = self._pick_resolve(x, y, tol, self._editable.result_rows())
+        if self._vertex_edit is not None and self._ve_kind != "line":
+            # Rows are items: a pick selects the item, never one of its points,
+            # and a click away from every item leaves the item selected.
+            if row is not None:
+                self._editable.select_row(row)
+            self._ve_host.vertex_edit_select_row(None)
+            self._vertex_edit.refresh_selection()
+            return
         if row is not None:
             self._editable.select_row(row)
         elif self._vertex_edit is not None:
@@ -5734,6 +5913,11 @@ def _set_last_line_view(key, mode):
     _LAST_LINE_VIEW[key] = mode
 
 
+#: A list view's x and y fields for the point its preview has selected: the light
+#: blue of a selected table cell, so the point reads as selected in both views.
+_POINT_FIELD_CSS = "QLineEdit { background: #d6e4fa; }"
+
+
 class _LineListView(QWidget):
     """List view for the 2-endpoint line editors (reinforcement / piles): three
     splitter panes — [items list | grouped property form | section preview]. Binds
@@ -5747,8 +5931,21 @@ class _LineListView(QWidget):
     def __init__(self, fields, rows, new_row, groups, item_label,
                  preview_draw, pick_resolve, preview_caption=None, parent=None,
                  unit_labels=None, dynamic_spec=None, preset_spec=None,
-                 readout_spec=None, dim_rule=None, extra_actions=None):
+                 readout_spec=None, dim_rule=None, extra_actions=None,
+                 on_add=None, on_change=None, on_typed=None):
         super().__init__(parent)
+        # Optional hooks for a dialog with vertex editing (_LineEditorDialog):
+        # on_add(index) after Add, on_change() after any edit of the rows (its undo
+        # history), on_typed() after a field is typed into (a drawing ends).
+        self._on_add = on_add
+        self._on_change = on_change
+        self._on_typed = on_typed
+        # () -> True while a click on the preview belongs to the vertex editor (a
+        # point placed, a drawing ended), which is then no pick of a line.
+        self.click_guard = None
+        # The field keys of the point the preview has selected, shown by tinting
+        # their fields (highlight_point); None for none.
+        self._highlight = None
         # Removals that act on more than the selected row, beside Add / Remove
         # (see _add_action_buttons). Empty for the editors that offer none.
         self._extra_actions_spec = list(extra_actions or [])
@@ -6048,6 +6245,8 @@ class _LineListView(QWidget):
     # --- load / commit ---------------------------------------------------
     def _load(self, idx):
         self._cur = -1                       # suppress write-through while populating
+        self._highlight = None               # a point of the row shown before
+        self._apply_highlight()
         ok = 0 <= idx < len(self._rows)
         for key, w in self._edits.items():
             val = self._rows[idx].get(key) if ok else None
@@ -6124,6 +6323,13 @@ class _LineListView(QWidget):
         self._refresh_list_item(self._cur)   # label/type edits update the list line
         self._sync_row_state()               # a typed value may change the law
         self._preview.schedule()
+        if self._cur >= 0 and self._on_typed is not None:
+            self._on_typed()
+        self._changed()
+
+    def _changed(self):
+        if self._on_change is not None:
+            self._on_change()
 
     def _add(self):
         self._commit()
@@ -6131,33 +6337,93 @@ class _LineListView(QWidget):
         self._cur = -1
         self._refresh_list()
         self.list.setCurrentRow(len(self._rows) - 1)
+        self._changed()
+        if self._on_add is not None:
+            self._on_add(len(self._rows) - 1)
 
     def _remove(self):
         idx = self.list.currentRow()
         if not (0 <= idx < len(self._rows)):
             return
-        self._rows.pop(idx)
-        self._cur = -1
-        self._refresh_list()
-        if self._rows:
-            self.list.setCurrentRow(min(idx, len(self._rows) - 1))
-        else:
-            self._load(-1)
+        self.remove_row(idx)
 
     def _on_preview_click(self, x, y, tol):
         """A click in the preview: resolve it to a row and select that list item (the
         selection path then re-renders the preview with the new emphasis)."""
+        if self.click_guard is not None and self.click_guard():
+            return
         row = self._pick_resolve(x, y, tol, self._rows)
         if row is not None and 0 <= row < self.list.count():
             self.list.setCurrentRow(row)
 
+    # --- the vertex editor's view (_RowsVertexHost) ----------------------
+    def point_rows(self):
+        """The rows, read-only, for the vertex editor (no copy: it reads them on
+        every pointer move)."""
+        return self._rows
+
+    def selected_row(self):
+        r = self.list.currentRow()
+        return r if 0 <= r < len(self._rows) else -1
+
+    def select_row(self, i):
+        if 0 <= i < self.list.count():
+            self.list.setCurrentRow(i)
+
+    def set_row_values(self, i, values):
+        """Write ``values`` (field key -> number) into row ``i`` as one edit, the
+        shown row's fields following."""
+        if not (0 <= i < len(self._rows)):
+            return
+        if i == self._cur:
+            self._commit()                   # the form's other typed values first
+        self._rows[i].update(values)
+        if i == self._cur:
+            for key, val in values.items():
+                w = self._edits.get(key)
+                if isinstance(w, QLineEdit):
+                    w.blockSignals(True)
+                    w.setText(self._field_by_key[key].to_text(val))
+                    w.blockSignals(False)
+            self._sync_row_state()
+        self._refresh_list_item(i)
+        self._preview.schedule()
+        self._changed()
+
+    def remove_row(self, i):
+        """Remove row ``i`` as one edit, selecting the one now in its place."""
+        if not (0 <= i < len(self._rows)):
+            return
+        self._rows.pop(i)
+        self._cur = -1
+        self._refresh_list()
+        if self._rows:
+            self.list.setCurrentRow(min(i, len(self._rows) - 1))
+        else:
+            self._load(-1)
+        self._preview.schedule()
+        self._changed()
+
+    def highlight_point(self, i, keys):
+        """Tint the fields of the point of row ``i`` the preview has selected
+        (``keys``: its x and y keys); None tints none."""
+        self._highlight = tuple(keys) if keys is not None and i == self._cur else None
+        self._apply_highlight()
+
+    def _apply_highlight(self):
+        for key, w in self._edits.items():
+            if isinstance(w, QLineEdit):
+                on = self._highlight is not None and key in self._highlight
+                w.setStyleSheet(_POINT_FIELD_CSS if on else "")
+
     # --- external API (used by _LineEditorDialog on view switch) ---------
-    def set_rows(self, rows):
+    def set_rows(self, rows, select=None):
         self._rows = [dict(r) for r in rows]
         self._cur = -1
         self._refresh_list()
         if self._rows:
-            self.list.setCurrentRow(0)
+            pick = select if select is not None and 0 <= select < len(self._rows) else 0
+            self.list.setCurrentRow(pick)
         else:
             self._load(-1)
         self._preview.refresh_now()
@@ -6184,10 +6450,21 @@ class _LineEditorDialog(QDialog):
                  help_text=None, usage_toggles=None, preview_caption=None,
                  field_help=None, unit_labels=None, dynamic_spec=None,
                  preset_spec=None, dim_rule=None, readout_spec=None,
-                 extra_buttons=None, row_actions=None):
+                 extra_buttons=None, row_actions=None, vertex_edit=None):
+        # vertex_edit: the vertex editor's spec for rows that are items (a
+        #   reinforcement line, a pile, a joint): {"kind": "segment", "ends": [(x
+        #   key, y key), ...], "item_label", "model": (points, segments) to snap
+        #   to}. With it both views' previews get the vertex tools, Add draws the
+        #   new item, and the dialog an undo history.
         super().__init__(parent)
         self.setWindowTitle(title)
         self._title = title
+        self._ve_spec = vertex_edit
+        self._ve = {}                 # view mode -> (host, controller)
+        self._history = None
+        if vertex_edit is not None:
+            from .vertex_edit import EditHistory
+            self._history = EditHistory(self._capture, self._restore, self)
         self._fields = fields
         self._unit_labels = unit_labels
         # Per-element/per-unit-width labeling spec for the list view (see
@@ -6314,6 +6591,101 @@ class _LineEditorDialog(QDialog):
         self._geometry.open(parent, (self.width(), self.height()), _layout)
         # Neither view takes width back from the size the dialog opened at.
         self._designed_width = max(self._designed_width, self.width())
+        if self._history is not None:
+            self._history.start()
+            from .vertex_edit import install_undo_shortcuts
+            install_undo_shortcuts(self, self._history)
+            ve = self._ve.get(self._mode)
+            if ve is not None:
+                ve[1].item_changed()
+
+    # --- vertex editing and undo -------------------------------------------
+    def _attach_vertex_edit(self, mode, preview, view):
+        """Give ``preview`` (the view ``mode``'s) the vertex tools over ``view()``'s
+        rows. The table view is rebuilt on every switch to it, so its tools are
+        made again each time, the old ones let go of the history first."""
+        from .vertex_edit import VertexEditController
+        spec = self._ve_spec
+        old = self._ve.pop(mode, None)
+        if old is not None:
+            try:
+                self._history.changed.disconnect(old[1]._sync_history_buttons)
+            except (RuntimeError, TypeError):
+                pass
+        host = _RowsVertexHost(view, spec["ends"], lambda: self._history,
+                               preview.schedule)
+        ctrl = VertexEditController(
+            preview, host, model=spec.get("model") or ((), ()),
+            item_label=spec.get("item_label", "item"), history=self._history,
+            draw_empty=True, kind=spec.get("kind", "segment"))
+        self._ve[mode] = (host, ctrl)
+        return host, ctrl
+
+    def _active_ve(self):
+        return self._ve.get(self._mode, (None, None))
+
+    def _ve_click_used(self):
+        _host, ctrl = self._active_ve()
+        return ctrl is not None and (ctrl.drawing or ctrl.click_used())
+
+    def _rows_changed(self):
+        """An edit of the rows in either view: one step of the undo history."""
+        if self._history is not None:
+            self._history.record()
+        _host, ctrl = self._active_ve()
+        if ctrl is not None:
+            ctrl.refresh_selection()
+
+    def _typed(self):
+        """A value typed or pasted in: the rows come from the table or form now, so
+        a drawing in progress ends (Norm 1023a)."""
+        _host, ctrl = self._active_ve()
+        if ctrl is not None:
+            ctrl.stop_drawing(select_none=False)
+
+    def _added(self, index):
+        """Add: the new item is drawn — two clicks place its ends — and Esc takes
+        it away again."""
+        host, ctrl = self._active_ve()
+        if ctrl is None:
+            return
+        if self._mode == "table":
+            self._table.select_row(index)
+        ctrl.start_drawing(new=True)
+
+    def _table_cell_changed(self, row, col, prev_row, _prev_col):
+        host, ctrl = self._ve.get("table", (None, None))
+        if host is None:
+            return
+        host.cell_selected(row, self._help_key_for_col(col))
+        if row != prev_row:
+            ctrl.item_changed()
+        else:
+            ctrl.refresh_selection()
+
+    def _list_row_changed(self, _row):
+        _host, ctrl = self._ve.get("list", (None, None))
+        if ctrl is not None:
+            ctrl.item_changed()
+
+    def _capture(self):
+        rows = self.result_rows()
+        return (tuple(tuple(sorted(r.items())) for r in rows), self.selected_row())
+
+    def _restore(self, data, sel, fallback=None):
+        rows = [dict(r) for r in data]
+        pick = sel if sel is not None and 0 <= sel < len(rows) else fallback
+        self._rows = rows
+        if self._mode == "table" and self._table is not None:
+            self._table.replace_rows([dict(r) for r in rows])
+            if pick is not None and 0 <= pick < len(rows):
+                self._table.select_row(pick)
+        elif self._list_view is not None:
+            self._list_view.set_rows(rows, select=pick)
+        _host, ctrl = self._active_ve()
+        if ctrl is not None:
+            ctrl.item_changed()
+        self._sync_row_actions()
 
     def _geometry_splitters(self):
         out = {}
@@ -6388,29 +6760,48 @@ class _LineEditorDialog(QDialog):
             self._table_preview.schedule()
 
     def _on_table_preview_click(self, x, y, tol):
+        if self._ve_click_used():
+            return
         row = self._pick_resolve(x, y, tol, self._table.result_rows())
         if row is not None:
             self._table.select_row(row)
+        host, ctrl = self._ve.get("table", (None, None))
+        if host is not None:
+            # A pick names the line, not one of its points.
+            host.vertex_edit_select_row(None)
+            ctrl.refresh_selection()
+
+    def _on_table_change(self):
+        self._schedule_table_preview()
+        if self._ve_spec is not None:
+            self._rows_changed()
 
     def _build_table(self):
         from .canvas import PreviewPane
         if self._table_split is not None:      # rebuild from the shared rows
             self._table_split.setParent(None)
             self._table_split.deleteLater()
+        ve = self._ve_spec is not None
         self._table = _EditableTable(self._fields, self._rows, self._new_row,
-                                     on_change=self._schedule_table_preview,
+                                     on_change=self._on_table_change,
                                      on_select=self._schedule_table_preview,
                                      unit_labels=self._unit_labels,
                                      preset_spec=self._preset_spec,
                                      dim_rule=self._dim_rule,
                                      dim_on_edit=self._dim_rule is not None,
-                                     extra_actions=self._bound_row_actions())
+                                     extra_actions=self._bound_row_actions(),
+                                     on_typed=self._typed if ve else None,
+                                     on_add=self._added if ve else None)
         self._table_preview = PreviewPane(
             lambda ax: self._preview_draw(ax, self._table.result_rows(),
                                           self._table.selected_row()),
             caption=self._preview_caption)
         self._table_preview.set_length_unit(_length_unit(self._unit_labels))
         self._table_preview.clicked.connect(self._on_table_preview_click)
+        if ve:
+            table = self._table
+            self._attach_vertex_edit("table", self._table_preview, lambda: table)
+            table.table.currentCellChanged.connect(self._table_cell_changed)
         # The preview sits BELOW the table: these editors carry a dozen or more
         # columns, and a side-by-side preview forced the dialog wider than a
         # screen (owner ruling 2026-08-14). The table keeps the height its rows
@@ -6445,8 +6836,15 @@ class _LineEditorDialog(QDialog):
                 preview_caption=self._preview_caption, unit_labels=self._unit_labels,
                 dynamic_spec=self._dynamic_spec, preset_spec=self._preset_spec,
                 readout_spec=self._readout_spec, dim_rule=self._dim_rule,
-                extra_actions=self._bound_row_actions())
+                extra_actions=self._bound_row_actions(),
+                **({"on_add": self._added, "on_change": self._rows_changed,
+                    "on_typed": self._typed} if self._ve_spec is not None else {}))
             self._list_lay.addWidget(self._list_view)
+            if self._ve_spec is not None:
+                lv = self._list_view
+                self._attach_vertex_edit("list", lv._preview, lambda: lv)
+                lv.click_guard = self._ve_click_used
+                lv.list.currentRowChanged.connect(self._list_row_changed)
             if getattr(self, "_geometry", None) is not None:
                 self._geometry.restore_splitter("list", self._list_view.splitter)
             # A lazily built list view starts under whatever the toggle bar
@@ -6533,6 +6931,8 @@ class _LineEditorDialog(QDialog):
             if select is not None and 0 <= select < self._list_view.list.count():
                 self._list_view.list.setCurrentRow(select)
         self._sync_row_actions()
+        if self._history is not None:
+            self._history.record()
 
     def _bound_row_actions(self):
         """This dialog's row actions, bound to it, for a view's button bar.
@@ -7945,8 +8345,12 @@ class PilesEditor(CategoryEditor):
             usage_toggles=["lem", "fem"],
             preview_caption="Preview shows the pile rows on the section (selected "
                             "row bold with □ cap and ▽ tip markers; others dimmed). "
-                            "Click a pile row to select it.",
-            field_help=PILES_HELP)
+                            "Click a pile to select it. Drag an end to move it "
+                            "(Shift keeps its direction at 15° steps); drag the "
+                            "middle to move the pile whole. Add, then click two "
+                            "ends, draws a new one.",
+            field_help=PILES_HELP,
+            vertex_edit=_segment_vertex_edit(slope_data, "pile"))
 
     def apply(self, slope_data, dlg):
         from xslope.slice import pile_force_angle
@@ -8080,8 +8484,12 @@ class JointsEditor(CategoryEditor):
             usage_toggles=["fem"],
             preview_caption="Preview shows the joint lines on the section "
                             "(selected line bold with its endpoints; others "
-                            "dimmed). Click a line to select it.",
+                            "dimmed). Click a line to select it. Drag an end to "
+                            "move it (Shift keeps its direction at 15° steps); drag "
+                            "the middle to move the line whole. Add, then click two "
+                            "ends, draws a new one.",
             field_help=JOINTS_HELP,
+            vertex_edit=_segment_vertex_edit(slope_data, "joint"),
             extra_buttons=[(
                 "Build network…",
                 "Generate a whole set of joint lines at once — a dip and a "
@@ -8279,6 +8687,22 @@ def _section_snap_model(slope_data):
     drawn moves the point for no reason the picture shows."""
     from .vertex_edit import section_geometry, snap_model
     return snap_model(section_geometry(slope_data))
+
+
+def _segment_vertex_edit(slope_data, item_label):
+    """The vertex editor's spec for a two-point line editor (reinforcement, piles,
+    joints): each row an item whose two ends are (x1, y1) and (x2, y2), snapping
+    to the cross-section its preview draws."""
+    return {"kind": "segment", "ends": [("x1", "y1"), ("x2", "y2")],
+            "item_label": item_label, "model": _section_snap_model(slope_data)}
+
+
+def _ground_coords(slope_data):
+    """The ground surface's points, left to right (a line load's line), or []."""
+    gs = (slope_data or {}).get("ground_surface")
+    if gs is None or getattr(gs, "is_empty", True):
+        return []
+    return [(float(x), float(y)) for x, y in gs.coords]
 
 
 class MatGeometryDialog(QDialog):
@@ -9608,8 +10032,12 @@ class ReinforcementEditor(CategoryEditor):
             usage_toggles=["lem", "fem"],
             preview_caption="Preview shows the reinforcement lines on the section "
                             "(selected line bold with its endpoints and pullout-length "
-                            "markers; others dimmed). Click a line to select it.",
-            field_help=REINFORCE_HELP)
+                            "markers; others dimmed). Click a line to select it. Drag "
+                            "an end to move it (Shift keeps its direction at 15° "
+                            "steps); drag the middle to move the line whole. Add, "
+                            "then click two ends, draws a new one.",
+            field_help=REINFORCE_HELP,
+            vertex_edit=_segment_vertex_edit(slope_data, "line"))
 
     def apply(self, slope_data, dlg):
         from xslope.fileio import build_reinforce_lines, attach_reinforce_pullout
@@ -9684,10 +10112,16 @@ class LineLoadsEditor(CategoryEditor):
             preview_caption="Preview shows the line loads on the section (selected "
                             "load's arrow emphasized; others dimmed). The arrow points "
                             "in the force direction, head on the point of application. "
-                            "Click a load's arrow to select it.",
+                            "Click a load's arrow to select it. Drag its point to "
+                            "move it along the ground surface. Add row, then a click "
+                            "on the ground surface, places a new one.",
             pick_resolve=lambda x, y, tol, rows: _pick_line_loads(rows, x, y, tol, slope_data),
             field_help=LLOADS_HELP,
-            length_unit=_length_unit(_unit_labels_for(slope_data)))
+            length_unit=_length_unit(_unit_labels_for(slope_data)),
+            vertex_edit={"kind": "point", "ends": [("x", "y")], "item_label": "load",
+                         "model": _section_snap_model(slope_data),
+                         "along": lambda: _ground_coords(slope_data),
+                         "along_label": "ground surface"})
 
     def apply(self, slope_data, dlg):
         # A row whose point is not typed is no load, and is not saved.

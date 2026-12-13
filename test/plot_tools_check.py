@@ -920,7 +920,9 @@ def check_editor_previews(tmp):
             if name == "Line loads":
                 clicks = []
                 pane.clicked.connect(lambda *a: clicks.append(a))
-                p = c.data_to_viewport(30.0, 10.0)
+                # On the load's arrow, above its point: a press on the selected
+                # load's point is the vertex editor's (it selects the point).
+                p = c.data_to_viewport(30.0, 12.5)
                 _left_click(c, p)
                 left = len(clicks)
                 del clicks[:]

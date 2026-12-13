@@ -172,6 +172,20 @@ Cancel, on the model itself. What is guarded:
      table ends its drawing, so a click on the preview adds no point and Esc
      removes nothing; a new profile line's drawing ends at the first typed cell
      (Add row leaves it on), and Tab still carries the typing along the row.
+  AM. TWO-POINT LINES. Reinforcement, piles and joints, in the table view and the
+     list view: Add starts drawing the new row (the caption says how); the first
+     click places one end and a double-click does not end it there; while the
+     second end is placed the coordinate box shows the length and angle; the
+     second click places it and drawing ends. Esc after one click takes the new
+     row away. A dragged end moves alone; Shift-dragged, its direction from the
+     other end is a multiple of 15 degrees; the middle dragged moves the line
+     whole, its length and angle kept; Undo takes a drag back. A click on an end
+     selects it (its x and y cells in the table, its fields tinted in the list);
+     Delete removes nothing, and the toolbar has no Delete button. Typing a cell
+     ends a drawing. OK saves the ends drawn.
+  AN. LINE LOADS. Add row starts drawing; one click above the ground places the
+     load on the ground surface and ends drawing; a dragged load stays on the
+     ground; the arrow keys move it along the ground.
   S. ZOOM ICONS. The zoom in / out / box tools are magnifier icons (no "+" or "−"
      text) with their tooltips, Fit stays the word, in an editor preview and in the
      main window's Inputs view.
@@ -2712,6 +2726,244 @@ def check_typing_ends_drawing(tmp):
         dlg.deleteLater()
 
 
+class _ViewShim:
+    """The harness reads ``dlg._preview``: a two-view dialog's active preview."""
+
+    def __init__(self, preview):
+        self._preview = preview
+
+
+def _line_view(dlg, mode):
+    """Switch a two-point line editor to ``mode`` and wait for its preview: (shim,
+    host, controller)."""
+    dlg.set_view_mode(mode)
+    preview = dlg._table_preview if mode == "table" else dlg._list_view._preview
+    for _ in range(100):
+        _settle(2)
+        if preview.canvas.scene_transform() is not None:
+            break
+    _settle()
+    host, ve = dlg._ve[mode]
+    return _ViewShim(preview), host, ve
+
+
+def _ends(dlg, i):
+    r = dlg.result_rows()[i]
+    return (r["x1"], r["y1"]), (r["x2"], r["y2"])
+
+
+def _snaps_off(ve):
+    for cb in (ve.bar.snap_points, ve.bar.snap_lines, ve.bar.snap_grid):
+        cb.setChecked(False)
+
+
+def check_segment_editors(tmp):
+    """AM: reinforcement, piles and joints draw and edit their lines on the
+    preview, in both views."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QPushButton
+    from studio.editors import JointsEditor, PilesEditor, ReinforcementEditor
+    src = os.path.join(_REPO, "docs", "inputs", "slope", "xslope_reinf.xlsx")
+    for cls, key in ((ReinforcementEditor, "reinforcement_lines"),
+                     (PilesEditor, "pile_lines"), (JointsEditor, "joint_lines")):
+        name = cls.label
+        for mode in ("table", "list"):
+            sd = _load(src, tmp)
+            dlg = cls().build(sd, None)
+            dlg.resize(1500, 1000)
+            dlg.show()
+            try:
+                v, host, ve = _line_view(dlg, mode)
+                if mode == "table":
+                    # The table's own rows leave the picture a strip; the test
+                    # needs room to place points a few pixels apart.
+                    dlg._table_split.setSizes([150, 800])
+                    _rerender(v)
+                _snaps_off(ve)
+                tag = f"AM ({name}, {mode} view)"
+                n0 = len(dlg.result_rows())
+                bar = dlg._table if mode == "table" else dlg._list_view
+                add = next(b for b in bar.findChildren(QPushButton)
+                           if b.text() in ("Add row", "Add"))
+                add.click()
+                _settle()
+                cap = v._preview.caption_text()
+                check(f"{tag}: Add makes a row and starts drawing it, the caption "
+                      f"saying how",
+                      len(dlg.result_rows()) == n0 + 1 and ve.drawing
+                      and dlg.selected_row() == n0
+                      and cap.startswith("Click one end, then the other"),
+                      f"rows {len(dlg.result_rows())}, drawing {ve.drawing}, "
+                      f"caption {cap[:40]!r}")
+                p1, p2 = (60.0, 6.0), (72.0, 2.0)
+                _click(v, _vp(v, *p1))
+                _mouse(v, "dbl", _vp(v, *p1))
+                _mouse(v, "release", _vp(v, *p1))
+                _settle()
+                a, b = _ends(dlg, n0)
+                check(f"{tag}: the first click places one end, and a double-click "
+                      f"does not end the line there",
+                      ve.drawing and _near(a, p1, 2 * _pixel(v, _vp(v, *p1)))
+                      and not math.isfinite(b[0]), f"{a} {b}, drawing {ve.drawing}")
+                _mouse(v, "move", _vp(v, *p2))
+                _settle(4)
+                box = v._preview.canvas.coords_plain()
+                check(f"{tag}: while the second end is placed the box shows the "
+                      f"length and angle", "L " in box and "\u2220" in box, repr(box))
+                _click(v, _vp(v, *p2))
+                _settle()
+                a, b = _ends(dlg, n0)
+                tol = 2 * _pixel(v, _vp(v, *p2))
+                check(f"{tag}: the second click places the other end and drawing ends",
+                      not ve.drawing and _near(a, p1, tol) and _near(b, p2, tol),
+                      f"{a} {b}, drawing {ve.drawing}")
+                _rerender(v)
+
+                # an end dragged alone; Shift locks its direction to 15 degrees
+                _drag(v, _vp(v, *b), _vp(v, b[0] + 4.0, b[1] - 6.0))
+                _rerender(v)
+                a2, b2 = _ends(dlg, n0)
+                check(f"{tag}: a dragged end moves alone",
+                      a2 == a and _near(b2, (b[0] + 4.0, b[1] - 6.0), tol),
+                      f"{a2} {b2}")
+                _drag(v, _vp(v, *b2), _vp(v, b2[0] + 3.0, b2[1] + 4.3),
+                      mods=Qt.ShiftModifier)
+                _rerender(v)
+                a3, b3 = _ends(dlg, n0)
+                ang = math.degrees(math.atan2(b3[1] - a3[1], b3[0] - a3[0]))
+                check(f"{tag}: Shift-dragged, the end's direction from the other "
+                      f"end is a multiple of 15 degrees",
+                      a3 == a and abs(ang / 15.0 - round(ang / 15.0)) < 1e-6
+                      and b3 != b2, f"{a3} {b3}, {ang:.6f} deg")
+                dlg._history.undo()
+                _rerender(v)
+                check(f"{tag}: Undo takes the drag back", _ends(dlg, n0) == (a2, b2),
+                      str(_ends(dlg, n0)))
+
+                # the middle dragged: the line moves whole
+                a, b = _ends(dlg, n0)
+                mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+                _drag(v, _vp(v, *mid), _vp(v, mid[0] - 5.0, mid[1] - 3.0))
+                _rerender(v)
+                a4, b4 = _ends(dlg, n0)
+                d0 = (b[0] - a[0], b[1] - a[1])
+                d1 = (b4[0] - a4[0], b4[1] - a4[1])
+                check(f"{tag}: the middle dragged moves the line whole, its length "
+                      f"and angle kept",
+                      a4 != a and abs(d1[0] - d0[0]) < 1e-9 and abs(d1[1] - d0[1]) < 1e-9
+                      and _near(a4, (a[0] - 5.0, a[1] - 3.0), 2 * tol),
+                      f"{a}->{a4}, {b}->{b4}")
+
+                # a click on an end selects it, shown in the table / form
+                _click(v, _vp(v, *b4))
+                _settle()
+                if mode == "table":
+                    t = dlg._table.table
+                    col = dlg._table._key_column("x2")
+                    shown = t.currentRow() == n0 and t.currentColumn() == col
+                else:
+                    shown = dlg._list_view._highlight == ("x2", "y2")
+                check(f"{tag}: a click on an end selects it, shown in the "
+                      f"{'table' if mode == 'table' else 'form'}",
+                      host.vertex_edit_selected_row() == 1 and shown,
+                      f"selected {host.vertex_edit_selected_row()}, shown {shown}")
+                _key(v, Qt.Key_Delete)
+                _settle()
+                check(f"{tag}: Delete removes nothing, and there is no Delete button",
+                      len(dlg.result_rows()) == n0 + 1 and _ends(dlg, n0) == (a4, b4)
+                      and ve.bar.btn_delete.isHidden(),
+                      f"rows {len(dlg.result_rows())}, {_ends(dlg, n0)}")
+
+                # Esc after one click takes the new row away
+                add.click()
+                _settle()
+                _click(v, _vp(v, 50.0, 3.0))
+                _settle()
+                _key(v, Qt.Key_Escape)
+                _settle()
+                check(f"{tag}: Esc after one click takes the new row away",
+                      len(dlg.result_rows()) == n0 + 1 and not ve.drawing,
+                      f"rows {len(dlg.result_rows())}, drawing {ve.drawing}")
+
+                # typing ends a drawing
+                add.click()
+                _settle()
+                if mode == "table":
+                    from PySide6.QtTest import QTest
+                    t = dlg._table.table
+                    t.setFocus()
+                    t.setCurrentCell(n0 + 1, dlg._table._key_column("x1"))
+                    QTest.keyClicks(t, "7")
+                    QTest.keyClick(QApplication_focus(t), Qt.Key_Return)
+                else:
+                    w = dlg._list_view._edits["x1"]
+                    w.setText("7")
+                    w.editingFinished.emit()
+                _settle()
+                check(f"{tag}: typing a value ends the drawing", not ve.drawing,
+                      f"drawing {ve.drawing}")
+
+                dlg.accept()
+                cls().apply(sd, dlg)
+                saved = [((r["x1"], r["y1"]), (r["x2"], r["y2"])) for r in sd[key]]
+                check(f"{tag}: OK saves the line drawn", (a4, b4) in saved,
+                      f"drawn {(a4, b4)}, saved {saved[-3:]}")
+            finally:
+                dlg.reject()
+                dlg.deleteLater()
+
+
+def QApplication_focus(default):
+    from PySide6.QtWidgets import QApplication
+    return QApplication.focusWidget() or default
+
+
+def check_line_loads(tmp):
+    """AN: a line load is placed on, and dragged along, the ground surface."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QPushButton
+    from shapely.geometry import Point
+    from studio.editors import LineLoadsEditor
+    src = os.path.join(_REPO, "docs", "inputs", "slope", "xslope_reinf.xlsx")
+    sd = _load(src, tmp)
+    gs = sd["ground_surface"]
+    dlg = LineLoadsEditor().build(sd, None)
+    dlg.resize(1400, 900)
+    dlg = _open(dlg)
+    ve = dlg._vertex_edit
+    try:
+        n0 = len(dlg._editable.result_rows())
+        next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add row").click()
+        _settle()
+        drawing0 = ve.drawing
+        _click(dlg, _vp(dlg, 70.0, 30.0))
+        _settle()
+        r = dlg._editable.result_rows()[n0]
+        d = gs.distance(Point(r["x"], r["y"]))
+        check("AN: Add row starts drawing; one click above the ground places the load "
+              "on the ground surface and ends drawing",
+              drawing0 and not ve.drawing and d < 1e-9,
+              f"drawing {drawing0}->{ve.drawing}, ({r['x']}, {r['y']}) {d:g} off")
+        _rerender(dlg)
+        p = (r["x"], r["y"])
+        _drag(dlg, _vp(dlg, *p), _vp(dlg, p[0] - 12.0, p[1] + 9.0))
+        _rerender(dlg)
+        r = dlg._editable.result_rows()[n0]
+        d = gs.distance(Point(r["x"], r["y"]))
+        check("AN: a dragged load stays on the ground surface",
+              (r["x"], r["y"]) != p and d < 1e-9, f"({r['x']}, {r['y']}) {d:g} off")
+        p = (r["x"], r["y"])
+        _key(dlg, Qt.Key_Left)
+        _settle()
+        r = dlg._editable.result_rows()[n0]
+        d = gs.distance(Point(r["x"], r["y"]))
+        check("AN: the arrow keys move it along the ground surface",
+              r["x"] < p[0] and d < 1e-9, f"{p} -> ({r['x']}, {r['y']}) {d:g} off")
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+
 def check_take_back(tmp):
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QPushButton
@@ -3838,6 +4090,7 @@ def run():
                        check_deselect, check_axis_labels,
                        check_empty_start, check_generate_ends_drawing,
                        check_line_grid, check_typing_ends_drawing,
+                       check_segment_editors, check_line_loads,
                        check_take_back,
                        check_click_distance, check_hand,
                        check_blank_rows_all_tables, check_cursor_states,

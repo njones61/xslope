@@ -96,6 +96,15 @@ from .canvas import is_click
 #: The preview's caption while an item is drawn.
 DRAW_CAPTION = ("Click to place points — Enter or double-click to finish, Esc to "
                 "cancel; Shift locks to 15°; hold Space to pan")
+#: The caption while an item of each kind is drawn (see VertexEditController).
+DRAW_CAPTIONS = {
+    "line": DRAW_CAPTION,
+    "segment": ("Click one end, then the other — Esc to cancel; Shift locks to 15°; "
+                "hold Space to pan"),
+    "point": "Click to place the point — Esc to cancel; hold Space to pan",
+}
+#: How many points an item of each kind has; a line has as many as are placed.
+MAX_POINTS = {"segment": 2, "point": 1}
 #: Pick and snap radius, in screen pixels: the preview's own click-pick radius, so
 #: a vertex that rings under the pointer is the vertex a click would pick.
 TOL_PX = 8
@@ -514,6 +523,89 @@ def _in_range(x, lo, hi):
     if lo is not None and hi is not None and lo > hi:
         return True
     return (lo is None or x >= lo) and (hi is None or x <= hi)
+
+
+def _y_on_line(line, x):
+    """The highest y of polyline ``line`` at ``x`` (the ground surface's, where a
+    vertical face makes two), or None where the line does not reach ``x``."""
+    best = None
+    for a, b in zip(line, line[1:]):
+        lo, hi = sorted((a[0], b[0]))
+        if not (lo <= x <= hi):
+            continue
+        if b[0] == a[0]:
+            y = max(a[1], b[1])
+        else:
+            y = a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0])
+        best = y if best is None else max(best, y)
+    return best
+
+
+def _arc_position(line, closed, p):
+    """Where point ``p`` lies along polyline ``line`` (a ring when ``closed``): its
+    distance from the first vertex measured along the line, of the nearest point of
+    the line to ``p``."""
+    best, s0 = None, 0.0
+    for a, b in zip(line, line[1:] + (line[:1] if closed else [])):
+        foot, d = _project(p[0], p[1], a, b)
+        along = s0 + math.hypot(foot[0] - a[0], foot[1] - a[1])
+        if best is None or d < best[0]:
+            best = (d, along)
+        s0 += math.hypot(b[0] - a[0], b[1] - a[1])
+    return best[1] if best is not None else 0.0
+
+
+def path_corners(line, closed, a, b, way="short", tol=1e-9):
+    """The vertices of polyline ``line`` (a ring when ``closed``) passed going along
+    it from point ``a`` to point ``b``, both on it, in the order passed: what a
+    boundary drawn from ``a`` to ``b`` along the model's outline takes in between.
+    A vertex within ``tol`` (along the line) of ``a`` or ``b`` is that end, not
+    passed. On an open line there is one way; on a ring, ``way`` "short" goes the
+    shorter way round, "forward" in the ring's own order and "back" against it."""
+    pts = list(line)
+    if len(pts) < 2:
+        return []
+    seg = [math.hypot(q[0] - p[0], q[1] - p[1])
+           for p, q in zip(pts, pts[1:] + (pts[:1] if closed else []))]
+    at = [0.0]
+    for d in seg[:-1] if closed else seg:
+        at.append(at[-1] + d)
+    at = at[:len(pts)]
+    total = sum(seg)
+    sa, sb = _arc_position(pts, closed, a), _arc_position(pts, closed, b)
+    if not closed:
+        lo, hi = sorted((sa, sb))
+        inner = [k for k in range(len(pts)) if lo + tol < at[k] < hi - tol]
+        inner.sort(key=lambda k: at[k], reverse=sb < sa)
+        return [pts[k] for k in inner]
+    fwd = (sb - sa) % total if total > 0 else 0.0
+    if way == "forward":
+        forward = True
+    elif way == "back":
+        forward = False
+    else:
+        forward = fwd <= total - fwd
+    out = []
+    for k in range(len(pts)):
+        d = (at[k] - sa) % total if forward else (sa - at[k]) % total
+        span = fwd if forward else total - fwd
+        if tol < d < span - tol:
+            out.append((d, pts[k]))
+    out.sort(key=lambda e: e[0])
+    return [q for _d, q in out]
+
+
+def segment_readout(a, b, step=None):
+    """The length and angle of the segment from ``a`` to ``b``, as the coordinate
+    box shows them: "L 8.00   ∠ −15.0°". The angle is from horizontal, positive
+    up and negative down, whichever way the segment runs (−90° is straight down,
+    as a line load's angle). The length takes ``step``'s decimal places."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    length = math.hypot(dx, dy)
+    ang = math.degrees(math.atan2(dy, abs(dx))) if length > 0 else 0.0
+    places = (max(0, -int(math.floor(math.log10(step) + 1e-9))) if step else 2)
+    text = f"L {length:.{places}f}   \u2220 {ang:.1f}\u00b0"
+    return text.replace("-", "\u2212")
 
 
 def ring_crossing(coords):
@@ -1464,10 +1556,25 @@ class VertexEditController(QObject):
     the preview draws besides the dialog's own items (:func:`section_geometry`,
     :func:`snap_model`), for snapping: nothing the picture leaves out.
     ``history`` (an :class:`EditHistory`) gets the Undo / Redo buttons.
-    ``draw_empty`` starts drawing whenever the active item has no points."""
+    ``draw_empty`` starts drawing whenever the active item has no points.
+
+    ``kind`` is what an item is: "line" (any number of points: the above),
+    "segment" (two points: a reinforcement line, a pile, a joint) or "point" (one:
+    a line load). A segment or a point is drawn by clicking its points, and drawing
+    ends by itself with the last; it has no "+" on its edge, no Cmd-click
+    extension and no Delete of a point (its row's Remove button takes the item
+    away), and its points never move with another item's. Shift on a segment's end
+    keeps its direction from the other end at 15-degree steps, and dragging a
+    segment's middle moves it whole, its length and angle kept (the end nearer the
+    press snaps). While a segment's second end is placed or an end dragged, the
+    coordinate box also shows its length and angle. ``along`` (a callable giving a
+    polyline of (x, y)) keeps every point placed on that line, the nearest point of
+    it to the pointer: a line load on the ground surface. ``along_label`` names the
+    line in the preview's help."""
 
     def __init__(self, preview, host, closed=False, order=None, model=((), ()),
-                 item_label="item", history=None, draw_empty=False):
+                 item_label="item", history=None, draw_empty=False, kind="line",
+                 along=None, along_label="ground surface"):
         super().__init__(preview)
         self.preview = preview
         self.canvas = preview.canvas
@@ -1476,6 +1583,11 @@ class VertexEditController(QObject):
         self.order = order
         self.item_label = item_label
         self.draw_empty = bool(draw_empty)
+        self.kind = kind
+        self.max_points = MAX_POINTS.get(kind)
+        self._along = along
+        self.along_label = along_label
+        self._draw_caption = DRAW_CAPTIONS.get(kind, DRAW_CAPTION)
         pts, segs = model
         self.model_points = [p for p in (_finite_xy(*q) for q in pts or ()) if p is not None]
         self.model_segs = np.array([[a[0], a[1], b[0], b[1]] for a, b in segs or ()],
@@ -1495,6 +1607,9 @@ class VertexEditController(QObject):
                                  grid_step=default_grid_step(self._extent()),
                                  canvas=self.canvas)
         self.bar.btn_delete.clicked.connect(self.delete_selected)
+        # A segment or a point loses no point on its own: its row's Remove button
+        # takes the whole item away.
+        self.bar.btn_delete.setVisible(self.max_points is None)
         for cb in (self.bar.snap_points, self.bar.snap_lines):
             cb.toggled.connect(lambda _on: self._rehover())
         self.bar.snap_grid.toggled.connect(self._on_grid_toggled)
@@ -1524,12 +1639,13 @@ class VertexEditController(QObject):
         self._viewport = self.canvas.view.viewport()
         self._viewport.installEventFilter(self)
         self._view.installEventFilter(self)
-        self._viewport.setToolTip(gesture_help(item_label, closed))
+        self._viewport.setToolTip(gesture_help(item_label, closed, kind, along_label
+                                               if along is not None else None))
         self.canvas.set_cursor_hook(self._cursor)
         self.canvas.pan_changed.connect(self._on_pan_changed)
         # The caption is as tall as the drawing line from the start, so starting
         # or ending a drawing never resizes the plot.
-        self.preview.add_caption_alternate(DRAW_CAPTION)
+        self.preview.add_caption_alternate(self._draw_caption)
         # The coordinate box in the plot's corner shows the point a click or drop
         # would place (snapped), not just the pointer, so this tool fills it.
         self.canvas.enable_coords()
@@ -1570,7 +1686,7 @@ class VertexEditController(QObject):
         if self._grab is not None:
             self.cancel_drag()
         self._drawing = {"item": cur, "new": bool(new), "start": len(items[cur])}
-        self.preview.set_caption_override(DRAW_CAPTION)
+        self.preview.set_caption_override(self._draw_caption)
         self._rehover()
         self.canvas.refresh_cursor()
 
@@ -1675,6 +1791,8 @@ class VertexEditController(QObject):
         if self._drawing is not None:
             self.take_back_point()
             return
+        if self.max_points is not None:
+            return                  # a segment's or a point's row goes whole
         items, cur = self._items()
         row = self.host.vertex_edit_selected_row()
         if not (0 <= cur < len(items)) or row is None or not (0 <= row < len(items[cur])):
@@ -1747,6 +1865,16 @@ class VertexEditController(QObject):
         lo, hi = self._group_bounds(items, members)
         x = _clamp_x(_clean(p[0] + dx * step), lo, hi) if self.order else _clean(p[0] + dx * step)
         y = _clean(p[1] + dy * step)
+        line = self._along_line()
+        if line is not None:
+            # On its line: left and right move it along, and up and down are the
+            # view's (the point cannot leave the line).
+            if dy:
+                return False
+            y = _y_on_line(line, x)
+            if y is None:
+                return True
+            y = float(y)
         if (x, y) == tuple(p):
             return True
         ops = [("move", i, r, x, y) for i, r in members]
@@ -1822,7 +1950,7 @@ class VertexEditController(QObject):
         """The (item, row) vertices that move with row ``row`` of item ``cur``:
         itself, and with ``shared`` every vertex of another item at its point."""
         members = [(cur, row)]
-        if shared:
+        if shared and self.max_points is None:
             for i, rows in self._group(items, items[cur][row], skip_item=cur).items():
                 members.extend((i, r) for r in rows)
         return members
@@ -1955,9 +2083,52 @@ class VertexEditController(QObject):
         else the pixel step."""
         return self.grid_step() if self.snap_grid() else round_step(px)
 
+    def _along_line(self):
+        """The polyline every point is kept on (``along``), or None."""
+        if self._along is None:
+            return None
+        try:
+            pts = self._along() or []
+        except Exception:
+            return None
+        pts = [p for p in (_finite_xy(c[0], c[1]) for c in pts) if p is not None]
+        return pts if len(pts) >= 2 else None
+
+    def _place_along(self, raw, mods, px, items, moving, line):
+        """A point kept on ``line``: its nearest point to the pointer. Snapping
+        picks the line's own vertex within reach (Points), else where another line
+        crosses it (Lines), else rounds the coordinate along it to the grid step
+        (Grid on) or the pixel step, the other coordinate following the line.
+        Option/Alt places it at the pixel step along the line."""
+        tol = TOL_PX * px
+        x, y = raw
+        best = None
+        for a, b in zip(line, line[1:]):
+            foot, d = _project(x, y, a, b)
+            if best is None or d < best[0]:
+                best = (d, foot, a, b)
+        _d, foot, a, b = best
+        if not (mods & Qt.AltModifier):
+            if self.snap_points():
+                k = _nearest(line, foot[0], foot[1], tol)
+                if k is not None:
+                    return line[k], "point", []
+            if self.snap_lines():
+                segs = self._segment_array(items, moving)
+                for _d2, _f, sg in self._near_segments(segs, foot[0], foot[1], tol):
+                    c = _crossing(a, b, (sg[0], sg[1]), (sg[2], sg[3]))
+                    if c is not None and math.hypot(c[0] - foot[0], c[1] - foot[1]) <= tol:
+                        return c, "line", []
+            return _on_segment(foot, a, b, self._line_step(px)), "line", []
+        return _on_segment(foot, a, b, round_step(px)), None, []
+
     def _place(self, raw, mods, px, items, moving=(), bounds=(None, None), edge=None):
         """Where a point placed at ``raw`` lands, the snap that put it there, and
         the alignment guides to draw: [(vertex, point)]."""
+        line = self._along_line()
+        if line is not None:
+            where, snap, srcs = self._place_along(raw, mods, px, items, set(moving), line)
+            return (float(where[0]), float(where[1])), snap, []
         where, snap, srcs = self._place_raw(raw, mods, px, items, moving, bounds, edge)
         # Plain floats: a line snap is computed on numpy arrays, and its scalars
         # must not reach the table or the model as numpy types.
@@ -2065,7 +2236,8 @@ class VertexEditController(QObject):
         "where", "snap", "ops", "bounds"} for a point inserted where the pointer is
         on that edge (after snapping), or None when no edge is in reach."""
         items, cur = self._items()
-        if not (0 <= cur < len(items)) or len(items[cur]) < 2:
+        if (self.max_points is not None or not (0 <= cur < len(items))
+                or len(items[cur]) < 2):
             return None
         raw, px = self._data(vp), self._pixel(vp)
         if raw is None or px is None:
@@ -2129,7 +2301,7 @@ class VertexEditController(QObject):
                 "locked": bool(mods & Qt.ShiftModifier and prev is not None),
                 "ops": [("insert", cur, at, where[0], where[1])]}
 
-    def _place_locked(self, raw, prev, mods, px, items, bounds):
+    def _place_locked(self, raw, prev, mods, px, items, bounds, moving=()):
         """Shift while drawing or extending: the point on the line from ``prev`` at
         the nearest 15 degrees to the pointer's direction, as far along it as the
         pointer is (its projection). The step's longer leg is rounded to the pixel
@@ -2144,7 +2316,7 @@ class VertexEditController(QObject):
         tol = TOL_PX * px
         where, snap, srcs = None, None, []
         if self.snap_lines() and not (mods & Qt.AltModifier):
-            segs = self._segment_array(items, ())
+            segs = self._segment_array(items, set(moving))
             best = None
             for _d, _f, sg in self._near_segments(segs, raw[0], raw[1], tol):
                 hit = _line_crossing(prev, u, (sg[0], sg[1]), (sg[2], sg[3]))
@@ -2157,7 +2329,7 @@ class VertexEditController(QObject):
                 where, snap = best[1], "line"
         if where is None and self.snap_points() and not (mods & Qt.AltModifier):
             best = None
-            for v in self._on_screen(self._snap_point_targets(items, ())):
+            for v in self._on_screen(self._snap_point_targets(items, set(moving))):
                 cands = []
                 if u[0] != 0.0:                 # the locked line at x = the vertex's
                     s_ = (v[0] - prev[0]) / u[0]
@@ -2227,9 +2399,10 @@ class VertexEditController(QObject):
         return ops
 
     # --- the coordinate box --------------------------------------------------
-    def _show(self, xy, step=None, exact=False, kind=None):
+    def _show(self, xy, step=None, exact=False, kind=None, extra=None):
         """The coordinate box: the point ``xy`` (exact, or rounded to ``step``) and
-        the marker of the snap ``kind`` that placed it; hidden for None. The box
+        the marker of the snap ``kind`` that placed it; hidden for None. ``extra``
+        is a second line under the numbers (a segment's length and angle). The box
         keeps clear of the pointer and of the point itself."""
         if xy is None:
             self.canvas.hide_coords()
@@ -2249,7 +2422,8 @@ class VertexEditController(QObject):
                 return f"{v:.{places}f}"
             fx, fy = fmt(xy[0]), fmt(xy[1])
         self.canvas.show_coords(fx, fy, kind,
-                                avoid=(self._last_vp, self.canvas.data_to_viewport(*xy)))
+                                avoid=(self._last_vp, self.canvas.data_to_viewport(*xy)),
+                                extra=extra)
 
     # --- hover ---------------------------------------------------------------
     def _kept(self):
@@ -2299,6 +2473,7 @@ class VertexEditController(QObject):
         else:
             row = self._own_vertex(vp)
             edge = self._edge_plan(vp, mods) if row is None else None
+            body = self._body_hit(vp) if row is None else None
             if row is not None:
                 items, cur = self._items()
                 xy = items[cur][row]
@@ -2313,7 +2488,15 @@ class VertexEditController(QObject):
                 self._show(edge["where"], round_step(px), exact=True,
                            kind=edge["snap"] or "free")
                 self._hover_cursor = Qt.CrossCursor
-            elif mods & Qt.ControlModifier:
+            elif body is not None:
+                # A segment's middle: it lights, and a drag moves it whole.
+                self.overlay.set_marks(edge=body["origin"], **keep)
+                raw = self._data(vp)
+                step = round_step(px)
+                self._show(None if raw is None else
+                           (round_to(raw[0], step), round_to(raw[1], step)), step)
+                self._hover_cursor = Qt.SizeAllCursor
+            elif mods & Qt.ControlModifier and self.max_points is None:
                 plan = self._end_plan(vp, mods)
                 self._show_end_plan(plan, px, keep, tracing=False)
                 if plan is not None:
@@ -2344,11 +2527,14 @@ class VertexEditController(QObject):
             rubber.append(([where, plan["next"]], True))
         self.overlay.set_marks(snap=(plan["snap"] or "free", where), rubber=rubber,
                                guides=plan["guides"], **keep)
+        extra = None
+        if self.kind == "segment" and plan["prev"] is not None:
+            extra = segment_readout(plan["prev"], where, round_step(px))
         # A locked step's point is shown as placed (its off-axis leg follows the
         # exact angle, so it need not be a round number).
         self._show(where, round_step(px),
                    exact=plan["snap"] is not None or plan.get("locked", False),
-                   kind=plan["snap"])
+                   kind=plan["snap"], extra=extra)
 
     def _leave(self):
         self._hover_vp = None
@@ -2378,10 +2564,71 @@ class VertexEditController(QObject):
         if raw is None or px is None:
             return None, None, [], items, []
         members = self._members(items, cur, row, shared=not (mods & Qt.ShiftModifier))
-        where, snap, guides = self._place(raw, mods, px, items, moving=members,
-                                          bounds=self._group_bounds(items, members))
+        other = self._other_end(items[cur], row)
+        if mods & Qt.ShiftModifier and other is not None:
+            where, snap, guides = self._place_locked(raw, other, mods, px, items,
+                                                     (None, None), moving=members)
+        else:
+            where, snap, guides = self._place(raw, mods, px, items, moving=members,
+                                              bounds=self._group_bounds(items, members))
         self._grab["step"] = round_step(px)
         return where, snap, members, items, guides
+
+    def _other_end(self, coords, row):
+        """A segment's other end from row ``row``, or None (not a segment, or the
+        other end not placed)."""
+        if self.kind != "segment" or len(coords) != 2 or row not in (0, 1):
+            return None
+        p = coords[1 - row]
+        return p if math.isfinite(p[0]) and math.isfinite(p[1]) else None
+
+    def _body_hit(self, vp):
+        """A press or hover on the selected segment's middle (within the pick radius
+        of it, not on an end): {"origin": (end 0, end 1), "anchor": the end nearer
+        the pointer, "start": the pointer}, or None."""
+        if self.kind != "segment":
+            return None
+        items, cur = self._items()
+        if not (0 <= cur < len(items)) or len(items[cur]) != 2:
+            return None
+        a, b = items[cur]
+        if not all(math.isfinite(v) for v in (*a, *b)):
+            return None
+        raw, px = self._data(vp), self._pixel(vp)
+        if raw is None or px is None:
+            return None
+        _foot, d = _project(raw[0], raw[1], a, b)
+        if d > TOL_PX * px:
+            return None
+        da = math.hypot(raw[0] - a[0], raw[1] - a[1])
+        db = math.hypot(raw[0] - b[0], raw[1] - b[1])
+        return {"origin": (a, b), "anchor": 0 if da <= db else 1,
+                "start": (raw[0], raw[1])}
+
+    def _update_body_drag(self, vp, mods):
+        """The selected segment moved whole: the end nearer the press goes where
+        the pointer has taken it, snapped as a dragged point is, and the other end
+        keeps its offset, so the length and angle stay."""
+        body = self._grab["body"]
+        items, cur = self._items()
+        raw, px = self._data(vp), self._pixel(vp)
+        if raw is None or px is None or not (0 <= cur < len(items)):
+            return
+        k = body["anchor"]
+        ends = body["origin"]
+        o = ends[k]
+        cand = (o[0] + raw[0] - body["start"][0], o[1] + raw[1] - body["start"][1])
+        where, snap, guides = self._place(cand, mods, px, items,
+                                          moving=[(cur, 0), (cur, 1)])
+        dx, dy = where[0] - o[0], where[1] - o[1]
+        moved = [(float(_clean(p[0] + dx)), float(_clean(p[1] + dy))) for p in ends]
+        moved[k] = where
+        self._grab["place"] = where
+        self._grab["ends"] = moved
+        self.overlay.set_marks(snap=(snap, where) if snap else None, dot=where,
+                               lines=[[moved[0], moved[1]]], guides=guides)
+        self.refresh_selection()
+        self._show(where, round_step(px), exact=snap is not None, kind=snap)
 
     def _drag_lines(self, items, members, where):
         """The segments meeting at the moving vertices, with them at ``where``."""
@@ -2421,6 +2668,8 @@ class VertexEditController(QObject):
     def _update_drag(self, vp, mods):
         if self._grab.get("insert") is not None:
             return self._update_insert_drag(vp, mods)
+        if self._grab.get("body") is not None:
+            return self._update_body_drag(vp, mods)
         where, snap, members, items, guides = self._drag_place(vp, mods)
         if where is None:
             return
@@ -2431,7 +2680,13 @@ class VertexEditController(QObject):
                                bad=self._would_cross(items, members, where),
                                guides=guides)
         self.refresh_selection()
-        self._show(where, self._grab.get("step"), exact=snap is not None, kind=snap)
+        _items, cur = self._items()
+        other = (self._other_end(items[cur], self._grab["row"])
+                 if 0 <= cur < len(items) else None)
+        extra = (segment_readout(other, where, self._grab.get("step"))
+                 if other is not None else None)
+        self._show(where, self._grab.get("step"), exact=snap is not None, kind=snap,
+                   extra=extra)
 
     def _update_insert_drag(self, vp, mods):
         """A point pulled off an edge with the press that inserted it: it follows
@@ -2458,6 +2713,21 @@ class VertexEditController(QObject):
     def _commit_drag(self):
         grab, self._grab = self._grab, None
         where = grab.get("place")
+        if grab.get("body") is not None:
+            ends = grab.get("ends")
+            items, cur = self._items()
+            if not ends or not (0 <= cur < len(items)) or \
+                    [tuple(p) for p in ends] == [tuple(p) for p in grab["body"]["origin"]]:
+                self.overlay.set_marks()
+                self.refresh_selection()
+                return
+            self._pending_fn = self.canvas._draw_fn
+            self.host.vertex_edit_apply(
+                [("move", cur, r, float(ends[r][0]), float(ends[r][1])) for r in (0, 1)],
+                select=grab["body"]["anchor"])
+            self.overlay.set_marks(**self.overlay.drag_marks())
+            self.refresh_selection()
+            return
         if grab.get("insert") is not None:
             # One change: the point inserted at the press and moved to the drop.
             plan = grab["insert"]
@@ -2500,6 +2770,11 @@ class VertexEditController(QObject):
         if self._own_vertex(vp) is not None:
             return                       # never the same point twice in a row
         self._apply_plan(self._end_plan(vp, mods, append=True))
+        if self.max_points is not None:
+            items, cur = self._items()
+            if 0 <= cur < len(items) and len(items[cur]) >= self.max_points:
+                self.finish_drawing()    # its last point: the item is drawn
+                return
         self._hover(vp, mods)
 
     # --- grid ----------------------------------------------------------------
@@ -2554,8 +2829,11 @@ class VertexEditController(QObject):
                 if (self._drawing is not None and not self.canvas.zoom_box_active()
                         and not self.canvas.pan_mode()):
                     # Its first click has placed the last point; the second ends.
+                    # A segment ends with its second end and no sooner: a
+                    # double-click is taken as its one click.
                     self._click_used = True
-                    self.finish_drawing()
+                    if self.max_points is None:
+                        self.finish_drawing()
                     return True
                 return False
             if t == QEvent.Leave:
@@ -2598,7 +2876,11 @@ class VertexEditController(QObject):
             self._grab = {"insert": edge, "press": vp, "dragging": False,
                           "place": edge["where"]}
             return True
-        if (mods & Qt.ControlModifier and self._on_axes(vp)
+        body = self._body_hit(vp)
+        if body is not None:
+            self._grab = {"body": body, "press": vp, "dragging": False, "place": None}
+            return True                  # kept from the view: it would start a pan
+        if (mods & Qt.ControlModifier and self.max_points is None and self._on_axes(vp)
                 and self._end_plan(vp, mods) is not None):
             self._grab = {"extend": True, "press": vp, "dragging": False}
             return True
@@ -2678,8 +2960,10 @@ class VertexEditController(QObject):
             self.cancel_drawing()
             return True
         if self._drawing is not None and key in (Qt.Key_Return, Qt.Key_Enter):
-            # Kept from the dialog, which would take Enter as OK.
-            self.finish_drawing()
+            # Kept from the dialog, which would take Enter as OK. A segment ends
+            # with its second end, not before.
+            if self.max_points is None:
+                self.finish_drawing()
             return True
         if (key in (Qt.Key_Delete, Qt.Key_Backspace)
                 and mods in (Qt.NoModifier, Qt.KeypadModifier)):
@@ -2697,9 +2981,25 @@ class VertexEditController(QObject):
         return False
 
 
-def gesture_help(item_label, closed):
-    """How the one tool is used, in a sentence per gesture: the preview's tooltip."""
+def gesture_help(item_label, closed, kind="line", along=None):
+    """How the one tool is used, in a sentence per gesture: the preview's tooltip.
+    ``along`` names the line a point is kept on (a line load's ground surface)."""
     noun = item_label.lower()
+    pan = (f"Drag with the middle button or with Space held to pan, or turn on "
+           f"the hand (Esc turns it off).")
+    if kind == "segment":
+        return (f"Click a {noun} to select it.\n"
+                f"Drag an end of the selected {noun} to move it (Shift: keep its "
+                f"direction from the other end at 15° steps).\n"
+                f"Drag the middle of the selected {noun} to move it whole.\n"
+                f"To add a {noun}, click Add, then click one end and then the "
+                f"other (Shift locks the direction to 15° steps).\n" + pan)
+    if kind == "point":
+        on = f" along the {along}" if along else ""
+        put = f" on the {along}" if along else ""
+        return (f"Click a {noun} to select it.\n"
+                f"Drag the selected {noun}'s point to move it{on}.\n"
+                f"To add a {noun}, click Add, then click{put} where it goes.\n" + pan)
     ext = "Cmd-click" if sys.platform == "darwin" else "Ctrl-click"
     shape = "outline" if closed else noun
     return (f"Click a {noun} to select it.\n"

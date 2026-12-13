@@ -211,17 +211,24 @@ class _CoordBox(QWidget):
         self.setFont(f)
         fm = QFontMetrics(f)
         self._text = ""
+        self._extra = ""
         self.plain = ""
         self._kind = None
         self._glyph = fm.height() - 4
+        self._line_h = fm.height()
         widest = "x " + "0" * _COORD_CHARS + "   y " + "0" * _COORD_CHARS
         self.setFixedSize(fm.horizontalAdvance(widest) + self._glyph + 22,
                           fm.height() + 8)
         self.hide()
 
-    def set_values(self, x, y, kind=None):
-        self.plain = f"x {x}   y {y}"
+    def set_values(self, x, y, kind=None, extra=None):
+        """The numbers, the snap's marker, and ``extra``: a second line under them
+        (a segment's length and angle), for which the box grows a line taller."""
+        self.plain = f"x {x}   y {y}" + (f"   {extra}" if extra else "")
         self._kind = kind
+        self._extra = extra or ""
+        lines = 2 if self._extra else 1
+        self.setFixedHeight(lines * self._line_h + 8)
 
         def field(letter, v):
             # Padded in front of the letter, so each number keeps its letter
@@ -237,13 +244,18 @@ class _CoordBox(QWidget):
         p.setPen(QPen(QColor(0, 0, 0, 60), 1))
         p.setBrush(QColor(255, 255, 255, 225))
         p.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 4, 4)
+        top = self.rect().adjusted(0, 0, -8, 0)
+        if self._extra:
+            top.setHeight(self._line_h + 8)
         if self._kind:
             from .vertex_edit import draw_snap_glyph
-            c = QPointF(8 + self._glyph / 2, self.height() / 2)
+            c = QPointF(8 + self._glyph / 2, top.center().y())
             draw_snap_glyph(p, self._kind, c, self._glyph / 2 - 1)
         p.setPen(QColor("#202020"))
-        p.drawText(self.rect().adjusted(0, 0, -8, 0), Qt.AlignRight | Qt.AlignVCenter,
-                   self._text)
+        p.drawText(top, Qt.AlignRight | Qt.AlignVCenter, self._text)
+        if self._extra:
+            low = self.rect().adjusted(0, self._line_h + 2, -8, -4)
+            p.drawText(low, Qt.AlignRight | Qt.AlignVCenter, self._extra)
 
 
 class MplCanvas(QWidget):
@@ -1459,12 +1471,13 @@ class MplCanvas(QWidget):
         snapped point rather than the pointer — through :meth:`show_coords`."""
         self._coord_owner = bool(owner)
 
-    def show_coords(self, x, y, kind=None, avoid=()):
+    def show_coords(self, x, y, kind=None, avoid=(), extra=None):
         """Show coordinates ``x`` and ``y`` (already formatted) in the box, with the
         marker of the snap ``kind`` that placed them; ``avoid``: viewport points
-        the box must not cover (the pointer, the point being placed)."""
+        the box must not cover (the pointer, the point being placed). ``extra`` is
+        a second line under them (a segment's length and angle)."""
         box = self.enable_coords()
-        box.set_values(x, y, kind)
+        box.set_values(x, y, kind, extra)
         self._coord_avoid = tuple(p for p in avoid if p is not None)
         self._place_coord_box()
         box.show()

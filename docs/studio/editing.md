@@ -266,7 +266,8 @@ is the second rapid-drawdown stage and works the same way.
 **Line loads** are concentrated forces per unit width acting at a point on the
 ground surface (a facing plate, a crane pad). Each row is a point, a magnitude
 **P**, and an **Angle** (−90° = straight down); loads are snapped onto the ground
-surface on save:
+surface on save. A load can also be placed and moved on the preview (see
+[Lines and line loads](#lines-and-loads)):
 
 ![Line loads editor](images/editing_line_loads_editor.png)
 
@@ -274,8 +275,9 @@ Like the materials editor, the **reinforcement** and **pile** editors each offer
 two interchangeable views. The default **List view** edits one line at a time as a
 grouped form beside the live section preview; **Table view** is available for bulk
 entry of many lines. Both views edit the same rows, so switching is lossless, and
-the **Show columns for** (LEM / FEM) toggles hide the columns an analysis doesn't
-use in the table.
+the **Show parameters for** (LEM / FEM) toggles hide the columns an analysis doesn't
+use in the table. In either view, a line can be drawn and moved on the preview (see
+[Lines and line loads](#lines-and-loads)).
 
 **Reinforcement** lines are grouped as **Identity** (the line's label),
 **Geometry** (endpoints), **Capacity** (Tmax, Tres, E, Area), **Anchorage**
@@ -471,8 +473,11 @@ are in.
 
 In the **Polygons**, **Profile lines**, **Piezometric lines**, and **Non-circular
 surface** editors, the points of a polygon or line can be edited with the mouse on
-the preview as well as typed into the table. A point placed on the preview goes into
-the table just as a typed one does, and nothing reaches the model until **OK**.
+the preview as well as typed into the table. So can the lines of the
+**Reinforcement**, **Piles**, and **Joints** editors and the points of the **Line
+loads** editor (see [Lines and line loads](#lines-and-loads)). A point placed on the
+preview goes into the table just as a typed one does, and nothing reaches the model
+until **OK**.
 
 ### Selecting, moving, and adding points
 
@@ -530,6 +535,35 @@ points now come from the table. A later click on the preview adds no point, and
 `Esc` removes nothing. To go on adding points by clicking, select the last point and
 `Ctrl`-click (`Cmd`-click on macOS) away from the item, as for any existing item.
 
+### Lines and line loads {#lines-and-loads}
+
+The **Reinforcement**, **Piles**, and **Joints** editors draw and edit their lines on
+the preview, in the list view and the table view alike. Each line is one row with two
+ends:
+
+| Action | Mouse and keys |
+| --- | --- |
+| Draw a new line | Click **Add** (**Add row** in the table view), then click one end and then the other. Drawing ends with the second click. Hold `Shift` to lock the direction to a multiple of 15°. Press `Esc` before the second click to remove the new line. |
+| Select a line | Click it. |
+| Select an end | Click it. Its x and y are highlighted in the table, or in the form in the list view. |
+| Move an end | Drag it. Hold `Shift` to keep its direction from the other end at a multiple of 15°. |
+| Move a whole line | Drag its middle. The line keeps its length and angle, and the end nearer the pointer snaps. |
+
+While the second end is placed or an end is dragged, the coordinate box also shows
+the line's length and its angle from horizontal, negative below it: a nail 6 long
+sloping down at 15° reads L 6.00 ∠ −15.0°. Here a new geogrid layer is drawn from the
+face, with `Shift` held to keep it level:
+
+![A new reinforcement layer being drawn](images/editing_preview_segment.png){width="549"}
+
+A line cannot lose one end, so these editors have no **Delete** button. **Remove**
+(**Remove selected** in the table view) takes the whole line away.
+
+In the **Line loads** editor, a load sits on the ground surface. Click **Add row**,
+then click where the load goes: it lands on the nearest point of the ground surface.
+A dragged load slides along the ground, and the left and right arrow keys move it one
+grid step along it.
+
 ### Snapping
 
 A point being placed or moved snaps to the geometry near the pointer, by the snaps
@@ -561,17 +595,18 @@ zoom, so zoom in to place a point more precisely.
 An editor snaps only to what its preview draws. The Profile lines editor snaps to the
 profile lines and the max-depth line. The Polygons editor snaps to the polygons, and
 in a model built from profile lines, to the profile lines and max-depth line drawn
-under them. The Piezometric lines and Non-circular surface editors snap to their own
-lines and to the section drawn under them. A vertex scrolled out of view is not lined
-up with.
+under them. The Piezometric lines, Non-circular surface, Reinforcement, Piles, and
+Joints editors snap to their own lines and to the section drawn under them. In the
+Line loads editor, **Points** snaps a load to a corner of the ground surface. A vertex
+scrolled out of view is not lined up with.
 
 ### The preview toolbar
 
 ![The toolbar over an editor's preview](images/editing_preview_toolbar.png){width="567"}
 
-The toolbar over the preview is one row: **Delete**, **Undo**, and **Redo**; the snap
-settings; and the view tools, which are **Fit**, zoom in, zoom out, zoom to box, and
-the hand. When the window is too narrow for the whole row, the snap settings fold
+The toolbar over the preview is one row: **Delete** (in the editors whose items have
+any number of points), **Undo**, and **Redo**; the snap settings; and the view tools,
+which are **Fit**, zoom in, zoom out, zoom to box, and the hand. When the window is too narrow for the whole row, the snap settings fold
 into a **Snap ▾** menu.
 
 Every input editor's preview of the section has these view tools, and a box in its
@@ -587,7 +622,7 @@ plots (see [The canvas](interface.md#the-canvas)).
 
 ### Undo, redo, and Cancel
 
-These four editors each keep their own undo history while they are open. Every change
+These editors each keep their own undo history while they are open. Every change
 made in the dialog is one step: a point moved, added, or deleted, an item drawn,
 added, or removed, a typed cell, or a change of Type, material, or Size. Use the
 **Undo** and **Redo** buttons, or `Ctrl+Z` and `Shift+Ctrl+Z` (`⌘Z` and `⇧⌘Z` on

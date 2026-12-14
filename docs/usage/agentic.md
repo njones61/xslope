@@ -34,26 +34,32 @@ and a model built in Studio can go to an agent for a study.
 
 ## Setting up
 
-1. Install the Python package: `pip install "xslope[fem]"` includes seepage and
-   finite element analysis (see [Python package](../getting_started/install.md#python-package)).
-2. Install an agent: [Claude Code](https://claude.com/claude-code) or
+Setting up a coding agent to work with XSLOPE takes four steps.
+
+1. **Install XSLOPE.** The agent's scripts call the XSLOPE Python package, so
+   install it first: `pip install "xslope[fem]"`. The `fem` extra adds seepage
+   and finite element analysis; see [Python package](../getting_started/install.md#python-package).
+2. **Install an agent.** Install [Claude Code](https://claude.com/claude-code) or
    [OpenAI Codex](https://developers.openai.com/codex), and sign in with your Claude
    or ChatGPT account.
-3. Make a project folder for the work and open the agent in it. Keep the input
-   workbooks, scripts, and results for one job together, so the agent can find them
-   and you can see what it made.
-4. Give the agent the XSLOPE skill, below.
+3. **Make a project folder.** An agent works in the folder you open it in. Make
+   one for the job and keep its input workbooks, scripts, and results there, so the
+   agent can find them and you can see what it made.
+4. **Give the agent the XSLOPE skill.** The skill teaches the agent how XSLOPE
+   works. The next section shows how to add it.
 
 ## The XSLOPE skill {#claude-code-skill}
 
-The skill is a reference file, [xslope.md](claude/xslope.md), that describes the
-input template, the analysis functions, and the modeling rules the engine expects.
-With it, the agent writes working code on the first try instead of guessing.
+An agent knows Python but not XSLOPE, and the XSLOPE skill fills that gap. It is a
+reference file, [xslope.md](claude/xslope.md), that describes the input template,
+the analysis functions, and the modeling rules the engine expects. With it, the
+agent writes working code on the first try instead of guessing. How you add it
+depends on the agent.
 
-**In Claude Code**, the skill becomes the `/xslope` command. If you cloned the
-XSLOPE repository, it is already there. Otherwise, save
-[xslope.md](claude/xslope.md) in your project folder as
-`.claude/skills/xslope/SKILL.md`, with these lines above its first heading:
+In Claude Code, the skill becomes the `/xslope` command. If you cloned the XSLOPE
+repository, it is already set up. Otherwise, save [xslope.md](claude/xslope.md) in
+your project folder as `.claude/skills/xslope/SKILL.md`, with these lines above its
+first heading:
 
 ```yaml
 ---
@@ -62,20 +68,21 @@ description: XSLOPE Analysis Skill
 ---
 ```
 
-Start a session with `/xslope` and your request:
+To use it, start a session with `/xslope` and your request:
 
 ```text
 /xslope Build an input workbook from this diagram. [paste or attach the image]
 ```
 
-After that, ask in plain language; the skill stays loaded for the rest of the
-conversation. Building from a diagram, the agent reads the geometry, materials,
-water, and loads from the image, asks for anything the drawing does not give, writes
+The skill then stays loaded for the rest of the conversation, so later requests can
+be in plain language. Given a diagram, the agent reads the geometry, materials,
+water, and loads from the image, asks for anything the drawing leaves out, writes
 the workbook, and plots the inputs for you to check.
 
-**In other agents**, save [xslope.md](claude/xslope.md) in the project folder and
-tell the agent to follow it, or name it in the folder's `AGENTS.md`, the file Codex
-reads at the start of every session.
+Other agents, such as Codex, read the same file. Save [xslope.md](claude/xslope.md)
+in the project folder and tell the agent to follow it. To have Codex read it every
+session, name it in the folder's `AGENTS.md`, the instructions file Codex reads when
+it starts.
 
 ## Good practice
 

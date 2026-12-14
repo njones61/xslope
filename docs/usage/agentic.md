@@ -1,6 +1,6 @@
 ---
 title: "Agentic Coding with XSLOPE"
-description: "Using an AI coding agent such as Claude Code or OpenAI Codex with the XSLOPE Python package to build models, run analyses, and automate studies outside Studio."
+description: "Using an AI coding agent such as Claude Code or OpenAI Codex with the XSLOPE Python package and the /xslope skill to build models, run analyses, and automate studies outside Studio."
 ---
 
 # Agentic Coding with XSLOPE
@@ -38,26 +38,52 @@ a study.
 2. Install an agent: [Claude Code](https://claude.com/claude-code) or
    [OpenAI Codex](https://developers.openai.com/codex), and sign in with your Claude
    or ChatGPT account.
-
 3. Make a project folder for the work and open the agent in it. Keep the input
    workbooks, scripts, and results for one job together, so the agent can find them
    and you can see what it made.
+4. Give the agent the XSLOPE skill, below.
 
-4. Give the agent the XSLOPE skill as its reference. The skill describes the input
-   template, the analysis functions, and the modeling rules the engine expects, so
-   the agent writes working code on the first try instead of guessing. In Claude
-   Code, the [Claude Code Skill](claude/index.md) page shows how to add it as
-   the `/xslope` command. Other agents can read the same file,
-   [xslope.md](claude/xslope.md): save it in the project folder and tell
-   the agent to follow it, or name it in the folder's `AGENTS.md`, the file Codex
-   reads at the start of every session.
+## The XSLOPE skill {#claude-code-skill}
+
+The skill is a reference file, [xslope.md](claude/xslope.md), that describes the
+input template, the analysis functions, and the modeling rules the engine expects.
+With it, the agent writes working code on the first try instead of guessing.
+
+**In Claude Code**, the skill becomes the `/xslope` command. If you cloned the
+XSLOPE repository, it is already there. Otherwise, save
+[xslope.md](claude/xslope.md) in your project folder as
+`.claude/skills/xslope/SKILL.md`, with these lines above its first heading:
+
+```yaml
+---
+name: xslope
+description: XSLOPE Analysis Skill
+---
+```
+
+Start a session with `/xslope` and your request:
+
+```text
+/xslope Build an input workbook from this diagram. [paste or attach the image]
+```
+
+After that, ask in plain language; the skill stays loaded for the rest of the
+conversation. Building from a diagram, the agent reads the geometry, materials,
+water, and loads from the image, asks for anything the drawing does not give, writes
+the workbook, and plots the inputs for you to check.
+
+**In other agents**, save [xslope.md](claude/xslope.md) in the project folder and
+tell the agent to follow it, or name it in the folder's `AGENTS.md`, the file Codex
+reads at the start of every session.
 
 ## Good practice
 
 - **Describe the problem as an engineer would.** Give the geometry, the materials
-  and their strengths, the water conditions, the loads, and the units. Say which
-  analysis you want and why. A sketch or a photo of a cross section is a good start;
-  a table of properties beside it is better.
+  and their strengths, the water conditions, the loads, and the units (metric:
+  m, kN/m³, kPa; or English: ft, pcf, psf). Say which analysis you want and why.
+- **Draw clearly.** Label coordinates, dimensions, and material properties. Mark a
+  water table with the standard inverted triangle (▽) and label it; a dashed line
+  alone can be read as a material boundary.
 - **Check the section before any analysis.** Ask the agent to plot the inputs and
   show you the plot. A wrong layer or a misplaced water table is easy to see in the
   picture and hard to find in a factor of safety.
@@ -84,6 +110,13 @@ the files it names.
 Here is a photo of the cross section from the site report. Build an XSLOPE input
 workbook for it in metric units and plot the inputs so I can check the geometry.
 Ask me for any property the sketch doesn't give.
+```
+
+**Change the model and re-run.**
+
+```text
+The factor of safety is too low. Add a 3 m high berm at the toe, 6 m wide, of the
+embankment fill, and re-run the Spencer search.
 ```
 
 **Compare the limit equilibrium methods.**
@@ -130,7 +163,5 @@ run it.
 
 ## See also
 
-- [Claude Code Skill](claude/index.md): adding the XSLOPE skill to Claude
-  Code, and the skill's own examples.
 - [AI Assistant](../studio/assistant.md): the assistant inside Studio.
 - [API reference](../api/fileio.md): the modules an agent's scripts call.

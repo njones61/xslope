@@ -5,12 +5,15 @@ description: "Using an AI coding agent such as Claude Code or OpenAI Codex with 
 
 # Agentic Coding with XSLOPE
 
-An AI coding agent is a program that works in a folder on your computer on your
-behalf. You describe what you want in plain language, and the agent writes Python,
-runs it, reads the output and the plots, and fixes what went wrong, asking you when
-it needs a decision. With the XSLOPE Python package installed, the agent can build
-input workbooks, run limit equilibrium, seepage, and finite element analyses, and
-turn the results into tables, plots, and reports.
+XSLOPE is a Python package, which makes it a natural tool for AI coding agents.
+Every part of it can be called from a script: the input workbook, the limit
+equilibrium, seepage, and finite element engines, the searches, the plots, and the
+analysis report. An agent works in a folder on your computer. You describe the job
+in plain language, and it writes the Python, runs it, checks the results, and fixes
+its own mistakes. That goes well beyond building one model. An agent can run a
+parameter study, analyze a folder of cross sections, compare every method on a
+design, reproduce a published example, or turn a one-time analysis into a script
+you can run again. Work that once took days of scripting takes a few sentences.
 
 [Claude Code](https://claude.com/claude-code) and
 [OpenAI Codex](https://developers.openai.com/codex) are two such agents. Both run in

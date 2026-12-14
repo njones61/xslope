@@ -3942,9 +3942,39 @@ def check_drawing_tips(tmp):
         check("AU: Circles: no tip until Add circle; then the center, or type it in "
               "the table (Norm 1049a), then the size; gone once the circle is drawn",
               before is None
-              and t1 == "Click the circle's center, or type it in the table."
+              and t1 == "Click the circle's center, or type it in the table. Esc to "
+                        "cancel."
               and t2 is not None and t2.startswith("Click to set its size")
               and tip(ve) is None and not ve.drawing, f"{before!r} {t1!r} {t2!r} {tip(ve)!r}")
+        # A typed circle with no slip surface: the tag says why (Norm 1051a).
+        i = len(dlg._editable.result_rows()) - 1
+        dlg._editable.set_row_values(i, {"Xo": 90.0, "Yo": 40.0, "Option": "Depth",
+                                         "Depth": 0.0})
+        _settle()
+        ve.refresh_selection()
+        note = tip(ve)
+        check("AU: a circle with no slip surface, selected, gets a note saying why",
+              note == f"Circle {i + 1} has no slip surface: it doesn't cross the "
+                      f"ground surface twice.", repr(note))
+        # No selection mark on a circle, whatever cell is current — the + on the
+        # selected circle marks its center (Norm 1055a) — and the arrow keys move
+        # the center.
+        rows = dlg._editable.result_rows()
+        j = 0
+        c = (rows[j]["Xo"], rows[j]["Yo"])
+        marks = []
+        for col in range(dlg._editable.table.columnCount()):
+            dlg._editable.table.setCurrentCell(j, col)
+            _settle()
+            marks.append(ve.selection.point)
+        _key(dlg, Qt.Key_Right)
+        _settle()
+        moved = dlg._editable.result_rows()[j]
+        check("AU: a selected circle shows no selection mark whichever cell is "
+              "current, and the arrow keys move its center",
+              all(m is None for m in marks)
+              and moved["Xo"] > c[0] and moved["Yo"] == c[1],
+              f"marks {marks}, center {c} -> ({moved['Xo']}, {moved['Yo']})")
     finally:
         dlg.reject()
         dlg.deleteLater()
@@ -3966,8 +3996,8 @@ def check_drawing_tips(tmp):
         _settle()
         t2 = tip(ve)
         check("AU: Reinforcement: one end (or type the ends), then the other end",
-              t1 == "Click one end, or type the ends in the table." and t2 is not None
-              and t2.startswith("Click the other end."), f"{t1!r} {t2!r}")
+              t1 == "Click one end, or type the ends in the table. Esc to cancel."
+              and t2 == "Click the other end. Esc to cancel.", f"{t1!r} {t2!r}")
         _key(v, Qt.Key_Escape)
     finally:
         dlg.reject()
@@ -3981,7 +4011,7 @@ def check_drawing_tips(tmp):
         _settle()
         check("AU: Line loads: where the load acts on the ground, or type it",
               tip(ve) == "Click the ground surface where the load acts, or type it in "
-                         "the table.", repr(tip(ve)))
+                         "the table. Esc to cancel.", repr(tip(ve)))
         _key(dlg, Qt.Key_Escape)
     finally:
         dlg.reject()
@@ -4020,9 +4050,10 @@ def check_drawing_tips(tmp):
         _settle()
         t2 = tip(ve)
         check("AU: Polygons: the first point (or type the points), then the next",
-              t1 == "Click the first point, or type the points in the table."
-              and t2 is not None
-              and t2.startswith("Click the next point"), f"{t1!r} {t2!r}")
+              t1 == "Click the first point, or type the points in the table. Esc to "
+                    "cancel."
+              and t2 == "Click the next point. Double-click or press Enter to finish. "
+                        "Esc to cancel.", f"{t1!r} {t2!r}")
         _key(dlg, Qt.Key_Escape)
     finally:
         dlg.reject()

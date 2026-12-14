@@ -3314,6 +3314,17 @@ class _CircleVertexHost(_RowsVertexHost):
             out.append(1)
         return out
 
+    def vertex_edit_selected_row(self):
+        """The center, whenever a circle is selected, whatever table cell is
+        current (Norm 1054a): one mark, always in the same place, and the arrow
+        keys move the center."""
+        cur = self.vertex_edit_current()
+        rows = self._rows()
+        if not (0 <= cur < len(rows)):
+            return None
+        filled = self._filled(rows[cur])
+        return filled.index(1) if 1 in filled else None
+
     def vertex_edit_circle(self, i):
         """Circle ``i`` as the vertex editor draws it: its Option (lower case), its
         center and the point it passes through ((x, y) or None), and its Depth and

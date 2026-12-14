@@ -1985,39 +1985,61 @@ class VertexEditController(QObject):
 
     # --- the step tip (Norm 1047a) -----------------------------------------------
     def step_tip(self):
-        """What to click next while drawing, or None when not drawing."""
+        """What to click next while drawing; or, not drawing, why the selected
+        circle is drawn gray (Norm 1051a); else None."""
         d = self._drawing
         if d is None:
-            return None
+            return self._circle_note()
         items, cur = self._items()
         pts = [q for q in (items[cur] if 0 <= cur < len(items) else [])
                if math.isfinite(q[0])]
         n = len(pts)
         noun = self.item_label.lower()
         # Each first step says the table is the other way in (Norm 1049a): typing
-        # or pasting there ends the drawing, and the tip with it.
+        # or pasting there ends the drawing, and the tip with it. Every tip ends
+        # with how to cancel (Norm 1056a).
+        esc = " Esc to cancel."
         if self.kind == "circle":
             if self._circle_info(cur).get("center") is None:
-                return "Click the circle's center, or type it in the table."
+                return "Click the circle's center, or type it in the table." + esc
             return ("Click to set its size: a point it passes through, a horizontal "
-                    "line it touches, or anywhere for a radius. Esc cancels.")
+                    "line it touches, or anywhere for a radius." + esc)
         if self.kind == "segment":
             return ("Click one end, or type the ends in the table." if n == 0
-                    else "Click the other end. Esc cancels.")
+                    else "Click the other end.") + esc
         if self.kind == "point":
             return (f"Click the {self.along_label} where the {noun} acts, or type it "
-                    f"in the table.")
+                    f"in the table." + esc)
         if self.path:
             if n == 0:
                 return (f"Click where the {noun} starts on the {self.along_label}, or "
-                        f"type the points in the table.")
-            return (f"Click along the {self.along_label}; Enter or a double-click "
-                    f"finishes. Esc cancels.")
+                        f"type the points in the table." + esc)
+            return (f"Click along the {self.along_label}. Double-click or press Enter "
+                    f"to finish." + esc)
         if n == 0:
-            return "Click the first point, or type the points in the table."
-        end = ("Enter, a double-click, or a click on the first point finishes"
-               if self.closed and n >= 3 else "Enter or a double-click finishes")
-        return f"Click the next point; {end}. Esc cancels."
+            return "Click the first point, or type the points in the table." + esc
+        if self.closed and n >= 3:
+            return ("Click the next point. Double-click, press Enter, or click the "
+                    "first point to finish." + esc)
+        return "Click the next point. Double-click or press Enter to finish." + esc
+
+    def _circle_note(self):
+        """The selected circle's reason for having no slip surface, or None: a
+        circle with its size set that the section cannot make a slip surface
+        from."""
+        if self.kind != "circle" or self._circle_arc is None:
+            return None
+        _items, cur = self._items()
+        if cur < 0:
+            return None
+        info = self._circle_info(cur)
+        if not self._circle_sized(info):
+            return None
+        arc, _radius, r = self._circle_shape(info["center"], info)
+        if r is None or arc is not None:
+            return None
+        return (f"Circle {cur + 1} has no slip surface: it doesn't cross the ground "
+                f"surface twice.")
 
     def _update_tip(self):
         try:
@@ -2072,6 +2094,10 @@ class VertexEditController(QObject):
             p = items[cur][row]
             if math.isfinite(p[0]) and math.isfinite(p[1]):
                 xy = p
+        if self.kind == "circle":
+            # The + is drawn on the selected circle alone, so it already marks the
+            # center (Norm 1055a); the arrow keys still move it.
+            xy = None
         self.selection.set_point(xy)
         self._update_tip()
 

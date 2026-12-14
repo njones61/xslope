@@ -1407,6 +1407,7 @@ class _EditableTable(QWidget):
         self._pad_bases()
         prev = self._suppress_notify
         self._suppress_notify = True
+        chose = False
         try:
             for key, val in values.items():
                 j = self._key_column(key)
@@ -1414,6 +1415,23 @@ class _EditableTable(QWidget):
                     continue
                 f = self._fields[j]
                 self._bases[i][key] = val
+                combo = self.table.cellWidget(i, j)
+                if isinstance(combo, QComboBox):
+                    # A choice cell (a circle's Option, set by where a drawn
+                    # circle's first click landed): shown as the sheet would.
+                    combo.blockSignals(True)
+                    try:
+                        if f.as_typed:
+                            _seat_as_typed(combo, f, val)
+                        else:
+                            hit = next((c for c in f.choices
+                                        if c.lower() == str(f.to_text(val)).lower()), None)
+                            if hit is not None:
+                                combo.setCurrentText(hit)
+                    finally:
+                        combo.blockSignals(False)
+                    chose = True
+                    continue
                 it = self.table.item(i, j)
                 if it is None:
                     it = QTableWidgetItem("")
@@ -1421,6 +1439,8 @@ class _EditableTable(QWidget):
                         it.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
                     self.table.setItem(i, j, it)
                 it.setText(f.to_text(val))
+            if chose and self._dim_rule is not None:
+                self._apply_dim_row(i)       # the cells the new choice leaves unread
         finally:
             self._suppress_notify = prev
         self._emit_change()
@@ -3189,6 +3209,92 @@ class _RowsVertexHost:
             self._schedule()
 
 
+class _CircleVertexHost(_RowsVertexHost):
+    """The vertex editor's view of the starting circles (studio/vertex_edit.py, kind
+    "circle"): row ``i`` is a circle whose points are the point it passes through
+    — for an Intercept circle, and for one being drawn until its center is placed
+    — and then its center. Drawing writes the first click as the Option it calls
+    for (Norm 1025): on a horizontal line, Depth at the line's elevation; anywhere
+    else, Intercept through the click. A Depth circle's click is its line, not a
+    point of it, so it is cleared when the center is placed."""
+
+    def __init__(self, view, history, schedule):
+        super().__init__(view, [("Xi", "Yi"), ("Xo", "Yo")], history, schedule)
+
+    @staticmethod
+    def _option(row):
+        return str(row.get("Option") or "").strip().lower()
+
+    def _filled(self, row):
+        center = _xy(row, "Xo", "Yo") is not None
+        out = []
+        if _xy(row, "Xi", "Yi") is not None and (self._option(row) == "intercept"
+                                                 or not center):
+            out.append(0)
+        if center:
+            out.append(1)
+        return out
+
+    def vertex_edit_circle(self, i):
+        """Circle ``i`` as the vertex editor draws it: its Option (lower case), its
+        center and the point it passes through ((x, y) or None), and its Depth and
+        R (None when blank)."""
+        rows = self._rows()
+        if not (0 <= i < len(rows)):
+            return {}
+        row = rows[i]
+
+        def num(key):
+            v = _cell_number(row.get(key))
+            return v if math.isfinite(v) else None
+        return {"option": self._option(row), "center": _xy(row, "Xo", "Yo"),
+                "edge": _xy(row, "Xi", "Yi"), "depth": num("Depth"), "r": num("R")}
+
+    def vertex_edit_apply(self, ops, select=None, merge=None):
+        import contextlib
+        v = self._view()
+        if v is None:
+            return
+        history = self._history()
+        nan = float("nan")
+        with (history.batch(merge) if history is not None else contextlib.nullcontext()):
+            for op in ops:
+                i = op[1]
+                rows = self._rows()
+                if not (0 <= i < len(rows)):
+                    continue
+                row = rows[i]
+                if op[0] == "circle_edge":
+                    x, y, level = op[2], op[3], op[4]
+                    vals = {"Xi": x, "Yi": y}
+                    if level is None:
+                        vals["Option"] = "Intercept"
+                    else:
+                        vals.update(Option="Depth", Depth=level)
+                    v.set_row_values(i, vals)
+                elif op[0] == "insert":              # the center: the second click
+                    vals = {"Xo": op[3], "Yo": op[4]}
+                    if self._option(row) != "intercept":
+                        vals.update(Xi=nan, Yi=nan)
+                    v.set_row_values(i, vals)
+                elif op[0] in ("move", "delete"):
+                    filled = self._filled(row)
+                    if not (0 <= op[2] < len(filled)):
+                        continue
+                    end = filled[op[2]]
+                    kx, ky = self._ends[end]
+                    if op[0] == "move":
+                        v.set_row_values(i, {kx: op[3], ky: op[4]})
+                    else:
+                        vals = {kx: nan, ky: nan}
+                        if end == 0 and self._option(row) == "depth":
+                            vals["Depth"] = nan
+                        v.set_row_values(i, vals)
+        if select is not None:
+            self.vertex_edit_select_row(select)
+        self._schedule()
+
+
 class TableEditorDialog(QDialog):
     """Editable table over a list of dict records.
 
@@ -3236,7 +3342,9 @@ class TableEditorDialog(QDialog):
         #   With "kind": "point" (or "segment") each ROW is an item instead (a line
         #   load), with "ends": [(x key, y key), ...] its points and "along" (a
         #   callable giving a polyline) the line its points are kept on; Add row
-        #   then draws the new item.
+        #   then draws the new item. With "kind": "circle" (the starting
+        #   circles), "host" is the rows' host class (_CircleVertexHost) and
+        #   "circle_arc" (xo, yo, r) -> the failure arc the circle makes.
         super().__init__(parent)
         self.setWindowTitle(title)
         self._title = title
@@ -3292,7 +3400,12 @@ class TableEditorDialog(QDialog):
             if vertex_edit is not None:
                 from .vertex_edit import EditHistory, VertexEditController
                 self._history = EditHistory(self._capture, self._restore, self)
-                if rows_are_items:
+                if rows_are_items and vertex_edit.get("host") is not None:
+                    # A host of the editor's own (the circles').
+                    self._ve_host = vertex_edit["host"](
+                        lambda: self._editable, lambda: self._history,
+                        self._schedule_preview)
+                elif rows_are_items:
                     self._ve_host = _RowsVertexHost(
                         lambda: self._editable, vertex_edit["ends"],
                         lambda: self._history, self._schedule_preview)
@@ -3307,7 +3420,8 @@ class TableEditorDialog(QDialog):
                     item_label=vertex_edit.get("item_label", "item"),
                     history=self._history, draw_empty=True, kind=self._ve_kind,
                     along=vertex_edit.get("along"),
-                    along_label=vertex_edit.get("along_label", "ground surface"))
+                    along_label=vertex_edit.get("along_label", "ground surface"),
+                    circle_arc=vertex_edit.get("circle_arc"))
                 if rows_are_items:
                     self._editable.table.currentCellChanged.connect(
                         self._rows_cell_changed)
@@ -7409,11 +7523,12 @@ class CirclesEditor(CategoryEditor):
                       "  • Radius — the circle radius R directly (Depth = Yo − R)\n"
                       "  • Intercept — a point (Xi, Yi) the circle passes through",
             preview_draw=preview,
-            preview_caption="Preview shows the starting circles on the section "
-                            "(selected circle bold with center, radius and depth "
-                            "lines; others faint). Click a circle to select it. Any "
-                            "search window is drawn with it: entry and exit ranges as "
-                            "bars on the ground surface, the center box dashed.",
+            preview_caption="The starting circles on the section; the selected one "
+                            "is bold, with its center, radius and depth lines. Click "
+                            "a circle to select it and drag its center to move it. "
+                            "To add one, click Add row, then a point it passes "
+                            "through, then its center. Search-window limits show as "
+                            "bars on the ground and a dashed box.",
             pick_resolve=lambda x, y, tol, rows: _pick_circles(rows, x, y, tol, slope_data),
             field_help=CIRCLES_HELP,
             length_unit=_length_unit(_unit_labels_for(slope_data)),
@@ -7426,7 +7541,14 @@ class CirclesEditor(CategoryEditor):
             preview_below=True,
             # The search window limits where a SEARCH may run, so it belongs to the
             # circle table as a whole rather than to any one starting circle.
-            extra_widget=window)
+            extra_widget=window,
+            # Drawn in the preview: a point it passes through, then its center
+            # (Norm's sketch; the Option from the first click, Norm 1025).
+            vertex_edit={"kind": "circle", "host": _CircleVertexHost,
+                         "ends": [("Xi", "Yi"), ("Xo", "Yo")], "item_label": "circle",
+                         "model": _section_snap_model(slope_data),
+                         "circle_arc": lambda xo, yo, r: _circle_arc(
+                             slope_data, xo, yo, r, yo - r)})
 
     def apply(self, slope_data, dlg):
         # A row with no center (added and left blank, or half typed) is no circle.

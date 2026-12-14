@@ -222,6 +222,15 @@ Cancel, on the model itself. What is guarded:
      last click and drawing goes on; after Esc, Undo brings the drawn item back
      whole and the next Undo takes it away; a paste that ends a drawing is its own
      step after the drawing's one.
+  AT. STARTING CIRCLES. Add row starts drawing a circle: the first click is a point
+     it passes through, the circle following the pointer (its failure arc and a
+     dashed radius, R in the box) until the second click places its center and
+     ends the drawing. A first click on a sloping line or a vertex makes an
+     Intercept circle through it; on a horizontal line, a Depth circle tangent to
+     it, the click not kept (Norm 1025). The center and an Intercept circle's point
+     drag; a Depth circle keeps its depth and a center dragged to or below its line
+     stays put. Delete removes the circle, one Undo takes a drawn one away whole,
+     and OK saves R and Depth as the Option says.
   S. ZOOM ICONS. The zoom in / out / box tools are magnifier icons (no "+" or "−"
      text) with their tooltips, Fit stays the word, in an editor preview and in the
      main window's Inputs view.
@@ -3684,6 +3693,160 @@ def check_undo_whole_drawing(tmp):
             dlg.deleteLater()
 
 
+def check_circles(tmp):
+    """AT: starting circles are drawn in the preview, a point they pass through
+    and then the center (Norm's sketch; the Option from the first click, Norm
+    1025), and edited by dragging."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QPushButton
+    from studio.editors import CirclesEditor
+    src = os.path.join(_REPO, "docs", "inputs", "slope", "xslope_reinf.xlsx")
+    sd = _load(src, tmp)
+    dlg = CirclesEditor().build(sd, None)
+    dlg.resize(1000, 1400)
+    dlg = _open(dlg)
+    ve, hist = dlg._vertex_edit, dlg._history
+    try:
+        # Room to click centers above the slope: the search window hidden, the
+        # preview given the height, and the view zoomed out once.
+        dlg.extra.setVisible(False)
+        dlg._split.setSizes([40, 2000])
+        _rerender(dlg)
+        dlg._preview.canvas.zoom_out()
+        _rerender(dlg)
+        add = next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add row")
+
+        def rows():
+            return dlg._editable.result_rows()
+
+        def near(row, kx, ky, p, tol):
+            return (_finite(row.get(kx)) and _finite(row.get(ky))
+                    and math.hypot(row[kx] - p[0], row[ky] - p[1]) <= tol)
+
+        n0 = len(rows())
+        face, center = (15.0, 12.0), (20.0, 32.0)
+        tol = 2 * _pixel(dlg, _vp(dlg, *center))
+        add.click()
+        _settle()
+        cap = dlg._preview.caption_text()
+        check("AT: Add row starts drawing a circle, the caption saying how",
+              ve.drawing and len(rows()) == n0 + 1
+              and cap.startswith("Click a point the circle passes through"), repr(cap))
+        _click(dlg, _vp(dlg, *face))
+        _settle()
+        r = rows()[-1]
+        check("AT: a first click on the slope face makes an Intercept circle through "
+              "it, still drawing", ve.drawing and r["Option"] == "Intercept"
+              and near(r, "Xi", "Yi", face, tol) and not _finite(r["Xo"]), repr(r))
+        _mouse(dlg, "move", _vp(dlg, *center))
+        _settle(4)
+        rub = ve.overlay.marks()["rubber"]
+        box = dlg._preview.canvas.coords_plain()
+        check("AT: the circle follows the pointer: its failure arc, a dashed radius to "
+              "the point, R in the box",
+              len(rub) == 2 and len(rub[0][0]) > 2 and not rub[0][1] and rub[1][1]
+              and "R " in box, f"{[(len(ln), d) for ln, d in rub]} {box!r}")
+        _click(dlg, _vp(dlg, *center))
+        _settle()
+        r = rows()[-1]
+        check("AT: the second click places the center and ends the drawing",
+              not ve.drawing and near(r, "Xo", "Yo", center, tol)
+              and near(r, "Xi", "Yi", face, tol) and r["Option"] == "Intercept", repr(r))
+        drawn = dict(r)
+        hist.undo()
+        _settle()
+        gone = len(rows()) == n0
+        hist.redo()
+        _settle()
+        check("AT: one Undo takes the drawn circle away whole, Redo puts it back",
+              gone and len(rows()) == n0 + 1 and near(rows()[-1], "Xo", "Yo", center, tol),
+              f"{len(rows())} rows")
+        _rerender(dlg)
+        c2 = (center[0] + 6.0, center[1] + 4.0)
+        _drag(dlg, _vp(dlg, drawn["Xo"], drawn["Yo"]), _vp(dlg, *c2))
+        _rerender(dlg)
+        r = rows()[-1]
+        check("AT: the center drags; an Intercept circle keeps its point",
+              near(r, "Xo", "Yo", c2, tol) and r["Xi"] == drawn["Xi"]
+              and r["Yi"] == drawn["Yi"], repr(r))
+        p2 = (18.0, 14.4)          # on the face, lined up with no other point
+        _drag(dlg, _vp(dlg, drawn["Xi"], drawn["Yi"]), _vp(dlg, *p2))
+        _rerender(dlg)
+        r = rows()[-1]
+        check("AT: an Intercept circle's point drags too",
+              near(r, "Xi", "Yi", p2, tol) and near(r, "Xo", "Yo", c2, tol), repr(r))
+        kept = [dict(x) for x in rows()]
+
+        # Depth: a first click on a horizontal line.
+        flat, top = (79.6, 24.0), (76.6, 36.0)
+        add.click()
+        _settle()
+        _click(dlg, _vp(dlg, *flat))
+        _settle()
+        r = rows()[-1]
+        check("AT: a first click on a horizontal line makes a Depth circle tangent to "
+              "it (Depth = the line's elevation)",
+              ve.drawing and r["Option"] == "Depth" and r["Depth"] == 24.0, repr(r))
+        _click(dlg, _vp(dlg, *top))
+        _settle()
+        r = rows()[-1]
+        check("AT: ... its center ends the drawing, and the click on the line is not "
+              "kept as a point", not ve.drawing and near(r, "Xo", "Yo", top, tol)
+              and not _finite(r["Xi"]) and r["Depth"] == 24.0, repr(r))
+        _rerender(dlg)
+        t2 = (top[0] + 5.0, top[1] + 3.0)
+        _drag(dlg, _vp(dlg, *top), _vp(dlg, *t2))
+        _rerender(dlg)
+        r = rows()[-1]
+        check("AT: a Depth circle's center drags and the depth stays",
+              near(r, "Xo", "Yo", t2, tol) and r["Depth"] == 24.0, repr(r))
+        _drag(dlg, _vp(dlg, r["Xo"], r["Yo"]), _vp(dlg, t2[0], 20.0))
+        _rerender(dlg)
+        r2 = rows()[-1]
+        check("AT: a center dragged below its depth line stays put",
+              r2["Xo"] == r["Xo"] and r2["Yo"] == r["Yo"], repr(r2))
+
+        # A vertex is a point: Intercept, even where the line through it is flat.
+        add.click()
+        _settle()
+        _click(dlg, _vp(dlg, 32.0, 24.0))
+        _settle()
+        r = rows()[-1]
+        check("AT: a first click on a vertex (the crest) makes an Intercept circle",
+              r["Option"] == "Intercept" and near(r, "Xi", "Yi", (32.0, 24.0), 1e-9),
+              repr(r))
+        _key(dlg, Qt.Key_Escape)
+        _settle()
+
+        # Delete removes the selected circle; Undo puts it back.
+        n1 = len(rows())
+        dlg._editable.select_row(n1 - 1)
+        _settle()
+        _key(dlg, Qt.Key_Delete)
+        _settle()
+        n2 = len(rows())
+        hist.undo()
+        _settle()
+        check("AT: Delete removes the selected circle and Undo puts it back",
+              n2 == n1 - 1 and len(rows()) == n1, f"{n1} -> {n2} -> {len(rows())}")
+
+        # OK saves them sized as their Options say.
+        CirclesEditor().apply(sd, dlg)
+        saved = sd["circles"]
+        a, b = saved[-2], saved[-1]
+        ra = math.hypot(a["Xi"] - a["Xo"], a["Yi"] - a["Yo"])
+        check("AT: OK saves the Intercept circle with R through its point and the "
+              "Depth circle with R down to its line",
+              len(saved) == n0 + 2 and abs(a["R"] - ra) < 1e-9
+              and abs(a["Depth"] - (a["Yo"] - ra)) < 1e-9
+              and abs(b["R"] - (b["Yo"] - 24.0)) < 1e-9 and b["Depth"] == 24.0,
+              f"{a} {b}")
+        _ = kept
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+
 def check_new_item_blank_row(tmp):
     """AR: Add gives a new item one blank row with the cursor in it, to type or
     paste into, which the first click on the preview fills; an empty line opens
@@ -4944,6 +5107,7 @@ def run():
                        check_segment_editors, check_line_loads,
                        check_seep_bc, check_dloads, check_delete_whole,
                        check_new_item_blank_row, check_undo_whole_drawing,
+                       check_circles,
                        check_take_back,
                        check_click_distance, check_hand,
                        check_blank_rows_all_tables, check_cursor_states,

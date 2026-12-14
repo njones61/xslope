@@ -3744,9 +3744,13 @@ def check_circles(tmp):
         _settle(4)
         rub = ve.overlay.marks()["rubber"]
         box = dlg._preview.canvas.coords_plain()
-        check("AT: the circle grows from the center with the pointer: its failure "
-              "arc, a dashed radius, R and the Option in the box",
-              len(rub) == 2 and len(rub[0][0]) > 2 and not rub[0][1] and rub[1][1]
+        arcs = [ln for ln, d in rub if not d]
+        dashed = [ln for ln, d in rub if d]
+        check("AT: the circle grows from the center with the pointer: the whole "
+              "circle and its radius dashed, its failure arc solid, R and the Option "
+              "in the box",
+              len(arcs) == 1 and len(arcs[0]) > 2 and any(len(ln) > 20 for ln in dashed)
+              and any(len(ln) == 2 for ln in dashed)
               and "R " in box and "Radius" in box,
               f"{[(len(ln), d) for ln, d in rub]} {box!r}")
         _click(dlg, _vp(dlg, *face))
@@ -3810,7 +3814,7 @@ def check_circles(tmp):
               and r["Option"] == "Depth" and r["Depth"] == 0.0
               and near(r, "Xo", "Yo", c3, tol), repr(r))
         _rerender(dlg)
-        c3b = (c3[0] + 5.0, c3[1] + 3.0)
+        c3b = (c3[0] - 5.0, c3[1] + 3.0)   # still a slip surface (engine: yes)
         _drag(dlg, _vp(dlg, r["Xo"], r["Yo"]), _vp(dlg, *c3b))
         _rerender(dlg)
         r = rows()[-1]
@@ -3845,6 +3849,54 @@ def check_circles(tmp):
               and abs(a["Depth"] - (a["Yo"] - a["R"])) < 1e-9
               and abs(b["R"] - rb) < 1e-9 and abs(c["R"] - c["Yo"]) < 1e-9
               and c["Depth"] == 0.0, f"{a} {b} {c}")
+
+        # The whole circle shows while it is sized, and below the model's bottom it
+        # stays tangent to it (Norm).
+        c4 = (40.0, 30.0)
+        add.click()
+        _settle()
+        _click(dlg, _vp(dlg, *c4))
+        _settle()
+        _mouse(dlg, "move", _vp(dlg, c4[0], -6.0))
+        _settle(4)
+        rub = ve.overlay.marks()["rubber"]
+        box = dlg._preview.canvas.coords_plain()
+        outline = [ln for ln, d in rub if d and len(ln) > 20]
+        check("AT: below the model's bottom the circle stays tangent to it, and the "
+              "whole circle is drawn as it is sized",
+              "Depth" in box and outline, f"{box!r} {[(len(ln), d) for ln, d in rub]}")
+        _click(dlg, _vp(dlg, c4[0], -6.0))
+        _settle()
+        r = rows()[-1]
+        check("AT: ... and a click there makes that circle (Depth = the bottom)",
+              not ve.drawing and r["Option"] == "Depth" and r["Depth"] == 0.0, repr(r))
+
+        # A circle with no slip surface (it leaves through the model's side) is red
+        # while sized and is not placed; the engine is the judge of "none".
+        from xslope.slice import generate_failure_surface
+        c5, under = (90.0, 40.0), (80.0, 0.0)   # runs off the model's right end
+        ok, _res = generate_failure_surface(
+            sd["ground_surface"], circular=True,
+            circle={"Xo": c5[0], "Yo": c5[1], "Depth": 0.0, "R": c5[1]},
+            tcrack_depth=0)
+        add.click()
+        _settle()
+        _click(dlg, _vp(dlg, *c5))
+        _settle()
+        _mouse(dlg, "move", _vp(dlg, *under))
+        _settle(4)
+        bad = ve.overlay.marks()["bad"]
+        box = dlg._preview.canvas.coords_plain()
+        n_before = len(rows())
+        _click(dlg, _vp(dlg, *under))
+        _settle()
+        r = rows()[-1]
+        check("AT: a circle with no slip surface shows red, says so, and a click does "
+              "not place it", not ok and bad and "No slip surface" in box and ve.drawing
+              and not _finite(r.get("Depth")) and len(rows()) == n_before,
+              f"engine ok {ok}, bad {bad}, {box!r}, drawing {ve.drawing}, {r}")
+        _key(dlg, Qt.Key_Escape)
+        _settle()
     finally:
         dlg.reject()
         dlg.deleteLater()

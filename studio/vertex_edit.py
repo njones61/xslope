@@ -1709,7 +1709,7 @@ class VertexEditController(QObject):
     def __init__(self, preview, host, closed=False, order=None, model=((), ()),
                  item_label="item", history=None, draw_empty=False, kind="line",
                  along=None, along_label="ground surface", along_closed=False,
-                 circle_arc=None):
+                 circle_arc=None, circle_floor=None):
         super().__init__(preview)
         self.preview = preview
         self.canvas = preview.canvas
@@ -1726,6 +1726,9 @@ class VertexEditController(QObject):
         # A circle's failure arc on the section, (xo, yo, r) -> [(x, y), ...] or
         # None, drawn while a circle is placed or dragged (kind "circle").
         self._circle_arc = circle_arc
+        # The model's bottom: no circle reaches below it; past it, a circle being
+        # sized stays tangent to it (Norm).
+        self._circle_floor = circle_floor
         self.along_label = along_label
         self._draw_caption = DRAW_CAPTIONS.get(kind, DRAW_CAPTION).format(
             along=along_label)
@@ -2899,15 +2902,20 @@ class VertexEditController(QObject):
             else:
                 arc, radius, r = self._circle_shape(
                     center, {"option": "intercept"}, edge=where)
-            rubber = [(ln, d) for ln, d in ((arc, False), (radius, True)) if ln]
+            # A circle that cuts the ground nowhere usable (off the model's end, or
+            # wholly in or above it) has no slip surface: red, and not placed.
+            no_slip = self._circle_arc is not None and arc is None
+            rubber = ([(ln, True) for ln in self._circle_outline(center, r)]
+                      + [(ln, d) for ln, d in ((arc, False), (radius, True)) if ln])
             self.overlay.set_marks(snap=(plan["snap"] or "free", where), rubber=rubber,
-                                   guides=plan["guides"], bad=size is None, **keep)
+                                   guides=plan["guides"], bad=size is None or no_slip,
+                                   **keep)
+            label = None if size is None else ("no slip surface" if no_slip else size[0])
             self._show(where, round_step(px),
                        exact=plan["snap"] is not None or plan.get("locked", False),
                        kind=plan["snap"],
                        extra=circle_readout(r if size is not None else None,
-                                            round_step(px),
-                                            size[0] if size is not None else None))
+                                            round_step(px), label))
             return
         rubber = []
         if plan.get("trace"):
@@ -3114,6 +3122,35 @@ class VertexEditController(QObject):
                 arc = None
         return (list(arc) if arc else None), [tuple(center), foot], float(r)
 
+    def _circle_outline(self, center, r, n=240):
+        """The whole circle as polylines inside the plot (an arc that leaves the
+        axes is cut there, so it never draws over the tick labels): shown the whole
+        time a circle is placed or dragged, whether or not it makes a slip surface."""
+        if r is None or not r > 0:
+            return []
+        try:
+            ax = self.canvas._main_axes()
+            (x0, x1), (y0, y1) = ax.get_xlim(), ax.get_ylim()
+        except Exception:
+            return []
+        x0, x1 = min(x0, x1), max(x0, x1)
+        y0, y1 = min(y0, y1), max(y0, y1)
+        runs, run = [], []
+        for k in range(n + 1):
+            t = 2 * math.pi * k / n
+            q = (center[0] + r * math.cos(t), center[1] + r * math.sin(t))
+            if x0 <= q[0] <= x1 and y0 <= q[1] <= y1:
+                run.append(q)
+            else:
+                if len(run) >= 2:
+                    runs.append(run)
+                run = []
+        if len(run) >= 2:
+            runs.append(run)
+        if len(runs) >= 2 and runs[0][0] == runs[-1][-1]:
+            runs[0] = runs.pop() + runs[0][1:]      # joined across the start angle
+        return runs
+
     def _circle_size(self, center, p, snap):
         """The size a circle centered at ``center`` gets from a click at ``p`` that
         snapped to ``snap`` (Norm 1045a): ("intercept", x, y) on a point — a vertex,
@@ -3136,12 +3173,29 @@ class VertexEditController(QObject):
                 mode = "intercept"           # a vertex, or where lines cross
             elif through and len(flat) == len(through):
                 mode, level = "depth", float(flat[0][1])
+        floor = self._circle_floor
+        if floor is not None and center[1] - floor <= tol:
+            return None                      # a center on or below the bottom
         if mode == "depth":
             return ("depth", level, None) if center[1] - level > tol else None
         r = math.hypot(x - center[0], y - center[1])
         if not r > tol:
             return None
+        if floor is not None and center[1] - r < floor:
+            # Below the model's bottom: held tangent to it (Norm).
+            return ("depth", float(floor), None)
         return ("intercept", x, y) if mode == "intercept" else ("radius", float(r), None)
+
+    def _sized_arc(self, center, size, where):
+        """True when the circle ``size`` gives (see :meth:`_circle_size`) makes a
+        slip surface, or when there is no section to tell (no ``circle_arc``)."""
+        if self._circle_arc is None:
+            return True
+        if size[0] == "depth":
+            arc = self._circle_shape(center, {"option": "depth", "depth": size[1]})[0]
+        else:
+            arc = self._circle_shape(center, {"option": "intercept"}, edge=where)[0]
+        return arc is not None
 
     @staticmethod
     def _circle_sized(info):
@@ -3266,13 +3320,22 @@ class VertexEditController(QObject):
             else:                            # the point it passes through
                 center, edge = pts[-1], where
             arc, radius, r = self._circle_shape(center, self._circle_info(), edge=edge)
-            self._grab["bad"] = r is None
+            floor = self._circle_floor
+            if r is not None and floor is not None and center[1] - r < floor - 1e-9:
+                r = None                     # below the model's bottom: no circle
+            no_slip = r is not None and self._circle_arc is not None and arc is None
+            self._grab["bad"] = r is None or no_slip
             self.overlay.set_marks(snap=(snap, where) if snap else None, dot=where,
-                                   lines=[ln for ln in (arc, radius) if ln],
-                                   bad=r is None, guides=guides)
+                                   lines=[ln for ln in (arc,) if ln],
+                                   rubber=[(ln, True) for ln in
+                                           self._circle_outline(center, r)]
+                                   + ([(radius, True)] if radius else []),
+                                   bad=r is None or no_slip, guides=guides)
             self.refresh_selection()
             self._show(where, self._grab.get("step"), exact=snap is not None,
-                       kind=snap, extra=circle_readout(r, self._grab.get("step")))
+                       kind=snap, extra=circle_readout(
+                           r, self._grab.get("step"),
+                           "no slip surface" if no_slip else None))
             return
         self.overlay.set_marks(snap=(snap, where) if snap else None, dot=where,
                                lines=self._drag_lines(items, members, where),
@@ -3387,8 +3450,8 @@ class VertexEditController(QObject):
         if self.kind == "circle" and plan is not None and plan["prev"] is not None:
             # The size, from what the second click snapped to (Norm 1045a).
             size = self._circle_size(plan["prev"], plan["where"], plan["snap"])
-            if size is None:
-                return                   # no circle there (a line at or above it)
+            if size is None or not self._sized_arc(plan["prev"], size, plan["where"]):
+                return                   # no circle there, or one with no slip surface
             plan = dict(plan, ops=[("circle_size", plan["ops"][0][1]) + size])
         self._apply_plan(plan)
         self._note_drawn()

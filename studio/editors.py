@@ -2014,16 +2014,44 @@ def _draw_circles_preview(ax, circles, selected, slope_data, style, window=None)
             else:
                 ax.plot(ax_, ay_, color="red", linestyle="--", linewidth=1.0,
                         alpha=_PREVIEW_OTHER_ALPHA, zorder=6)
+        else:
+            # No slip surface (it leaves through the model's side, or never cuts
+            # the ground twice): the whole circle, dashed in the warning color, so
+            # it can be seen and fixed rather than drawing nothing.
+            import numpy as _np
+            t = _np.linspace(0.0, 2.0 * _np.pi, 241)
+            _annot_line(Xo + R * _np.cos(t), Yo + R * _np.sin(t), color=_PREVIEW_BAD,
+                        linestyle="--", linewidth=2.0 if emph else 1.2,
+                        alpha=1.0 if emph else _PREVIEW_OTHER_ALPHA)
         if emph:
-            # Center +, radius line (down to the circle bottom) and depth line, all
-            # as annotation artists so they never blow up the framed section.
+            # Center +, radius line and depth line, all as annotation artists so
+            # they never blow up the framed section. The radius points at the middle
+            # of the slip surface, as the main plot's arrow does (Norm).
             _annot_line([Xo], [Yo], marker="+", color=_PREVIEW_EMPH, linestyle="None",
                         markersize=12, markeredgewidth=2)
-            _annot_line([Xo, Xo], [Yo, depth], color=_PREVIEW_EMPH, linewidth=1.2)
+            if arc:
+                mx, my = arc[len(arc) // 2]
+                _annot_line([Xo, mx], [Yo, my], color=_PREVIEW_EMPH, linewidth=1.2)
             _annot_line([Xo - R, Xo + R], [depth, depth], color=_PREVIEW_EMPH,
                         linewidth=1.0, linestyle=":")
     _frame_circle_centers(ax, circles, slope_data)
     _finish_preview_axes(ax)
+
+
+def _section_bottom(slope_data):
+    """The model's bottom elevation: the max-depth line of a profile model, else
+    the bottom of the domain. None when the model has neither."""
+    md = slope_data.get("max_depth")
+    try:
+        if md is not None and math.isfinite(float(md)):
+            return float(md)
+    except (TypeError, ValueError):
+        pass
+    dom = slope_data.get("domain_polygon")
+    try:
+        return float(dom.bounds[1])
+    except Exception:
+        return None
 
 
 def _frame_circle_centers(ax, circles, slope_data):
@@ -3470,7 +3498,8 @@ class TableEditorDialog(QDialog):
                     history=self._history, draw_empty=True, kind=self._ve_kind,
                     along=vertex_edit.get("along"),
                     along_label=vertex_edit.get("along_label", "ground surface"),
-                    circle_arc=vertex_edit.get("circle_arc"))
+                    circle_arc=vertex_edit.get("circle_arc"),
+                    circle_floor=vertex_edit.get("circle_floor"))
                 if rows_are_items:
                     self._editable.table.currentCellChanged.connect(
                         self._rows_cell_changed)
@@ -7643,7 +7672,8 @@ class CirclesEditor(CategoryEditor):
                          "ends": [("Xi", "Yi"), ("Xo", "Yo")], "item_label": "circle",
                          "model": _section_snap_model(slope_data),
                          "circle_arc": lambda xo, yo, r: _circle_arc(
-                             slope_data, xo, yo, r, yo - r)})
+                             slope_data, xo, yo, r, yo - r),
+                         "circle_floor": _section_bottom(slope_data)})
 
     def apply(self, slope_data, dlg):
         # A row with no center (added and left blank, or half typed) is no circle.

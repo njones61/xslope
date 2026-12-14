@@ -109,6 +109,13 @@ DRAW_CAPTIONS = {
     "path": ("Click along the {along}; the corners between clicks are added — Enter "
              "or double-click to finish, Esc to cancel; hold Space to pan"),
 }
+#: The drawing's step tip across the top of the preview (Norm 1047a): the drag
+#: color's border, dark text on a near-opaque ground so it reads over any fill.
+TIP_CSS = ("QLabel#drawing_tip { background: rgba(255, 255, 255, 235); color: #6b2e00; "
+           "border: 1.5px solid #ff6d00; border-radius: 5px; padding: 5px 10px; "
+           "font-weight: 600; }")
+#: The tip's gap from the preview's edges, in pixels.
+TIP_MARGIN_PX = 8
 #: How many points an item of each kind has; a line has as many as are placed.
 MAX_POINTS = {"segment": 2, "point": 1, "circle": 2}
 #: Pick and snap radius, in screen pixels: the preview's own click-pick radius, so
@@ -1041,8 +1048,11 @@ class _VertexOverlay(QGraphicsItem):
             painter.setPen(self._pen(_BAD_COLOR if self._bad else _DRAG_COLOR, 2.0))
             for ln in self._lines:
                 painter.drawPolyline(QPolygonF([sc(p) for p in ln]))
+        # Red when what is being drawn cannot be placed (a circle with no slip
+        # surface, Norm), as a dragged vertex's lines are.
         for ln, dashed in self._rubber:
-            painter.setPen(self._pen(_DRAG_COLOR, 2.0, dashed))
+            painter.setPen(self._pen(_BAD_COLOR if self._bad else _DRAG_COLOR, 2.0,
+                                     dashed))
             painter.drawPolyline(QPolygonF([sc(p) for p in ln]))
         # Alignment guides: dashed green, from the vertex to the point lined up
         # with it, over a white line so they read on any fill.
@@ -1781,6 +1791,14 @@ class VertexEditController(QObject):
         # view is being torn down, and asking a deleted view for its viewport raises.
         self._view = self.canvas.view
         self._viewport = self.canvas.view.viewport()
+        # What to click next while drawing, across the top of the preview.
+        self.tip = QLabel(self._viewport)
+        self.tip.setObjectName("drawing_tip")
+        self.tip.setWordWrap(True)
+        self.tip.setAlignment(Qt.AlignCenter)
+        self.tip.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.tip.setStyleSheet(TIP_CSS)
+        self.tip.hide()
         self._viewport.installEventFilter(self)
         self._view.installEventFilter(self)
         self._viewport.setToolTip(gesture_help(
@@ -1848,6 +1866,7 @@ class VertexEditController(QObject):
         self._watch_window()
         self.preview.set_caption_override(self._draw_caption)
         self._rehover()
+        self._update_tip()
         self.canvas.refresh_cursor()
 
     def finish_drawing(self):
@@ -1963,6 +1982,60 @@ class VertexEditController(QObject):
         self.refresh_selection()
         self._rehover()
 
+    # --- the step tip (Norm 1047a) -----------------------------------------------
+    def step_tip(self):
+        """What to click next while drawing, or None when not drawing."""
+        d = self._drawing
+        if d is None:
+            return None
+        items, cur = self._items()
+        pts = [q for q in (items[cur] if 0 <= cur < len(items) else [])
+               if math.isfinite(q[0])]
+        n = len(pts)
+        noun = self.item_label.lower()
+        if self.kind == "circle":
+            if self._circle_info(cur).get("center") is None:
+                return "Click the circle's center."
+            return ("Click to set its size: a point it passes through, a horizontal "
+                    "line it touches, or anywhere for a radius. Esc cancels.")
+        if self.kind == "segment":
+            return "Click one end." if n == 0 else "Click the other end. Esc cancels."
+        if self.kind == "point":
+            return f"Click the {self.along_label} where the {noun} acts."
+        if self.path:
+            if n == 0:
+                return f"Click where the {noun} starts on the {self.along_label}."
+            return (f"Click along the {self.along_label}; Enter or a double-click "
+                    f"finishes. Esc cancels.")
+        if n == 0:
+            return "Click the first point."
+        end = ("Enter, a double-click, or a click on the first point finishes"
+               if self.closed and n >= 3 else "Enter or a double-click finishes")
+        return f"Click the next point; {end}. Esc cancels."
+
+    def _update_tip(self):
+        try:
+            text = self.step_tip()
+            if not text:
+                self.tip.hide()
+                return
+            self.tip.setText(text)
+            self._place_tip()
+            self.tip.show()
+            self.tip.raise_()
+        except RuntimeError:
+            pass                         # the view is being torn down
+
+    def _place_tip(self):
+        try:
+            vp = self._viewport
+            w = max(0, vp.width() - 2 * TIP_MARGIN_PX)
+            self.tip.setFixedWidth(w)
+            self.tip.adjustSize()
+            self.tip.move(TIP_MARGIN_PX, TIP_MARGIN_PX)
+        except RuntimeError:
+            pass
+
     def refresh_selection(self, *_):
         """Put the selection marker on the selected vertex (or the vertex being
         dragged or inserted, which is the selected one), or take it away when none
@@ -1982,6 +2055,7 @@ class VertexEditController(QObject):
             if math.isfinite(p[0]) and math.isfinite(p[1]):
                 xy = p
         self.selection.set_point(xy)
+        self._update_tip()
 
     def delete_selected(self):
         """Delete or Backspace on the preview. Remove the selected vertex from the
@@ -3455,6 +3529,7 @@ class VertexEditController(QObject):
             plan = dict(plan, ops=[("circle_size", plan["ops"][0][1]) + size])
         self._apply_plan(plan)
         self._note_drawn()
+        self._update_tip()
         if self.path and plan is not None and plan["ops"] and self._drawing is not None:
             # A click and the corners it brought: taken back together.
             self._drawing.setdefault("groups", []).append((plan["side"], len(plan["ops"])))
@@ -3536,6 +3611,8 @@ class VertexEditController(QObject):
             if t == QEvent.Leave:
                 self._leave()
                 return False
+            if t == QEvent.Resize:
+                self._place_tip()
         if obj is view or obj is vp_widget:
             if t == QEvent.KeyPress:
                 return self._on_key(event)

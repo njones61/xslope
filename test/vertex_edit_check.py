@@ -231,6 +231,11 @@ Cancel, on the model itself. What is guarded:
      keeping its quantity; a center dragged below a Depth circle's line stays put.
      Delete removes the circle, one Undo takes a drawn one away whole, and OK saves
      R and Depth as the Option says.
+  AU. DRAWING TIPS (Norm 1047a). While an item is drawn, a tip across the top of
+     the preview says what to click next and changes with each step — a circle's
+     center then its size, a line's one end then the other, where a load acts, a
+     boundary's start then along the outline, a polygon's first point then the
+     next — and is gone once the drawing ends.
   S. ZOOM ICONS. The zoom in / out / box tools are magnifier icons (no "+" or "−"
      text) with their tooltips, Fit stays the word, in an editor preview and in the
      main window's Inputs view.
@@ -3902,6 +3907,121 @@ def check_circles(tmp):
         dlg.deleteLater()
 
 
+def check_drawing_tips(tmp):
+    """AU: the step tip while drawing, in every editor that draws (Norm 1047a)."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QPushButton
+    from studio.editors import (CirclesEditor, LineLoadsEditor, ReinforcementEditor,
+                                SeepBcEditor)
+    reinf = os.path.join(_REPO, "docs", "inputs", "slope", "xslope_reinf.xlsx")
+    dam = os.path.join(_REPO, "docs", "inputs", "slope", "xslope_dam.xlsx")
+
+    def tip(ve):
+        return ve.tip.text() if ve.tip.isVisible() else None
+
+    # Circles: center, then size; gone once drawn.
+    dlg = _open(CirclesEditor().build(_load(reinf, tmp), None))
+    try:
+        dlg.resize(1400, 1000)
+        dlg._split.setSizes([580, 800])
+        _rerender(dlg)
+        ve = dlg._vertex_edit
+        before = tip(ve)
+        next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add circle").click()
+        _settle()
+        t1 = tip(ve)
+        _click(dlg, _vp(dlg, 20.0, 32.0))
+        _settle()
+        t2 = tip(ve)
+        _click(dlg, _vp(dlg, 15.0, 12.0))
+        _settle()
+        check("AU: Circles: no tip until Add circle; then 'Click the circle's center.', "
+              "then the size; gone once the circle is drawn",
+              before is None and t1 == "Click the circle's center."
+              and t2 is not None and t2.startswith("Click to set its size")
+              and tip(ve) is None and not ve.drawing, f"{before!r} {t1!r} {t2!r} {tip(ve)!r}")
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+    # Reinforcement (two clicks).
+    dlg = ReinforcementEditor().build(_load(reinf, tmp), None)
+    dlg.resize(1500, 1000)
+    dlg.show()
+    try:
+        v, _host, ve = _line_view(dlg, "table")
+        dlg._table_split.setSizes([150, 800])
+        _rerender(v)
+        _snaps_off(ve)
+        next(b for b in dlg._table.findChildren(QPushButton)
+             if b.text() == "Add line").click()
+        _settle()
+        t1 = tip(ve)
+        _click(v, _vp(v, 60.0, 6.0))
+        _settle()
+        t2 = tip(ve)
+        check("AU: Reinforcement: 'Click one end.', then 'Click the other end.'",
+              t1 == "Click one end." and t2 is not None
+              and t2.startswith("Click the other end."), f"{t1!r} {t2!r}")
+        _key(v, Qt.Key_Escape)
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+    # Line loads (one click on the ground).
+    dlg = _open(LineLoadsEditor().build(_load(reinf, tmp), None))
+    try:
+        ve = dlg._vertex_edit
+        next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add load").click()
+        _settle()
+        check("AU: Line loads: 'Click the ground surface where the load acts.'",
+              tip(ve) == "Click the ground surface where the load acts.", repr(tip(ve)))
+        _key(dlg, Qt.Key_Escape)
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+    # Seep BC (along the outline).
+    dlg = SeepBcEditor().build(_load(dam, tmp), None)
+    dlg.resize(1500, 900)
+    dlg.show()
+    try:
+        w = dlg._sets[0]
+        ve = w._ve
+        v = _open_preview(w._preview)
+        next(b for b in w.findChildren(QPushButton) if b.text() == "Add boundary").click()
+        _settle()
+        t1 = tip(ve)
+        _click(v, _vp(v, 300.0, 322.0))
+        _settle()
+        t2 = tip(ve)
+        check("AU: Seep BC: where the boundary starts, then along the outline",
+              t1 is not None and t1.startswith("Click where the boundary starts")
+              and t2 is not None and t2.startswith("Click along the"), f"{t1!r} {t2!r}")
+        _key(v, Qt.Key_Escape)
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+    # Polygons (a ring).
+    _sd, dlg = _poly_dialog(tmp)
+    try:
+        ve = dlg._vertex_edit
+        next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add polygon").click()
+        _settle()
+        t1 = tip(ve)
+        _click(dlg, _vp(dlg, 4.0, 18.0))
+        _settle()
+        t2 = tip(ve)
+        check("AU: Polygons: 'Click the first point.', then the next",
+              t1 == "Click the first point." and t2 is not None
+              and t2.startswith("Click the next point"), f"{t1!r} {t2!r}")
+        _key(dlg, Qt.Key_Escape)
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+
 def check_new_item_blank_row(tmp):
     """AR: Add gives a new item one blank row with the cursor in it, to type or
     paste into, which the first click on the preview fills; an empty line opens
@@ -5162,7 +5282,7 @@ def run():
                        check_segment_editors, check_line_loads,
                        check_seep_bc, check_dloads, check_delete_whole,
                        check_new_item_blank_row, check_undo_whole_drawing,
-                       check_circles,
+                       check_circles, check_drawing_tips,
                        check_take_back,
                        check_click_distance, check_hand,
                        check_blank_rows_all_tables, check_cursor_states,

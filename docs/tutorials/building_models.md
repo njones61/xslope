@@ -109,7 +109,7 @@ ChatGPT Plus or Pro plan in place of a key; see
 can do. With neither a key nor a plan, choose **Ollama**, which runs a model on
 your own machine. The provider library ships in the packaged app; a `pip` install needs the
 `ai` extra — see
-[Getting the assistant](../studio/assistant.md#getting-the-assistant).
+[Installing](../studio/assistant.md#getting-the-assistant).
 
 The assistant's edits are handled as follows:
 

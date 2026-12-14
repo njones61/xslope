@@ -46,9 +46,9 @@ a study.
 4. Give the agent the XSLOPE skill as its reference. The skill describes the input
    template, the analysis functions, and the modeling rules the engine expects, so
    the agent writes working code on the first try instead of guessing. In Claude
-   Code, the [Claude Code Skill](../usage/claude/index.md) page shows how to add it as
+   Code, the [Claude Code Skill](claude/index.md) page shows how to add it as
    the `/xslope` command. Other agents can read the same file,
-   [xslope.md](../usage/claude/xslope.md): save it in the project folder and tell
+   [xslope.md](claude/xslope.md): save it in the project folder and tell
    the agent to follow it, or name it in the folder's `AGENTS.md`, the file Codex
    reads at the start of every session.
 
@@ -130,7 +130,7 @@ run it.
 
 ## See also
 
-- [Claude Code Skill](../usage/claude/index.md): adding the XSLOPE skill to Claude
+- [Claude Code Skill](claude/index.md): adding the XSLOPE skill to Claude
   Code, and the skill's own examples.
 - [AI Assistant](../studio/assistant.md): the assistant inside Studio.
 - [API reference](../api/fileio.md): the modules an agent's scripts call.

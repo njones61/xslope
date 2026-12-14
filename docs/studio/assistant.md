@@ -236,5 +236,5 @@ Snippets the assistant runs have your own access to files on your computer. Tick
 The [`/xslope` Claude Code skill](../usage/claude/index.md) works outside Studio: it
 writes an `.xlsx` input file from a description or a sketch and runs it from a
 script. Studio's assistant works on the model open in Studio. Use whichever matches
-where you are working; [Agentic Coding with XSLOPE](../agentic/index.md) covers the
+where you are working; [Agentic Coding with XSLOPE](../usage/agentic.md) covers the
 skill and other coding agents.

@@ -61,6 +61,8 @@ nav:
     - Project Packaging: usage/packaging.md
     - Preflight Input Checks: usage/preflight.md
     - Colab Notebooks: usage/notebooks.md
+    - Agentic Coding: usage/agentic.md
+    - Claude Code Skill: usage/claude/index.md
     - DXF Import/Export: usage/dxf.md
     - GeoStudio Import/Export: usage/geostudio.md
     - Rocscience Import: usage/rocscience.md
@@ -72,9 +74,6 @@ nav:
     - Analysis Report: studio/reports.md
     - AI Assistant: studio/assistant.md
     - App Management: studio/app_management.md
-  - Agentic Coding:
-    - Agentic Coding with XSLOPE: agentic/index.md
-    - Claude Code Skill: usage/claude/index.md
   - Videos: videos/index.md
   - Tutorials:
     - Overview: tutorials/index.md

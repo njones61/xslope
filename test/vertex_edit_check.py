@@ -2754,7 +2754,7 @@ def check_typing_ends_drawing(tmp):
         next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add line").click()
         _settle()
         drawing0 = ve.drawing
-        next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add row").click()
+        next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add point").click()
         _settle()
         still = ve.drawing
         t = dlg.table.table
@@ -2815,6 +2815,7 @@ def check_segment_editors(tmp):
     from PySide6.QtWidgets import QPushButton
     from studio.editors import JointsEditor, PilesEditor, ReinforcementEditor
     src = os.path.join(_REPO, "docs", "inputs", "slope", "xslope_reinf.xlsx")
+    nouns = {"reinforcement_lines": "line", "pile_lines": "pile", "joint_lines": "joint"}
     for cls, key in ((ReinforcementEditor, "reinforcement_lines"),
                      (PilesEditor, "pile_lines"), (JointsEditor, "joint_lines")):
         name = cls.label
@@ -2835,7 +2836,7 @@ def check_segment_editors(tmp):
                 n0 = len(dlg.result_rows())
                 bar = dlg._table if mode == "table" else dlg._list_view
                 add = next(b for b in bar.findChildren(QPushButton)
-                           if b.text() in ("Add row", "Add"))
+                           if b.text() == f"Add {nouns[key]}")
                 add.click()
                 _settle()
                 cap = v._preview.caption_text()
@@ -2994,7 +2995,7 @@ def check_line_loads(tmp):
     ve = dlg._vertex_edit
     try:
         n0 = len(dlg._editable.result_rows())
-        next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add row").click()
+        next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add load").click()
         _settle()
         drawing0 = ve.drawing
         _click(dlg, _vp(dlg, 70.0, 30.0))
@@ -3569,12 +3570,12 @@ def check_undo_whole_drawing(tmp):
         _rerender(v)
         _snaps_off(ve)
         add = next(b for b in dlg._table.findChildren(QPushButton)
-                   if b.text() in ("Add row", "Add"))
+                   if b.text() == "Add line")
         yield ("Reinforcement", dlg, v, ve, add, [(60.0, 6.0), (72.0, 2.0)], False, None)
         dlg = LineLoadsEditor().build(_load(reinf, tmp), None)
         dlg.resize(1400, 900)
         dlg = _open(dlg)
-        add = next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add row")
+        add = next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add load")
         yield ("Line loads", dlg, dlg, dlg._vertex_edit, add, [(70.0, 30.0)], False, None)
         sd = _load(PROFILE_FILE, tmp)
         sd["piezo_line2"] = []
@@ -3713,7 +3714,7 @@ def check_circles(tmp):
         dlg.resize(1400, 1000)
         dlg._split.setSizes([580, 800])
         _rerender(dlg)
-        add = next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add row")
+        add = next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add circle")
 
         def rows():
             return dlg._editable.result_rows()

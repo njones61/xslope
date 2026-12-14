@@ -716,7 +716,9 @@ class _EditableTable(QWidget):
     def __init__(self, fields, rows, new_row, parent=None, swatch_state=None,
                  on_change=None, on_select=None, dim_rule=None, unit_labels=None,
                  preset_spec=None, dim_on_edit=False, extra_actions=None,
-                 on_typed=None, on_add=None):
+                 on_typed=None, on_add=None, noun="row"):
+        # noun: what a row is (point, circle, load, material, ...), named on the Add
+        #   and Remove buttons (Norm 1042a).
         super().__init__(parent)
         self._fields = fields
         self._new_row = new_row
@@ -808,9 +810,9 @@ class _EditableTable(QWidget):
         self._suppress_notify = False
 
         bar = QHBoxLayout()
-        add = QPushButton("Add row")
+        add = QPushButton(f"Add {noun}")
         add.clicked.connect(self._add_row)
-        rem = QPushButton("Remove selected")
+        rem = QPushButton(f"Remove {noun}")
         rem.clicked.connect(self._remove_rows)
         bar.addWidget(add)
         bar.addWidget(rem)
@@ -3371,7 +3373,7 @@ class TableEditorDialog(QDialog):
                  pick_resolve=None, field_help=None, unit_labels=None,
                  generate=None, preview_below=False, extra_widget=None,
                  dim_rule=None, vertex_edit=None, length_unit=None,
-                 side_column=False):
+                 side_column=False, noun="row"):
         # vertex_edit: the vertex editor's spec for a table of points (the
         #   non-circular surface): {"keys": (x key, y key), "order": None |
         #   "ascending" | "monotone", "new_values": {...} for an inserted point's
@@ -3412,7 +3414,7 @@ class TableEditorDialog(QDialog):
             # An empty line (the non-circular surface) opens with one blank row,
             # to type or paste into, which the first click on the preview fills.
             rows = [new_row()]
-        self._editable = _EditableTable(fields, rows, new_row,
+        self._editable = _EditableTable(fields, rows, new_row, noun=noun,
                                         on_change=on_change, on_select=on_select,
                                         unit_labels=self._unit_labels,
                                         dim_rule=dim_rule,
@@ -4186,7 +4188,7 @@ class TabbedTableEditorDialog(QDialog):
                 # which the first click on the preview fills.
                 rows = [new_row()]
             et = _EditableTable(fields, rows, new_row, on_change=on_change,
-                                unit_labels=self._unit_labels,
+                                noun="point", unit_labels=self._unit_labels,
                                 on_typed=self._typed_into_table)
             prop = tab_props[i] if tab_props else None
             if prop is None:
@@ -4454,7 +4456,7 @@ class _BlockListWidget(QWidget):
         lb = QHBoxLayout()
         b_add = QPushButton(f"Add {block_label.lower()}")
         b_add.clicked.connect(self._add_block)
-        b_rem = QPushButton("Remove")
+        b_rem = QPushButton(f"Remove {block_label.lower()}")
         b_rem.clicked.connect(self._remove_block)
         lb.addWidget(b_add)
         lb.addWidget(b_rem)
@@ -4534,7 +4536,7 @@ class _BlockListWidget(QWidget):
                 self._ve.item_changed()
             return
         self.table = _EditableTable(self._fields, self._blocks[idx]["rows"],
-                                    self._new_row, on_change=self._notify,
+                                    self._new_row, on_change=self._notify, noun="point",
                                     unit_labels=self._unit_labels,
                                     on_typed=self._typed_into_table)
         self._holder.addWidget(self.table)
@@ -5257,9 +5259,9 @@ class _MaterialListView(QWidget):
         self.list.currentRowChanged.connect(self._on_select)
         v.addWidget(self.list, 1)
         bar = QHBoxLayout()
-        add = QPushButton("Add")
+        add = QPushButton("Add material")
         add.clicked.connect(self._add)
-        rem = QPushButton("Remove")
+        rem = QPushButton("Remove material")
         rem.clicked.connect(self._remove)
         bar.addWidget(add)
         bar.addWidget(rem)
@@ -6044,6 +6046,7 @@ class MaterialsDialog(QDialog):
             self._table.setParent(None)
             self._table.deleteLater()
         self._table = _EditableTable(self._fields, self._rows, self._new_row,
+                                     noun="material",
                                      swatch_state=self._color, dim_rule=_mat_dim_keys,
                                      unit_labels=self._unit_labels)
         self._table_lay.addWidget(self._table)
@@ -6313,8 +6316,9 @@ class _LineListView(QWidget):
                  preview_draw, pick_resolve, preview_caption=None, parent=None,
                  unit_labels=None, dynamic_spec=None, preset_spec=None,
                  readout_spec=None, dim_rule=None, extra_actions=None,
-                 on_add=None, on_change=None, on_typed=None):
+                 on_add=None, on_change=None, on_typed=None, noun="line"):
         super().__init__(parent)
+        self._noun = noun            # what an item is, named on Add / Remove
         # Optional hooks for a dialog with vertex editing (_LineEditorDialog):
         # on_add(index) after Add, on_change() after any edit of the rows (its undo
         # history), on_typed() after a field is typed into (a drawing ends).
@@ -6405,9 +6409,9 @@ class _LineListView(QWidget):
         _delete_key_removes(self.list, lambda: self._remove())
         v.addWidget(self.list, 1)
         bar = QHBoxLayout()
-        add = QPushButton("Add")
+        add = QPushButton(f"Add {self._noun}")
         add.clicked.connect(self._add)
-        rem = QPushButton("Remove")
+        rem = QPushButton(f"Remove {self._noun}")
         rem.clicked.connect(self._remove)
         bar.addWidget(add)
         bar.addWidget(rem)
@@ -6838,7 +6842,8 @@ class _LineEditorDialog(QDialog):
                  help_text=None, usage_toggles=None, preview_caption=None,
                  field_help=None, unit_labels=None, dynamic_spec=None,
                  preset_spec=None, dim_rule=None, readout_spec=None,
-                 extra_buttons=None, row_actions=None, vertex_edit=None):
+                 extra_buttons=None, row_actions=None, vertex_edit=None,
+                 noun="line"):
         # vertex_edit: the vertex editor's spec for rows that are items (a
         #   reinforcement line, a pile, a joint): {"kind": "segment", "ends": [(x
         #   key, y key), ...], "item_label", "model": (points, segments) to snap
@@ -6847,6 +6852,7 @@ class _LineEditorDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle(title)
         self._title = title
+        self._noun = noun            # line / pile / joint, on Add and Remove (1042a)
         self._ve_spec = vertex_edit
         self._ve = {}                 # view mode -> (host, controller)
         self._history = None
@@ -7171,6 +7177,7 @@ class _LineEditorDialog(QDialog):
             self._table_split.deleteLater()
         ve = self._ve_spec is not None
         self._table = _EditableTable(self._fields, self._rows, self._new_row,
+                                     noun=self._noun,
                                      on_change=self._on_table_change,
                                      on_select=self._schedule_table_preview,
                                      unit_labels=self._unit_labels,
@@ -7221,6 +7228,7 @@ class _LineEditorDialog(QDialog):
             self._list_view = _LineListView(
                 self._fields, self._rows, self._new_row, self._groups,
                 self._item_label, self._preview_draw, self._pick_resolve,
+                noun=self._noun,
                 preview_caption=self._preview_caption, unit_labels=self._unit_labels,
                 dynamic_spec=self._dynamic_spec, preset_spec=self._preset_spec,
                 readout_spec=self._readout_spec, dim_rule=self._dim_rule,
@@ -7595,7 +7603,7 @@ class CirclesEditor(CategoryEditor):
         return TableEditorDialog(
             "Circles", self.FIELDS,
             [self._shown_row(c) for c in slope_data.get("circles", [])],
-            _new_circle, parent,
+            _new_circle, parent, noun="circle",
             help_text="Each row is one starting circle. Click a field to see what it "
                       "means in the help line at the bottom.",
             preview_draw=preview,
@@ -7821,6 +7829,7 @@ class NonCircEditor(CategoryEditor):
 
         return TableEditorDialog(
             "Non-circular surface", self.FIELDS, slope_data.get("non_circ", []), _new_ncpt, parent,
+            noun="point",
             help_text="Points ordered left→right. A blank Movement is Free for the "
                       "first and last points (they slide along the ground surface) and "
                       "Fixed for the points between; Fixed pins an end point too.",
@@ -8450,7 +8459,7 @@ class _SeepBcSetWidget(QWidget):
         self.value_edit.setText(_display_number(b["value"]) if valued else "")
         self.value_edit.blockSignals(False)
         rows = [{"x": x, "y": y} for (x, y) in b["coords"]]
-        self.table = _EditableTable(XY_FIELDS, rows, _new_vertex,
+        self.table = _EditableTable(XY_FIELDS, rows, _new_vertex, noun="point",
                                     on_change=self._on_table_edit,
                                     on_typed=self._typed_into_table)
         self._holder.addWidget(self.table)
@@ -8961,7 +8970,7 @@ class PilesEditor(CategoryEditor):
         return _LineEditorDialog(
             "Piles", self.FIELDS, slope_data.get("pile_lines", []), _new_pile,
             _PILE_FORM_GROUPS, _pile_item_label, preview,
-            lambda x, y, tol, rows: _pick_line_rows(rows, x, y, tol),
+            lambda x, y, tol, rows: _pick_line_rows(rows, x, y, tol), noun="pile",
             view_state="piles", parent=parent, unit_labels=_unit_labels_for(slope_data),
             dynamic_spec={"driver": "S",
                           "fields": {"V_cap": "force", "M_cap": "moment",
@@ -9091,7 +9100,7 @@ class JointsEditor(CategoryEditor):
         return _LineEditorDialog(
             "Joints", self.FIELDS, slope_data.get("joint_lines", []),
             _new_joint, _JOINT_FORM_GROUPS, _joint_item_label, preview,
-            lambda x, y, tol, rows: _pick_line_rows(rows, x, y, tol),
+            lambda x, y, tol, rows: _pick_line_rows(rows, x, y, tol), noun="joint",
             view_state="joints", parent=parent,
             unit_labels=_unit_labels_for(slope_data),
             help_text="Each row is one joint line: a rock joint, a bedding plane or a "
@@ -9825,7 +9834,7 @@ class MatGeometryDialog(QDialog):
         self._item_pane.setEnabled(valid)
         ln = self._lines[idx] if valid else {"coords": []}
         rows = [{"x": x, "y": y} for (x, y) in ln["coords"]]
-        self.table = _EditableTable(self.XY, rows, _new_vertex,
+        self.table = _EditableTable(self.XY, rows, _new_vertex, noun="point",
                                     on_change=self._on_table_edit,
                                     on_typed=self._typed_into_table)
         self._holder.addWidget(self.table)
@@ -10727,7 +10736,7 @@ class ReinforcementEditor(CategoryEditor):
             "Reinforcement", self.FIELDS,
             [self._per_element(r) for r in slope_data.get("reinforcement_lines", [])],
             _new_reinf, _REINF_FORM_GROUPS, _reinf_item_label, preview,
-            lambda x, y, tol, rows: _pick_line_rows(rows, x, y, tol),
+            lambda x, y, tol, rows: _pick_line_rows(rows, x, y, tol), noun="line",
             view_state="reinforce", parent=parent, unit_labels=_unit_labels_for(slope_data),
             dynamic_spec={"driver": "spacing",
                           "fields": {"t_max": "force", "t_res": "force",
@@ -10812,7 +10821,7 @@ class LineLoadsEditor(CategoryEditor):
 
         return TableEditorDialog(
             "Line loads", self.FIELDS, slope_data.get("line_loads", []),
-            _new_lload, parent,
+            _new_lload, parent, noun="load",
             help_text="A concentrated line load (force per unit width) acting at a "
                       "point on the ground surface — e.g. the weight of a facing "
                       "plate. P is the magnitude (positive); Angle is the direction "
@@ -11052,9 +11061,9 @@ class TransientDialog(QDialog):
                     self._series_table.setItem(r, c + 1, QTableWidgetItem(_tseep_fmt(v)))
         series_col.addWidget(self._series_table, 1)
         srow = QHBoxLayout()
-        add_s = QPushButton("Add row")
+        add_s = QPushButton("Add time")
         add_s.clicked.connect(lambda: self._add_table_row(self._series_table))
-        rem_s = QPushButton("Remove selected")
+        rem_s = QPushButton("Remove time")
         rem_s.clicked.connect(lambda: self._remove_table_rows(self._series_table))
         srow.addWidget(add_s)
         srow.addWidget(rem_s)
@@ -11080,9 +11089,9 @@ class TransientDialog(QDialog):
             self._save_table.setItem(r, 0, QTableWidgetItem(_tseep_fmt(v)))
         svl.addWidget(self._save_table, 1)
         vrow = QHBoxLayout()
-        add_v = QPushButton("Add")
+        add_v = QPushButton("Add time")
         add_v.clicked.connect(lambda: self._add_table_row(self._save_table))
-        rem_v = QPushButton("Remove")
+        rem_v = QPushButton("Remove time")
         rem_v.clicked.connect(lambda: self._remove_table_rows(self._save_table))
         vrow.addWidget(add_v)
         vrow.addWidget(rem_v)

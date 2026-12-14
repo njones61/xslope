@@ -291,7 +291,7 @@ def _screen_failures():
                          f"{where}: {name} runs {top.y()}..{bottom.y()} px in a "
                          f"{dlg.height()} px dialog")
         for button in dlg.findChildren(QPushButton):
-            if button.text() not in ("Add row", "Remove selected"):
+            if button.text() not in ("Add circle", "Remove circle"):
                 continue
             top = button.mapTo(dlg, button.rect().topLeft())
             bottom = button.mapTo(dlg, button.rect().bottomRight())

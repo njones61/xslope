@@ -53,8 +53,8 @@ Cancel, on the model itself. What is guarded:
      one way in x, either way (a line drawn right to left is held right to left);
      Esc takes the points drawn away and Undo puts them back.
   L. NON-CIRCULAR SURFACE. A blank Movement's wording ("Fixed (blank)") fits its
-     column and the table pane in full. An inserted point takes the sheet's default Movement (a
-     blank) and leaves the other points' types alone; a point is held between its
+     column and the table pane in full. A point inserted between the ends is written
+     Free (Norm 1067b) and leaves the other points' types alone; a point is held between its
      neighbors' x; undo.
   M. CANCEL. Edits of every kind, then Cancel: the model is exactly as it was.
   N. PAN. Dragging empty space still pans a zoomed view.
@@ -1260,8 +1260,8 @@ def check_noncirc(tmp):
         a, b = pts[1], pts[2]
         _click(dlg, _vp(dlg, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, dy=2))
         rows2 = dlg.result_rows()
-        check("L: an inserted point takes the sheet's default Movement (blank)",
-              len(rows2) == 5 and rows2[2].get("Movement") is None
+        check("L: a point inserted between the ends is written Free (Norm 1067b)",
+              len(rows2) == 5 and rows2[2].get("Movement") == "Free"
               and rows2[2]["Y"] == -5.8, str(rows2[2]))
         check("L: the other points keep their Movement",
               [r.get("Movement") for r in rows2[:2] + rows2[3:]] == moves)
@@ -4059,6 +4059,60 @@ def check_drawing_tips(tmp):
               t1 is not None and t1.startswith("Click where the boundary starts")
               and t2 is not None and t2.startswith("Click along the"), f"{t1!r} {t2!r}")
         _key(v, Qt.Key_Escape)
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+    # A non-circular surface that crosses the ground only once: the tag says so
+    # (Norm 1066a); one that crosses twice has no note.
+    from studio.editors import NonCircEditor
+    sd_nc = _load(reinf, tmp)
+    sd_nc["non_circ"] = [{"X": x, "Y": y, "Movement": "Free"}
+                         for x, y in ((0.5, -0.5), (20.0, 5.0), (40.0, 30.0))]
+    dlg = _open(NonCircEditor().build(sd_nc, None))
+    try:
+        ve = dlg._vertex_edit
+        ve.refresh_selection()
+        bad = tip(ve)
+        i = len(dlg._editable.result_rows()) - 1
+        dlg._editable.set_row_values(0, {"X": -0.5, "Y": 2.0})
+        _settle()
+        ve.refresh_selection()
+        good = tip(ve)
+        check("AU: a non-circular surface with no slip surface gets a note saying why; "
+              "a usable one gets none",
+              bad is not None and bad.startswith("The surface ") and good is None,
+              f"{bad!r} / {good!r}")
+        # Movement written in for a new point, however it is added (Norm 1067b):
+        # Free, between the ends and past them alike.
+        ve.host.vertex_edit_apply([("insert", 0, 1, 10.0, 2.0)])        # the + between
+        ve.host.vertex_edit_apply([("insert", 0, 4, 50.0, 30.0)])       # past the end
+        _settle()
+        mv = [r.get("Movement") for r in dlg._editable.result_rows()]
+        check("AU: a point added between the ends or past an end is written Free",
+              mv[1] == "Free" and mv[-1] == "Free", f"{mv}")
+        # Remove all (Norm): the surface's points go, one blank row is left and
+        # drawing starts; one Undo puts them back.
+        from PySide6.QtWidgets import QMessageBox, QPushButton
+        n_pts = len(dlg._editable.result_rows())
+        real_q = QMessageBox.question
+        QMessageBox.question = staticmethod(lambda *a, **k: QMessageBox.Yes)
+        try:
+            next(b for b in dlg.findChildren(QPushButton)
+                 if b.text() == "Remove all").click()
+            _settle()
+        finally:
+            QMessageBox.question = real_q
+        left = dlg._editable.result_rows()
+        drawing = ve.drawing
+        dlg._history.undo()
+        _settle()
+        check("AU: Non-circular Remove all leaves one blank row and starts drawing; "
+              "one Undo puts the points back",
+              len(left) == 1 and not _finite(left[0].get("X")) and drawing
+              and len(dlg._editable.result_rows()) == n_pts,
+              f"{n_pts} -> {len(left)} (drawing {drawing}) -> "
+              f"{len(dlg._editable.result_rows())}")
     finally:
         dlg.reject()
         dlg.deleteLater()

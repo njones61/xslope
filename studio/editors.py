@@ -2442,6 +2442,32 @@ def _noncirc_blank_text(i, n):
     return f"{_noncirc_point_movement(None, i, n)} (blank)"
 
 
+def _noncirc_slip_note(slope_data, pts):
+    """Why a non-circular surface through ``pts`` makes no slip surface, or None
+    when it makes one (Norm 1066a): the engine's own test, said in words."""
+    pts = [p for p in pts if p is not None and all(math.isfinite(v) for v in p)]
+    gs = slope_data.get("ground_surface")
+    if len(pts) < 2 or gs is None or getattr(gs, "is_empty", False):
+        return None
+    try:
+        from xslope.slice import generate_failure_surface
+        ok, res = generate_failure_surface(
+            gs, circular=False,
+            non_circ=[{"X": float(x), "Y": float(y), "Movement": "Free"} for x, y in pts],
+            tcrack_depth=slope_data.get("tcrack_depth", 0))
+    except Exception as exc:
+        ok, res = False, str(exc)
+    if ok:
+        return None
+    text = str(res)
+    rule = "both ends must reach it or lie above it"
+    if "intersection points" in text and "got 1" in text:
+        return f"The surface crosses the ground surface only once; {rule}."
+    if "intersection points" in text and "got 0" in text:
+        return f"The surface doesn't cross the ground surface; {rule}."
+    return f"The surface has no slip surface: {text}"
+
+
 def _draw_noncirc_preview(ax, rows, selected, slope_data, style):
     """Preview for the non-circular editor: the base geometry ONLY (profile/polygon
     layers + max-depth base — no piezo or other overlays; Norm's declutter) with the
@@ -2464,9 +2490,13 @@ def _draw_noncirc_preview(ax, rows, selected, slope_data, style):
         if pt is not None:
             pts.append((pt[0], pt[1],
                         _noncirc_point_movement(r.get("Movement"), k, len(rows))))
+    # No slip surface: gray dots, as a circle with none is (Norm 1066a).
+    bad = _noncirc_slip_note(slope_data, [(p[0], p[1]) for p in pts]) is not None
+    line_color = _PREVIEW_NO_SLIP_SEL if bad else _PREVIEW_EMPH
     if len(pts) >= 2:
-        ax.plot([p[0] for p in pts], [p[1] for p in pts], color=_PREVIEW_EMPH,
-                linewidth=_PREVIEW_EMPH_LW, zorder=18)
+        ax.plot([p[0] for p in pts], [p[1] for p in pts], color=line_color,
+                linewidth=2.2 if bad else _PREVIEW_EMPH_LW,
+                linestyle=":" if bad else "-", zorder=18)
     xs = [p[0] for p in pts]
     glyph = ((max(xs) - min(xs)) * 0.035) if len(xs) >= 2 and max(xs) > min(xs) else 1.0
     for i, (x, y, mv) in enumerate(pts):
@@ -2478,9 +2508,9 @@ def _draw_noncirc_preview(ax, rows, selected, slope_data, style):
                         annotation_clip=False,
                         arrowprops=dict(arrowstyle="<->", color=_PREVIEW_EMPH, lw=1.5))
         ax.plot([x], [y], marker=_NCPT_MARKER.get(mv, "X"),
-                markersize=11 if emph else 7, color=_PREVIEW_EMPH,
-                markerfacecolor=_PREVIEW_EMPH if emph else "white",
-                markeredgecolor=_PREVIEW_EMPH, markeredgewidth=1.6, zorder=20)
+                markersize=11 if emph else 7, color=line_color,
+                markerfacecolor=line_color if emph else "white",
+                markeredgecolor=line_color, markeredgewidth=1.6, zorder=20)
     _finish_preview_axes(ax)
 
 
@@ -3140,7 +3170,10 @@ class _TableVertexHost:
         self._tables = tables              # () -> [_EditableTable]
         self._current = current            # () -> active table index
         self._kx, self._ky = keys
-        self._new = dict(new_values or {})
+        # A new point's other columns: a dict, or (at, n) -> dict for values that
+        # depend on where the point goes in a table of n rows (the non-circular
+        # surface's Movement, Norm 1067b).
+        self._new = new_values if callable(new_values) else dict(new_values or {})
         self._history = history            # () -> EditHistory | None
         self._schedule = schedule
 
@@ -3179,10 +3212,10 @@ class _TableVertexHost:
                 if op[0] == "move":
                     t.set_row_values(op[2], {self._kx: op[3], self._ky: op[4]})
                 elif op[0] == "insert":
-                    # A new point's other columns take the sheet's default (a blank
-                    # Movement: Free at an end, Fixed between).
-                    t.insert_row(op[2], dict(self._new, **{self._kx: op[3],
-                                                           self._ky: op[4]}))
+                    new = (self._new(op[2], t.table.rowCount()) if callable(self._new)
+                           else dict(self._new))
+                    t.insert_row(op[2], dict(new, **{self._kx: op[3],
+                                                     self._ky: op[4]}))
                 elif op[0] == "delete":
                     t.remove_row(op[2])
         t = self._table()
@@ -3532,7 +3565,8 @@ class TableEditorDialog(QDialog):
                     along=vertex_edit.get("along"),
                     along_label=vertex_edit.get("along_label", "ground surface"),
                     circle_arc=vertex_edit.get("circle_arc"),
-                    circle_floor=vertex_edit.get("circle_floor"))
+                    circle_floor=vertex_edit.get("circle_floor"),
+                    note=vertex_edit.get("note"))
                 if rows_are_items:
                     self._editable.table.currentCellChanged.connect(
                         self._rows_cell_changed)
@@ -7590,6 +7624,29 @@ def _remove_all_circles(dlg):
         dlg._vertex_edit.item_changed()
 
 
+def _remove_all_noncirc(dlg):
+    """"Remove all" in the Non-circular editor: every point of the surface, asked
+    for first, as the circles' and joints' are (Norm). One step of Undo; the
+    surface is left with its one blank row, ready to draw or type into."""
+    from PySide6.QtWidgets import QMessageBox
+    rows = [r for r in dlg.result_rows()
+            if _is_number(r.get("X")) and _is_number(r.get("Y"))]
+    if not rows:
+        return
+    n = len(rows)
+    if QMessageBox.question(
+            dlg, "Remove all points",
+            f"Remove all {n} point{'' if n == 1 else 's'} of the non-circular "
+            f"surface?\n\nUndo puts them back, and the editor's Cancel discards the "
+            f"removal.",
+            QMessageBox.Yes | QMessageBox.Cancel,
+            QMessageBox.Cancel) != QMessageBox.Yes:
+        return
+    dlg._editable.replace_rows([_new_ncpt()])
+    if dlg._vertex_edit is not None:
+        dlg._vertex_edit.item_changed()
+
+
 def _circles_generate_spec(slope_data):
     """The Generate button's state and behaviour for the starting-circles editor.
 
@@ -7711,13 +7768,9 @@ class CirclesEditor(CategoryEditor):
             help_text="Each row is one starting circle. Click a field to see what it "
                       "means in the help line at the bottom.",
             preview_draw=preview,
-            preview_caption="The starting circles on the section; the selected one "
-                            "is bold, with its center and radius. Click "
-                            "a circle's slip surface to select it. Drag its center "
-                            "(+), or press the arrow keys to nudge it one grid step. "
-                            "To add one, click Add circle, then its center, then a "
-                            "point on it. Search-window limits show as bars on the "
-                            "ground and a dashed box.",
+            preview_caption="Click a circle's slip surface to select it. Drag its center (+), "
+                            "or press the arrow keys to nudge it one grid step. Search-window "
+                            "limits show as bars on the ground and a dashed box.",
             pick_resolve=lambda x, y, tol, rows: _pick_circles(rows, x, y, tol, slope_data),
             field_help=CIRCLES_HELP,
             length_unit=_length_unit(_unit_labels_for(slope_data)),
@@ -7936,28 +7989,31 @@ class NonCircEditor(CategoryEditor):
         return TableEditorDialog(
             "Non-circular surface", self.FIELDS, slope_data.get("non_circ", []), _new_ncpt, parent,
             noun="point",
+            row_actions=[("Remove all", "Remove every point of the surface. Undo puts "
+                          "them back; nothing is committed until OK.",
+                          _remove_all_noncirc, None)],
             help_text="Points ordered left→right. A blank Movement is Free for the "
                       "first and last points (they slide along the ground surface) and "
                       "Fixed for the points between; Fixed pins an end point too.",
             preview_draw=preview,
-            preview_caption="Preview shows the non-circular surface on the section "
-                            "(selected vertex enlarged; ○ Free, ◇ Horiz-only, □ Fixed, "
-                            "× not a Movement). Click a point to select it. Drag it, "
-                            "or press the arrow keys to nudge it one grid step. Click "
-                            "or drag the + on the surface to add a point; Delete removes the "
-                            f"selected point; {_EXTEND_CLICK} past an end extends the "
-                            "surface. With no points, click to draw it.",
+            preview_caption="Point marks show each point's Movement: ○ Free, ◇ Horiz-only, "
+                            "□ Fixed, × not a Movement. Click a point to select it. Drag it, "
+                            "or press the arrow keys to nudge it one grid step. Click or drag "
+                            "the + on the surface to add a point; Delete removes the selected "
+                            f"point; {_EXTEND_CLICK} past an end extends the surface.",
             pick_resolve=lambda x, y, tol, rows: _pick_noncirc(rows, x, y, tol),
             field_help=NONCIRC_HELP,
             length_unit=_length_unit(_unit_labels_for(slope_data)),
             generate=_noncirc_generate_spec(slope_data),
             # The search reads the surface left to right (a right-to-left list is
             # reversed: search.noncirc_left_to_right) and moves each point only
-            # between its neighbors' x, so a point is held there. A placed point
-            # takes the sheet's default Movement, a blank: Free at an end, Fixed
-            # between.
-            vertex_edit={"keys": ("X", "Y"), "order": "monotone",
-                         "new_values": {"Movement": None}, "item_label": "surface",
+            # between its neighbors' x, so a point is held there. A new point gets
+            # its Movement written in when it is made, however it is added (Norm
+            # 1067b): Free, ends and between alike (Norm: Free is the default).
+            vertex_edit={"note": lambda pts: _noncirc_slip_note(slope_data, pts),
+                         "keys": ("X", "Y"), "order": "monotone",
+                         "new_values": {"Movement": "Free"},
+                         "item_label": "surface",
                          "model": _section_snap_model(slope_data)})
 
     def apply(self, slope_data, dlg):
@@ -8009,14 +8065,10 @@ class PiezoEditor(CategoryEditor):
             help_text="Points ordered left→right. Line 2 is only used for rapid-drawdown "
                       "analysis (the drawdown / second water table).",
             preview_draw=preview,
-            preview_caption="Preview shows both piezometric lines on the section (the "
-                            "active tab's line bold with its points; the other dimmed). "
-                            "Click a line to switch to its tab. Click a point to select "
-                            "it. Drag it, or press the arrow keys to nudge it one grid "
-                            "step. Click or drag the + on the active line to add a point; "
-                            "Delete removes the selected point; "
-                            f"{_EXTEND_CLICK} past an end extends the line. An empty "
-                            "line is drawn by clicking its points.",
+            preview_caption="Click a line to switch to its tab. Click a point to select it. "
+                            "Drag it, or press the arrow keys to nudge it one grid step. "
+                            "Click or drag the + on the active line to add a point; Delete "
+                            f"removes the selected point; {_EXTEND_CLICK} past an end extends the line.",
             pick_resolve=lambda x, y, tol, rpt: _pick_piezo(rpt, x, y, tol),
             field_help=PIEZO_HELP,
             length_unit=_length_unit(_unit_labels_for(slope_data)),
@@ -8133,13 +8185,9 @@ class DloadsEditor(CategoryEditor):
         from .canvas import PreviewPane
         dlg._preview = PreviewPane(
             preview,
-            caption="Preview shows both load sets on the section (set 1 / set 2 in "
-                    "their own colors; the active tab's selected load emphasized, the "
-                    "rest dimmed; a vertical load's arrows stand straight up). Click a "
-                    "load block to select it (switching set if it belongs to the "
-                    "other tab). Drag an end to slide it along the ground. Add load, "
-                    "then clicks along the ground, draws a new one; the corners "
-                    "between clicks are added.")
+            caption="Set 1 and set 2 loads are drawn in their own colors. Click a load "
+                    "to select it; its tab opens if it is in the other set. Drag an end "
+                    "to slide it along the ground.")
         dlg._preview.set_length_unit(_length_unit(_unit_labels_for(slope_data)))
 
         # The vertex tools: a load is drawn by clicking along the ground surface,
@@ -8426,11 +8474,8 @@ class _SeepBcSetWidget(QWidget):
                 lambda ax: _draw_seep_bc_preview(
                     ax, self._pending_entries(), self.list.currentRow(),
                     slope_data, style, set_no),
-                caption="Preview shows this set's boundaries on the section "
-                        "(selected boundary bold; others dimmed). Click a boundary "
-                        "to select it. Drag an end to slide it along the outline. "
-                        "Add boundary, then clicks along the outline, draws a new "
-                        "one; the corners between clicks are added.")
+                caption="Click a boundary to select it. Drag an end to slide it along the "
+                        "outline.")
             self._preview.set_length_unit(_length_unit(_unit_labels_for(slope_data)))
             self._preview.clicked.connect(self._on_preview_click)
             if history is not None:
@@ -8674,6 +8719,9 @@ class _SeepBcSetWidget(QWidget):
         from shapely.geometry import LineString, Point
         pt = Point(x, y)
         best, best_d = None, float("inf")
+        # Distances equal but for rounding (a point two boundaries share) are a
+        # tie, and a tie goes to the first boundary in the list, every time.
+        eps = 1e-9 * max(1.0, tol)
         for i, e in enumerate(self._pending_entries()):
             coords = [c for c in (e["coords"] or []) if c is not None]
             try:
@@ -8682,7 +8730,7 @@ class _SeepBcSetWidget(QWidget):
                      else float("inf"))
             except Exception:
                 continue
-            if d < best_d:
+            if d < best_d - eps:
                 best, best_d = i, d
         if best is None or best_d > tol:
             if self._ve is not None and self.table is not None:
@@ -9089,13 +9137,10 @@ class PilesEditor(CategoryEditor):
                       "view shows them all, for entering many at once. Click a field "
                       "to see what it means in the help line at the bottom.",
             usage_toggles=["lem", "fem"],
-            preview_caption="Preview shows the pile rows on the section (selected "
-                            "row bold with □ cap and ▽ tip markers; others dimmed). "
-                            "Click a pile to select it, and an end to select that "
-                            "end. Drag the end (Shift keeps its direction at 15° "
-                            "steps), or press the arrow keys to nudge it one grid "
-                            "step; drag the middle to move the pile whole. Add pile, "
-                            "then click two ends, draws a new one.",
+            preview_caption="Click a pile to select it, and an end to select that end. Drag "
+                            "the end (Shift keeps its direction at 15° steps), or press the "
+                            "arrow keys to nudge it one grid step. Drag the middle to move the "
+                            "pile whole.",
             field_help=PILES_HELP,
             vertex_edit=_segment_vertex_edit(slope_data, "pile"))
 
@@ -9219,13 +9264,10 @@ class JointsEditor(CategoryEditor):
                       "view edits one line at a time; Table view shows them all. Click "
                       "a field to see what it means in the help line at the bottom.",
             usage_toggles=["fem"],
-            preview_caption="Preview shows the joint lines on the section "
-                            "(selected line bold with its endpoints; others "
-                            "dimmed). Click a joint to select it, and an end to "
-                            "select that end. Drag the end (Shift keeps its direction "
-                            "at 15° steps), or press the arrow keys to nudge it one "
-                            "grid step; drag the middle to move the joint whole. Add "
-                            "joint, then click two ends, draws a new one.",
+            preview_caption="Click a joint to select it, and an end to select that end. Drag "
+                            "the end (Shift keeps its direction at 15° steps), or press the "
+                            "arrow keys to nudge it one grid step. Drag the middle to move the "
+                            "joint whole.",
             field_help=JOINTS_HELP,
             vertex_edit=_segment_vertex_edit(slope_data, "joint"),
             extra_buttons=[(
@@ -10394,13 +10436,11 @@ class ProfileEditor(CategoryEditor):
             select=select, max_depth=slope_data.get("max_depth"),
             max_depth_field=True, left_to_right=True,
             preview_draw=preview,
-            preview_caption="Preview shows the pending profile lines over the current "
-                            "model (selected line highlighted). Material zones aren't "
-                            "re-filled until you save. Click a line to select it. Click "
-                            "a point to select it. Drag it, or press the arrow keys to "
-                            "nudge it one grid step. Click or drag the + on the selected line "
-                            "to add a point; Delete removes the selected point. Add line "
-                            f"draws a new line; {_EXTEND_CLICK} past an end extends one.",
+            preview_caption="The material zones are filled in again when you save. Click a "
+                            "line, or one of its points, to select it. Drag a point, or press "
+                            "the arrow keys to nudge it one grid step. Click or drag the + on "
+                            "the selected line to add a point; Delete removes the selected "
+                            f"point; {_EXTEND_CLICK} past an end extends the line.",
             slope_data=slope_data, style=style,
             pick_resolve=lambda x, y, tol, lines: _pick_matgeom_lines(
                 lines, x, y, tol, closed=False),
@@ -10512,13 +10552,10 @@ class PolygonEditor(CategoryEditor):
             title, help_text,
             "Polygon", items, slope_data.get("materials") or [], parent, select=select,
             preview_draw=preview,
-            preview_caption="Preview shows the pending zones (selected zone filled and "
-                            "outlined, others dimmed). Click a zone to select it. Click a "
-                            "point to select it. Drag it, or press the arrow keys to "
-                            "nudge it one grid step. Click or drag the + on an edge of the "
-                            "selected zone to add a point; Delete removes the selected "
-                            "point. Add polygon draws a new zone; "
-                            f"{_EXTEND_CLICK} adds a point after the selected one.",
+            preview_caption="Click a zone, or one of its points, to select it. Drag a point, "
+                            "or press the arrow keys to nudge it one grid step. Click or drag "
+                            "the + on an edge to add a point; Delete removes the selected "
+                            f"point. {_EXTEND_CLICK} adds a point after the selected one.",
             slope_data=slope_data, style=style,
             pick_resolve=lambda x, y, tol, lines: _pick_matgeom_lines(
                 lines, x, y, tol, closed=True),
@@ -10868,13 +10905,10 @@ class ReinforcementEditor(CategoryEditor):
                       "Click a field to see what it means in the help line at the "
                       "bottom.",
             usage_toggles=["lem", "fem"],
-            preview_caption="Preview shows the reinforcement lines on the section "
-                            "(selected line bold with its endpoints and pullout-length "
-                            "markers; others dimmed). Click a line to select it, and "
-                            "an end to select that end. Drag the end (Shift keeps its "
-                            "direction at 15° steps), or press the arrow keys to nudge "
-                            "it one grid step; drag the middle to move the line whole. "
-                            "Add line, then click two ends, draws a new one.",
+            preview_caption="Dots on a line mark its pullout lengths. Click a line to select "
+                            "it, and an end to select that end. Drag the end (Shift keeps its "
+                            "direction at 15° steps), or press the arrow keys to nudge it one "
+                            "grid step. Drag the middle to move the line whole.",
             field_help=REINFORCE_HELP,
             vertex_edit=_segment_vertex_edit(slope_data, "line"))
 
@@ -10948,13 +10982,10 @@ class LineLoadsEditor(CategoryEditor):
                       "the ground surface on save, since a line load acts on the "
                       "ground surface.",
             preview_draw=preview,
-            preview_caption="Preview shows the line loads on the section (selected "
-                            "load's arrow emphasized; others dimmed). The arrow points "
-                            "in the force direction, head on the point of application. "
-                            "Click a load's arrow to select it. Drag its point along "
-                            "the ground surface, or press the left and right arrow "
-                            "keys to nudge it one grid step. Add load, then a click "
-                            "on the ground surface, places a new one.",
+            preview_caption="The arrow points in the force direction, its head on the point "
+                            "of application. Click a load's arrow to select it. Drag its "
+                            "point along the ground surface, or press the left and right "
+                            "arrow keys to nudge it one grid step.",
             pick_resolve=lambda x, y, tol, rows: _pick_line_loads(rows, x, y, tol, slope_data),
             field_help=LLOADS_HELP,
             length_unit=_length_unit(_unit_labels_for(slope_data)),

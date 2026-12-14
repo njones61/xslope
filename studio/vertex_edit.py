@@ -1716,7 +1716,7 @@ class VertexEditController(QObject):
     def __init__(self, preview, host, closed=False, order=None, model=((), ()),
                  item_label="item", history=None, draw_empty=False, kind="line",
                  along=None, along_label="ground surface", along_closed=False,
-                 circle_arc=None, circle_floor=None):
+                 circle_arc=None, circle_floor=None, note=None):
         super().__init__(preview)
         self.preview = preview
         self.canvas = preview.canvas
@@ -1736,6 +1736,9 @@ class VertexEditController(QObject):
         # The model's bottom: no circle reaches below it; past it, a circle being
         # sized stays tangent to it (Norm).
         self._circle_floor = circle_floor
+        # Why the active item makes no slip surface, (points) -> text or None, for
+        # the tag when not drawing (the non-circular surface, Norm 1066a).
+        self._note = note
         self.along_label = along_label
         pts, segs = model
         self.model_points = [p for p in (_finite_xy(*q) for q in pts or ()) if p is not None]
@@ -1980,6 +1983,12 @@ class VertexEditController(QObject):
         circle is drawn gray (Norm 1051a); else None."""
         d = self._drawing
         if d is None:
+            if self._note is not None:
+                items, cur = self._items()
+                if 0 <= cur < len(items):
+                    pts = [q for q in items[cur] if math.isfinite(q[0])]
+                    return self._note(pts)
+                return None
             return self._circle_note()
         items, cur = self._items()
         pts = [q for q in (items[cur] if 0 <= cur < len(items) else [])

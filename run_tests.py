@@ -13463,6 +13463,30 @@ def run_chatgpt_plan_test(test):
     return 0.0, None
 
 
+def run_skill_install_test(test):
+    """``xslope-skill``, the command that installs the XSLOPE skill in a folder.
+
+    The check lives in test/skill_install_check.py: the skill file and the
+    AGENTS.md pointer it writes, a re-run that refreshes without duplicating, a
+    user's own AGENTS.md kept, and the command declared in pyproject.toml. All
+    in scratch folders.
+
+    Returns (0.0, None) on success, else (None, message) — a pass/fail test.
+    """
+    import importlib.util
+
+    path = Path(__file__).parent / 'test' / 'skill_install_check.py'
+    if not path.exists():
+        return None, f"missing {path}"
+    spec = importlib.util.spec_from_file_location('skill_install_check', path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    failures = mod.run()
+    if failures:
+        return None, "; ".join(failures[:6])
+    return 0.0, None
+
+
 def run_assistant_suite_test(test):
     """The scored scenario suite that measures the assistant (`tools/assistant_suite.py`).
 
@@ -19874,6 +19898,8 @@ def _dispatch_test(test):
         return run_assistant_guardrails_test(test)
     if test_type == 'chatgpt_plan':
         return run_chatgpt_plan_test(test)
+    if test_type == 'skill_install':
+        return run_skill_install_test(test)
     if test_type == 'assistant_suite':
         return run_assistant_suite_test(test)
     if test_type == 'quad_mesh':
@@ -20059,7 +20085,7 @@ def _expected_and_tol(test, default_tolerance):
                        'report', 'report_finalize',
                        'report_template_field', 'report_no_resolve',
                        'assistant_models', 'assistant_guardrails',
-                       'chatgpt_plan', 'assistant_suite',
+                       'chatgpt_plan', 'skill_install', 'assistant_suite',
                        'fs_vs_time',
                        'seep_elements', 'seep_exit_collapse', 'seep_cycle',
                        'seep_no_exit_satunsat',
@@ -21182,6 +21208,11 @@ def main():
         tests.append({'type': 'chatgpt_plan',
                       'file': 'assistant ChatGPT plan route',
                       'method': '-', 'source': 'chatgpt_plan'})
+        # Guard xslope-skill, the one command that installs the XSLOPE skill for
+        # Claude Code and Codex in a folder: scratch folders only.
+        tests.append({'type': 'skill_install',
+                      'file': 'xslope-skill command',
+                      'method': '-', 'source': 'skill_install'})
         # Guard the scored scenario suite that measures the assistant: the
         # registry, the planted faults (on copies — never the repository's own
         # models), the scorers themselves (each one run against a session built

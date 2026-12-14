@@ -53,22 +53,21 @@ Setting up a coding agent to work with XSLOPE takes four steps.
 An agent knows Python but not XSLOPE, and the XSLOPE skill fills that gap. It is a
 reference file, [xslope.md](claude/xslope.md), that describes the input template,
 the analysis functions, and the modeling rules the engine expects. With it, the
-agent writes working code on the first try instead of guessing. How you add it
-depends on the agent.
+agent writes working code on the first try instead of guessing.
 
-In Claude Code, the skill becomes the `/xslope` command. If you cloned the XSLOPE
-repository, it is already set up. Otherwise, save [xslope.md](claude/xslope.md) in
-your project folder as `.claude/skills/xslope/SKILL.md`, with these lines above its
-first heading:
+To add it, open a terminal in your project folder and run:
 
-```yaml
----
-name: xslope
-description: XSLOPE Analysis Skill
----
+```bash
+xslope-skill
 ```
 
-To use it, start a session with `/xslope` and your request:
+The command comes with the XSLOPE package. It saves the skill where Claude Code
+looks for it and adds a line to the folder's `AGENTS.md`, the file Codex reads when
+it starts, so either agent finds it. Run it again after upgrading XSLOPE to bring
+the skill up to date. A clone of the XSLOPE repository already has the skill set up.
+
+In Claude Code, the skill is the `/xslope` command. Start a session with `/xslope`
+and your request:
 
 ```text
 /xslope Build an input workbook from this diagram. [paste or attach the image]
@@ -77,12 +76,8 @@ To use it, start a session with `/xslope` and your request:
 The skill then stays loaded for the rest of the conversation, so later requests can
 be in plain language. Given a diagram, the agent reads the geometry, materials,
 water, and loads from the image, asks for anything the drawing leaves out, writes
-the workbook, and plots the inputs for you to check.
-
-Other agents, such as Codex, read the same file. Save [xslope.md](claude/xslope.md)
-in the project folder and tell the agent to follow it. To have Codex read it every
-session, name it in the folder's `AGENTS.md`, the instructions file Codex reads when
-it starts.
+the workbook, and plots the inputs for you to check. Codex reads the skill on its
+own at the start of each session.
 
 ## Good practice
 

@@ -54,6 +54,7 @@ ai = ["litellm[mcp]>=1.106", "keyring"]
 
 [project.scripts]
 xslope-studio = "studio.app:main"
+xslope-skill = "xslope.skill:main"
 
 [project.urls]
 Homepage = "https://github.com/njones61/xslope"

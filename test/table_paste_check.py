@@ -739,8 +739,9 @@ def test_the_material_form_waits_for_a_material():
 
 def test_the_polygon_window_matches_the_profile_window():
     """The Polygons editor is laid out as the Profile lines editor is: the same
-    window, the same middle pane width, and Material and Size on one row, with the
-    polygon's Type on a row of its own above them. With no item yet, either
+    window and the same middle pane width, with the polygon's Type, Material and
+    Size each on a row of its own, one above the next (Norm: Size under Material,
+    so the pane is only as wide as the coordinates need). With no item yet, either
     editor's middle pane still shows an empty table, dimmed until Add makes one.
 
     The list pane is not compared: it is as wide as its two buttons need, and
@@ -757,8 +758,8 @@ def test_the_polygon_window_matches_the_profile_window():
                 f"{panes[0][1]} px middle pane; the Profile lines window is "
                 f"{prof.width()} x {prof.height()} with {panes[1][1]} px")
     t, m, z = (w.geometry() for w in (poly.type_combo, poly.mat_combo, poly.size_edit))
-    out += _fail(t.bottom() < m.top() and z.top() < m.bottom() and m.top() < z.bottom(),
-                 f"Type, Material, and Size are not Type above Material and Size: "
+    out += _fail(t.bottom() < m.top() and m.bottom() < z.top(),
+                 f"Type, Material, and Size are not one above the next: "
                  f"tops at {t.top()}, {m.top()}, {z.top()}")
     poly.close()
     prof.close()

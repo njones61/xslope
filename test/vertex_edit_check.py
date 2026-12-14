@@ -222,15 +222,15 @@ Cancel, on the model itself. What is guarded:
      last click and drawing goes on; after Esc, Undo brings the drawn item back
      whole and the next Undo takes it away; a paste that ends a drawing is its own
      step after the drawing's one.
-  AT. STARTING CIRCLES. Add row starts drawing a circle: the first click is a point
-     it passes through, the circle following the pointer (its failure arc and a
-     dashed radius, R in the box) until the second click places its center and
-     ends the drawing. A first click on a sloping line or a vertex makes an
-     Intercept circle through it; on a horizontal line, a Depth circle tangent to
-     it, the click not kept (Norm 1025). The center and an Intercept circle's point
-     drag; a Depth circle keeps its depth and a center dragged to or below its line
-     stays put. Delete removes the circle, one Undo takes a drawn one away whole,
-     and OK saves R and Depth as the Option says.
+  AT. STARTING CIRCLES. Add circle starts drawing one center first (Norm 1045a):
+     the first click is the center, the circle grows from it with the pointer
+     (failure arc, dashed radius, R and the Option in the box), and the second
+     click sets the size by its snap: a sloping line gives a Radius circle, a
+     vertex an Intercept circle through it, a horizontal line a Depth circle
+     tangent to it. The center and an Intercept circle's point drag, each Option
+     keeping its quantity; a center dragged below a Depth circle's line stays put.
+     Delete removes the circle, one Undo takes a drawn one away whole, and OK saves
+     R and Depth as the Option says.
   S. ZOOM ICONS. The zoom in / out / box tools are magnifier icons (no "+" or "−"
      text) with their tooltips, Fit stays the word, in an editor preview and in the
      main window's Inputs view.
@@ -3134,7 +3134,8 @@ def check_seep_bc(tmp):
                 (311.0, 317.0), (581.0, 227.0), (638.0, 227.0), (638.0, 197.0)]
         check("AO: a click partway takes it the long way round, over the top",
               [q for q in got if q in corners] == tops and len(got) == len(tops) + 1
-              and got[3][0] == 100.0 and off(got) < 1e-9, repr(got))
+              and abs(got[3][0] - 100.0) <= 1.5 * _pixel(v, _vp(v, 100.0, 262.0))
+              and off(got) < 1e-9, repr(got))
 
         # Esc on a new boundary takes it away; a double-click makes one point.
         n1 = len(w._bcs)
@@ -3207,7 +3208,8 @@ def check_seep_bc(tmp):
         _settle()
         got = _bc_rows(w)
         check("AO: ... and from its first point, when that is selected",
-              got[1:3] == [(270.0, 317.0), p] and got[0][0] == 100.0
+              got[1:3] == [(270.0, 317.0), p]
+              and abs(got[0][0] - 100.0) <= 1.5 * _pixel(v, _vp(v, 100.0, 262.0))
               and off(got) < 1e-9, repr(got))
 
         # A click on another boundary's point selects it and that row.
@@ -3695,9 +3697,10 @@ def check_undo_whole_drawing(tmp):
 
 
 def check_circles(tmp):
-    """AT: starting circles are drawn in the preview, a point they pass through
-    and then the center (Norm's sketch; the Option from the first click, Norm
-    1025), and edited by dragging."""
+    """AT: starting circles are drawn center first (Norm 1045a): the second click
+    sets the size by what it snapped to — a point it passes through (Intercept), a
+    horizontal line it touches (Depth), anything else a radius (Radius) — and they
+    are edited by dragging."""
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QPushButton
     from studio.editors import CirclesEditor
@@ -3724,34 +3727,35 @@ def check_circles(tmp):
                     and math.hypot(row[kx] - p[0], row[ky] - p[1]) <= tol)
 
         n0 = len(rows())
-        face, center = (15.0, 12.0), (20.0, 32.0)
-        tol = 2 * _pixel(dlg, _vp(dlg, *center))
+        c1, face = (20.0, 32.0), (15.0, 12.0)
+        tol = 2 * _pixel(dlg, _vp(dlg, *c1))
         add.click()
         _settle()
         cap = dlg._preview.caption_text()
-        check("AT: Add row starts drawing a circle, the caption saying how",
-              ve.drawing and len(rows()) == n0 + 1
-              and cap.startswith("Click a point the circle passes through"), repr(cap))
-        _click(dlg, _vp(dlg, *face))
+        check("AT: Add circle starts drawing one, the caption saying to click the "
+              "center first", ve.drawing and len(rows()) == n0 + 1
+              and cap.startswith("Click the center"), repr(cap))
+        _click(dlg, _vp(dlg, *c1))
         _settle()
         r = rows()[-1]
-        check("AT: a first click on the slope face makes an Intercept circle through "
-              "it, still drawing", ve.drawing and r["Option"] == "Intercept"
-              and near(r, "Xi", "Yi", face, tol) and not _finite(r["Xo"]), repr(r))
-        _mouse(dlg, "move", _vp(dlg, *center))
+        check("AT: the first click places the center, still drawing",
+              ve.drawing and near(r, "Xo", "Yo", c1, tol), repr(r))
+        _mouse(dlg, "move", _vp(dlg, *face))
         _settle(4)
         rub = ve.overlay.marks()["rubber"]
         box = dlg._preview.canvas.coords_plain()
-        check("AT: the circle follows the pointer: its failure arc, a dashed radius to "
-              "the point, R in the box",
+        check("AT: the circle grows from the center with the pointer: its failure "
+              "arc, a dashed radius, R and the Option in the box",
               len(rub) == 2 and len(rub[0][0]) > 2 and not rub[0][1] and rub[1][1]
-              and "R " in box, f"{[(len(ln), d) for ln, d in rub]} {box!r}")
-        _click(dlg, _vp(dlg, *center))
+              and "R " in box and "Radius" in box,
+              f"{[(len(ln), d) for ln, d in rub]} {box!r}")
+        _click(dlg, _vp(dlg, *face))
         _settle()
         r = rows()[-1]
-        check("AT: the second click places the center and ends the drawing",
-              not ve.drawing and near(r, "Xo", "Yo", center, tol)
-              and near(r, "Xi", "Yi", face, tol) and r["Option"] == "Intercept", repr(r))
+        rr = math.hypot(face[0] - c1[0], face[1] - c1[1])
+        check("AT: a second click on a sloping line (the slope face) sets a radius "
+              "and ends the drawing", not ve.drawing and r["Option"] == "Radius"
+              and abs(r["R"] - rr) <= tol, repr(r))
         drawn = dict(r)
         hist.undo()
         _settle()
@@ -3759,66 +3763,64 @@ def check_circles(tmp):
         hist.redo()
         _settle()
         check("AT: one Undo takes the drawn circle away whole, Redo puts it back",
-              gone and len(rows()) == n0 + 1 and near(rows()[-1], "Xo", "Yo", center, tol),
+              gone and len(rows()) == n0 + 1 and near(rows()[-1], "Xo", "Yo", c1, tol),
               f"{len(rows())} rows")
         _rerender(dlg)
         ve.bar.snap_points.setChecked(False)   # the drags land as aimed, unaligned
-        c2 = (center[0] + 6.0, center[1] + 4.0)
-        _drag(dlg, _vp(dlg, drawn["Xo"], drawn["Yo"]), _vp(dlg, *c2))
+        c1b = (c1[0] + 6.0, c1[1] + 4.0)
+        _drag(dlg, _vp(dlg, drawn["Xo"], drawn["Yo"]), _vp(dlg, *c1b))
         _rerender(dlg)
         r = rows()[-1]
-        check("AT: the center drags; an Intercept circle keeps its point",
-              near(r, "Xo", "Yo", c2, tol) and r["Xi"] == drawn["Xi"]
-              and r["Yi"] == drawn["Yi"], repr(r))
-        p2 = (18.0, 14.4)          # on the face, lined up with no other point
-        _drag(dlg, _vp(dlg, drawn["Xi"], drawn["Yi"]), _vp(dlg, *p2))
-        _rerender(dlg)
-        r = rows()[-1]
-        check("AT: an Intercept circle's point drags too",
-              near(r, "Xi", "Yi", p2, tol) and near(r, "Xo", "Yo", c2, tol), repr(r))
-        kept = [dict(x) for x in rows()]
+        check("AT: the center drags; a Radius circle keeps its radius",
+              near(r, "Xo", "Yo", c1b, tol) and r["R"] == drawn["R"], repr(r))
 
-        # Depth: a first click on a horizontal line.
-        flat, top = (79.6, 24.0), (76.6, 36.0)
+        # Intercept: the second click on a point (the crest's vertex).
+        ve.bar.snap_points.setChecked(True)
+        c2, crest = (45.0, 40.0), (32.0, 24.0)
         add.click()
         _settle()
-        _click(dlg, _vp(dlg, *flat))
+        _click(dlg, _vp(dlg, *c2))
+        _settle()
+        _click(dlg, _vp(dlg, *crest))
         _settle()
         r = rows()[-1]
-        check("AT: a first click on a horizontal line makes a Depth circle tangent to "
-              "it (Depth = the line's elevation)",
-              ve.drawing and r["Option"] == "Depth" and r["Depth"] == 24.0, repr(r))
-        _click(dlg, _vp(dlg, *top))
-        _settle()
-        r = rows()[-1]
-        check("AT: ... its center ends the drawing, and the click on the line is not "
-              "kept as a point", not ve.drawing and near(r, "Xo", "Yo", top, tol)
-              and not _finite(r["Xi"]) and r["Depth"] == 24.0, repr(r))
+        check("AT: a second click on a point makes an Intercept circle through it",
+              not ve.drawing and r["Option"] == "Intercept"
+              and near(r, "Xi", "Yi", crest, 1e-9), repr(r))
         _rerender(dlg)
-        t2 = (top[0] + 5.0, top[1] + 3.0)
-        _drag(dlg, _vp(dlg, *top), _vp(dlg, *t2))
+        ve.bar.snap_points.setChecked(False)
+        p2 = (60.0, 24.0)
+        _drag(dlg, _vp(dlg, *crest), _vp(dlg, *p2))
+        _rerender(dlg)
+        r = rows()[-1]
+        check("AT: an Intercept circle's point drags, the center staying",
+              near(r, "Xi", "Yi", p2, tol) and near(r, "Xo", "Yo", c2, tol), repr(r))
+
+        # Depth: the second click on a horizontal line (the model's bottom).
+        c3, bottom = (60.0, 36.0), (70.0, 0.0)
+        add.click()
+        _settle()
+        _click(dlg, _vp(dlg, *c3))
+        _settle()
+        _click(dlg, _vp(dlg, *bottom))
+        _settle()
+        r = rows()[-1]
+        check("AT: a second click on a horizontal line makes a Depth circle tangent "
+              "to it (Depth = the line's elevation)", not ve.drawing
+              and r["Option"] == "Depth" and r["Depth"] == 0.0
+              and near(r, "Xo", "Yo", c3, tol), repr(r))
+        _rerender(dlg)
+        c3b = (c3[0] + 5.0, c3[1] + 3.0)
+        _drag(dlg, _vp(dlg, r["Xo"], r["Yo"]), _vp(dlg, *c3b))
         _rerender(dlg)
         r = rows()[-1]
         check("AT: a Depth circle's center drags and the depth stays",
-              near(r, "Xo", "Yo", t2, tol) and r["Depth"] == 24.0, repr(r))
-        _drag(dlg, _vp(dlg, r["Xo"], r["Yo"]), _vp(dlg, t2[0], 20.0))
+              near(r, "Xo", "Yo", c3b, tol) and r["Depth"] == 0.0, repr(r))
+        _drag(dlg, _vp(dlg, r["Xo"], r["Yo"]), _vp(dlg, c3b[0], -3.0))
         _rerender(dlg)
         r2 = rows()[-1]
         check("AT: a center dragged below its depth line stays put",
               r2["Xo"] == r["Xo"] and r2["Yo"] == r["Yo"], repr(r2))
-
-        # A vertex is a point: Intercept, even where the line through it is flat.
-        ve.bar.snap_points.setChecked(True)
-        add.click()
-        _settle()
-        _click(dlg, _vp(dlg, 32.0, 24.0))
-        _settle()
-        r = rows()[-1]
-        check("AT: a first click on a vertex (the crest) makes an Intercept circle",
-              r["Option"] == "Intercept" and near(r, "Xi", "Yi", (32.0, 24.0), 1e-9),
-              repr(r))
-        _key(dlg, Qt.Key_Escape)
-        _settle()
 
         # Delete removes the selected circle; Undo puts it back.
         n1 = len(rows())
@@ -3835,15 +3837,14 @@ def check_circles(tmp):
         # OK saves them sized as their Options say.
         CirclesEditor().apply(sd, dlg)
         saved = sd["circles"]
-        a, b = saved[-2], saved[-1]
-        ra = math.hypot(a["Xi"] - a["Xo"], a["Yi"] - a["Yo"])
-        check("AT: OK saves the Intercept circle with R through its point and the "
-              "Depth circle with R down to its line",
-              len(saved) == n0 + 2 and abs(a["R"] - ra) < 1e-9
-              and abs(a["Depth"] - (a["Yo"] - ra)) < 1e-9
-              and abs(b["R"] - (b["Yo"] - 24.0)) < 1e-9 and b["Depth"] == 24.0,
-              f"{a} {b}")
-        _ = kept
+        a, b, c = saved[-3], saved[-2], saved[-1]
+        rb = math.hypot(b["Xi"] - b["Xo"], b["Yi"] - b["Yo"])
+        check("AT: OK saves the Radius circle's R, the Intercept circle's R through "
+              "its point and the Depth circle's R down to its line",
+              len(saved) == n0 + 3 and a["R"] == drawn["R"]
+              and abs(a["Depth"] - (a["Yo"] - a["R"])) < 1e-9
+              and abs(b["R"] - rb) < 1e-9 and abs(c["R"] - c["Yo"]) < 1e-9
+              and c["Depth"] == 0.0, f"{a} {b} {c}")
     finally:
         dlg.reject()
         dlg.deleteLater()

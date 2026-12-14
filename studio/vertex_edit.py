@@ -103,8 +103,9 @@ DRAW_CAPTIONS = {
     "segment": ("Click one end, then the other — Esc to cancel; Shift locks to 15°; "
                 "hold Space to pan"),
     "point": "Click to place the point — Esc to cancel; hold Space to pan",
-    "circle": ("Click a point the circle passes through, then its center — Esc to "
-               "cancel; Shift locks to 15°; hold Space to pan"),
+    "circle": ("Click the center, then the size: a point it passes through, a "
+               "horizontal line it touches, or anywhere for a radius — Esc to cancel; "
+               "hold Space to pan"),
     "path": ("Click along the {along}; the corners between clicks are added — Enter "
              "or double-click to finish, Esc to cancel; hold Space to pan"),
 }
@@ -658,13 +659,15 @@ def segment_readout(a, b, step=None):
     return text.replace("-", "\u2212")
 
 
-def circle_readout(r, step=None):
+def circle_readout(r, step=None, option=None):
     """A circle's radius as the coordinate box shows it: "R 12.50", to ``step``'s
-    decimal places; "R —" for no circle (a center at or below its depth line)."""
+    decimal places, and the Option the click would give ("R 12.50  Depth");
+    "R —" for no circle (a depth line at or above the center)."""
     if r is None:
         return "R \u2014"
     places = (max(0, -int(math.floor(math.log10(step) + 1e-9))) if step else 2)
-    return f"R {r:.{places}f}"
+    text = f"R {r:.{places}f}"
+    return f"{text}   {option.capitalize()}" if option else text
 
 
 def ring_crossing(coords):
@@ -1690,17 +1693,18 @@ class VertexEditController(QObject):
     are recomputed, never past the anchor. Delete removes an end; Cmd-click
     extends from the selected end; there is no "+" on an edge.
 
-    "circle" is a starting circle, drawn as Norm sketched it: the first click is a
-    point it passes through and the second its center, the circle (its failure arc
-    on the section, ``circle_arc``) following the pointer between them. A first
-    click on a horizontal line makes a circle tangent to it (Option Depth, the
-    line's elevation); on a point, a sloping line or open space, one through the
-    click (Option Intercept) (Norm 1025). Its points are the host's: the center,
-    and the point it passes through for an Intercept circle. Dragging one keeps
-    what the Option holds (the point, the depth or the radius); a center at or
-    below a Depth circle's line is no circle, drawn red and not placed. The host
-    gives ``vertex_edit_circle(item)`` (its Option, center, point, depth and
-    radius) and takes the first click as ``("circle_edge", item, x, y, level)``."""
+    "circle" is a starting circle, drawn center first (Norm 1045a): the first click
+    is its center, and the circle (its failure arc on the section, ``circle_arc``)
+    grows from it with the pointer until the second click sets its size by what
+    that click snapped to: a point (a vertex, or where lines cross) it passes
+    through (Option Intercept), a horizontal line it is tangent to (Option Depth,
+    the line's elevation), anything else a radius (Option Radius). Its points are
+    the host's: the center, and the point it passes through for an Intercept
+    circle. Dragging one keeps what the Option holds (the point, the depth or the
+    radius); a center at or below a Depth circle's line is no circle, drawn red and
+    not placed. The host gives ``vertex_edit_circle(item)`` (its Option, center,
+    point, depth and radius) and takes the second click as ``("circle_size", item,
+    option, a, b)``: "intercept" x, y; "depth" y; "radius" r."""
 
     def __init__(self, preview, host, closed=False, order=None, model=((), ()),
                  item_label="item", history=None, draw_empty=False, kind="line",
@@ -2885,16 +2889,25 @@ class VertexEditController(QObject):
             return
         where = plan["where"]
         if self.kind == "circle" and plan["prev"] is not None:
-            # The circle through the first click (or tangent to its line), its
-            # center at the pointer: the failure arc and a dashed radius.
-            arc, radius, r = self._circle_shape(where, self._circle_info(),
-                                                edge=plan["prev"])
+            # The circle the click would make, grown from the center: its failure
+            # arc and a dashed radius, R and its Option in the box.
+            center = plan["prev"]
+            size = self._circle_size(center, where, plan["snap"])
+            if size is not None and size[0] == "depth":
+                arc, radius, r = self._circle_shape(
+                    center, {"option": "depth", "depth": size[1]})
+            else:
+                arc, radius, r = self._circle_shape(
+                    center, {"option": "intercept"}, edge=where)
             rubber = [(ln, d) for ln, d in ((arc, False), (radius, True)) if ln]
             self.overlay.set_marks(snap=(plan["snap"] or "free", where), rubber=rubber,
-                                   guides=plan["guides"], bad=r is None, **keep)
+                                   guides=plan["guides"], bad=size is None, **keep)
             self._show(where, round_step(px),
                        exact=plan["snap"] is not None or plan.get("locked", False),
-                       kind=plan["snap"], extra=circle_readout(r, round_step(px)))
+                       kind=plan["snap"],
+                       extra=circle_readout(r if size is not None else None,
+                                            round_step(px),
+                                            size[0] if size is not None else None))
             return
         rubber = []
         if plan.get("trace"):
@@ -3101,25 +3114,45 @@ class VertexEditController(QObject):
                 arc = None
         return (list(arc) if arc else None), [tuple(center), foot], float(r)
 
-    def _level_at(self, p, snap):
-        """The elevation of the horizontal line a circle's first click landed on
-        (Norm 1025: Option Depth, the circle tangent to it), or None: on a point
-        (a vertex, or where lines cross), on a sloping line or in open space the
-        circle passes through the click (Option Intercept)."""
-        if snap != "line" or not len(self.model_segs):
-            return None
+    def _circle_size(self, center, p, snap):
+        """The size a circle centered at ``center`` gets from a click at ``p`` that
+        snapped to ``snap`` (Norm 1045a): ("intercept", x, y) on a point — a vertex,
+        or where lines cross; ("depth", y, None) on a horizontal line, tangent to
+        it; ("radius", r, None) anywhere else. None for no circle: the click on the
+        center, or a depth line at or above it."""
         tol = self._same_tol()
-        x, y = p
-        through = [s for s in self.model_segs
-                   if _project(x, y, (s[0], s[1]), (s[2], s[3]))[1] <= tol]
-        if not through:
+        x, y = float(p[0]), float(p[1])
+        mode = "radius"
+        level = None
+        if snap == "point":
+            mode = "intercept"
+        elif snap == "line" and len(self.model_segs):
+            through = [sg for sg in self.model_segs
+                       if _project(x, y, (sg[0], sg[1]), (sg[2], sg[3]))[1] <= tol]
+            on_vertex = any(math.hypot(x - sg[0], y - sg[1]) <= tol
+                            or math.hypot(x - sg[2], y - sg[3]) <= tol for sg in through)
+            flat = [sg for sg in through if abs(sg[1] - sg[3]) <= tol]
+            if on_vertex or (len(through) >= 2 and len(flat) < len(through)):
+                mode = "intercept"           # a vertex, or where lines cross
+            elif through and len(flat) == len(through):
+                mode, level = "depth", float(flat[0][1])
+        if mode == "depth":
+            return ("depth", level, None) if center[1] - level > tol else None
+        r = math.hypot(x - center[0], y - center[1])
+        if not r > tol:
             return None
-        for x1, y1, x2, y2 in through:
-            if math.hypot(x - x1, y - y1) <= tol or math.hypot(x - x2, y - y2) <= tol:
-                return None                  # on a vertex: a point
-        if any(abs(s[1] - s[3]) > tol for s in through):
-            return None                      # a sloping line (or a crossing)
-        return float(through[0][1])
+        return ("intercept", x, y) if mode == "intercept" else ("radius", float(r), None)
+
+    @staticmethod
+    def _circle_sized(info):
+        """True when the host's circle has a center and the size its Option
+        names."""
+        if not info or info.get("center") is None:
+            return False
+        opt = info.get("option")
+        return ((opt == "intercept" and info.get("edge") is not None)
+                or (opt == "depth" and info.get("depth") is not None)
+                or (opt == "radius" and info.get("r") is not None))
 
     def _other_end(self, coords, row):
         """A segment's other end from row ``row``, or None (not a segment, or the
@@ -3351,16 +3384,12 @@ class VertexEditController(QObject):
         if self._own_vertex(vp) is not None:
             return                       # never the same point twice in a row
         plan = self._end_plan(vp, mods, append=True)
-        if self.kind == "circle" and plan is not None:
-            if plan["prev"] is None:
-                # The point it passes through, and the Option that follows from
-                # where it landed (Norm 1025).
-                x, y = plan["where"]
-                plan = dict(plan, ops=[("circle_edge", plan["ops"][0][1], x, y,
-                                        self._level_at(plan["where"], plan["snap"]))])
-            elif self._circle_shape(plan["where"], self._circle_info(),
-                                    edge=plan["prev"])[2] is None:
-                return                   # at or below its depth line: no circle
+        if self.kind == "circle" and plan is not None and plan["prev"] is not None:
+            # The size, from what the second click snapped to (Norm 1045a).
+            size = self._circle_size(plan["prev"], plan["where"], plan["snap"])
+            if size is None:
+                return                   # no circle there (a line at or above it)
+            plan = dict(plan, ops=[("circle_size", plan["ops"][0][1]) + size])
         self._apply_plan(plan)
         self._note_drawn()
         if self.path and plan is not None and plan["ops"] and self._drawing is not None:
@@ -3370,9 +3399,8 @@ class VertexEditController(QObject):
             items, cur = self._items()
             done = 0 <= cur < len(items) and len(items[cur]) >= self.max_points
             if self.kind == "circle":
-                # Drawn once it has a center (a Depth circle's first click was its
-                # line, not a point of it).
-                done = self._circle_info(cur).get("center") is not None
+                # Drawn once it has a center and a size.
+                done = self._circle_sized(self._circle_info(cur))
             if done:
                 self.finish_drawing()    # its last point: the item is drawn
                 return
@@ -3630,14 +3658,14 @@ def gesture_help(item_label, closed, kind="line", along=None, removable=False):
                 f"Drag an end of the selected {noun} to move it (Shift: keep its "
                 f"direction from the other end at 15° steps).\n"
                 f"Drag the middle of the selected {noun} to move it whole.\n"
-                f"To add a {noun}, click Add, then click one end and then the "
+                f"To add a {noun}, click Add {noun}, then click one end and then the "
                 f"other (Shift locks the direction to 15° steps).\n"
                 f"Delete or Backspace removes the selected {noun}.\n" + pan)
     if kind == "circle":
         return (f"Click a {noun} to select it.\n"
-                f"To add a {noun}, click Add, then click a point it passes through "
-                f"and then its center. A first click on a horizontal line makes "
-                f"the {noun} tangent to that line (Option Depth).\n"
+                f"To add a {noun}, click Add {noun}, then click its center, then its "
+                f"size: a point it passes through (Intercept), a horizontal line it "
+                f"touches (Depth), or anywhere else for a radius (Radius).\n"
                 f"Drag the center of the selected {noun} to move it; it keeps its "
                 f"depth, its radius or the point it passes through, as its Option "
                 f"says. Drag that point to move it.\n"
@@ -3647,13 +3675,13 @@ def gesture_help(item_label, closed, kind="line", along=None, removable=False):
         put = f" on the {along}" if along else ""
         return (f"Click a {noun} to select it.\n"
                 f"Drag the selected {noun}'s point to move it{on}.\n"
-                f"To add a {noun}, click Add, then click{put} where it goes.\n"
+                f"To add a {noun}, click Add {noun}, then click{put} where it goes.\n"
                 f"Delete or Backspace removes the selected {noun}.\n" + pan)
     ext = "Cmd-click" if sys.platform == "darwin" else "Ctrl-click"
     if kind == "path":
         line = along or "boundary"
         return (f"Click a {noun} to select it.\n"
-                f"To add a {noun}, click Add, then click along the {line}: the "
+                f"To add a {noun}, click Add {noun}, then click along the {line}: the "
                 f"corners between clicks are added. Enter or a double-click "
                 f"finishes.\n"
                 f"Drag an end of the selected {noun} to slide it along the {line}.\n"

@@ -621,6 +621,18 @@ class _ClipboardTable(_TabGrowsTable):
         self._owner._add_row()
 
 
+def _same_width(*buttons):
+    """A row of buttons at one width, the widest one's, so Add point and Remove
+    point read as a pair rather than two buttons sized to their words (Norm
+    1043a)."""
+    buttons = [b for b in buttons if b is not None]
+    if not buttons:
+        return
+    w = max(b.sizeHint().width() for b in buttons)
+    for b in buttons:
+        b.setMinimumWidth(w)
+
+
 def _add_action_buttons(bar, actions):
     """Put whole-list actions on a row-editing button bar, and return them.
 
@@ -820,6 +832,7 @@ class _EditableTable(QWidget):
         # Remove set / Remove all), beside the ones that act on it. Empty for
         # every other table, whose bar is the two buttons it always was.
         self._extra_actions = _add_action_buttons(bar, extra_actions)
+        _same_width(add, rem, *(b for b, _a in self._extra_actions))
         bar.addStretch(1)
         layout.addLayout(bar)
         self.sync_extra_actions()
@@ -3247,11 +3260,9 @@ class _RowsVertexHost:
 class _CircleVertexHost(_RowsVertexHost):
     """The vertex editor's view of the starting circles (studio/vertex_edit.py, kind
     "circle"): row ``i`` is a circle whose points are the point it passes through
-    — for an Intercept circle, and for one being drawn until its center is placed
-    — and then its center. Drawing writes the first click as the Option it calls
-    for (Norm 1025): on a horizontal line, Depth at the line's elevation; anywhere
-    else, Intercept through the click. A Depth circle's click is its line, not a
-    point of it, so it is cleared when the center is placed."""
+    (an Intercept circle's) and its center. Drawing places the center first, then
+    writes the second click as the size it calls for (Norm 1045a): Intercept
+    through a point, Depth tangent to a horizontal line, else Radius."""
 
     def __init__(self, view, history, schedule):
         super().__init__(view, [("Xi", "Yi"), ("Xo", "Yo")], history, schedule)
@@ -3299,19 +3310,17 @@ class _CircleVertexHost(_RowsVertexHost):
                 if not (0 <= i < len(rows)):
                     continue
                 row = rows[i]
-                if op[0] == "circle_edge":
-                    x, y, level = op[2], op[3], op[4]
-                    vals = {"Xi": x, "Yi": y}
-                    if level is None:
-                        vals["Option"] = "Intercept"
+                if op[0] == "circle_size":           # the second click
+                    mode, a, b = op[2], op[3], op[4]
+                    if mode == "intercept":
+                        vals = {"Option": "Intercept", "Xi": a, "Yi": b}
+                    elif mode == "depth":
+                        vals = {"Option": "Depth", "Depth": a, "Xi": nan, "Yi": nan}
                     else:
-                        vals.update(Option="Depth", Depth=level)
+                        vals = {"Option": "Radius", "R": a, "Xi": nan, "Yi": nan}
                     v.set_row_values(i, vals)
-                elif op[0] == "insert":              # the center: the second click
-                    vals = {"Xo": op[3], "Yo": op[4]}
-                    if self._option(row) != "intercept":
-                        vals.update(Xi=nan, Yi=nan)
-                    v.set_row_values(i, vals)
+                elif op[0] == "insert":              # the center: the first click
+                    v.set_row_values(i, {"Xo": op[3], "Yo": op[4]})
                 elif op[0] in ("move", "delete"):
                     filled = self._filled(row)
                     if not (0 <= op[2] < len(filled)):
@@ -4458,6 +4467,7 @@ class _BlockListWidget(QWidget):
         b_add.clicked.connect(self._add_block)
         b_rem = QPushButton(f"Remove {block_label.lower()}")
         b_rem.clicked.connect(self._remove_block)
+        _same_width(b_add, b_rem)
         lb.addWidget(b_add)
         lb.addWidget(b_rem)
         left.addLayout(lb)
@@ -5263,6 +5273,7 @@ class _MaterialListView(QWidget):
         add.clicked.connect(self._add)
         rem = QPushButton("Remove material")
         rem.clicked.connect(self._remove)
+        _same_width(add, rem)
         bar.addWidget(add)
         bar.addWidget(rem)
         v.addLayout(bar)
@@ -6421,6 +6432,7 @@ class _LineListView(QWidget):
         # names (Norm 1041a).
         more = QHBoxLayout()
         self._extra_actions = _add_action_buttons(more, self._extra_actions_spec)
+        _same_width(add, rem, *(b for b, _a in self._extra_actions))
         if self._extra_actions:
             v.addLayout(more)
         self.sync_extra_actions()
@@ -7610,9 +7622,9 @@ class CirclesEditor(CategoryEditor):
             preview_caption="The starting circles on the section; the selected one "
                             "is bold, with its center, radius and depth lines. Click "
                             "a circle to select it and drag its center to move it. "
-                            "To add one, click Add row, then a point it passes "
-                            "through, then its center. Search-window limits show as "
-                            "bars on the ground and a dashed box.",
+                            "To add one, click Add circle, then its center, then a "
+                            "point on it. Search-window limits show as bars on the "
+                            "ground and a dashed box.",
             pick_resolve=lambda x, y, tol, rows: _pick_circles(rows, x, y, tol, slope_data),
             field_help=CIRCLES_HELP,
             length_unit=_length_unit(_unit_labels_for(slope_data)),
@@ -8261,6 +8273,7 @@ class _SeepBcSetWidget(QWidget):
         self._b_add.clicked.connect(self._add_boundary)
         b_rem = QPushButton("Remove boundary")
         b_rem.clicked.connect(self._remove_boundary)
+        _same_width(self._b_add, b_rem)
         lb.addWidget(self._b_add)
         lb.addWidget(b_rem)
         left.addLayout(lb)
@@ -9547,6 +9560,7 @@ class MatGeometryDialog(QDialog):
         b_add.clicked.connect(self._add_line)
         b_rem = QPushButton(f"Remove {item_label.lower()}")
         b_rem.clicked.connect(self._remove_line)
+        _same_width(b_add, b_rem)
         lbtns.addWidget(b_add)
         lbtns.addWidget(b_rem)
         left.addLayout(lbtns)
@@ -9555,9 +9569,9 @@ class MatGeometryDialog(QDialog):
         self._item_pane = right_w
         right = QVBoxLayout(right_w)
         right.setContentsMargins(0, 0, 0, 0)
-        # Material and Size share a row. The polygon sheet's Type takes a row of its
-        # own above them, its combo over Material's, so the polygon editor's middle
-        # pane is no wider than the profile editor's.
+        # Type (polygon sheet), Material and Size each take a row, one column of
+        # fields over the point table, so the middle pane is only as wide as the
+        # coordinates need and the preview has the width (Norm).
         fields = QGridLayout()
         fields.setContentsMargins(0, 0, 0, 0)
         mat_row = 0
@@ -9590,7 +9604,7 @@ class MatGeometryDialog(QDialog):
 
         # v21 local mesh Size. Optional on every item; blank = the global target size.
         _size_help = (self._field_help or {}).get("size", "")
-        fields.addWidget(QLabel("Size:"), mat_row, 2)
+        fields.addWidget(QLabel("Size:"), mat_row + 1, 0)
         self.size_edit = QLineEdit()
         self.size_edit.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self.size_edit.setPlaceholderText("global")
@@ -9601,7 +9615,7 @@ class MatGeometryDialog(QDialog):
         if _size_help:
             self.size_edit.setToolTip(_size_help)
         self.size_edit.textChanged.connect(self._on_size_changed)
-        fields.addWidget(self.size_edit, mat_row, 3)
+        fields.addWidget(self.size_edit, mat_row + 1, 1, Qt.AlignLeft)
         right.addLayout(fields)
 
         # A joint-network region's name (polygon sheet only, and only for that Type):
@@ -9664,11 +9678,13 @@ class MatGeometryDialog(QDialog):
             attach_help(self, self._field_help, self._help_key_for)
 
         if self._preview is not None:
-            # The list and the vertex table at the widths they have always had, and
-            # the preview, where points are placed and dragged, taking the rest.
+            # The list at the width it has always had, the fields and point table
+            # at what they need (Norm: the coordinates need little width), and the
+            # preview, where points are placed and dragged, taking the rest.
             def _layout(width):
                 m = main.contentsMargins()
-                _split_rest(splitter, [190, 320], width, (m.left(), m.right()))
+                mid = self._item_pane.sizeHint().width()
+                _split_rest(splitter, [190, mid], width, (m.left(), m.right()))
 
             self._geometry = _EditorGeometry(self, title, lambda: {"main": splitter})
             self._geometry.open(parent, (self.width(), self.height()), _layout)
@@ -10833,7 +10849,7 @@ class LineLoadsEditor(CategoryEditor):
                             "load's arrow emphasized; others dimmed). The arrow points "
                             "in the force direction, head on the point of application. "
                             "Click a load's arrow to select it. Drag its point to "
-                            "move it along the ground surface. Add row, then a click "
+                            "move it along the ground surface. Add load, then a click "
                             "on the ground surface, places a new one.",
             pick_resolve=lambda x, y, tol, rows: _pick_line_loads(rows, x, y, tol, slope_data),
             field_help=LLOADS_HELP,
@@ -11065,6 +11081,7 @@ class TransientDialog(QDialog):
         add_s.clicked.connect(lambda: self._add_table_row(self._series_table))
         rem_s = QPushButton("Remove time")
         rem_s.clicked.connect(lambda: self._remove_table_rows(self._series_table))
+        _same_width(add_s, rem_s)
         srow.addWidget(add_s)
         srow.addWidget(rem_s)
         srow.addStretch(1)
@@ -11093,6 +11110,7 @@ class TransientDialog(QDialog):
         add_v.clicked.connect(lambda: self._add_table_row(self._save_table))
         rem_v = QPushButton("Remove time")
         rem_v.clicked.connect(lambda: self._remove_table_rows(self._save_table))
+        _same_width(add_v, rem_v)
         vrow.addWidget(add_v)
         vrow.addWidget(rem_v)
         # Add / Remove sit under the box, as Add row / Remove selected sit under

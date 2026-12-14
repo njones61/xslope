@@ -141,6 +141,10 @@ ANGLE_LOCK_DEG = 15
 _DRAG_COLOR = "#ff6d00"
 #: A ring that would cross itself where the vertex is being dropped.
 _BAD_COLOR = "#d50000"
+#: A circle being drawn or dragged that cannot be placed (no slip surface): the
+#: gray dots a circle with no slip surface has in the table (Norm 1052a), one look
+#: for "no slip surface" wherever it is.
+_CIRCLE_BAD_COLOR = "#616161"
 #: The ring on the vertex under the pointer: a dark blue, which stands apart from
 #: the orange the selected item is drawn in.
 _HOVER_COLOR = "#0d47a1"
@@ -953,6 +957,8 @@ class _VertexOverlay(QGraphicsItem):
         super().__init__()
         self.setZValue(20)
         self.affine = _Affine()
+        self.bad_color = _BAD_COLOR      # what cannot be placed is drawn in this
+        self.bad_dotted = False          # ... and dotted (a circle with no surface)
         self._ring = None
         self._snap = None           # (kind, (x, y)); kind point | line | grid | free
         self._dot = None
@@ -1046,14 +1052,19 @@ class _VertexOverlay(QGraphicsItem):
             painter.setPen(self._pen(_EDGE_COLOR, 7.0))
             painter.drawLine(sc(self._edge[0]), sc(self._edge[1]))
         if self._lines:
-            painter.setPen(self._pen(_BAD_COLOR if self._bad else _DRAG_COLOR, 2.0))
+            painter.setPen(self._pen(self.bad_color if self._bad else _DRAG_COLOR, 2.0))
             for ln in self._lines:
                 painter.drawPolyline(QPolygonF([sc(p) for p in ln]))
         # Red when what is being drawn cannot be placed (a circle with no slip
         # surface, Norm), as a dragged vertex's lines are.
         for ln, dashed in self._rubber:
-            painter.setPen(self._pen(_BAD_COLOR if self._bad else _DRAG_COLOR, 2.0,
-                                     dashed))
+            if self._bad and self.bad_dotted:
+                pen = self._pen(self.bad_color, 2.4)
+                pen.setStyle(Qt.CustomDashLine)
+                pen.setDashPattern([0.1, 2.2])
+            else:
+                pen = self._pen(self.bad_color if self._bad else _DRAG_COLOR, 2.0, dashed)
+            painter.setPen(pen)
             painter.drawPolyline(QPolygonF([sc(p) for p in ln]))
         # Alignment guides: dashed green, from the vertex to the point lined up
         # with it, over a white line so they read on any fill.
@@ -1070,7 +1081,7 @@ class _VertexOverlay(QGraphicsItem):
         if self._dot is not None:
             c = world.map(sc(self._dot))
             painter.setPen(QPen(QColor("white"), 1.5))
-            painter.setBrush(QBrush(QColor(_BAD_COLOR if self._bad else _DRAG_COLOR)))
+            painter.setBrush(QBrush(QColor(self.bad_color if self._bad else _DRAG_COLOR)))
             painter.drawEllipse(c, _DOT_PX, _DOT_PX)
         painter.setBrush(Qt.NoBrush)
         for a, _b in self._guides:
@@ -1776,6 +1787,9 @@ class VertexEditController(QObject):
             self._sync_history_buttons()
 
         self.overlay = _VertexOverlay()
+        if kind == "circle":
+            self.overlay.bad_color = _CIRCLE_BAD_COLOR
+            self.overlay.bad_dotted = True
         self.selection = _SelectionMark()
         self.grid = _GridDots()
         self.grid.set_step(self.bar.step())
@@ -3842,6 +3856,7 @@ def gesture_help(item_label, closed, kind="line", along=None, removable=False):
                 f"Drag an end of the selected {noun} to move it (Shift: keep its "
                 f"direction from the other end at 15° steps).\n"
                 f"Drag the middle of the selected {noun} to move it whole.\n"
+                f"The arrow keys nudge the selected end one grid step (Shift: ten).\n"
                 f"To add a {noun}, click Add {noun}, then click one end and then the "
                 f"other (Shift locks the direction to 15° steps).\n"
                 f"Delete or Backspace removes the selected {noun}.\n" + pan)
@@ -3853,12 +3868,16 @@ def gesture_help(item_label, closed, kind="line", along=None, removable=False):
                 f"Drag the center of the selected {noun} to move it; it keeps its "
                 f"depth, its radius or the point it passes through, as its Option "
                 f"says. Drag that point to move it.\n"
+                f"The arrow keys nudge the selected {noun}'s center one grid step "
+                f"(Shift: ten).\n"
                 f"Delete or Backspace removes the selected {noun}.\n" + pan)
     if kind == "point":
         on = f" along the {along}" if along else ""
         put = f" on the {along}" if along else ""
         return (f"Click a {noun} to select it.\n"
                 f"Drag the selected {noun}'s point to move it{on}.\n"
+                f"The left and right arrow keys nudge it one grid step{on} (Shift: "
+                f"ten).\n"
                 f"To add a {noun}, click Add {noun}, then click{put} where it goes.\n"
                 f"Delete or Backspace removes the selected {noun}.\n" + pan)
     ext = "Cmd-click" if sys.platform == "darwin" else "Ctrl-click"
@@ -3879,6 +3898,7 @@ def gesture_help(item_label, closed, kind="line", along=None, removable=False):
             f"Click the + on an edge to add a point there, or drag it to add one and "
             f"move it.\n"
             f"{ext} to add a point after the selected one (extend the {shape}).\n"
+            f"The arrow keys nudge the selected point one grid step (Shift: ten).\n"
             f"While drawing or {ext}ing, Shift locks the direction from the last "
             f"point to 15° steps.\n"
             f"Delete or Backspace removes the selected point{whole}; while "

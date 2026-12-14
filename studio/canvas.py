@@ -1853,7 +1853,9 @@ class _Caption(QLabel):
     measured size: a pinned height taken before the dialog was first laid out was
     the unlaid-out label's 480 px, which took the preview's room."""
 
-    STYLE = "color: gray; font-size: 11px;"
+    # The dialog's own text size, in dark gray: the gray 11 px it was could hardly
+    # be read (Norm 1059a).
+    STYLE = "color: #333333;"
 
     def __init__(self, text, parent=None):
         super().__init__(text, parent)

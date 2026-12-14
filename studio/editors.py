@@ -1981,7 +1981,8 @@ def _draw_circles_preview(ax, circles, selected, slope_data, style, window=None)
     """Preview for the starting-circles editor: the full cross-section (base geometry
     + overlays) with the PENDING circles over it. Each circle's clipped failure arc is
     drawn as the engine does; the selected one is bold (emphasis color) with a center
-    marker, a radius line and a depth line, the others faint. The center/radius are
+    marker, a radius line to the middle of its slip surface and, for an Intercept
+    circle, the point it passes through; the others faint. The center/radius are
     annotation-layer artists (in_layout=False, clipped), as in plot_circles; the
     view takes in the centers and the room above the slope for new ones
     (:func:`_frame_circle_centers`), so a center can be seen, dragged and placed.
@@ -2037,8 +2038,17 @@ def _draw_circles_preview(ax, circles, selected, slope_data, style, window=None)
             if arc:
                 mx, my = arc[len(arc) // 2]
                 _annot_line([Xo, mx], [Yo, my], color=_PREVIEW_EMPH, linewidth=1.2)
-            _annot_line([Xo - R, Xo + R], [depth, depth], color=_PREVIEW_EMPH,
-                        linewidth=1.0, linestyle=":")
+            # The point an Intercept circle passes through (Norm 1060a). A Depth
+            # circle gets no mark: the profile line it touches is drawn already,
+            # and a depth line or a dot on it only got in the way (1061, 1062a).
+            opt = str(c.get("Option") or "").strip().lower()
+            mark = None
+            if opt == "intercept":
+                mark = (_cell_number(c.get("Xi")), _cell_number(c.get("Yi")))
+            if mark is not None and all(math.isfinite(v) for v in mark):
+                _annot_line([mark[0]], [mark[1]], marker="o", linestyle="None",
+                            color=_PREVIEW_EMPH, markersize=8,
+                            markeredgecolor="white", markeredgewidth=1.5)
     _frame_circle_centers(ax, circles, slope_data)
     _finish_preview_axes(ax)
 
@@ -3426,7 +3436,7 @@ class TableEditorDialog(QDialog):
                  pick_resolve=None, field_help=None, unit_labels=None,
                  generate=None, preview_below=False, extra_widget=None,
                  dim_rule=None, vertex_edit=None, length_unit=None,
-                 side_column=False, noun="row"):
+                 side_column=False, noun="row", row_actions=None):
         # vertex_edit: the vertex editor's spec for a table of points (the
         #   non-circular surface): {"keys": (x key, y key), "order": None |
         #   "ascending" | "monotone", "new_values": {...} for an inserted point's
@@ -3467,7 +3477,14 @@ class TableEditorDialog(QDialog):
             # An empty line (the non-circular surface) opens with one blank row,
             # to type or paste into, which the first click on the preview fills.
             rows = [new_row()]
+        # row_actions: whole-table actions beside Add / Remove, as the line
+        #   editors' (text, tooltip, run(dialog), applies(dialog) or None): the
+        #   circles' Remove all (Norm).
+        bound = [(text, tip, (lambda cb=run: cb(self)),
+                  None if applies is None else (lambda rule=applies: rule(self)))
+                 for text, tip, run, applies in (row_actions or [])]
         self._editable = _EditableTable(fields, rows, new_row, noun=noun,
+                                        extra_actions=bound,
                                         on_change=on_change, on_select=on_select,
                                         unit_labels=self._unit_labels,
                                         dim_rule=dim_rule,
@@ -4515,6 +4532,7 @@ class _BlockListWidget(QWidget):
         _same_width(b_add, b_rem)
         lb.addWidget(b_add)
         lb.addWidget(b_rem)
+        lb.addStretch(1)                 # left-aligned at their own width (1043a)
         left.addLayout(lb)
         right = QVBoxLayout()
         body.addLayout(right, 1)
@@ -5321,6 +5339,7 @@ class _MaterialListView(QWidget):
         _same_width(add, rem)
         bar.addWidget(add)
         bar.addWidget(rem)
+        bar.addStretch(1)                # left-aligned at their own width (1043a)
         v.addLayout(bar)
         return w
 
@@ -6471,6 +6490,7 @@ class _LineListView(QWidget):
         rem.clicked.connect(self._remove)
         bar.addWidget(add)
         bar.addWidget(rem)
+        bar.addStretch(1)                # left-aligned at their own width (1043a)
         v.addLayout(bar)
         # Whole-list actions (the joints' Remove set / Remove all) on a row of their
         # own: four buttons in one row made the list column twice as wide as its
@@ -6479,6 +6499,7 @@ class _LineListView(QWidget):
         self._extra_actions = _add_action_buttons(more, self._extra_actions_spec)
         _same_width(add, rem, *(b for b, _a in self._extra_actions))
         if self._extra_actions:
+            more.addStretch(1)
             v.addLayout(more)
         self.sync_extra_actions()
         return w
@@ -7547,6 +7568,28 @@ class _SearchWindowGroup(QGroupBox):
         return ""
 
 
+def _remove_all_circles(dlg):
+    """"Remove all" in the Circles editor: every starting circle, asked for first,
+    as the joints editor's is (Norm). One step of the editor's Undo, and nothing
+    reaches the model until OK."""
+    from PySide6.QtWidgets import QMessageBox
+    rows = dlg.result_rows()
+    if not rows:
+        return
+    n = len(rows)
+    if QMessageBox.question(
+            dlg, "Remove all circles",
+            f"Remove all {n} starting circle{'' if n == 1 else 's'}?\n\n"
+            f"Undo puts them back, and the Circles editor's Cancel discards the "
+            f"removal.",
+            QMessageBox.Yes | QMessageBox.Cancel,
+            QMessageBox.Cancel) != QMessageBox.Yes:
+        return
+    dlg._editable.replace_rows([])
+    if dlg._vertex_edit is not None:
+        dlg._vertex_edit.item_changed()
+
+
 def _circles_generate_spec(slope_data):
     """The Generate button's state and behaviour for the starting-circles editor.
 
@@ -7585,9 +7628,10 @@ def _circles_generate_spec(slope_data):
         for circle in result["circles"]:
             row = _new_circle()
             row.update(circle)
-            # The generator sizes circles by the elevation of their lowest point,
-            # which is what Option = Depth means on this sheet.
-            row["Option"] = "Depth"
+            # The generator names each circle's Option: Intercept through the toe
+            # for a toe circle, Depth (the elevation of its lowest point) for the
+            # others (Norm).
+            row["Option"] = circle.get("Option", "Depth")
             rows.append(row)
         return rows, result["summary"], ""
 
@@ -7661,12 +7705,16 @@ class CirclesEditor(CategoryEditor):
             "Circles", self.FIELDS,
             [self._shown_row(c) for c in slope_data.get("circles", [])],
             _new_circle, parent, noun="circle",
+            row_actions=[("Remove all", "Remove every starting circle. Undo puts "
+                          "them back; nothing is committed until OK.",
+                          _remove_all_circles, None)],
             help_text="Each row is one starting circle. Click a field to see what it "
                       "means in the help line at the bottom.",
             preview_draw=preview,
             preview_caption="The starting circles on the section; the selected one "
-                            "is bold, with its center, radius and depth lines. Click "
-                            "a circle to select it and drag its center to move it. "
+                            "is bold, with its center and radius. Click "
+                            "a circle's slip surface to select it. Drag its center "
+                            "(+), or press the arrow keys to nudge it one grid step. "
                             "To add one, click Add circle, then its center, then a "
                             "point on it. Search-window limits show as bars on the "
                             "ground and a dashed box.",
@@ -7894,8 +7942,9 @@ class NonCircEditor(CategoryEditor):
             preview_draw=preview,
             preview_caption="Preview shows the non-circular surface on the section "
                             "(selected vertex enlarged; ○ Free, ◇ Horiz-only, □ Fixed, "
-                            "× not a Movement). Drag a point to move it; click or drag "
-                            "the + on the surface to add a point; Delete removes the "
+                            "× not a Movement). Click a point to select it. Drag it, "
+                            "or press the arrow keys to nudge it one grid step. Click "
+                            "or drag the + on the surface to add a point; Delete removes the "
                             f"selected point; {_EXTEND_CLICK} past an end extends the "
                             "surface. With no points, click to draw it.",
             pick_resolve=lambda x, y, tol, rows: _pick_noncirc(rows, x, y, tol),
@@ -7962,8 +8011,9 @@ class PiezoEditor(CategoryEditor):
             preview_draw=preview,
             preview_caption="Preview shows both piezometric lines on the section (the "
                             "active tab's line bold with its points; the other dimmed). "
-                            "Click a line to switch to its tab; drag a point to move it; "
-                            "click or drag the + on the active line to add a point; "
+                            "Click a line to switch to its tab. Click a point to select "
+                            "it. Drag it, or press the arrow keys to nudge it one grid "
+                            "step. Click or drag the + on the active line to add a point; "
                             "Delete removes the selected point; "
                             f"{_EXTEND_CLICK} past an end extends the line. An empty "
                             "line is drawn by clicking its points.",
@@ -8322,6 +8372,7 @@ class _SeepBcSetWidget(QWidget):
         _same_width(self._b_add, b_rem)
         lb.addWidget(self._b_add)
         lb.addWidget(b_rem)
+        lb.addStretch(1)                 # left-aligned at their own width (1043a)
         left.addLayout(lb)
 
         # Head is a length; specified flux is a Darcy velocity (length/time), i.e. the
@@ -9040,10 +9091,11 @@ class PilesEditor(CategoryEditor):
             usage_toggles=["lem", "fem"],
             preview_caption="Preview shows the pile rows on the section (selected "
                             "row bold with □ cap and ▽ tip markers; others dimmed). "
-                            "Click a pile to select it. Drag an end to move it "
-                            "(Shift keeps its direction at 15° steps); drag the "
-                            "middle to move the pile whole. Add, then click two "
-                            "ends, draws a new one.",
+                            "Click a pile to select it, and an end to select that "
+                            "end. Drag the end (Shift keeps its direction at 15° "
+                            "steps), or press the arrow keys to nudge it one grid "
+                            "step; drag the middle to move the pile whole. Add pile, "
+                            "then click two ends, draws a new one.",
             field_help=PILES_HELP,
             vertex_edit=_segment_vertex_edit(slope_data, "pile"))
 
@@ -9169,10 +9221,11 @@ class JointsEditor(CategoryEditor):
             usage_toggles=["fem"],
             preview_caption="Preview shows the joint lines on the section "
                             "(selected line bold with its endpoints; others "
-                            "dimmed). Click a line to select it. Drag an end to "
-                            "move it (Shift keeps its direction at 15° steps); drag "
-                            "the middle to move the line whole. Add, then click two "
-                            "ends, draws a new one.",
+                            "dimmed). Click a joint to select it, and an end to "
+                            "select that end. Drag the end (Shift keeps its direction "
+                            "at 15° steps), or press the arrow keys to nudge it one "
+                            "grid step; drag the middle to move the joint whole. Add "
+                            "joint, then click two ends, draws a new one.",
             field_help=JOINTS_HELP,
             vertex_edit=_segment_vertex_edit(slope_data, "joint"),
             extra_buttons=[(
@@ -9609,6 +9662,7 @@ class MatGeometryDialog(QDialog):
         _same_width(b_add, b_rem)
         lbtns.addWidget(b_add)
         lbtns.addWidget(b_rem)
+        lbtns.addStretch(1)              # left-aligned at their own width (1043a)
         left.addLayout(lbtns)
 
         right_w = QWidget()
@@ -10342,8 +10396,9 @@ class ProfileEditor(CategoryEditor):
             preview_draw=preview,
             preview_caption="Preview shows the pending profile lines over the current "
                             "model (selected line highlighted). Material zones aren't "
-                            "re-filled until you save. Click a line to select it; drag a "
-                            "point to move it; click or drag the + on the selected line "
+                            "re-filled until you save. Click a line to select it. Click "
+                            "a point to select it. Drag it, or press the arrow keys to "
+                            "nudge it one grid step. Click or drag the + on the selected line "
                             "to add a point; Delete removes the selected point. Add line "
                             f"draws a new line; {_EXTEND_CLICK} past an end extends one.",
             slope_data=slope_data, style=style,
@@ -10458,8 +10513,9 @@ class PolygonEditor(CategoryEditor):
             "Polygon", items, slope_data.get("materials") or [], parent, select=select,
             preview_draw=preview,
             preview_caption="Preview shows the pending zones (selected zone filled and "
-                            "outlined, others dimmed). Click a zone to select it; drag a "
-                            "point to move it; click or drag the + on an edge of the "
+                            "outlined, others dimmed). Click a zone to select it. Click a "
+                            "point to select it. Drag it, or press the arrow keys to "
+                            "nudge it one grid step. Click or drag the + on an edge of the "
                             "selected zone to add a point; Delete removes the selected "
                             "point. Add polygon draws a new zone; "
                             f"{_EXTEND_CLICK} adds a point after the selected one.",
@@ -10814,10 +10870,11 @@ class ReinforcementEditor(CategoryEditor):
             usage_toggles=["lem", "fem"],
             preview_caption="Preview shows the reinforcement lines on the section "
                             "(selected line bold with its endpoints and pullout-length "
-                            "markers; others dimmed). Click a line to select it. Drag "
-                            "an end to move it (Shift keeps its direction at 15° "
-                            "steps); drag the middle to move the line whole. Add, "
-                            "then click two ends, draws a new one.",
+                            "markers; others dimmed). Click a line to select it, and "
+                            "an end to select that end. Drag the end (Shift keeps its "
+                            "direction at 15° steps), or press the arrow keys to nudge "
+                            "it one grid step; drag the middle to move the line whole. "
+                            "Add line, then click two ends, draws a new one.",
             field_help=REINFORCE_HELP,
             vertex_edit=_segment_vertex_edit(slope_data, "line"))
 
@@ -10894,8 +10951,9 @@ class LineLoadsEditor(CategoryEditor):
             preview_caption="Preview shows the line loads on the section (selected "
                             "load's arrow emphasized; others dimmed). The arrow points "
                             "in the force direction, head on the point of application. "
-                            "Click a load's arrow to select it. Drag its point to "
-                            "move it along the ground surface. Add load, then a click "
+                            "Click a load's arrow to select it. Drag its point along "
+                            "the ground surface, or press the left and right arrow "
+                            "keys to nudge it one grid step. Add load, then a click "
                             "on the ground surface, places a new one.",
             pick_resolve=lambda x, y, tol, rows: _pick_line_loads(rows, x, y, tol, slope_data),
             field_help=LLOADS_HELP,
@@ -11159,6 +11217,7 @@ class TransientDialog(QDialog):
         _same_width(add_v, rem_v)
         vrow.addWidget(add_v)
         vrow.addWidget(rem_v)
+        vrow.addStretch(1)               # left-aligned at their own width (1043a)
         # Add / Remove sit under the box, as Add row / Remove selected sit under
         # the series table: the two columns end together, so the two rows of
         # buttons are one line (inside the box they sat higher by its frame and

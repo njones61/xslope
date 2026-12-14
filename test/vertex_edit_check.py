@@ -3896,12 +3896,30 @@ def check_circles(tmp):
         _click(dlg, _vp(dlg, *under))
         _settle()
         r = rows()[-1]
-        check("AT: a circle with no slip surface shows red, says so, and a click does "
+        check("AT: a circle with no slip surface turns to gray dots, says so, and a click does "
               "not place it", not ok and bad and "No slip surface" in box and ve.drawing
               and not _finite(r.get("Depth")) and len(rows()) == n_before,
               f"engine ok {ok}, bad {bad}, {box!r}, drawing {ve.drawing}, {r}")
         _key(dlg, Qt.Key_Escape)
         _settle()
+
+        # Remove all (Norm): every circle, asked first; one Undo puts them back.
+        from PySide6.QtWidgets import QMessageBox
+        n_all = len(rows())
+        real_q = QMessageBox.question
+        QMessageBox.question = staticmethod(lambda *a, **k: QMessageBox.Yes)
+        try:
+            next(b for b in dlg.findChildren(QPushButton)
+                 if b.text() == "Remove all").click()
+            _settle()
+        finally:
+            QMessageBox.question = real_q
+        emptied = len(rows())
+        hist.undo()
+        _settle()
+        check("AT: Remove all empties the table and one Undo puts every circle back",
+              n_all > 0 and emptied == 0 and len(rows()) == n_all,
+              f"{n_all} -> {emptied} -> {len(rows())}")
     finally:
         dlg.reject()
         dlg.deleteLater()

@@ -562,8 +562,11 @@ def generate_starting_circles(slope_data, faces="significant", skim=True, report
     -------
     list of dict
         Circles in the sheet's own form: ``Xo``, ``Yo``, ``Depth`` (the elevation
-        of the lowest point) and ``R``. Or, with ``report=True``, a dict with
-        ``circles``, ``summary`` and ``reason``.
+        of the lowest point), ``R`` and ``Option``. A circle made to pass through
+        the toe is ``Option`` "Intercept" with the toe as ``Xi``, ``Yi``, so it
+        keeps passing through the toe when its center is moved; the others are
+        "Depth" (Norm). Or, with ``report=True``, a dict with ``circles``,
+        ``summary`` and ``reason``.
 
     Examples
     --------
@@ -596,7 +599,8 @@ def generate_starting_circles(slope_data, faces="significant", skim=True, report
             candidates = []
             r_toe = math.hypot(xo - face.toe[0], yo - face.toe[1])
             candidates.append(("toe", {"Xo": xo, "Yo": yo, "R": r_toe,
-                                       "Depth": yo - r_toe}))
+                                       "Depth": yo - r_toe,
+                                       "Xi": face.toe[0], "Yi": face.toe[1]}))
             for base in bases:
                 r = yo - base
                 if r <= 0 or base >= face.crest[1]:
@@ -617,7 +621,8 @@ def generate_starting_circles(slope_data, faces="significant", skim=True, report
                        and abs(c["Depth"] - circle["Depth"]) <= tol
                        for c in circles + kept):
                     continue
-                kept.append({k: float(v) for k, v in circle.items()})
+                kept.append(dict({k: float(v) for k, v in circle.items()},
+                                 Option="Intercept" if kind == "toe" else "Depth"))
                 skimmed = skimmed or kind == "skim"
             if not kept:
                 continue

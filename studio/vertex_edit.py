@@ -109,8 +109,9 @@ DRAW_CAPTIONS = {
     "path": ("Click along the {along}; the corners between clicks are added — Enter "
              "or double-click to finish, Esc to cancel; hold Space to pan"),
 }
-#: The drawing's step tip across the top of the preview (Norm 1047a): the drag
-#: color's border, dark text on a near-opaque ground so it reads over any fill.
+#: The drawing's step tip, a tag at the top left of the preview (Norm 1047a,
+#: 1049a): the drag color's border, dark text on a near-opaque ground so it reads
+#: over any fill, only as wide as its words.
 TIP_CSS = ("QLabel#drawing_tip { background: rgba(255, 255, 255, 235); color: #6b2e00; "
            "border: 1.5px solid #ff6d00; border-radius: 5px; padding: 5px 10px; "
            "font-weight: 600; }")
@@ -1795,7 +1796,7 @@ class VertexEditController(QObject):
         self.tip = QLabel(self._viewport)
         self.tip.setObjectName("drawing_tip")
         self.tip.setWordWrap(True)
-        self.tip.setAlignment(Qt.AlignCenter)
+        self.tip.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         self.tip.setAttribute(Qt.WA_TransparentForMouseEvents)
         self.tip.setStyleSheet(TIP_CSS)
         self.tip.hide()
@@ -1993,22 +1994,27 @@ class VertexEditController(QObject):
                if math.isfinite(q[0])]
         n = len(pts)
         noun = self.item_label.lower()
+        # Each first step says the table is the other way in (Norm 1049a): typing
+        # or pasting there ends the drawing, and the tip with it.
         if self.kind == "circle":
             if self._circle_info(cur).get("center") is None:
-                return "Click the circle's center."
+                return "Click the circle's center, or type it in the table."
             return ("Click to set its size: a point it passes through, a horizontal "
                     "line it touches, or anywhere for a radius. Esc cancels.")
         if self.kind == "segment":
-            return "Click one end." if n == 0 else "Click the other end. Esc cancels."
+            return ("Click one end, or type the ends in the table." if n == 0
+                    else "Click the other end. Esc cancels.")
         if self.kind == "point":
-            return f"Click the {self.along_label} where the {noun} acts."
+            return (f"Click the {self.along_label} where the {noun} acts, or type it "
+                    f"in the table.")
         if self.path:
             if n == 0:
-                return f"Click where the {noun} starts on the {self.along_label}."
+                return (f"Click where the {noun} starts on the {self.along_label}, or "
+                        f"type the points in the table.")
             return (f"Click along the {self.along_label}; Enter or a double-click "
                     f"finishes. Esc cancels.")
         if n == 0:
-            return "Click the first point."
+            return "Click the first point, or type the points in the table."
         end = ("Enter, a double-click, or a click on the first point finishes"
                if self.closed and n >= 3 else "Enter or a double-click finishes")
         return f"Click the next point; {end}. Esc cancels."
@@ -2027,11 +2033,23 @@ class VertexEditController(QObject):
             pass                         # the view is being torn down
 
     def _place_tip(self):
+        """The tag at the top left, as wide as its words up to the preview's width
+        (then wrapped)."""
         try:
             vp = self._viewport
-            w = max(0, vp.width() - 2 * TIP_MARGIN_PX)
-            self.tip.setFixedWidth(w)
-            self.tip.adjustSize()
+            room = max(0, vp.width() - 2 * TIP_MARGIN_PX)
+            self.tip.ensurePolished()
+            self.tip.setMinimumSize(0, 0)
+            self.tip.setMaximumSize(16777215, 16777215)
+            # Its one-line width (padding and border included), then wrapped only
+            # if the preview is narrower than that.
+            self.tip.setWordWrap(False)
+            one_line = self.tip.sizeHint()
+            self.tip.setWordWrap(True)
+            w = max(0, min(room, one_line.width()))
+            h = (one_line.height() if w >= one_line.width()
+                 else max(one_line.height(), self.tip.heightForWidth(w)))
+            self.tip.setFixedSize(w, h)
             self.tip.move(TIP_MARGIN_PX, TIP_MARGIN_PX)
         except RuntimeError:
             pass

@@ -3930,14 +3930,19 @@ def check_drawing_tips(tmp):
         next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add circle").click()
         _settle()
         t1 = tip(ve)
+        narrow = ve.tip.width() < ve.tip.parentWidget().width() * 0.75
         _click(dlg, _vp(dlg, 20.0, 32.0))
         _settle()
         t2 = tip(ve)
+        check("AU: the tip is a tag at the top left, only as wide as its words",
+              narrow and ve.tip.x() < 20 and ve.tip.y() < 20,
+              f"{ve.tip.geometry()} in {ve.tip.parentWidget().width()}")
         _click(dlg, _vp(dlg, 15.0, 12.0))
         _settle()
-        check("AU: Circles: no tip until Add circle; then 'Click the circle's center.', "
-              "then the size; gone once the circle is drawn",
-              before is None and t1 == "Click the circle's center."
+        check("AU: Circles: no tip until Add circle; then the center, or type it in "
+              "the table (Norm 1049a), then the size; gone once the circle is drawn",
+              before is None
+              and t1 == "Click the circle's center, or type it in the table."
               and t2 is not None and t2.startswith("Click to set its size")
               and tip(ve) is None and not ve.drawing, f"{before!r} {t1!r} {t2!r} {tip(ve)!r}")
     finally:
@@ -3960,8 +3965,8 @@ def check_drawing_tips(tmp):
         _click(v, _vp(v, 60.0, 6.0))
         _settle()
         t2 = tip(ve)
-        check("AU: Reinforcement: 'Click one end.', then 'Click the other end.'",
-              t1 == "Click one end." and t2 is not None
+        check("AU: Reinforcement: one end (or type the ends), then the other end",
+              t1 == "Click one end, or type the ends in the table." and t2 is not None
               and t2.startswith("Click the other end."), f"{t1!r} {t2!r}")
         _key(v, Qt.Key_Escape)
     finally:
@@ -3974,8 +3979,9 @@ def check_drawing_tips(tmp):
         ve = dlg._vertex_edit
         next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add load").click()
         _settle()
-        check("AU: Line loads: 'Click the ground surface where the load acts.'",
-              tip(ve) == "Click the ground surface where the load acts.", repr(tip(ve)))
+        check("AU: Line loads: where the load acts on the ground, or type it",
+              tip(ve) == "Click the ground surface where the load acts, or type it in "
+                         "the table.", repr(tip(ve)))
         _key(dlg, Qt.Key_Escape)
     finally:
         dlg.reject()
@@ -4013,8 +4019,9 @@ def check_drawing_tips(tmp):
         _click(dlg, _vp(dlg, 4.0, 18.0))
         _settle()
         t2 = tip(ve)
-        check("AU: Polygons: 'Click the first point.', then the next",
-              t1 == "Click the first point." and t2 is not None
+        check("AU: Polygons: the first point (or type the points), then the next",
+              t1 == "Click the first point, or type the points in the table."
+              and t2 is not None
               and t2.startswith("Click the next point"), f"{t1!r} {t2!r}")
         _key(dlg, Qt.Key_Escape)
     finally:

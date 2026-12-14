@@ -1715,6 +1715,11 @@ _PREVIEW_DIM_ALPHA = 0.35        # alpha applied to non-selected context geometr
 # (Norm 1040a: at 0.35 a gray reinforcement line all but vanished on a fill).
 _PREVIEW_OTHER_ALPHA = 0.7
 _PREVIEW_BAD = "#d50000"         # a polygon ring that crosses itself (OK refuses it)
+# A circle with no slip surface: gray and dotted, the whole circle, so it reads as
+# no surface at all rather than as another red circle (Norm 1052a); darker when
+# selected.
+_PREVIEW_NO_SLIP = "#9e9e9e"
+_PREVIEW_NO_SLIP_SEL = "#616161"
 
 
 def _doc_style(parent):
@@ -2016,13 +2021,13 @@ def _draw_circles_preview(ax, circles, selected, slope_data, style, window=None)
                         alpha=_PREVIEW_OTHER_ALPHA, zorder=6)
         else:
             # No slip surface (it leaves through the model's side, or never cuts
-            # the ground twice): the whole circle, dashed in the warning color, so
+            # the ground twice): the whole circle, gray and dotted (Norm 1052a), so
             # it can be seen and fixed rather than drawing nothing.
             import numpy as _np
             t = _np.linspace(0.0, 2.0 * _np.pi, 241)
-            _annot_line(Xo + R * _np.cos(t), Yo + R * _np.sin(t), color=_PREVIEW_BAD,
-                        linestyle="--", linewidth=2.0 if emph else 1.2,
-                        alpha=1.0 if emph else _PREVIEW_OTHER_ALPHA)
+            _annot_line(Xo + R * _np.cos(t), Yo + R * _np.sin(t),
+                        color=_PREVIEW_NO_SLIP_SEL if emph else _PREVIEW_NO_SLIP,
+                        linestyle=":", linewidth=2.2 if emph else 1.4)
         if emph:
             # Center +, radius line and depth line, all as annotation artists so
             # they never blow up the framed section. The radius points at the middle

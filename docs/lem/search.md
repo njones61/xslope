@@ -96,6 +96,8 @@ By default, `circular_search()` places no limits on where a trial circle may lie
 
 All four constraints apply in both the adaptive 9-point refinement and the `seed='grid'` sweep, and a malformed bound raises `ValueError`.
 
+A fifth option limits how deep a surface must reach rather than where it lies. `min_slip_depth=d` rejects any trial surface whose sliding mass is nowhere at least `d` deep, measured vertically from the ground surface down to the slip surface. It is the counterpart of Slide2's minimum depth, and the absolute version of the grid search's 5% filter: when set, it applies to every trial surface in either search, seeded or grid. Use it to keep the search off shallow surficial surfaces when the mechanism of interest is deeper. It defaults to `None` (off). In an input file it is **Min slip depth** in the search window on the circles sheet, and in Studio it is the same field in the **Circles** editor.
+
 ```python
 fs_cache, converged, search_path, circle_cache = circular_search(
     slope_data, 'spencer',

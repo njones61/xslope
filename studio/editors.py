@@ -6411,8 +6411,14 @@ class _LineListView(QWidget):
         rem.clicked.connect(self._remove)
         bar.addWidget(add)
         bar.addWidget(rem)
-        self._extra_actions = _add_action_buttons(bar, self._extra_actions_spec)
         v.addLayout(bar)
+        # Whole-list actions (the joints' Remove set / Remove all) on a row of their
+        # own: four buttons in one row made the list column twice as wide as its
+        # names (Norm 1041a).
+        more = QHBoxLayout()
+        self._extra_actions = _add_action_buttons(more, self._extra_actions_spec)
+        if self._extra_actions:
+            v.addLayout(more)
         self.sync_extra_actions()
         return w
 

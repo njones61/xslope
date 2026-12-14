@@ -231,10 +231,10 @@ Snippets the assistant runs have your own access to files on your computer. Tick
 
 ---
 
-## Studio's assistant or the Claude Code skill
+## Studio's assistant or a coding agent
 
-The [`/xslope` Claude Code skill](../usage/agentic.md#claude-code-skill) works outside Studio: it
-writes an `.xlsx` input file from a description or a sketch and runs it from a
-script. Studio's assistant works on the model open in Studio. Use whichever matches
-where you are working; [Agentic Coding with XSLOPE](../usage/agentic.md) covers the
-skill and other coding agents.
+A coding agent such as Claude Code or Codex works outside Studio: with the XSLOPE
+skill, it writes `.xlsx` input files from a description or a sketch and runs them
+from scripts. Studio's assistant works on the model open in Studio. Use whichever
+matches where you are working; [Agentic Coding with XSLOPE](../usage/agentic.md)
+covers coding agents.

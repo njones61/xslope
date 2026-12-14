@@ -13467,8 +13467,8 @@ def run_skill_install_test(test):
     """``xslope-skill``, the command that installs the XSLOPE skill in a folder.
 
     The check lives in test/skill_install_check.py: the skill file and the
-    AGENTS.md pointer it writes, a re-run that refreshes without duplicating, a
-    user's own AGENTS.md kept, and the command declared in pyproject.toml. All
+    CLAUDE.md and AGENTS.md pointers it writes, a re-run that refreshes without
+    duplicating, a user's own files kept, and the command declared in pyproject.toml. All
     in scratch folders.
 
     Returns (0.0, None) on success, else (None, message) — a pass/fail test.

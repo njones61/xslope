@@ -1,6 +1,6 @@
 ---
 title: "Agentic Coding with XSLOPE"
-description: "Using an AI coding agent such as Claude Code or OpenAI Codex with the XSLOPE Python package and the /xslope skill to build models, run analyses, and automate studies outside Studio."
+description: "Using an AI coding agent such as Claude Code or OpenAI Codex with the XSLOPE Python package and the XSLOPE skill to build models, run analyses, and automate studies outside Studio."
 ---
 
 # Agentic Coding with XSLOPE
@@ -51,9 +51,9 @@ Setting up a coding agent to work with XSLOPE takes four steps.
 ## The XSLOPE skill {#claude-code-skill}
 
 An agent knows Python but not XSLOPE, and the XSLOPE skill fills that gap. It is a
-reference file, [xslope.md](claude/xslope.md), that describes the input template,
-the analysis functions, and the modeling rules the engine expects. With it, the
-agent writes working code on the first try instead of guessing.
+[reference file](claude/xslope.md) that describes the input template, the analysis
+functions, and the modeling rules the engine expects. With it, the agent writes
+working code on the first try instead of guessing.
 
 To add it, open a terminal in your project folder and run:
 
@@ -61,23 +61,20 @@ To add it, open a terminal in your project folder and run:
 xslope-skill
 ```
 
-The command comes with the XSLOPE package. It saves the skill where Claude Code
-looks for it and adds a line to the folder's `AGENTS.md`, the file Codex reads when
-it starts, so either agent finds it. Run it again after upgrading XSLOPE to bring
-the skill up to date. A clone of the XSLOPE repository already has the skill set up.
+The command comes with the XSLOPE package. It saves the skill in the folder as
+`xslope_skill.md` and adds a line pointing to it to `CLAUDE.md` and `AGENTS.md`, the
+files Claude Code and Codex read at the start of every session. Run it again after
+upgrading XSLOPE to bring the skill up to date.
 
-In Claude Code, the skill is the `/xslope` command. Start a session with `/xslope`
-and your request:
+After that, just ask. For example, attach a sketch of a cross section and type:
 
 ```text
-/xslope Build an input workbook from this diagram. [paste or attach the image]
+Build an input workbook from this diagram.
 ```
 
-The skill then stays loaded for the rest of the conversation, so later requests can
-be in plain language. Given a diagram, the agent reads the geometry, materials,
-water, and loads from the image, asks for anything the drawing leaves out, writes
-the workbook, and plots the inputs for you to check. Codex reads the skill on its
-own at the start of each session.
+The agent reads the geometry, materials, water, and loads from the image, asks for
+anything the drawing leaves out, writes the workbook, and plots the inputs for you
+to check.
 
 ## Good practice
 

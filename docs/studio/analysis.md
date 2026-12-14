@@ -208,7 +208,7 @@ a model is open — in Seepage and FEM mode it additionally needs a built mesh, 
 Run — and is disabled while another analysis is running. This section lists its controls;
 [Parametric Studies](../parametric/index.md) explains what each study answers and walks
 through a worked example of each. Every version of the dialog drives the same sweep engine
-as the library and the [`/xslope` skill](../usage/agentic.md#claude-code-skill).
+as the library and the [XSLOPE skill](../usage/agentic.md#claude-code-skill) for coding agents.
 
 One dialog covers four study modes, chosen by its **Mode** selector — **Sensitivity**,
 **Design**, **Back-Analysis**, and **Factor of safety vs time**. In **LEM** three controls

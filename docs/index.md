@@ -191,8 +191,8 @@ example problems it points you to come with published verification.
 
 The assistant sets up and orchestrates; the analysis itself is done by the same
 verified solvers, so results are never invented. See
-[AI Assistant](studio/assistant.md) for what it can do, and the portable
-[Claude Code skill](usage/agentic.md#claude-code-skill) for the same workflow outside Studio.
+[AI Assistant](studio/assistant.md) for what it can do, and
+[Agentic Coding](usage/agentic.md) for the same workflow with a coding agent outside Studio.
 
 ## Free and open source
 

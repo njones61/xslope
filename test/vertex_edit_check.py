@@ -3707,12 +3707,11 @@ def check_circles(tmp):
     dlg = _open(dlg)
     ve, hist = dlg._vertex_edit, dlg._history
     try:
-        # Room to click centers above the slope: the search window hidden, the
-        # preview given the height, and the view zoomed out once.
-        dlg.extra.setVisible(False)
-        dlg._split.setSizes([40, 2000])
-        _rerender(dlg)
-        dlg._preview.canvas.zoom_out()
+        # Opened, it is held inside this run's small screen; full size again, so a
+        # click lands where it is aimed. The view has room above the slope for a
+        # center (Norm 1038a).
+        dlg.resize(1400, 1000)
+        dlg._split.setSizes([580, 800])
         _rerender(dlg)
         add = next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add row")
 
@@ -3762,6 +3761,7 @@ def check_circles(tmp):
               gone and len(rows()) == n0 + 1 and near(rows()[-1], "Xo", "Yo", center, tol),
               f"{len(rows())} rows")
         _rerender(dlg)
+        ve.bar.snap_points.setChecked(False)   # the drags land as aimed, unaligned
         c2 = (center[0] + 6.0, center[1] + 4.0)
         _drag(dlg, _vp(dlg, drawn["Xo"], drawn["Yo"]), _vp(dlg, *c2))
         _rerender(dlg)
@@ -3807,6 +3807,7 @@ def check_circles(tmp):
               r2["Xo"] == r["Xo"] and r2["Yo"] == r["Yo"], repr(r2))
 
         # A vertex is a point: Intercept, even where the line through it is flat.
+        ve.bar.snap_points.setChecked(True)
         add.click()
         _settle()
         _click(dlg, _vp(dlg, 32.0, 24.0))
@@ -4799,7 +4800,7 @@ def check_preview_fills(tmp, big=False):
         ("Non-circular surface (empty: drawing at open)",
          lambda: CATEGORY_EDITORS["non_circ"].build(dict(nonc, non_circ=[]), None)),
         ("Line loads", lambda: CATEGORY_EDITORS["line_loads"].build(prof_ll, None)),
-        ("Circles (preview below)", lambda: CATEGORY_EDITORS["circles"].build(prof, None)),
+        ("Circles", lambda: CATEGORY_EDITORS["circles"].build(prof, None)),
     ]
     for name, build in builds:
         dlg = build()

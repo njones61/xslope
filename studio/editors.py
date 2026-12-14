@@ -1694,6 +1694,11 @@ _PREVIEW_EMPH = "#ff6d00"        # emphasis color for the selected object (satur
                                  # palette and the red trial surfaces alike)
 _PREVIEW_EMPH_LW = 3.0           # emphasized line width
 _PREVIEW_DIM_ALPHA = 0.35        # alpha applied to non-selected context geometry
+# The other items of the kind an overlay editor edits (reinforcement, piles, joints,
+# line loads, circles, seepage boundaries, distributed loads, piezometric lines):
+# stronger than the context, so an unselected line still reads over the soil colors
+# (Norm 1040a: at 0.35 a gray reinforcement line all but vanished on a fill).
+_PREVIEW_OTHER_ALPHA = 0.7
 _PREVIEW_BAD = "#d50000"         # a polygon ring that crosses itself (OK refuses it)
 
 
@@ -1957,8 +1962,9 @@ def _draw_circles_preview(ax, circles, selected, slope_data, style, window=None)
     + overlays) with the PENDING circles over it. Each circle's clipped failure arc is
     drawn as the engine does; the selected one is bold (emphasis color) with a center
     marker, a radius line and a depth line, the others faint. The center/radius are
-    annotation-layer artists (in_layout=False, clipped) so a center far above the
-    section can't inflate the framed view — matching plot_circles.
+    annotation-layer artists (in_layout=False, clipped), as in plot_circles; the
+    view takes in the centers and the room above the slope for new ones
+    (:func:`_frame_circle_centers`), so a center can be seen, dragged and placed.
 
     ``window`` is the pending search window (the editor's group, live as it is typed),
     drawn under the circles: the entry/exit ranges as bars on the ground surface, the
@@ -1992,7 +1998,7 @@ def _draw_circles_preview(ax, circles, selected, slope_data, style, window=None)
                         zorder=20)
             else:
                 ax.plot(ax_, ay_, color="red", linestyle="--", linewidth=1.0,
-                        alpha=_PREVIEW_DIM_ALPHA, zorder=6)
+                        alpha=_PREVIEW_OTHER_ALPHA, zorder=6)
         if emph:
             # Center +, radius line (down to the circle bottom) and depth line, all
             # as annotation artists so they never blow up the framed section.
@@ -2001,7 +2007,30 @@ def _draw_circles_preview(ax, circles, selected, slope_data, style, window=None)
             _annot_line([Xo, Xo], [Yo, depth], color=_PREVIEW_EMPH, linewidth=1.2)
             _annot_line([Xo - R, Xo + R], [depth, depth], color=_PREVIEW_EMPH,
                         linewidth=1.0, linestyle=":")
+    _frame_circle_centers(ax, circles, slope_data)
     _finish_preview_axes(ax)
+
+
+def _frame_circle_centers(ax, circles, slope_data):
+    """Take every circle's center into the view, and the room above the slope a new
+    center is clicked in: the slope's height again above its crest, where the
+    generator puts its centers (Norm 1038a). The centers are drawn as annotations,
+    which the framing leaves out, so they are added to the data limits here."""
+    pts = []
+    for c in circles:
+        Xo, Yo = _cell_number(c.get("Xo")), _cell_number(c.get("Yo"))
+        if math.isfinite(Xo) and math.isfinite(Yo):
+            pts.append((Xo, Yo))
+    gs = slope_data.get("ground_surface")
+    try:
+        xs, ys = zip(*gs.coords)
+        lo, hi = min(ys), max(ys)
+        pts.append(((min(xs) + max(xs)) / 2.0, hi + (hi - lo)))
+    except Exception:
+        pass
+    if pts:
+        ax.update_datalim(pts)
+        ax.autoscale_view()
 
 
 # --------------------------------------------------------------------------- #
@@ -2129,7 +2158,7 @@ def _draw_reinforcement_preview(ax, rows, selected, slope_data, style):
                     marker="o", markersize=6, markerfacecolor=_PREVIEW_EMPH,
                     markeredgecolor="white", zorder=20)
         else:
-            ax.plot(xs, ys, color=base, linewidth=2.0, alpha=_PREVIEW_DIM_ALPHA,
+            ax.plot(xs, ys, color=base, linewidth=2.0, alpha=_PREVIEW_OTHER_ALPHA,
                     zorder=6)
         # Pullout-length breakpoints along the line (only when 0 < lp < length).
         dx, dy = p2[0] - p1[0], p2[1] - p1[1]
@@ -2150,7 +2179,7 @@ def _draw_reinforcement_preview(ax, rows, selected, slope_data, style):
                             markeredgewidth=1.8, zorder=21)
                 else:
                     ax.plot([px], [py], marker="o", markersize=4, color=base,
-                            alpha=_PREVIEW_DIM_ALPHA, zorder=7)
+                            alpha=_PREVIEW_OTHER_ALPHA, zorder=7)
     _finish_preview_axes(ax)
 
 
@@ -2190,10 +2219,10 @@ def _draw_joints_preview(ax, rows, selected, slope_data, style):
             draw_joint_ticks(ax, xs, ys, span, color, alpha=0.95, zorder=20)
         else:
             ax.plot(xs, ys, color=color, linewidth=2.0, linestyle=dash,
-                    alpha=_PREVIEW_DIM_ALPHA, zorder=6)
+                    alpha=_PREVIEW_OTHER_ALPHA, zorder=6)
             if ticks:
                 draw_joint_ticks(ax, xs, ys, span, color,
-                                 alpha=_PREVIEW_DIM_ALPHA, zorder=6)
+                                 alpha=_PREVIEW_OTHER_ALPHA, zorder=6)
     _finish_preview_axes(ax)
 
 
@@ -2230,7 +2259,7 @@ def _draw_piles_preview(ax, rows, selected, slope_data, style):
             ax.plot([tip[0]], [tip[1]], marker="v", markersize=10, color=_PREVIEW_EMPH,
                     markeredgecolor="white", markeredgewidth=1.2, zorder=21)
         else:
-            ax.plot(xs, ys, color=base, linewidth=3.0, alpha=_PREVIEW_DIM_ALPHA,
+            ax.plot(xs, ys, color=base, linewidth=3.0, alpha=_PREVIEW_OTHER_ALPHA,
                     solid_capstyle="butt", zorder=6)
     _finish_preview_axes(ax)
 
@@ -2274,9 +2303,13 @@ def _draw_line_loads_preview(ax, rows, selected, slope_data, style):
         emph = (i == selected)
         color = _PREVIEW_EMPH if emph else "purple"
         lw = _PREVIEW_EMPH_LW if emph else 2.0
-        alpha = 1.0 if emph else _PREVIEW_DIM_ALPHA
+        alpha = 1.0 if emph else _PREVIEW_OTHER_ALPHA
         ax.annotate("", xy=(x, y), xytext=(tx, ty), annotation_clip=False,
                     arrowprops=dict(arrowstyle="-|>", color=color, lw=lw, alpha=alpha))
+        # The point the load acts at, on the ground surface (Norm).
+        ax.plot([x], [y], linestyle="None", marker="o", markersize=7 if emph else 5,
+                color=color, markeredgecolor="white", markeredgewidth=1.2,
+                alpha=alpha, zorder=21 if emph else 7)
         ax.plot([tx], [ty], linestyle="None")   # keep the arrow (+ label) framed
         label = str(ll.get("label") or "L")
         ax.annotate(f"{label}={P:.0f}", (tx, ty), textcoords="offset points",
@@ -2326,7 +2359,7 @@ def _draw_seep_bc_preview(ax, entries, selected, slope_data, style, set_no=1):
             ax.plot(xs, ys, color=colors.get(kind, "darkblue"),
                     linestyle=styles.get(kind, "--"), linewidth=lw,
                     marker="o" if dot else None, markersize=2.5 * lw,
-                    alpha=_PREVIEW_DIM_ALPHA, zorder=6)
+                    alpha=_PREVIEW_OTHER_ALPHA, zorder=6)
     _finish_preview_axes(ax)
 
 
@@ -2414,7 +2447,7 @@ def _draw_dload_block(ax, block, color, gamma_w, emph, vertical=False):
         return
     ec = _PREVIEW_EMPH if emph else color
     lw = _PREVIEW_EMPH_LW if emph else 1.6
-    alpha = 0.95 if emph else _PREVIEW_DIM_ALPHA
+    alpha = 0.95 if emph else _PREVIEW_OTHER_ALPHA
     z = 20 if emph else 6
     xs = [p[0] for p in pts]
     ax.plot(xs, [p[1] for p in pts], color=ec, linewidth=lw, alpha=alpha, zorder=z)
@@ -2497,7 +2530,7 @@ def _draw_piezo_preview(ax, rows_per_tab, active_tab, slope_data, style):
         else:
             ax.plot(xs, ys, color=colors[ti] if ti < len(colors) else "gray",
                     linewidth=1.6, marker="o", markersize=3,
-                    alpha=_PREVIEW_DIM_ALPHA, zorder=6)
+                    alpha=_PREVIEW_OTHER_ALPHA, zorder=6)
     _finish_preview_axes(ax)
 
 
@@ -3315,6 +3348,10 @@ class TableEditorDialog(QDialog):
     so a table with more columns than a pane's width can hold takes the full width
     and the section, which is wide and short anyway, takes the space below it.
 
+    ``side_column`` (with the preview beside the table) puts the generator's bar and
+    ``extra_widget`` under the table in a column of their own, the preview taking
+    the dialog's full height beside it (the circles editor, Norm 1039a).
+
     ``extra_widget`` is a widget of settings that belong to the table as a whole
     rather than to any row of it (the circles editor's search window), placed under
     the table and above the buttons. It is reached back as ``dlg.extra``. Two optional
@@ -3333,7 +3370,8 @@ class TableEditorDialog(QDialog):
                  usage_toggles=None, preview_draw=None, preview_caption=None,
                  pick_resolve=None, field_help=None, unit_labels=None,
                  generate=None, preview_below=False, extra_widget=None,
-                 dim_rule=None, vertex_edit=None, length_unit=None):
+                 dim_rule=None, vertex_edit=None, length_unit=None,
+                 side_column=False):
         # vertex_edit: the vertex editor's spec for a table of points (the
         #   non-circular surface): {"keys": (x key, y key), "order": None |
         #   "ascending" | "monotone", "new_values": {...} for an inserted point's
@@ -3429,7 +3467,16 @@ class TableEditorDialog(QDialog):
                     self._editable.table.currentCellChanged.connect(
                         self._vertex_edit.refresh_selection)
             split = QSplitter(Qt.Vertical if preview_below else Qt.Horizontal)
-            split.addWidget(self._editable)
+            self._side_layout = None
+            if side_column and not preview_below:
+                col = QWidget()
+                cl = QVBoxLayout(col)
+                cl.setContentsMargins(0, 0, 0, 0)
+                cl.addWidget(self._editable, 1)
+                self._side_col, self._side_layout = col, cl
+                split.addWidget(col)
+            else:
+                split.addWidget(self._editable)
             split.addWidget(self._preview)
             self._split = split
             layout.addWidget(split, 1)
@@ -3442,11 +3489,12 @@ class TableEditorDialog(QDialog):
                 self.resize(min(1280, 620 + 110 * len(fields)), 520)
         else:
             layout.addWidget(self._editable)
+        below = getattr(self, "_side_layout", None) or layout
         if generate is not None:
-            layout.addLayout(self._build_generate_bar(generate))
+            below.addLayout(self._build_generate_bar(generate))
         self.extra = extra_widget
         if extra_widget is not None:
-            layout.addWidget(extra_widget)
+            below.addWidget(extra_widget)
             if self._preview is not None and hasattr(extra_widget, "set_on_change"):
                 extra_widget.set_on_change(self._schedule_preview)
         _ok_cancel(self, layout)
@@ -3471,8 +3519,11 @@ class TableEditorDialog(QDialog):
             # as the user last left it), the preview taking the extra. A dialog with
             # a generator keeps the room under it the generator's summary line
             # grows the window into.
+            # The side-column splitter is saved under its own name: the stacked
+            # layout's saved heights would be read as widths.
+            split_name = "side" if self._side_layout is not None else "main"
             self._geometry = _EditorGeometry(
-                self, title, lambda: {"main": self._split},
+                self, title, lambda: {split_name: self._split},
                 reserve=self._summary_reserve() if generate is not None else 0)
 
             def _layout(width):
@@ -3481,6 +3532,8 @@ class TableEditorDialog(QDialog):
                 m = self.layout().contentsMargins()
                 table_w = max(self._editable.columns_width(),
                               self._editable.minimumSizeHint().width())
+                if self._side_layout is not None:
+                    table_w = max(table_w, self._side_col.minimumSizeHint().width())
                 _split_rest(self._split, [table_w], width, (m.left(), m.right()))
 
             self._geometry.open(parent, (self.width(), self.height()), _layout)
@@ -3798,6 +3851,13 @@ class TableEditorDialog(QDialog):
 
     def showEvent(self, event):
         super().showEvent(event)
+        if getattr(self, "_side_layout", None) is not None:
+            # Side by side (the circles): inside the screen it opens on, and the
+            # table's column as wide as its columns now that the row-number
+            # gutter has its real width (it widens with the row count).
+            self._shrink_to_screen()
+            from PySide6.QtCore import QTimer
+            QTimer.singleShot(0, self._widen_side_column)
         if getattr(self, "_content_sized", False):
             # The title bar and borders only have a height once the window is up, and
             # they are part of what has to fit on the screen -- so the pane minimums
@@ -3816,6 +3876,19 @@ class TableEditorDialog(QDialog):
             return
         if self.width() > avail_w or self.height() > avail_h:
             self.resize(min(self.width(), avail_w), min(self.height(), avail_h))
+
+    def _widen_side_column(self):
+        """Side by side: give the table's column what its columns need, out of the
+        preview's width (the splitter keeps the total)."""
+        try:
+            table = self._editable.table
+            deficit = table.horizontalHeader().length() - table.viewport().width()
+        except RuntimeError:
+            return
+        if deficit > 0:
+            sizes = self._split.sizes()
+            if len(sizes) == 2 and sizes[1] > deficit:
+                self._split.setSizes([sizes[0] + deficit, sizes[1] - deficit])
 
     def _grow_to_fit_columns(self):
         """Close any gap between what the columns need and what the viewport gives
@@ -7517,11 +7590,8 @@ class CirclesEditor(CategoryEditor):
             "Circles", self.FIELDS,
             [self._shown_row(c) for c in slope_data.get("circles", [])],
             _new_circle, parent,
-            help_text="Option sets how each circle's size is defined (only the matching "
-                      "field is used):\n"
-                      "  • Depth — elevation of the circle bottom at the center (R = Yo − Depth)\n"
-                      "  • Radius — the circle radius R directly (Depth = Yo − R)\n"
-                      "  • Intercept — a point (Xi, Yi) the circle passes through",
+            help_text="Each row is one starting circle. Click a field to see what it "
+                      "means in the help line at the bottom.",
             preview_draw=preview,
             preview_caption="The starting circles on the section; the selected one "
                             "is bold, with its center, radius and depth lines. Click "
@@ -7534,11 +7604,10 @@ class CirclesEditor(CategoryEditor):
             length_unit=_length_unit(_unit_labels_for(slope_data)),
             generate=_circles_generate_spec(slope_data),
             dim_rule=self.dim_keys,
-            # Seven columns and a section drawing do not both fit across a dialog:
-            # side by side, the table loses R off its right edge. Stacked, the table
-            # gets the full width for its columns and the section — wide and short —
-            # gets the room below.
-            preview_below=True,
+            # The table, its buttons and the search window in a column, the section
+            # beside them at the dialog's full height, room for the centers above
+            # the slope (Norm 1039a). The column is as wide as the seven columns.
+            side_column=True,
             # The search window limits where a SEARCH may run, so it belongs to the
             # circle table as a whole rather than to any one starting circle.
             extra_widget=window,

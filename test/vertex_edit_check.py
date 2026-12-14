@@ -215,6 +215,13 @@ Cancel, on the model itself. What is guarded:
      preview fills it; an empty piezometric line or non-circular surface opens
      with one. While drawing, Esc from the table takes the new item away and Enter
      from the list finishes, the dialog staying open.
+  AS. UNDO A DRAWN ITEM WHOLE (Norm 1037a). In every editor that draws (polygons,
+     seep boundaries, distributed loads, two-point lines, line loads, an empty
+     piezometric line), once a drawing ends one Undo takes the item away whole,
+     Add included, and Redo puts it back whole; while drawing, Undo takes back the
+     last click and drawing goes on; after Esc, Undo brings the drawn item back
+     whole and the next Undo takes it away; a paste that ends a drawing is its own
+     step after the drawing's one.
   S. ZOOM ICONS. The zoom in / out / box tools are magnifier icons (no "+" or "−"
      text) with their tooltips, Fit stays the word, in an editor preview and in the
      main window's Inputs view.
@@ -946,13 +953,11 @@ def check_undo_and_crossing(tmp):
             _click(dlg, _vp(dlg, *q))
         _key(dlg, Qt.Key_Return)
         traced = dlg._capture()[0]
-        for _ in range(4):
-            hist.undo()
-        check("G: a traced polygon (the item added, then each point) undoes step by "
-              "step back to before it", dlg.list.count() == n_items)
-        for _ in range(4):
-            hist.redo()
-        check("G: ... and redoes back to the traced polygon",
+        hist.undo()
+        check("G: a traced polygon (the item added and its points) is one step: one "
+              "Undo takes it away whole (Norm 1037a)", dlg.list.count() == n_items)
+        hist.redo()
+        check("G: ... and one Redo puts the traced polygon back",
               dlg._capture()[0] == traced and dlg.list.count() == n_items + 1)
 
         # The platform's Undo and Redo keys (a window shortcut: the dialog has to
@@ -3495,6 +3500,190 @@ def _focus_key(key, target=None):
     return True
 
 
+def check_undo_whole_drawing(tmp):
+    """AS: once a drawing ends, one Undo takes the drawn item away whole (Norm
+    1037a), so Undo never leaves an item half drawn with drawing off; while
+    drawing, Undo takes back the last click and drawing goes on."""
+    from PySide6.QtCore import QEvent, Qt
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtWidgets import QApplication, QPushButton
+    from studio.editors import (DloadsEditor, LineLoadsEditor, PiezoEditor,
+                                ReinforcementEditor, SeepBcEditor)
+    reinf = os.path.join(_REPO, "docs", "inputs", "slope", "xslope_reinf.xlsx")
+    dam = os.path.join(_REPO, "docs", "inputs", "slope", "xslope_dam.xlsx")
+
+    def snap(ve):
+        """Every item's points, blanks as None (NaN is not equal to itself)."""
+        return [[tuple(None if not _finite(c) else round(float(c), 9) for c in p)
+                 for p in it] for it in ve.host.vertex_edit_items()]
+
+    def same(a, b, tol):
+        """Two snapshots alike to ``tol`` (a drawing clicked again may snap a
+        pixel apart from the first)."""
+        if len(a) != len(b) or any(len(i) != len(j) for i, j in zip(a, b)):
+            return False
+        for i, j in zip(a, b):
+            for p, q in zip(i, j):
+                if (p[0] is None) != (q[0] is None):
+                    return False
+                if p[0] is not None and math.hypot(p[0] - q[0], p[1] - q[1]) > tol:
+                    return False
+        return True
+
+    def cases():
+        """(name, dialog, click target, controller, Add button or None, clicks,
+        whether Enter ends the drawing, the table a paste goes into or None)."""
+        sd, dlg = _poly_dialog(tmp)
+        add = next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add polygon")
+        yield ("Polygons", dlg, dlg, dlg._vertex_edit, add,
+               [(4.0, 18.0), (12.0, 18.0), (12.0, 22.0)], True, None)
+        dlg = SeepBcEditor().build(_load(dam, tmp), None)
+        dlg.resize(1500, 900)
+        dlg.show()
+        w = dlg._sets[0]
+        v = _open_preview(w._preview)
+        add = next(b for b in w.findChildren(QPushButton) if b.text() == "Add boundary")
+        yield ("Seep BC", dlg, v, w._ve, add, [(300.0, 322.0), (640.0, 197.0)], True,
+               lambda: w.table)
+        dlg = DloadsEditor().build(_load(reinf, tmp), None)
+        dlg.resize(1500, 900)
+        dlg = _open(dlg)
+        w1 = dlg._sets[0]
+        add = next(b for b in w1.findChildren(QPushButton) if b.text() == "Add load")
+        yield ("Distributed loads", dlg, dlg, dlg._vertex_edit, add,
+               [(45.0, 26.0), (22.0, 20.0)], True, None)
+        dlg = ReinforcementEditor().build(_load(reinf, tmp), None)
+        dlg.resize(1500, 1000)
+        dlg.show()
+        v, _host, ve = _line_view(dlg, "table")
+        dlg._table_split.setSizes([150, 800])
+        _rerender(v)
+        _snaps_off(ve)
+        add = next(b for b in dlg._table.findChildren(QPushButton)
+                   if b.text() in ("Add row", "Add"))
+        yield ("Reinforcement", dlg, v, ve, add, [(60.0, 6.0), (72.0, 2.0)], False, None)
+        dlg = LineLoadsEditor().build(_load(reinf, tmp), None)
+        dlg.resize(1400, 900)
+        dlg = _open(dlg)
+        add = next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add row")
+        yield ("Line loads", dlg, dlg, dlg._vertex_edit, add, [(70.0, 30.0)], False, None)
+        sd = _load(PROFILE_FILE, tmp)
+        sd["piezo_line2"] = []
+        dlg = _open(PiezoEditor().build(sd, None))
+        dlg._tabs.setCurrentIndex(1)
+        _rerender(dlg)
+        yield ("Piezometric line (empty)", dlg, dlg, dlg._vertex_edit, None,
+               [(10.0, 6.0), (30.0, 4.0)], True, None)
+
+    for name, dlg, v, ve, add, clicks, enter, table in cases():
+        try:
+            hist = dlg._history
+
+            def begin():
+                if add is not None:
+                    add.click()
+                    _settle()
+
+            def finish():
+                if enter:
+                    _key(v, Qt.Key_Return)
+                    _settle()
+
+            before = snap(ve)
+            begin()
+            for q in clicks:
+                _click(v, _vp(v, *q))
+                _settle()
+            finish()
+            drawn = snap(ve)
+            hist.undo()
+            _settle()
+            gone = snap(ve)
+            hist.redo()
+            _settle()
+            back = snap(ve)
+            check(f"AS: {name}: once drawn, one Undo takes the item away whole and "
+                  f"Redo puts it back whole",
+                  drawn != before and gone == before and back == drawn
+                  and not ve.drawing, f"before {before}\n drawn {drawn}\n "
+                  f"undone {gone}\n redone {back}")
+            hist.undo()
+            _settle()
+            if len(clicks) > 1:
+                # While drawing (before the click that ends a two-point line), Undo
+                # takes back the last click and drawing goes on; clicked again and
+                # ended, the drawing is one step. An emptied line is drawn again.
+                begin()
+                for q in clicks[:-2]:
+                    _click(v, _vp(v, *q))
+                    _settle()
+                less = snap(ve)
+                _click(v, _vp(v, *clicks[-2]))
+                _settle()
+                hist.undo()
+                _settle()
+                mid, drawing_mid = snap(ve), ve.drawing
+                for q in clicks[-2:]:
+                    _click(v, _vp(v, *q))
+                    _settle()
+                finish()
+                again = snap(ve)
+                hist.undo()
+                _settle()
+                check(f"AS: {name}: while drawing, Undo takes back the last click and "
+                      f"drawing goes on; once it ends, one Undo takes it all",
+                      mid == less and drawing_mid
+                      and same(again, drawn, 3 * _pixel(v, _vp(v, *clicks[-1])))
+                      and snap(ve) == before and ve.drawing == (add is None),
+                      f"less {less}\n after Undo {mid} drawing {drawing_mid}\n "
+                      f"again {again}\n drawn {drawn}\n undone {snap(ve)} "
+                      f"drawing {ve.drawing}")
+                if add is not None and enter:
+                    # Esc: the item goes; Undo brings it back whole, then takes it.
+                    begin()
+                    for q in clicks:
+                        _click(v, _vp(v, *q))
+                        _settle()
+                    part = snap(ve)
+                    _key(v, Qt.Key_Escape)
+                    _settle()
+                    esc = snap(ve)
+                    hist.undo()
+                    _settle()
+                    u1 = snap(ve)
+                    hist.undo()
+                    _settle()
+                    check(f"AS: {name}: after Esc, Undo brings the drawn item back "
+                          f"whole and the next Undo takes it away",
+                          esc == before and u1 == part and snap(ve) == before,
+                          f"Esc {esc}\n Undo {u1}\n Undo {snap(ve)}")
+            if table is not None:
+                # A paste ends the drawing: it is one step, the drawing another.
+                begin()
+                for q in clicks:
+                    _click(v, _vp(v, *q))
+                    _settle()
+                part = snap(ve)
+                QApplication.clipboard().setText("1\t2\n3\t4\n")
+                QApplication.sendEvent(table().table, QKeyEvent(
+                    QEvent.KeyPress, Qt.Key_V, Qt.ControlModifier))
+                _settle()
+                pasted, drawing_after = snap(ve), ve.drawing
+                hist.undo()
+                _settle()
+                u1 = snap(ve)
+                hist.undo()
+                _settle()
+                check(f"AS: {name}: a paste that ends a drawing is undone on its own, "
+                      f"then the drawn item whole",
+                      pasted != part and not drawing_after and u1 == part
+                      and snap(ve) == before,
+                      f"drawn {part}\n pasted {pasted}\n Undo {u1}\n Undo {snap(ve)}")
+        finally:
+            dlg.reject()
+            dlg.deleteLater()
+
+
 def check_new_item_blank_row(tmp):
     """AR: Add gives a new item one blank row with the cursor in it, to type or
     paste into, which the first click on the preview fills; an empty line opens
@@ -4754,7 +4943,7 @@ def run():
                        check_line_grid, check_typing_ends_drawing,
                        check_segment_editors, check_line_loads,
                        check_seep_bc, check_dloads, check_delete_whole,
-                       check_new_item_blank_row,
+                       check_new_item_blank_row, check_undo_whole_drawing,
                        check_take_back,
                        check_click_distance, check_hand,
                        check_blank_rows_all_tables, check_cursor_states,

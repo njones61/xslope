@@ -753,6 +753,62 @@ class EditHistory(QObject):
     def restoring(self):
         return self._restoring
 
+    def token(self):
+        """The current step, as ``(index, snapshot)``: what :meth:`collapse` is
+        given to name a step, and checks is still there. None before :meth:`start`."""
+        if not self._states:
+            return None
+        return (self._i, self._states[self._i])
+
+    def mark(self, new=False):
+        """The step a drawing starts from (:meth:`token`). With ``new`` it is the
+        one before the item's Add, when the Add is already the current step, so
+        the Add and the drawing are one step once they are collapsed."""
+        tok = self.token()
+        if tok is None or self._restoring:
+            # An Undo or Redo restarting a drawing (an emptied line) restores the
+            # current step: that is where it starts.
+            return tok
+        if new and self._i > 0:
+            data, _sel = self._capture()
+            if self._key(data) == self._key(self._states[self._i][0]):
+                return (self._i - 1, self._states[self._i - 1])
+        return tok
+
+    def redo_states(self):
+        """The snapshots Redo would step through, newest last."""
+        return tuple(self._states[self._i + 1:])
+
+    def _valid(self, tok):
+        return (tok is not None and 0 <= tok[0] < len(self._states)
+                and self._states[tok[0]] is tok[1])
+
+    def collapse(self, mark, upto=None):
+        """The steps after ``mark`` up to ``upto`` (a :meth:`token`; by default the
+        current step, the undone steps after it dropped) made one step, so one Undo
+        takes them all back: a drawn item goes whole (Norm 1037a). Nothing is done
+        when either step is gone from the history (undone past and replaced)."""
+        if not self._valid(mark):
+            return
+        since = mark[0]
+        if upto is None:
+            if self._i <= since:
+                return
+            end = self._i
+            del self._states[end + 1:]
+        else:
+            if not self._valid(upto):
+                return
+            end = upto[0]
+        if end - since > 1:
+            del self._states[since + 1:end]
+            if self._i >= end:
+                self._i -= end - since - 1
+            elif self._i > since:
+                self._i = since + 1
+        self._merge = None
+        self.changed.emit()
+
     def can_undo(self):
         return self._i > 0
 
@@ -1648,6 +1704,7 @@ class VertexEditController(QObject):
                                    dtype=float).reshape(-1, 4)
         self.history = history
         self._drawing = None        # {"item", "new", "start"} while drawing an item
+        self._suspended = None      # the drawing an Undo/Redo is reloading past
         self._press = None          # viewport point of a left press the view also got
         self._grab = None           # a vertex being moved or inserted (_on_press)
         self._click_used = False    # the last click placed a point or ended drawing
@@ -1668,6 +1725,9 @@ class VertexEditController(QObject):
             self.bar.btn_undo.clicked.connect(history.undo)
             self.bar.btn_redo.clicked.connect(history.redo)
             history.changed.connect(self._sync_history_buttons)
+            # A restore is over when the history says it changed: a drawing it
+            # dropped and did not select again has ended.
+            history.changed.connect(self._drop_suspended)
             self._sync_history_buttons()
 
         self.overlay = _VertexOverlay()
@@ -1740,8 +1800,17 @@ class VertexEditController(QObject):
         # The drawing's points start after the item's last point: a blank row the
         # item opened with (Add gives a new item one to type into) is the first
         # click's to fill.
+        # "mark": the history step the drawing started from. Every click is a
+        # step while drawing (Undo takes back the last one and drawing goes on);
+        # once it ends they are one, with the item's Add (Norm 1037a).
+        # "redo": the steps Redo would bring back when the drawing started (an
+        # emptied line's: the line as it was drawn before); restoring one of
+        # them ends the drawing.
+        hist = self.history
         self._drawing = {"item": cur, "new": bool(new),
-                         "start": real[-1] + 1 if real else 0}
+                         "start": real[-1] + 1 if real else 0,
+                         "mark": hist.mark(new) if hist is not None else None,
+                         "redo": hist.redo_states() if hist is not None else ()}
         self._watch_window()
         self.preview.set_caption_override(self._draw_caption)
         self._rehover()
@@ -1752,6 +1821,7 @@ class VertexEditController(QObject):
         stays selected and no point of it does: placing points is done."""
         if self._drawing is None:
             return
+        self._collapse_drawing(self._drawing)
         self._drawing = None
         self.preview.set_caption_override(None)
         self.overlay.set_marks()
@@ -1760,6 +1830,20 @@ class VertexEditController(QObject):
         self._rehover()
         self.canvas.refresh_cursor()
 
+    def _collapse_drawing(self, d, upto=None):
+        """The drawing's steps (its item's Add and every click) made one step of
+        the history, so one Undo takes the drawn item away whole and none leaves
+        it half drawn with drawing off (Norm 1037a). ``upto`` (a history token)
+        ends the steps there, the later ones kept as they are."""
+        if self.history is not None and d.get("mark") is not None:
+            self.history.collapse(d["mark"], upto)
+
+    def _note_drawn(self):
+        """A drawing step was just recorded: the last step that is the drawing's,
+        for :meth:`stop_drawing`, whose typed edit may be recorded after it."""
+        if self._drawing is not None and self.history is not None:
+            self._drawing["upto"] = self.history.token()
+
     def cancel_drawing(self):
         """Esc while drawing: a new item is taken away again, and on an item that
         was already there (an empty line) the points placed are; one change, which
@@ -1767,6 +1851,7 @@ class VertexEditController(QObject):
         d = self._drawing
         if d is None:
             return
+        self._collapse_drawing(d)
         self._drawing = None
         self.preview.set_caption_override(None)
         self.overlay.set_marks()
@@ -1793,6 +1878,11 @@ class VertexEditController(QObject):
         selection stays where the typing left it."""
         if self._drawing is None:
             return
+        # The typed edit may already be a step of its own after the last click's:
+        # it is kept apart, and the drawing up to it is one step. With no click
+        # yet there is nothing to join (the Add stays its own step).
+        if self._drawing.get("upto") is not None:
+            self._collapse_drawing(self._drawing, self._drawing["upto"])
         self._drawing = None
         self._grab = None
         self.preview.set_caption_override(None)
@@ -1812,9 +1902,27 @@ class VertexEditController(QObject):
         self._pending_fn = None
         self.overlay.set_marks()
         items, cur = self._items()
+        restoring = self.history is not None and self.history.restoring()
         if self._drawing is not None and self._drawing["item"] != cur:
+            if restoring:
+                # An Undo or Redo that reloads the table drops the selection on
+                # the way: the drawing goes on if its item is selected again.
+                self._suspended = self._drawing
             self._drawing = None
             self.preview.set_caption_override(None)
+        elif (self._drawing is None and restoring and self._suspended is not None
+              and self._suspended["item"] == cur and 0 <= cur < len(items)):
+            self._drawing, self._suspended = self._suspended, None
+            self.preview.set_caption_override(self._draw_caption)
+        if self._drawing is not None and restoring:
+            tok = self.history.token()
+            if tok is not None and any(s is tok[1] for s in self._drawing["redo"]):
+                # Redo brought back the item as drawn before this drawing began
+                # (a line emptied by Undo, then redone): it is finished.
+                self._drawing = None
+                self.preview.set_caption_override(None)
+            else:
+                self._note_drawn()      # an Undo or Redo of one of its clicks
         if (self._drawing is None and self.draw_empty and 0 <= cur < len(items)
                 and not any(math.isfinite(p[0]) for p in items[cur])):
             self.start_drawing(new=False)
@@ -1955,6 +2063,7 @@ class VertexEditController(QObject):
                 sel = placed[0] if side == "front" else left[-1]
             self.host.vertex_edit_apply(
                 ops + self._keep_blank_row(cur, len(coords) - len(rows)), select=sel)
+            self._note_drawn()
             self.refresh_selection()
             self._rehover()
             return
@@ -1963,6 +2072,7 @@ class VertexEditController(QObject):
         self.host.vertex_edit_apply(
             [("delete", cur, r)] + self._keep_blank_row(cur, len(coords) - 1),
             select=before[-1] if before else None)
+        self._note_drawn()
         self.refresh_selection()
         self._rehover()
 
@@ -3124,6 +3234,7 @@ class VertexEditController(QObject):
             return                       # never the same point twice in a row
         plan = self._end_plan(vp, mods, append=True)
         self._apply_plan(plan)
+        self._note_drawn()
         if self.path and plan is not None and plan["ops"] and self._drawing is not None:
             # A click and the corners it brought: taken back together.
             self._drawing.setdefault("groups", []).append((plan["side"], len(plan["ops"])))
@@ -3144,6 +3255,9 @@ class VertexEditController(QObject):
         self._rehover()
 
     # --- history -------------------------------------------------------------
+    def _drop_suspended(self):
+        self._suspended = None
+
     def _sync_history_buttons(self):
         if self.history is None:
             return

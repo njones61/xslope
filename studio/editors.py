@@ -1346,12 +1346,20 @@ class _EditableTable(QWidget):
 
     def _add_row(self):
         i = self.table.rowCount()
-        self.table.insertRow(i)
-        base = self._new_row()
-        self._bases.append(base)
-        self._set_row(i, base)
-        self._rebuild_swatches()
-        self._apply_dim_all()
+        # One change for the finished row, as insert_row does: a cell filled on
+        # the way (an item set fires itemChanged) announced a half-built row,
+        # which made Add row two steps of an editor's undo history.
+        prev = self._suppress_notify
+        self._suppress_notify = True
+        try:
+            self.table.insertRow(i)
+            base = self._new_row()
+            self._bases.append(base)
+            self._set_row(i, base)
+            self._rebuild_swatches()
+            self._apply_dim_all()
+        finally:
+            self._suppress_notify = prev
         self._emit_change()
         if self._on_add is not None:
             self._on_add(i)

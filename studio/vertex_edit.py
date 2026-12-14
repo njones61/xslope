@@ -94,27 +94,12 @@ from PySide6.QtWidgets import (
 
 from .canvas import is_click
 
-#: The preview's caption while an item is drawn.
-DRAW_CAPTION = ("Click to place points — Enter or double-click to finish, Esc to "
-                "cancel; Shift locks to 15°; hold Space to pan")
-#: The caption while an item of each kind is drawn (see VertexEditController).
-DRAW_CAPTIONS = {
-    "line": DRAW_CAPTION,
-    "segment": ("Click one end, then the other — Esc to cancel; Shift locks to 15°; "
-                "hold Space to pan"),
-    "point": "Click to place the point — Esc to cancel; hold Space to pan",
-    "circle": ("Click the center, then the size: a point it passes through, a "
-               "horizontal line it touches, or anywhere for a radius — Esc to cancel; "
-               "hold Space to pan"),
-    "path": ("Click along the {along}; the corners between clicks are added — Enter "
-             "or double-click to finish, Esc to cancel; hold Space to pan"),
-}
 #: The drawing's step tip, a tag at the top left of the preview (Norm 1047a,
 #: 1049a): the drag color's border, dark text on a near-opaque ground so it reads
 #: over any fill, only as wide as its words.
 TIP_CSS = ("QLabel#drawing_tip { background: rgba(255, 255, 255, 235); color: #6b2e00; "
            "border: 1.5px solid #ff6d00; border-radius: 5px; padding: 5px 10px; "
-           "font-weight: 600; }")
+           "font-weight: 600; font-size: 12px; }")
 #: The tip's gap from the preview's edges, in pixels.
 TIP_MARGIN_PX = 8
 #: How many points an item of each kind has; a line has as many as are placed.
@@ -1752,8 +1737,6 @@ class VertexEditController(QObject):
         # sized stays tangent to it (Norm).
         self._circle_floor = circle_floor
         self.along_label = along_label
-        self._draw_caption = DRAW_CAPTIONS.get(kind, DRAW_CAPTION).format(
-            along=along_label)
         pts, segs = model
         self.model_points = [p for p in (_finite_xy(*q) for q in pts or ()) if p is not None]
         self.model_segs = np.array([[a[0], a[1], b[0], b[1]] for a, b in segs or ()],
@@ -1806,14 +1789,18 @@ class VertexEditController(QObject):
         # view is being torn down, and asking a deleted view for its viewport raises.
         self._view = self.canvas.view
         self._viewport = self.canvas.view.viewport()
-        # What to click next while drawing, across the top of the preview.
-        self.tip = QLabel(self._viewport)
+        # What to click next while drawing, over the top of the plot. A child of
+        # the view, not of its viewport: a viewport's children are scrolled with
+        # the picture when the view pans, which threw the tag about (Norm).
+        self.tip = QLabel(self._view)
         self.tip.setObjectName("drawing_tip")
         self.tip.setWordWrap(True)
         self.tip.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         self.tip.setAttribute(Qt.WA_TransparentForMouseEvents)
         self.tip.setStyleSheet(TIP_CSS)
         self.tip.hide()
+        for bar in (self._view.horizontalScrollBar(), self._view.verticalScrollBar()):
+            bar.valueChanged.connect(lambda *_: self.tip.isVisible() and self._place_tip())
         self._viewport.installEventFilter(self)
         self._view.installEventFilter(self)
         self._viewport.setToolTip(gesture_help(
@@ -1821,9 +1808,6 @@ class VertexEditController(QObject):
             removable=hasattr(host, "vertex_edit_remove_item")))
         self.canvas.set_cursor_hook(self._cursor)
         self.canvas.pan_changed.connect(self._on_pan_changed)
-        # The caption is as tall as the drawing line from the start, so starting
-        # or ending a drawing never resizes the plot.
-        self.preview.add_caption_alternate(self._draw_caption)
         # The coordinate box in the plot's corner shows the point a click or drop
         # would place (snapped), not just the pointer, so this tool fills it.
         self.canvas.enable_coords()
@@ -1879,7 +1863,6 @@ class VertexEditController(QObject):
                          "mark": hist.mark(new) if hist is not None else None,
                          "redo": hist.redo_states() if hist is not None else ()}
         self._watch_window()
-        self.preview.set_caption_override(self._draw_caption)
         self._rehover()
         self._update_tip()
         self.canvas.refresh_cursor()
@@ -1891,7 +1874,6 @@ class VertexEditController(QObject):
             return
         self._collapse_drawing(self._drawing)
         self._drawing = None
-        self.preview.set_caption_override(None)
         self.overlay.set_marks()
         self.host.vertex_edit_select_row(None)
         self.refresh_selection()
@@ -1921,7 +1903,6 @@ class VertexEditController(QObject):
             return
         self._collapse_drawing(d)
         self._drawing = None
-        self.preview.set_caption_override(None)
         self.overlay.set_marks()
         items, cur = self._items()
         if d["new"] and cur == d["item"] and hasattr(self.host, "vertex_edit_remove_item"):
@@ -1953,7 +1934,6 @@ class VertexEditController(QObject):
             self._collapse_drawing(self._drawing, self._drawing["upto"])
         self._drawing = None
         self._grab = None
-        self.preview.set_caption_override(None)
         self.overlay.set_marks()
         if select_none:
             self.host.vertex_edit_select_row(None)
@@ -1977,18 +1957,15 @@ class VertexEditController(QObject):
                 # the way: the drawing goes on if its item is selected again.
                 self._suspended = self._drawing
             self._drawing = None
-            self.preview.set_caption_override(None)
         elif (self._drawing is None and restoring and self._suspended is not None
               and self._suspended["item"] == cur and 0 <= cur < len(items)):
             self._drawing, self._suspended = self._suspended, None
-            self.preview.set_caption_override(self._draw_caption)
         if self._drawing is not None and restoring:
             tok = self.history.token()
             if tok is not None and any(s is tok[1] for s in self._drawing["redo"]):
                 # Redo brought back the item as drawn before this drawing began
                 # (a line emptied by Undo, then redone): it is finished.
                 self._drawing = None
-                self.preview.set_caption_override(None)
             else:
                 self._note_drawn()      # an Undo or Redo of one of its clicks
         if (self._drawing is None and self.draw_empty and 0 <= cur < len(items)
@@ -2020,7 +1997,7 @@ class VertexEditController(QObject):
                     "line it touches, or anywhere for a radius." + esc)
         if self.kind == "segment":
             return ("Click one end, or type the ends in the table." if n == 0
-                    else "Click the other end.") + esc
+                    else "Click the other end. Shift locks to 15°.") + esc
         if self.kind == "point":
             return (f"Click the {self.along_label} where the {noun} acts, or type it "
                     f"in the table." + esc)
@@ -2034,8 +2011,9 @@ class VertexEditController(QObject):
             return "Click the first point, or type the points in the table." + esc
         if self.closed and n >= 3:
             return ("Click the next point. Double-click, press Enter, or click the "
-                    "first point to finish." + esc)
-        return "Click the next point. Double-click or press Enter to finish." + esc
+                    "first point to finish. Shift locks to 15°." + esc)
+        return ("Click the next point. Double-click or press Enter to finish. Shift "
+                "locks to 15°." + esc)
 
     def _circle_note(self):
         """The selected circle's reason for having no slip surface, or None: a
@@ -2069,11 +2047,26 @@ class VertexEditController(QObject):
             pass                         # the view is being torn down
 
     def _place_tip(self):
-        """The tag at the top left, as wide as its words up to the preview's width
-        (then wrapped)."""
+        """The tag just inside the plot's top-left corner (Norm), following it as
+        the view is zoomed and panned and held inside the preview, as wide as its
+        words up to the room there (then wrapped)."""
         try:
             vp = self._viewport
-            room = max(0, vp.width() - 2 * TIP_MARGIN_PX)
+            x0 = y0 = TIP_MARGIN_PX
+            try:
+                ax = self.canvas._main_axes()
+                corner = self.canvas.data_to_viewport(min(ax.get_xlim()),
+                                                      max(ax.get_ylim()))
+            except Exception:
+                corner = None
+            if corner is not None:
+                x0 = min(max(TIP_MARGIN_PX, corner.x() + TIP_MARGIN_PX),
+                         max(TIP_MARGIN_PX, vp.width() // 2))
+                y0 = min(max(TIP_MARGIN_PX, corner.y() + TIP_MARGIN_PX),
+                         max(TIP_MARGIN_PX, vp.height() // 2))
+            room = max(0, vp.width() - x0 - TIP_MARGIN_PX)
+            # Viewport pixels to the view's own, where the tag lives.
+            origin = vp.geometry().topLeft()
             self.tip.ensurePolished()
             self.tip.setMinimumSize(0, 0)
             self.tip.setMaximumSize(16777215, 16777215)
@@ -2086,7 +2079,7 @@ class VertexEditController(QObject):
             h = (one_line.height() if w >= one_line.width()
                  else max(one_line.height(), self.tip.heightForWidth(w)))
             self.tip.setFixedSize(w, h)
-            self.tip.move(TIP_MARGIN_PX, TIP_MARGIN_PX)
+            self.tip.move(origin.x() + x0, origin.y() + y0)
         except RuntimeError:
             pass
 

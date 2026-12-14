@@ -1074,11 +1074,11 @@ def check_trace_new_polygon(tmp):
         add.click()
         _settle()
         check("I: Add polygon makes an item with one blank row and starts drawing it, the "
-              "caption saying how",
+              "tip saying how and the caption under the plot as it was (Norm 1063a)",
               dlg.list.count() == n_items + 1 and _blank_only(_rows(dlg)) and ve.drawing
-              and dlg._preview.caption_text().startswith(
-                  "Click to place points — Enter or double-click to finish, Esc to "
-                  "cancel"))
+              and ve.step_tip() == "Click the first point, or type the points in the "
+                                   "table. Esc to cancel."
+              and dlg._preview.caption_text() == caption)
         ring = [(4.0, 18.0), (12.0, 18.0), (12.0, 24.0), (4.0, 24.0)]
         for q in ring:
             _click(dlg, _vp(dlg, *q))
@@ -1716,9 +1716,9 @@ def check_angle_lock(tmp):
     try:
         add.click()
         _settle()
-        check("T: the drawing caption names the Shift lock",
-              "Shift locks to 15°" in dlg._preview.caption_text())
         _click(dlg, _vp(dlg, 4.0, 18.0))
+        check("T: after the first point the drawing tip names the Shift lock",
+              "Shift locks to 15°" in (ve.step_tip() or ""), repr(ve.step_tip()))
         # 40° and 5° (each well inside its 15° band: 8° is past the 7.5° half-way
         # mark, so it rounds to 15°, not 0°).
         for cursor_deg, want in ((40, 45), (5, 0)):
@@ -2627,9 +2627,9 @@ def check_generate_ends_drawing(tmp):
         rows = [(r["X"], r["Y"]) for r in dlg.result_rows()]
         caption1 = dlg._preview.caption_text()
         check("AJ: an empty surface draws; Generate fills it and drawing ends, the "
-              "prompt gone from the caption and no point selected",
+              "tip gone and no point selected",
               drawing0 and not ve.drawing and len(rows) >= 3
-              and caption1 != caption0 and "Click to place" not in caption1
+              and ve.step_tip() is None and caption1 == caption0
               and dlg._editable.selected_row() in (None, -1),
               f"drawing {drawing0} -> {ve.drawing}, {len(rows)} rows, caption "
               f"{caption1[:50]!r}, selected {dlg._editable.selected_row()}")
@@ -2844,12 +2844,12 @@ def check_segment_editors(tmp):
                            if b.text() == f"Add {nouns[key]}")
                 add.click()
                 _settle()
-                cap = v._preview.caption_text()
-                check(f"{tag}: Add makes a row and starts drawing it, the caption "
+                cap = ve.step_tip() or ""
+                check(f"{tag}: Add makes a row and starts drawing it, the tip "
                       f"saying how",
                       len(dlg.result_rows()) == n0 + 1 and ve.drawing
                       and dlg.selected_row() == n0
-                      and cap.startswith("Click one end, then the other"),
+                      and cap.startswith("Click one end"),
                       f"rows {len(dlg.result_rows())}, drawing {ve.drawing}, "
                       f"caption {cap[:40]!r}")
                 p1, p2 = (60.0, 6.0), (72.0, 2.0)
@@ -3082,10 +3082,10 @@ def check_seep_bc(tmp):
         n0 = len(w._bcs)
         add.click()
         _settle()
-        check("AO: Add boundary starts drawing a new boundary (the caption says to "
-              "click along the outline)",
+        check("AO: Add boundary starts drawing a new boundary (the tip says to "
+              "click on the outline)",
               ve.drawing and len(w._bcs) == n0 + 1
-              and "along the model's outline" in ve._draw_caption, repr(ve._draw_caption))
+              and "the model's outline" in (ve.step_tip() or ""), repr(ve.step_tip()))
         _click(v, _vp(v, 300.0, 322.0))
         _settle()
         p = _bc_rows(w)[0]
@@ -3736,10 +3736,10 @@ def check_circles(tmp):
         tol = 2 * _pixel(dlg, _vp(dlg, *c1))
         add.click()
         _settle()
-        cap = dlg._preview.caption_text()
-        check("AT: Add circle starts drawing one, the caption saying to click the "
+        cap = ve.step_tip() or ""
+        check("AT: Add circle starts drawing one, the tip saying to click the "
               "center first", ve.drawing and len(rows()) == n0 + 1
-              and cap.startswith("Click the center"), repr(cap))
+              and cap.startswith("Click the circle's center"), repr(cap))
         _click(dlg, _vp(dlg, *c1))
         _settle()
         r = rows()[-1]
@@ -3952,9 +3952,14 @@ def check_drawing_tips(tmp):
         _click(dlg, _vp(dlg, 20.0, 32.0))
         _settle()
         t2 = tip(ve)
-        check("AU: the tip is a tag at the top left, only as wide as its words",
-              narrow and ve.tip.x() < 20 and ve.tip.y() < 20,
-              f"{ve.tip.geometry()} in {ve.tip.parentWidget().width()}")
+        ax = dlg._preview.canvas._main_axes()
+        corner = dlg._preview.canvas.data_to_viewport(min(ax.get_xlim()),
+                                                      max(ax.get_ylim()))
+        check("AU: the tip is a tag just inside the plot's top-left corner (Norm), "
+              "only as wide as its words",
+              narrow and corner is not None
+              and 0 < ve.tip.x() - corner.x() <= 20 and 0 < ve.tip.y() - corner.y() <= 20,
+              f"{ve.tip.geometry()} corner {corner} in {ve.tip.parentWidget().width()}")
         _click(dlg, _vp(dlg, 15.0, 12.0))
         _settle()
         check("AU: Circles: no tip until Add circle; then the center, or type it in "
@@ -4015,7 +4020,8 @@ def check_drawing_tips(tmp):
         t2 = tip(ve)
         check("AU: Reinforcement: one end (or type the ends), then the other end",
               t1 == "Click one end, or type the ends in the table. Esc to cancel."
-              and t2 == "Click the other end. Esc to cancel.", f"{t1!r} {t2!r}")
+              and t2 == "Click the other end. Shift locks to 15°. Esc to cancel.",
+              f"{t1!r} {t2!r}")
         _key(v, Qt.Key_Escape)
     finally:
         dlg.reject()
@@ -4057,6 +4063,34 @@ def check_drawing_tips(tmp):
         dlg.reject()
         dlg.deleteLater()
 
+    # Zoomed in, the tag stays put through clicks and pans (Norm: it was carried
+    # off with the picture when the view scrolled).
+    _sd, dlg = _poly_dialog(tmp)
+    try:
+        ve, c = dlg._vertex_edit, dlg._preview.canvas
+        for _ in range(3):
+            c.zoom_in()
+            _settle(5)
+        _rerender(dlg)
+        next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add polygon").click()
+        _settle()
+        spots = [ve.tip.geometry().topLeft()]
+        for q in [(4.0, 18.0), (8.0, 18.0), (8.0, 21.0)]:
+            _click(dlg, _vp(dlg, *q))
+            _settle()
+            spots.append(ve.tip.geometry().topLeft())
+        hs = c.view.horizontalScrollBar()
+        hs.setValue(hs.value() + 150)
+        _settle()
+        spots.append(ve.tip.geometry().topLeft())
+        check("AU: zoomed in, the tag stays in one place through clicks and a pan",
+              ve.tip.isVisible() and len({(p.x(), p.y()) for p in spots}) == 1
+              and 0 <= spots[0].x() < 40 and 0 <= spots[0].y() < 40, f"{spots}")
+        _key(dlg, Qt.Key_Escape)
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
     # Polygons (a ring).
     _sd, dlg = _poly_dialog(tmp)
     try:
@@ -4071,7 +4105,7 @@ def check_drawing_tips(tmp):
               t1 == "Click the first point, or type the points in the table. Esc to "
                     "cancel."
               and t2 == "Click the next point. Double-click or press Enter to finish. "
-                        "Esc to cancel.", f"{t1!r} {t2!r}")
+                        "Shift locks to 15°. Esc to cancel.", f"{t1!r} {t2!r}")
         _key(dlg, Qt.Key_Escape)
     finally:
         dlg.reject()

@@ -21,18 +21,16 @@ a terminal or an editor, and both are included with the paid Claude and ChatGPT
 plans, so the work runs on a subscription you may already have rather than on an
 API key.
 
-## Studio's assistant and a coding agent
+## Studio's assistant or a coding agent
 
-The two do different jobs and share the same engine.
-
-| Tool | Description |
-| --- | --- |
-| Studio's [AI assistant](../studio/assistant.md) | Works on the one model open in Studio. It edits the inputs you see on the canvas, runs analyses, and explains results. The best choice for building and checking a model interactively. |
-| A coding agent | Works across files and folders, outside Studio. The best choice for work that spans many models or runs: parameter studies, batches of models, custom plots, comparisons with published results, and workflows you want to repeat. |
-
-A model built by an agent is an ordinary XSLOPE input workbook, so it opens in
-Studio for a visual check, and a model built in Studio can be handed to an agent for
-a study.
+XSLOPE Studio has its own [AI assistant](../studio/assistant.md), so there are two
+ways to work with AI. The assistant works inside Studio on the one model you have
+open: it edits the inputs on the canvas, runs analyses, and explains the results.
+That makes it the better choice for building and checking a single model. A coding
+agent works outside Studio, across files and folders, so it is the better choice
+for work that spans many models or runs. The two work together. A model an agent
+builds is an ordinary input workbook that opens in Studio for a visual check, and
+a model built in Studio can go to an agent for a study.
 
 ## Setting up
 

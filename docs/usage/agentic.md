@@ -23,14 +23,14 @@ API key.
 
 ## Studio's assistant or a coding agent
 
-XSLOPE Studio has its own [AI assistant](../studio/assistant.md), so there are two
-ways to work with AI. The assistant works inside Studio on the one model you have
-open: it edits the inputs on the canvas, runs analyses, and explains the results.
-That makes it the better choice for building and checking a single model. A coding
-agent works outside Studio, across files and folders, so it is the better choice
-for work that spans many models or runs. The two work together. A model an agent
-builds is an ordinary input workbook that opens in Studio for a visual check, and
-a model built in Studio can go to an agent for a study.
+This page gives guidelines and instructions for working with XSLOPE through a
+coding agent, outside Studio. Studio's own AI assistant is described on the
+[AI Assistant](../studio/assistant.md) page. The assistant works inside Studio on
+the one model you have open, so it is the better choice for building and checking
+a single model. A coding agent works across files and folders, so it is the better
+choice for work that spans many models or runs. The two work together. A model an
+agent builds is an ordinary input workbook that opens in Studio for a visual check,
+and a model built in Studio can go to an agent for a study.
 
 ## Setting up
 

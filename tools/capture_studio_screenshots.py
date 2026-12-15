@@ -71,6 +71,12 @@ Editing geometry in the preview:
   * ``editing_preview_circle.png`` — the Circles editor drawing a starting circle:
     the center placed above the slope and the pointer snapped to the toe, so the
     circle is an Intercept one; the drawing tag on the shot.
+  * ``editing_double_click.png`` — the Profile lines editor a double-click on the
+    dam's core outline opens, found by Studio's own hit-test, the core selected.
+  * ``editing_undo_history.png`` — the Undo button's history list after four real
+    edits, one labeled as the assistant's.
+  * ``editing_styles_dialog.png`` — the Styles dialog on the dam, tall enough to
+    show every feature style.
 
 Stability-time captures (the Run dialogs' transient controls):
 
@@ -1603,6 +1609,111 @@ def capture_display_dock_fem():
     return _grab_display_dock(mw, panel, "interface_display_dock.png")
 
 
+#: A point on the dam's core outline (its crest), where a user double-clicks.
+DOUBLE_CLICK_POINT = (291.0, 309.0)
+
+
+def capture_double_click():
+    """The editor a double-click on the canvas opens: the dam's core outline
+    double-clicked, so the Profile lines editor opens with the core's line selected.
+
+    The editor is found by Studio's own hit-test (``studio.picking.pick_category``,
+    which ``MainWindow._on_canvas_pick`` runs) and built the way
+    ``MainWindow.edit_category`` builds it, with the picked index as ``select``; only
+    ``exec()``, which would block, is left out."""
+    from xslope.fileio import load_slope_data
+    from studio.editors import CATEGORY_EDITORS
+    from studio.picking import pick_category
+
+    d = _quiet(load_slope_data, DAM_LEM)
+    category, index = pick_category(d, *DOUBLE_CLICK_POINT, 0.5, mode="lem")
+    dlg = CATEGORY_EDITORS[category].build(d, None, select=index)
+    return _grab_wide(dlg, "editing_double_click.png", (1100, 600),
+                      getattr(dlg, "_preview", None))
+
+
+def _undo_edits(mw):
+    """Four real edits to the dam, oldest first, each between the document's own
+    ``begin_edit`` and ``commit_edit`` under the label Studio gives it: an editor's
+    ``EDIT_LABELS`` entry, or the assistant's label for the keys it changed."""
+    from studio.ai.assistant import _assistant_edit_label
+
+    doc, d = mw.doc, mw.doc.slope_data
+
+    def edit(label, change):
+        doc.begin_edit(label)
+        change()
+        doc.commit_edit()
+
+    def move_core_crest():
+        pts = d["profile_lines"][1]["coords"]
+        pts[1], pts[2] = (pts[1][0], pts[1][1] + 2.0), (pts[2][0], pts[2][1] + 2.0)
+
+    def assistant_change():
+        d["materials"][0]["phi"] = d["materials"][0]["phi"] + 2.0
+        d["piezo_line"] = [(x, y - 1.0) for x, y in d["piezo_line"]]
+
+    edit(f"Edit {mw.EDIT_LABELS['profile']}", move_core_crest)
+    edit(f"Edit {mw.EDIT_LABELS['materials']}",
+         lambda: d["materials"][1].update(c=d["materials"][1]["c"] + 50.0))
+    edit(_assistant_edit_label(["materials", "piezo_line"]), assistant_change)
+    edit(f"Edit {mw.EDIT_LABELS['circles']}",
+         lambda: d["circles"][0].update(R=d["circles"][0]["R"] + 5.0))
+    _settle()
+
+
+def capture_undo_history():
+    """The Undo button's history list after four edits, one of them the assistant's.
+
+    The list is the button's own menu, filled by the window's own code. It is shown
+    under the button, grabbed, and laid on a grab of the window's top-left corner
+    where the screen shows it (an offscreen grab of the window leaves popups out)."""
+    from PySide6.QtCore import QPoint, QRect
+    from PySide6.QtGui import QPainter
+
+    mw = _main_window(DAM_LEM)
+    _undo_edits(mw)
+    btn, menu = mw.undo_btn, mw.undo_btn.menu()
+    mw._populate_history_menu(menu, False)
+    at = btn.mapTo(mw, QPoint(0, btn.height()))
+    menu.popup(btn.mapToGlobal(QPoint(0, btn.height())))
+    _settle()
+    shot = menu.grab()
+    menu.hide()
+    # Cropped just before the Run button (always shown; Build Mesh is hidden in
+    # LEM), so the mode switch shows whole.
+    run = btn.parentWidget().widgetForAction(mw.act_run)
+    right = max(at.x() + shot.width(), run.mapTo(mw, QPoint(0, 0)).x() - 4)
+    bottom = at.y() + shot.height() + 12
+    img = mw.grab(QRect(0, 0, right, bottom))
+    painter = QPainter(img)
+    painter.drawPixmap(at, shot)
+    painter.end()
+    out = os.path.join(OUT_DIR, "editing_undo_history.png")
+    img.save(out)
+    _main_window(DAM_LEM)              # reload: the next shot starts unedited
+    return out
+
+
+def capture_styles_dialog():
+    """The Styles dialog on the dam: its four materials, then every feature style."""
+    from studio.styles_dialog import StylesDialog
+
+    mw = _main_window(DAM_LEM)
+    dlg = StylesDialog(mw.doc.slope_data.get("materials") or [], mw.doc.style,
+                       lambda style: None, mw)
+    # Taller than it opens, by what the feature list would otherwise scroll:
+    # every style it sets is on the shot. Measured from the list itself.
+    dlg.show()
+    _settle()
+    table = dlg.ftable
+    rows = sum(table.rowHeight(r) for r in range(table.rowCount()))
+    hidden = rows + table.horizontalHeader().height() + 2 * table.frameWidth() \
+        - table.height()
+    dlg.resize(dlg.width(), dlg.height() + max(0, hidden))
+    return _grab(dlg, "editing_styles_dialog.png")
+
+
 
 def analysis_reliability_dialog_lem():
     """The LEM Reliability dialog for the Studio docs — engine, MC controls
@@ -2252,7 +2363,8 @@ def _main():
                capture_assistant_settings, capture_assistant_signin,
                capture_assistant_confirm,
                capture_inputs_tree, capture_display_panel_seep,
-               capture_display_dock_fem, capture_seep_data_view,
+               capture_display_dock_fem, capture_double_click,
+               capture_undo_history, capture_styles_dialog, capture_seep_data_view,
                capture_seep_solution_view, capture_seep_flow_trace) + PREVIEW_SHOTS + PARAMETRIC_SHOTS + CROSSING_SHOTS + SEISMIC_SHOTS + IMPORT_SHOTS:
         path = fn()                 # None: a shot that needs a vendor file skipped
         if path:

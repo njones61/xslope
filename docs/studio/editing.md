@@ -453,9 +453,10 @@ While an editor is open, **Undo** and **Redo** step through your changes in it.
 ## Double-click to edit
 
 In the **Inputs** view, double-click an item on the canvas to open its editor with
-that item selected.
+that item selected. Here the outline of a dam's core was double-clicked, and the
+**Profile lines** editor opened with the core's line selected:
 
-![Double-click to edit a feature](images/editing_double_click.png)
+![The Profile lines editor opened at the dam's core](images/editing_double_click.png)
 
 Double-clicking inside a material zone opens the Polygons editor at that zone. In a
 model built from profile lines, it opens the Materials editor for that zone's
@@ -469,7 +470,8 @@ loads only outside it.
 Every edit goes on Studio's undo stack, including edits made by the
 [AI assistant](assistant.md). **Undo** and **Redo** are on the toolbar and the
 **Edit** menu. Click the arrow beside either button to see the history, and pick an
-entry to jump to it.
+entry to jump to it. Here is the **Undo** history after four edits, one of them by
+the assistant:
 
 ![Undo history dropdown](images/editing_undo_history.png)
 

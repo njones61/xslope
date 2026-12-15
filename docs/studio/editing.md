@@ -77,8 +77,9 @@ systems. Units only labels them.
 
 ### Profile lines and polygons
 
-Pick a line on the left and edit its points on the right, or draw on the preview (see
-[Editing geometry in the preview](#editing-geometry-in-the-preview)).
+The **Profile lines** editor lists the lines on the left and the selected line's
+points on the right. Edit the points in the table, or draw on the preview (see
+[Editing geometry in the preview](#editing-geometry-in-the-preview)):
 
 ![Profile lines editor](images/editing_geometry_dialog.png)
 
@@ -107,10 +108,12 @@ with no material:
 - `refine` marks where you want a finer mesh, and needs a Size.
 - `joints` marks where a joint network from [Build network](#build-network) goes.
 
+Here the selected polygon is a refine region at the tip of a cutoff wall:
+
 ![Polygons editor on a refine region](images/editing_polygon_dialog_refine.png)
 
 Use a refine region where the geometry doesn't already mark out the area, such as
-under a footing or at the tip of a cutoff wall (above). Where regions overlap, the
+under a footing or at the tip of a cutoff wall. Where regions overlap, the
 smallest size applies.
 
 ### Circles
@@ -120,6 +123,10 @@ Each circle's **Option** sets how its size is given:
 - **Depth**: the elevation of the circle's lowest point, not a depth below the ground.
 - **Radius**: the radius, **R**.
 - **Intercept**: a point the circle passes through, **Xi** and **Yi**.
+
+Here is the **Circles** editor, with the toe circle selected:
+
+![Circles editor](images/editing_circles_editor.png)
 
 A circle drawn gray and dotted has no slip surface: it doesn't cross the ground
 surface twice. You can also draw circles on the preview (see
@@ -140,13 +147,24 @@ The **Non-circular pts** editor lists the surface's points from left to right. E
 point's **Movement** says what a search may do with it: *Free*, *Horiz*, or *Fixed*.
 A blank Movement means *Free*. The end points slide along the ground surface unless
 they are *Fixed*. A surface drawn as gray dots doesn't cross the ground surface
-twice.
+twice. Here the surface runs along a weak layer:
+
+![Non-circular surface editor](images/editing_noncirc_editor.png)
 
 Some slopes fail along a weak layer. The surface runs flat in the layer and turns up
 at each end, which a circle can't follow. **Generate from the weak zone…** builds this
 surface for you. It picks the weakest zone, runs a track just above its base, and
 turns up to the ground surface at both ends. Points on a level stretch get *Horiz*,
 and the rest get *Free*.
+
+### Piezometric lines
+
+The **Piezometric lines** editor has a tab for each of the two lines. Line 2 is for
+rapid drawdown. Each line has a **Type**, *piezo* or *phreatic* (see
+[Worksheet: piezo](../usage/input_template.md#worksheet-piezo)), and its points from
+left to right:
+
+![Piezometric lines editor](images/editing_piezo_editor.png)
 
 ### Distributed loads
 
@@ -156,7 +174,8 @@ to right, each with a stress. Each load has its own **Direction**:
 - *Normal* (the default) acts perpendicular to the load's line, like a pressure.
 - *Vertical* acts straight down, like the weight of a surcharge.
 
-The two differ only on a slope.
+The two differ only on a slope. In the **Distributed loads** editor, the preview
+draws each load in its own direction:
 
 ![Distributed loads editor](images/editing_dloads_editor.png)
 
@@ -166,19 +185,23 @@ preview (see [Seepage boundaries and distributed loads](#boundaries-and-loads)).
 ### Line loads
 
 A line load is a force per unit width at a point on the ground surface, such as a
-facing plate or a crane pad. Each row gives a point, a magnitude **P**, and an
-**Angle** (−90° is straight down). Loads are moved onto the ground surface when you
-click **OK**. You can also place them on the preview (see
-[Lines and line loads](#lines-and-loads)).
+facing plate or a crane pad. In the **Line loads** editor, each row gives a point, a
+magnitude **P**, and an **Angle** (−90° is straight down):
 
 ![Line loads editor](images/editing_line_loads_editor.png)
 
+Loads are moved onto the ground surface when you click **OK**. You can also place
+them on the preview (see [Lines and line loads](#lines-and-loads)).
+
 ### Reinforcement lines
+
+In List view, the **Reinforcement lines** editor shows one line at a time beside the
+preview:
+
+![Reinforcement editor (list view)](images/editing_reinforcement_editor.png)
 
 Picking a **Type** (geosynthetic, nail, tieback, anchor) fills in **Dir** and
 **Appl**, and you can change them afterward. A blank Type is a plain tensile line.
-
-![Reinforcement editor (list view)](images/editing_reinforcement_editor.png)
 
 Pullout capacity comes from the development lengths **Lp1** and **Lp2**, or, when
 **Adhesion** and **Delta** are both filled, from the overburden along the line.
@@ -195,6 +218,8 @@ such as a rock joint, a bedding plane, or the back of a wall. They are FEM only.
 reinforcement line that is also a slip surface belongs in the Reinforcement editor,
 with **Joint** set to Yes. A blank kn or ks is taken from the soil next to the joint.
 
+Here is the **Joints** editor in List view:
+
 ![Joints editor (list view)](images/editing_joints_editor.png)
 
 To make many joints at once, use [Build network](#build-network). **Remove set**
@@ -204,7 +229,8 @@ removes every line of a network.
 
 For each pile, **Appl** sets how its resistance is used: *active* as an allowable
 force, or *passive* as its ultimate capacity divided by FS. Leave **H** blank to have
-the Ito and Matsui force computed.
+the Ito and Matsui force computed. Here is the **Piles** editor in List view and in
+Table view:
 
 ![Piles editor (list view)](images/editing_piles_editor.png)
 
@@ -221,15 +247,16 @@ boundary has a **Type**:
 
 A set can have several exit faces, such as a downstream slope and a drain. You can
 also draw boundaries on the preview (see
-[Seepage boundaries and distributed loads](#boundaries-and-loads)).
+[Seepage boundaries and distributed loads](#boundaries-and-loads)). Here is the
+**Seep BC** editor:
 
 ![Seep BC editor](images/editing_seep_bc_editor.png)
 
 ### Build network {#build-network}
 
 **Build network…**, at the top right of the Joints editor, makes a whole set of
-joints at once. Pick the kind, enter its numbers, choose where it goes, and set the
-joint properties.
+joints at once. In its dialog, pick the kind, enter its numbers, choose where it goes,
+and set the joint properties:
 
 ![Build network dialog](images/editing_joint_network_dialog.png)
 
@@ -271,7 +298,7 @@ On the left is the time-series table: a **time** column and up to five series. A
 BC head or flux value that names a series follows that series over time. A series is
 interpolated between its points, and a repeated time makes a sudden step. Before its
 first point and after its last, it holds its first or last value. **Extra save
-times** adds saved times off the save interval.
+times** adds saved times off the save interval. Here is the **Transient** editor:
 
 ![Transient editor](images/editing_transient_editor.png)
 
@@ -297,6 +324,8 @@ selected item:
 | Add a point after the selected one | `Ctrl`-click (`Cmd`-click on macOS) away from the item. Use this to extend a line. |
 | Delete the selected point | Press `Delete` or `Backspace`. |
 | Delete the whole item | Click empty space so no point is selected, then press `Delete`. |
+
+Here a **+** shows where a new point will go on the edge of the selected polygon:
 
 ![A + on an edge of the selected polygon](images/editing_preview_insert.png){width="635"}
 
@@ -376,6 +405,8 @@ added for you.
 | Extend from an end | Select the end and `Ctrl`-click (`Cmd`-click on macOS) farther along the line. |
 | Delete a whole boundary or load | Select it, with no point selected, and press `Delete`. |
 
+Here a new seepage boundary is being drawn over the crest:
+
 ![A new seepage boundary being drawn over the crest](images/editing_preview_path.png){width="650"}
 
 Around the outline, a boundary goes the shorter way between two clicks. To go the
@@ -394,6 +425,8 @@ the toolbar:
 - **Lines**: snaps onto a line, or to where two lines cross.
 - **Grid**: snaps to a grid at the step you choose. The arrow keys move a point by
   this step.
+
+Here a point is lined up with a vertex:
 
 ![A point lined up with a vertex](images/editing_preview_lineup.png){width="635"}
 
@@ -461,7 +494,7 @@ Editing an input clears the results that depended on it:
 
 **Styles** set how each feature looks: the color, hatching, and opacity of each
 material, and the color, style, and width of each kind of line. Click **Styles…** at
-the bottom of the [Display dock](interface.md#the-display-dock).
+the bottom of the [Display dock](interface.md#the-display-dock) to open this dialog:
 
 ![Styles dialog](images/editing_styles_dialog.png)
 

@@ -697,6 +697,73 @@ def capture_line_loads_editor():
     return out
 
 
+MULT_LAYERS = os.path.join(REPO_ROOT, "docs/lem/files/xslope_simple_mult_layers.xlsx")
+WEAK_LAYER = os.path.join(REPO_ROOT, "docs/lem/files/xslope_acads_weak_layer.xlsx")
+
+
+def _grab_wide(dlg, name, size, preview=None):
+    """Show a dialog, size it (after show(), which holds a dialog to the small
+    offscreen screen), let its preview render at that size, and grab it."""
+    dlg.show()
+    dlg.resize(*size)
+    if preview is not None:
+        for _ in range(100):
+            _settle(2)
+            if preview.canvas.scene_transform() is not None:
+                break
+    _settle(40)
+    if preview is not None:
+        preview.refresh_now()
+        _settle()
+    out = os.path.join(OUT_DIR, name)
+    dlg.grab().save(out)
+    dlg.close()
+    return out
+
+
+def capture_circles_editor():
+    """Circles editor on a three-layer slope, holding the circles Generate starting
+    circles builds (a toe Intercept circle and two Depth circles), with entry and exit
+    ranges in the search window. The toe circle is selected, so its Depth and R cells
+    are grayed and the preview emphasizes it."""
+    from xslope.fileio import load_slope_data
+    from xslope.generators import generate_starting_circles
+    from studio.editors import CirclesEditor
+
+    d = _quiet(load_slope_data, MULT_LAYERS)
+    d["circles"] = _quiet(generate_starting_circles, d)
+    d["search_window"] = {"entry_x_min": 45.0, "entry_x_max": 70.0,
+                          "exit_x_min": -10.0, "exit_x_max": 5.0}
+    dlg = CirclesEditor().build(d, None)
+    dlg._editable.select_row(0)
+    return _grab_wide(dlg, "editing_circles_editor.png", (1200, 760), dlg._preview)
+
+
+def capture_noncirc_editor():
+    """Non-circular surface editor on the weak-layer model: four points, the two in
+    the weak layer Horiz and the two ends Free, with one of the Horiz points
+    selected."""
+    from xslope.fileio import load_slope_data
+    from studio.editors import NonCircEditor
+
+    d = _quiet(load_slope_data, WEAK_LAYER)
+    dlg = NonCircEditor().build(d, None)
+    dlg._editable.select_row(1)
+    return _grab_wide(dlg, "editing_noncirc_editor.png", (1100, 600), dlg._preview)
+
+
+def capture_piezo_editor():
+    """Piezometric lines editor on the earth dam: Line 1 (the dam's phreatic line)
+    in its tab, with the Line 2 tab beside it for rapid drawdown."""
+    from xslope.fileio import load_slope_data
+    from studio.editors import PiezoEditor
+
+    d = _quiet(load_slope_data, DAM_LEM)
+    dlg = PiezoEditor().build(d, None)
+    return _grab_wide(dlg, "editing_piezo_editor.png", (1100, 600),
+                      getattr(dlg, "_preview", None))
+
+
 def capture_run_fem_dialog():
     """Run FEM dialog: the v21 Side BC selector and the model checks.
 
@@ -2145,7 +2212,8 @@ def _main():
     analysis_reliability_dialog_lem()
     for fn in (capture_run_dialog, capture_playbar, capture_transient_editor,
                capture_polygon_editor, capture_polygon_editor_refine,
-               capture_profile_editor, capture_dloads_editor,
+               capture_profile_editor, capture_circles_editor, capture_noncirc_editor,
+               capture_piezo_editor, capture_dloads_editor,
                capture_line_loads_editor,
                capture_run_fem_dialog, capture_run_lem_preflight,
                capture_run_lem_methods, capture_run_lem_dialog,

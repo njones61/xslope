@@ -8223,6 +8223,15 @@ PREFLIGHT_RULE_SPECS = [
     dict(rule='dload.line_too_short', base=PREFLIGHT_BASE_REINF, mode='excel',
          mutation=lambda sd: _pf_set(sd, dloads=[sd['dloads'][0][:1]]),
          expect='Distributed load #1 has one point'),
+    dict(rule='dload.off_ground_surface', base=PREFLIGHT_BASE_REINF, mode='excel',
+         mutation=lambda sd: _pf_set(sd, dloads=[[dict(p, Y=p['Y'] + 5.0)
+                                                  for p in sd['dloads'][0]]]),
+         expect='Distributed load #1 runs up to 5 off the ground surface'),
+    dict(rule='dload.off_ground_surface_fem', base=PREFLIGHT_BASE_REINF_FEM,
+         mode='excel', analysis='fem',
+         mutation=lambda sd: _pf_set(sd, dloads=[[dict(p, Y=p['Y'] + 5.0)
+                                                  for p in sd['dloads'][0]]]),
+         expect='Distributed load #1 runs up to 5 off the ground surface'),
     dict(rule='main.num_slices_too_few', base=PREFLIGHT_BASE_LEM, mode='excel',
          mutation=lambda sd: _pf_set(sd, num_slices=1),
          control=lambda sd: _pf_set(sd, num_slices=30),

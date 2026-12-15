@@ -603,7 +603,10 @@ click again to set its size. What the second click snaps to decides the circle's
 
 The whole circle follows the pointer until you click. A click below the bottom of
 the model makes a circle that touches the bottom. A click that would give a circle
-with no slip surface places nothing.
+with no slip surface places nothing. Here the pointer has snapped to the toe, so the
+circle will pass through it:
+
+![A starting circle being drawn through the toe](images/editing_preview_circle.png){width="623"}
 
 To move a circle, drag its center (+). It keeps its point, depth, or radius. An
 Intercept circle's point can be dragged too.
@@ -626,7 +629,7 @@ added for you:
 | Delete an end | Select it and press `Delete`. |
 | Delete a whole boundary or load | With it selected and none of its points, press `Delete`. |
 
-![A new seepage boundary being drawn over the crest](images/editing_preview_path.png){width="673"}
+![A new seepage boundary being drawn over the crest](images/editing_preview_path.png){width="650"}
 
 Round the outline, a boundary goes the shorter way between two clicks. To take it the
 long way, click a point partway along. A double-click at one spot makes a boundary

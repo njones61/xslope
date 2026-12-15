@@ -66,6 +66,9 @@ Editing geometry in the preview:
   * ``editing_preview_path.png`` — the Seep BC editor drawing a new boundary on the
     earth dam: one point on the upstream slope, the pointer on the downstream one,
     and the rubber band following the outline over the crest's corners.
+  * ``editing_preview_circle.png`` — the Circles editor drawing a starting circle:
+    the center placed above the slope and the pointer snapped to the toe, so the
+    circle is an Intercept one; the drawing tag on the shot.
 
 Stability-time captures (the Run dialogs' transient controls):
 
@@ -529,7 +532,7 @@ def capture_preview_segment():
             break
     _settle()
     _zoom_preview(view, -4.0, -2.0, 52.0, 27.0)
-    add = next(b for b in lv.findChildren(QPushButton) if b.text() == "Add")
+    add = next(b for b in lv.findChildren(QPushButton) if b.text() == "Add line")
     add.click()
     _settle()
     canvas = view._preview.canvas
@@ -599,9 +602,53 @@ def capture_preview_path():
     return out
 
 
+CIRCLE_CENTER = (10.0, 40.0)
+CIRCLE_POINTER = (0.4, 0.5)        # a few pixels off the toe: the point snap takes it
+
+
+def capture_preview_circle():
+    """A starting circle being drawn in the Circles editor: Add circle, the center
+    placed above the slope, and the pointer on the toe, where the point snap makes
+    it an Intercept circle. The whole circle follows the pointer, and the drawing
+    tag names the step. Grabbed from the view, so the tag is on the shot."""
+    from types import SimpleNamespace
+    from PySide6.QtWidgets import QPushButton
+    from xslope.fileio import load_slope_data
+    from studio.editors import CirclesEditor
+
+    d = _quiet(load_slope_data, PILES)
+    d["piles"] = []                    # the section alone under the circle
+    d["circles"] = []
+    dlg = CirclesEditor().build(d, None)
+    # Wide enough that the preview beside the circle table is a real plot; sized
+    # after show(), which holds a dialog to the (small) offscreen screen.
+    dlg.show()
+    dlg.resize(1200, 720)
+    view = SimpleNamespace(_preview=dlg._preview)
+    for _ in range(100):
+        _settle(2)
+        if view._preview.canvas.scene_transform() is not None:
+            break
+    _settle(40)                        # the render at the new size lands
+    add = next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add circle")
+    add.click()
+    _settle()
+    canvas = view._preview.canvas
+    pc = canvas.data_to_viewport(*CIRCLE_CENTER)
+    for kind in ("move", "press", "release"):
+        _preview_mouse(view, kind, pc)
+    _settle()
+    _preview_mouse(view, "move", canvas.data_to_viewport(*CIRCLE_POINTER))
+    _settle()
+    out = os.path.join(OUT_DIR, "editing_preview_circle.png")
+    canvas.view.grab().save(out)
+    dlg.close()
+    return out
+
+
 PREVIEW_SHOTS = (capture_preview_toolbar, capture_preview_insert,
                  capture_preview_lineup, capture_view_tools, capture_preview_segment,
-                 capture_preview_path)
+                 capture_preview_path, capture_preview_circle)
 
 
 def capture_dloads_editor():
@@ -931,16 +978,17 @@ def _line_editor(editor_cls, path, mode, size):
             cb.setChecked(True)
     dlg.resize(*size)
     if mode == "table":
-        # Collapse the preview: the table's columns are the subject here, and the
-        # section beside them is already on the list-view shot. The dialog is then
-        # widened to whatever the columns need, measured — every column has to be on
-        # the shot, and which columns there are is the point of it.
+        # The table's columns are the subject here. The dialog is widened to
+        # whatever the columns need, measured — every column has to be on the shot,
+        # and which columns there are is the point of it — and the table gets the
+        # height of all its rows, the preview (which no longer collapses: the
+        # splitter's grip only shares the height) the rest.
         #
         # The column widths are the editor's own (studio.editors fits every table to
         # its content when it builds it), not a width imposed for the photograph:
         # what the reader is shown is what the dialog does.
-        dlg._table_split.setSizes([size[0], 0])
         table = dlg._table.table
+        split = dlg._table_split
         # Shown before measuring, and measured twice: an unshown dialog's viewport
         # has not been laid out yet, and the difference it reports between the dialog
         # and the viewport is a couple of hundred pixels of chrome that do not exist
@@ -951,7 +999,12 @@ def _line_editor(editor_cls, path, mode, size):
             _settle()
             chrome = dlg.width() - table.viewport().width()  # all but the columns
             dlg.resize(table.horizontalHeader().length() + chrome, size[1])
-            dlg._table_split.setSizes([dlg.height(), 0])
+            _settle()
+            top = split.widget(0)
+            rows = sum(table.rowHeight(r) for r in range(table.rowCount()))
+            need = top.height() - table.viewport().height() + rows + 2
+            total = sum(split.sizes())
+            split.setSizes([need, max(0, total - need)])
     else:
         dlg._list_view.list.setCurrentRow(0)
         # Tall enough for the whole form: the groups are the shot's subject, and the
@@ -978,7 +1031,7 @@ def capture_reinforcement_table():
     order, Label first."""
     from studio.editors import ReinforcementEditor
 
-    return _grab(_line_editor(ReinforcementEditor, REINFORCE, "table", (930, 460)),
+    return _grab(_line_editor(ReinforcementEditor, REINFORCE, "table", (930, 720)),
                  "editing_reinforcement_table.png")
 
 
@@ -1103,19 +1156,24 @@ def capture_joints_editor_network():
     d["joint_lines"] = typed + jset.generate(d)
     dlg = JointsEditor().build(d, None)
     dlg.set_view_mode("table")
-    dlg.resize(1000, 520)
+    dlg.resize(1000, 760)
     dlg.show()
-    # The preview is collapsed and the dialog widened to whatever the columns
-    # need, measured: the generated rows and their Label column are the subject,
-    # and a column cut off at the right edge is the one thing the shot must not
-    # do. Two passes, as the two-view editor shots take.
+    # The dialog widened to whatever the columns need, measured: the generated
+    # rows and their Label column are the subject, and a column cut off at the
+    # right edge is the one thing the shot must not do. Two passes, as the
+    # two-view editor shots take. The table gets ten rows' height, the preview
+    # (which no longer collapses) the rest.
     table = dlg._table.table
+    split = dlg._table_split
     for _ in range(2):
-        dlg._table_split.setSizes([dlg.height(), 0])
         _settle()
         chrome = dlg.width() - table.viewport().width()
         dlg.resize(table.horizontalHeader().length() + chrome, dlg.height())
-    dlg._table_split.setSizes([dlg.height(), 0])
+        _settle()
+        top = split.widget(0)
+        rows = sum(table.rowHeight(r) for r in range(min(10, table.rowCount())))
+        need = top.height() - table.viewport().height() + rows + 2
+        split.setSizes([need, max(0, sum(split.sizes()) - need)])
     # On one of the generated rows: Remove set acts on the set the selection
     # belongs to, so a shot of it grayed would show the one state the button is
     # not in when a network is what you are looking at.
@@ -1136,7 +1194,7 @@ def capture_piles_table():
     """Piles editor, table view: every column, in the piles sheet's order."""
     from studio.editors import PilesEditor
 
-    return _grab(_line_editor(PilesEditor, PILES, "table", (830, 460)),
+    return _grab(_line_editor(PilesEditor, PILES, "table", (830, 660)),
                  "editing_piles_table.png")
 
 

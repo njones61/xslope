@@ -310,9 +310,8 @@ A starting circle is a *guess* at the critical surface, and the search refines
 it. A good guess puts the center above the middle of the slope face, at twice the
 slope's height, with the circle just touching the rigid base.
 
-Click **Circles**, then click **Generate starting circles…**. It makes one
-circle, centered at (10, 40) with R = 40, touching the rigid base. It drops a
-second circle, through the toe, because that one would dip below the base:
+Click **Circles**, then click **Generate starting circles…**. It makes a circle
+centered at (10, 40) with R = 40, touching the rigid base:
 
 ![The circles editor on the generated circle](images/lem01_studio_circles.png)
 

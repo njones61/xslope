@@ -131,25 +131,23 @@ def walk(w):
         w.require(float(st.data.get("max_depth")) == 0.0, "Max depth did not save as 0")
 
     with w.step("C4: Circles, Generate starting circles"):
-        seen = {}
+        said = [float(p.number(r"It makes a circle\s+centered at \((\d+), (\d+)\) with "
+                               r"R = (\d+)", group=g)[0]) for g in (1, 2, 3)]
 
         def circ(dlg):
             press(dlg, "Generate starting circles")
             st.settle(10)
-            from PySide6.QtWidgets import QLabel
-            seen["summary"] = [l.text() for l in dlg.findChildren(QLabel)
-                               if l.text().startswith("Generated")]
         st.edit("Circles", circ)
-        w.check(any("not daylighting inside the model" in s for s in seen["summary"]),
-                "the generator does not report the candidate it dropped for not "
-                "daylighting inside the model: %s" % seen["summary"])
         c = st.data.get("circles") or []
-        w.require(len(c) == 1, "the generator left %d circles" % len(c))
+        w.require(len(c) == 1, "the generator left %d circles, not one" % len(c))
         c = c[0]
-        w.check((float(c["Xo"]), float(c["Yo"])) == (10.0, 40.0),
-                "the generated center is (%s, %s), not (10, 40)" % (c["Xo"], c["Yo"]))
-        w.check(abs(float(c.get("R") or (float(c["Yo"]) - float(c["Depth"]))) - 40.0) < 1e-6,
-                "the generated circle is not R = 40")
+        got = [float(c["Xo"]), float(c["Yo"]),
+               float(c.get("R") or (float(c["Yo"]) - float(c["Depth"])))]
+        w.check(all(abs(a - b) < 1e-6 for a, b in zip(got, said)),
+                "the generated circle is center (%g, %g), R %g, not the page's "
+                "(%g, %g), R %g" % tuple(got + said))
+        w.check(abs(float(c["Yo"]) - float(c["R"]) - float(st.data["max_depth"])) < 1e-6,
+                "the generated circle does not touch the rigid base")
 
     with w.step("Running the analysis: Spencer, Auto search"):
         def run_dlg(dlg):

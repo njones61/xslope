@@ -88,7 +88,9 @@ def walk(w):
                   "table %s" % (said, pts))
         step = p.number(r"set the step beside\s+it to `(\d+)`", start=at)[0]
         wide = float(p.number(r"The empty preview is (\d+) ft wide", start=at)[0])
-        target = float(p.number(r"until it is about (\d+) ft wide", start=at)[0])
+        target = float(p.number(r"until the view is about\s+(\d+) ft wide", start=at)[0])
+        aim = tuple(float(p.number(r"Keep the pointer near \((-?\d+), (-?\d+)\)",
+                                   group=g, start=at)[0]) for g in (1, 2))
         # A hand never lands on the exact pixel: each click is a few pixels off.
         offsets = [(3, -2), (-3, 2), (2, 3)]
 
@@ -99,10 +101,11 @@ def walk(w):
             (x0, x1), _ = preview_range(dlg)
             w.check(x0 <= 0.0 and x1 >= wide and x1 - x0 < 1.15 * wide,
                     "the empty preview shows x %.0f..%.0f, not 0 to %g" % (x0, x1, wide))
-            # Scrolled a notch at a time, as a reader watches the axis.
+            # Scrolled a notch at a time with the pointer where the page says,
+            # as a reader watches the axis.
             n = 0
             while x1 - x0 > 1.15 * target and n < 10:
-                scroll_preview(dlg, 0.0, 0.0, 1)
+                scroll_preview(dlg, aim[0], aim[1], 1)
                 (x0, x1), _ = preview_range(dlg)
                 n += 1
             w.check(abs((x1 - x0) - target) < 0.15 * target and x0 <= 0.0 <= x1,

@@ -282,8 +282,9 @@ You can type or paste a line's points into the table, or click them on the
 preview. Both fill the same table. We draw this line, since every point of it is
 on a 10 ft grid:
 
-1. The empty preview is 200 ft wide. Point at its lower-left corner, at (0, 0),
-   and scroll to zoom in until it is about 100 ft wide.
+1. The empty preview is 200 ft wide. Scroll to zoom in until the view is about
+   100 ft wide. Keep the pointer near (0, 0), since the view closes in on the
+   pointer.
 2. Under **Snap** on the preview's toolbar, tick **Grid** and set the step beside
    it to `10`.
 3. Click **Add line**. **Material:** reads `1: soil`.
@@ -309,13 +310,9 @@ A starting circle is a *guess* at the critical surface, and the search refines
 it. A good guess puts the center above the middle of the slope face, at twice the
 slope's height, with the circle just touching the rigid base.
 
-Click **Circles**, then click **Generate starting circles…**. The generator
-proposes one circle through the toe and one at the base of each layer. Here both
-have their center at (10, 40). The layer-base circle has R = 40 and touches the
-rigid base. The toe circle would need R = 41.23, which puts its bottom 1.23 ft
-below the base, outside the model. That is the candidate the generator reports
-dropping *"for not daylighting inside the model"*. The circle it keeps is the one
-the Excel path types by hand:
+Click **Circles**, then click **Generate starting circles…**. It makes one
+circle, centered at (10, 40) with R = 40, touching the rigid base. It drops a
+second circle, through the toe, because that one would dip below the base:
 
 ![The circles editor on the generated circle](images/lem01_studio_circles.png)
 

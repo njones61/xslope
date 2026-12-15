@@ -644,7 +644,7 @@ The Movement column reads three words, in any case:
 - **Horiz**: An end point slides along the ground surface, as with Free. An interior point moves horizontally only.
 - **Fixed**: The point does not move. A Fixed end point stays where it was entered.
 
-A blank cell means Free for the first and last points and Fixed for the points between them. Any other word stops
+A blank cell means Free. Any other word stops
 the search with an error naming the point. The column is read only by the automated search; a single-surface run
 analyzes the points as entered.
 

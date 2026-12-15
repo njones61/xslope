@@ -954,8 +954,7 @@ the search find the critical path along it.
 - **Entry/exit points** (first and last) sit on the **ground surface** with `Movement='Free'` —
   the search steps them along the ground surface itself (`'Horiz'` does the same on an end point;
   `'Fixed'` pins it), so give each an explicit ground-elevation Y (never leave Y blank). Movement
-  matches in any case; a blank Movement is Free on an end point and Fixed on an interior one, and
-  any other word stops the search.
+  matches in any case; a blank Movement means Free, and any other word stops the search.
 - **Interior points** run through the weak layer with `Movement='Horiz'` so the optimizer slides
   them horizontally within it. **Seed them just above the bottom of the weak layer (~0.1 units
   above its base)** — the minimum-FS surface typically rides along the layer bottom.

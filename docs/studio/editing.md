@@ -37,7 +37,7 @@ value, and `Delete` (`delete` on a Mac keyboard) empties the selected cells; a
 column of choices keeps its entry. `Tab` moves along the row, and from the last
 cell of the last row it adds a row and moves into its first cell.
 
-**Add row** adds a row with its coordinates blank. A row is not a point until its
+**Add point** adds a row with its coordinates blank. A row is not a point until its
 coordinates are filled in: the preview does not draw it, and **OK** does not save
 it.
 
@@ -144,6 +144,11 @@ dims the rest:
 
 ![Polygons editor](images/editing_polygon_dialog.png)
 
+With no profile lines or polygons yet, the preview shows 0 to 60 m by 0 to 30 m (0
+to 200 ft by 0 to 100 ft in Imperial units). Scroll to make this range larger or
+smaller before you draw. If you delete every line or polygon, the view stays where it
+was.
+
 A model's material zones come from **profile lines** (stacked surfaces, with zones
 derived from them) or from **polygons** drawn directly, never both. SSR zones,
 refinement regions, and joint-network regions are polygons too, and a model of
@@ -192,23 +197,29 @@ The failure surfaces have two editors: **Circles**, a circle table, and
 ordered left→right, each with a **Movement** setting (*Free*, *Horiz*, *Fixed*) that
 governs what the search may do with that vertex. The entry and exit points slide
 along the ground surface under *Free* or *Horiz*, and a *Fixed* one stays where it
-is. A blank Movement shows, in gray, what the search does with the point — *Free* for
-the first and last points, *Fixed* for the points between — and a word that is none
-of the three is shown as typed and drawn as × on the preview, for the model checks to
-name. Neither is rewritten unless you change it. Clicking a vertex in the preview
-selects its row, and vice versa. The circle table has seven columns, so its preview
-sits below the table rather than beside it. Each circle's **Option** grays the size
-cells it does not read, as on the `circles` sheet: Depth reads Depth, Radius reads R,
-and Intercept reads Xi and Yi. **Depth** is the elevation of the circle's lowest
-point, not a depth below the ground.
+is. A blank Movement means *Free*, and a point you place on the preview is written
+*Free*. A word that is none of the three is drawn as × on the preview, for the
+model checks to name. Clicking a vertex in the preview selects its row, and vice
+versa. A surface that does not cross the ground surface twice is drawn as gray
+dots, with a note saying why. **Remove all** clears the surface.
+
+Each circle's **Option** grays the size cells it does not read, as on the `circles`
+sheet: Depth reads Depth, Radius reads R, and Intercept reads Xi and Yi. **Depth**
+is the elevation of the circle's lowest point, not a depth below the ground. A
+circle that does not cross the ground surface twice has no slip surface. It is
+drawn gray and dotted, with a note saying why when you select it. **Remove all**
+clears the table. You can also draw circles on the preview (see
+[Starting circles](#starting-circles)).
 
 The circles editor carries a **Generate starting circles…** button — the same
 generator the Run LEM model checks offer as a remedy when a model has no failure
 surface. It reads the slope's own geometry and proposes, for each significant face,
 a circle through the toe and one at the base of each layer, centered above the
 middle of the face at twice the slope height; candidates that would leave through a
-vertical edge of the section are dropped. A note under the button lists what it
-built and what it dropped, so the rows can be checked against it. With circles
+vertical edge of the section are dropped. The toe circle is an Intercept circle, so
+it keeps passing through the toe when you move its center. The others are Depth
+circles. A note under the button
+lists what it built and what it dropped, so the rows can be checked against it. With circles
 already in the table it asks first, and can add to them instead of replacing them.
 On a section with no room for a circle to daylight the button is dimmed and its
 tooltip gives the reason.
@@ -236,9 +247,9 @@ strength each can mobilize at the stress it actually carries, lays a track just 
 the base of the weakest, and ramps up to the ground surface at both ends. It places a
 vertex only where one is needed — where the track bends, or where the search
 could move it — so a flat seam comes out as the two ends of its track rather than a
-subdivision of a straight line. A note
-under the button gives the zone it chose and the reason, so the surface can be checked
-against it. On an empty table it simply builds the surface; where
+subdivision of a straight line. Points on a level stretch of the seam get the
+Movement *Horiz*, and the rest are *Free*. A note under the button gives the
+zone it chose and the reason, so the surface can be checked against it. On an empty table it simply builds the surface; where
 there are points already, it asks first. Either way the generated points land in the
 table, so you can edit them and Cancel still discards them.
 
@@ -310,7 +321,8 @@ of reading 0, a fully anchored end. **kn**, **ks** and **Jred** are grayed unles
 **Joint** is Yes, the only case in which they are read.
 
 Table view lays every column out at once — the bulk-entry path for the fifteen-plus
-lines of a tiered wall:
+lines of a tiered wall. Drag the bar between the table and the preview to resize
+them:
 
 ![Reinforcement editor (table view)](images/editing_reinforcement_table.png)
 
@@ -337,7 +349,7 @@ nothing to toggle between. A whole set of joint lines at once —
 bedding at a spacing, a conjugate pair, a blocky mass — is generated by
 [Build network](#build-network), below.
 
-Beside **Add** and **Remove** (which take one line), both views carry
+**Add joint** and **Remove joint** take one line. Below them, both views carry
 **Remove set** — every line of the set the selected row belongs to, which is how
 a generated network is removed: as the one set it was built as, in one step —
 and **Remove all**, which clears the list after asking. Remove set is available
@@ -481,9 +493,11 @@ the preview as well as typed into the table. So can the lines of the
 **Reinforcement**, **Piles**, and **Joints** editors and the points of the **Line
 loads** editor (see [Lines and line loads](#lines-and-loads)), and the boundaries and
 loads of the **Seep BC** and **Distributed loads** editors (see
-[Seepage boundaries and distributed loads](#boundaries-and-loads)). A point placed on the
-preview goes into the table just as a typed one does, and nothing reaches the model
-until **OK**.
+[Seepage boundaries and distributed loads](#boundaries-and-loads)), and the circles of
+the **Circles** editor (see [Starting circles](#starting-circles)). A point placed on
+the preview goes into the table just as a typed one does, and nothing reaches the
+model until **OK**. While you draw, a tag at the top left of the plot shows the
+next step.
 
 ### Selecting, moving, and adding points
 
@@ -537,7 +551,8 @@ when its tab or editor opens.
    its first point. The item stays selected, with no point selected.
 
 Press `Esc` to cancel the drawing: a new item is removed, and the points placed on an
-empty line are taken away. **Undo** puts them back. While drawing, `Esc` and `Enter`
+empty line are taken away. **Undo** puts them back. After you finish, **Undo**
+removes the whole item. While drawing, `Esc` and `Enter`
 cancel or finish the drawing wherever the keyboard is in the editor, never the editor
 itself. Hold `Space` to pan without leaving the drawing.
 
@@ -554,7 +569,7 @@ ends:
 
 | Action | Mouse and keys |
 | --- | --- |
-| Draw a new line | Click **Add** (**Add row** in the table view), then click one end and then the other. Drawing ends with the second click. Hold `Shift` to lock the direction to a multiple of 15°. Press `Esc` before the second click to remove the new line. |
+| Draw a new line | Click **Add line** (**Add pile**, **Add joint**), then click one end and then the other. Drawing ends with the second click. Hold `Shift` to lock the direction to a multiple of 15°. Press `Esc` before the second click to remove the new line. |
 | Select a line | Click it. |
 | Select an end | Click it. Its x and y are highlighted in the table, or in the form in the list view. |
 | Move an end | Drag it. Hold `Shift` to keep its direction from the other end at a multiple of 15°. |
@@ -568,12 +583,30 @@ face, with `Shift` held to keep it level:
 ![A new reinforcement layer being drawn](images/editing_preview_segment.png){width="549"}
 
 A line cannot lose one end, so `Delete` on the preview removes the whole selected
-line, as **Remove** (**Remove selected** in the table view) does.
+line, as **Remove line** (**Remove pile**, **Remove joint**) does.
 
-In the **Line loads** editor, a load sits on the ground surface. Click **Add row**,
+In the **Line loads** editor, a load sits on the ground surface. Click **Add load**,
 then click where the load goes: it lands on the nearest point of the ground surface.
 A dragged load slides along the ground, and the left and right arrow keys move it one
 grid step along it. `Delete` removes the selected load.
+
+### Starting circles
+
+In the **Circles** editor, click **Add circle**, click the circle's center, and then
+click again to set its size. What the second click snaps to decides the circle's
+**Option**:
+
+- a point, such as a corner of the section: the circle passes through it
+  (*Intercept*);
+- a horizontal line: the circle touches it (*Depth*);
+- anywhere else: the click sets the radius (*Radius*).
+
+The whole circle follows the pointer until you click. A click below the bottom of
+the model makes a circle that touches the bottom. A click that would give a circle
+with no slip surface places nothing.
+
+To move a circle, drag its center (+). It keeps its point, depth, or radius. An
+Intercept circle's point can be dragged too.
 
 ### Seepage boundaries and distributed loads {#boundaries-and-loads}
 
@@ -639,10 +672,12 @@ An editor snaps only to what its preview draws. The Profile lines editor snaps t
 profile lines and the max-depth line. The Polygons editor snaps to the polygons, and
 in a model built from profile lines, to the profile lines and max-depth line drawn
 under them. The Piezometric lines, Non-circular surface, Reinforcement, Piles, and
-Joints editors snap to their own lines and to the section drawn under them. In the
+Joints editors snap to their own lines and to the section drawn under them. The
+Circles editor snaps to the section. In the
 Line loads editor, **Points** snaps a load to a corner of the ground surface. In the
 Seep BC and Distributed loads editors, **Points** snaps a point to a corner of the
-outline or the ground surface, or to another boundary's or load's point on it, and
+outline or the ground surface, or to the point of another boundary or load in the
+same set, and
 **Lines** snaps it to where a line of the section meets it; a load also snaps to
 where a piezometric line meets the ground. A vertex scrolled out of view is not lined up with.
 

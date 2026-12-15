@@ -7740,8 +7740,8 @@ def _dload_off_ground(ctx):
             yield (f"{label} runs up to {d:.3g} off the ground surface, near "
                    f"({x:.6g}, {y:.6g}). The limit equilibrium solution reads a "
                    f"distributed load by its x values and lays it on the ground "
-                   f"surface there, so it acts on the ground, not where its points "
-                   f"are. Move its points onto the ground surface "
+                   f"surface there, below or above where its points are drawn. "
+                   f"Move its points onto the ground surface "
                    f"{_at_dloads(stage)}.")
 
 

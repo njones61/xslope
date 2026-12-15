@@ -72,9 +72,9 @@ reinforcement, and boundary conditions to scale.
 
 ## Worksheet: main
 
-![sheet_main.png](images/sheet_main.png)
-
 The **main** worksheet provides global parameters that apply to all analyses and serves as the instruction page for the template. Its cells fall in two groups: the model parameters in the table below, and the [run options](#run-options) further down the sheet.
+
+![sheet_main.png](images/sheet_main.png)
 
 <div class="cell-table" markdown>
 
@@ -198,6 +198,8 @@ material's options don't use are grayed out.
 
 ### Shear strength and stiffness
 
+These columns hold each material's unit weight, strength, and stiffness:
+
 ![sheet_mat1.png](images/sheet_mat1.png)
 
 <div class="cell-table" markdown>
@@ -293,8 +295,6 @@ without limit above the line, so **always set s_cap**. See
 
 ### Standard deviations
 
-![sheet_mat2.png](images/sheet_mat2.png)
-
 **σ(γ)**, **σ(c)**, **σ(φ)**, **σ(c/p)**, **σ(d)**, and **σ(ψ)** are the standard
 deviations used by the reliability analysis, each in the units of its property.
 **σ(d)** and **σ(ψ)** are read only in a rapid drawdown analysis, where the
@@ -302,7 +302,11 @@ deviations used by the reliability analysis, each in the units of its property.
 along with its c and φ. Without rapid drawdown, d and ψ are not read, and neither
 are their standard deviations.
 
+![sheet_mat2.png](images/sheet_mat2.png)
+
 ### Seepage
+
+These columns hold each material's hydraulic conductivity and unsaturated properties:
 
 ![sheet_mat3.png](images/sheet_mat3.png)
 
@@ -342,12 +346,12 @@ material with an unsaturated law, since the water table can move through it. The
 
 ## Worksheet: profile
 
-![sheet_profile.png](images/sheet_profile.png)
-
 The **profile** worksheet defines the slope geometry as a set of profile lines, for every type of analysis
 (LEM, seepage, and FEM). Each line marks the top of a soil layer: the soil below it, down to the next line
 beneath it or to the Max Depth, is the material assigned to that line. Enter the material ID from the **mat**
 sheet in row 5 of each line's table; the material name in row 6 fills in from it.
+
+![sheet_profile.png](images/sheet_profile.png)
 
 To illustrate how profile lines define the geometry of a slope, consider the following slope with three
 layers:
@@ -467,12 +471,12 @@ Leave its Mat ID blank; the [model checks](preflight.md) warn about a `joints` p
 
 ## Worksheet: piezo
 
-![sheet_piezo.png](images/sheet_piezo.png)
-
 The **piezo** worksheet defines up to two water lines used to compute pore water pressures. Every material on the
 **mat** sheet whose pore pressure option is set to "piezo" takes its pore pressure from the line, in the limit
 equilibrium and the finite element analysis alike. Use it for soils analyzed with effective-stress (drained)
 strengths. Below the line, pore pressures are positive; above it, they are zero.
+
+![sheet_piezo.png](images/sheet_piezo.png)
 
 Each line has a **Type** cell that says how the head at a point below the line is read from the line. There are
 two types, piezo and phreatic. The figure shows both at the same point on a slip surface:
@@ -517,14 +521,14 @@ A file with no Type cell treats its lines as **piezo**.
 
 ## Worksheet: circles
 
-![sheet_circles.png](images/sheet_circles.png)
-
 The **circles** worksheet defines circular failure surfaces for limit equilibrium analysis. Circular surfaces are
 the most common assumption in slope stability analysis, and the only kind the Ordinary Method of Slices and
 Bishop's Simplified Method can analyze. The sheet is formatted for 10 circular failure surfaces (rows 3-12), and
 more can be added below. Each circle can be analyzed on its own, or used as a starting point for an automated
 search for the critical failure surface, the one with the lowest factor of safety. A seepage or finite element
 model can leave this sheet empty: only a limit equilibrium run needs a surface, here or on the **non-circ** sheet.
+
+![sheet_circles.png](images/sheet_circles.png)
 
 ![circles.png](images/circles.png){width=1000px}
 
@@ -604,13 +608,13 @@ its smaller value first: the model checks stop a search on a range entered the o
 
 ## Worksheet: non-circ
 
-![sheet_noncirc.png](images/sheet_noncirc.png)
-
 The **non-circ** worksheet defines a non-circular failure surface of any shape. Some slopes include thin layers
 of especially weak soil, and a failure surface that runs largely along the weak layer can be more critical than
 any circle. A non-circular failure surface is defined by a set of XY points, listed from left to right. The table
 is formatted for 21 rows (rows 3-23), and extra rows can be added below it. The first and last points are the
 ends of the surface and should lie on the ground surface.
+
+![sheet_noncirc.png](images/sheet_noncirc.png)
 
 ![noncircular.png](images/noncircular.png)
 
@@ -654,12 +658,12 @@ These moves are described in more detail in the [Automated Search Algorithms](..
 
 ## Worksheet: dloads
 
-![sheet_dloads.png](images/sheet_dloads.png)
-
 The **dloads** and **dloads (2)** worksheets define distributed loads on the ground surface: traffic,
 buildings, stockpiled material, or any other surcharge. In a limit equilibrium analysis, a distributed load
 acts on the top of each slice beneath it, and adds to the driving force, the resisting force, or both,
 depending on the slope of the ground and the direction of the load.
+
+![sheet_dloads.png](images/sheet_dloads.png)
 
 With **Water loads** on the [main](#worksheet-main) sheet set to `auto`, the default, XSLOPE supplies the
 weight of water standing on the slope, and these sheets hold only other loads. With `manual`, the water on a
@@ -727,8 +731,6 @@ used as entered.
 
 ## Worksheet: reinforce
 
-![sheet_reinforce.png](images/sheet_reinforce.png)
-
 The **reinforce** worksheet defines soil reinforcement elements such as soil nails, ground anchors, geosynthetic 
 reinforcement, or tiebacks. These elements provide additional resistance to sliding by mobilizing tensile force
 where the failure surface crosses them. Each reinforcement object is represented as a straight line defined by the XY coordinates of 
@@ -736,6 +738,8 @@ the endpoints. Each line also has a set of properties that define the type of su
 reinforcement, and the anchorage at each end. The [Reinforcement Overview](../reinforcement/overview.md#the-columns)
 describes every column, and [Reinforcement Types](../reinforcement/types.md) gives the entries for each kind of
 support, with typical values.
+
+![sheet_reinforce.png](images/sheet_reinforce.png)
 
 ![reinforce.png](images/reinforce.png)
 
@@ -746,14 +750,14 @@ table as needed.
 
 ## Worksheet: joints
 
-![sheet_joints.png](images/sheet_joints.png)
-
 The **joints** worksheet defines slip surfaces that carry no reinforcement: a rock joint, a bedding plane, the
 contact between a facing block and the one beneath it, the back of a retaining wall against the soil behind it.
 Each is a straight line between two points, and the finite element mesh is **split** along it, so the material on
 one side is a separate body from the material on the other and the two can slide along it and part across it. The
 reinforce sheet's `Joint` column does the same thing to a line that *does* carry a sheet; this worksheet is for the
 lines that do not.
+
+![sheet_joints.png](images/sheet_joints.png)
 
 The template is formatted for up to 50 joint lines (rows 3-52), but additional rows can be added as needed. Every
 column on this sheet is **FEM only** — the limit equilibrium engines do not read it, and a seepage analysis ignores
@@ -831,12 +835,12 @@ such as `base joint`, is a name you chose and belongs to no set.
 
 ## Worksheet: piles
 
-![sheet_piles.png](images/sheet_piles.png)
-
 The **piles** worksheet defines piles, piers and walls that resist a slide in shear and bending. Each is a straight
 line between its two end points, vertical or battered. The end points can be entered in either order, and the higher
 end is the head. The [Piles and Walls Overview](../piles/overview.md#the-columns) describes every column, and
 [Pile and Wall Types](../piles/types.md) gives the entries for each kind of pile and wall, with typical values.
+
+![sheet_piles.png](images/sheet_piles.png)
 
 ![Pile Example](images/pile_example.png){width=800px}
 
@@ -846,14 +850,14 @@ The template is formatted for up to 10 piles (rows 3-12), but additional rows ca
 
 ## Worksheet: lloads
 
-![sheet_lloads.png](images/sheet_lloads.png)
-
 The **lloads** worksheet defines line loads — concentrated forces applied at a point on the ground surface, per
 unit width of slope. A typical use is the weight of a soil nail wall's shotcrete facing in a limit equilibrium
 model, applied on the crest just behind the top of the face; in a finite element model, draw the facing as a
 polygon instead
 ([A soil nail and a shotcrete facing](../piles/types.md#a-soil-nail-and-a-shotcrete-facing)). (For loads spread
 over an area of the surface, use the **dloads** worksheet instead.)
+
+![sheet_lloads.png](images/sheet_lloads.png)
 
 The template is formatted for up to 20 line loads (rows 3-22). Each line load is defined by:
 
@@ -877,8 +881,6 @@ the nearest mesh node ([Loads](../fem/overview.md#distributed-loads)).
 
 ## Worksheet: seep bc
 
-![sheet_seepbc.png](images/sheet_seepbc.png)
-
 The **seep bc** and **seep bc (2)** worksheets define boundary conditions for finite element seepage analysis. 
 Boundary conditions 
 specify where water enters or exits the domain and the magnitude of hydraulic head on the boundary. There are four 
@@ -889,6 +891,8 @@ where water exits the slope. In the seepage solution, the phreatic surface inter
 some point (exit point) that is determined as part of an iterative solution process. For points on the exit face below 
 the exit point, a head = elevation (zero pressure) condition is applied. For points on the exit face above the exit 
 point, the head is determined by the pore pressure equation. 
+
+![sheet_seepbc.png](images/sheet_seepbc.png)
 
 The sheet holds ten tables, **Seep BC #1** to **Seep BC #10**, and each table is one
 boundary. Its **type** cell in row 3 is a dropdown reading `head`, `flux`, `reservoir`, or
@@ -1011,13 +1015,13 @@ section for sample input files illustrating various boundary conditions.
 
 ## Worksheet: tseep
 
-![sheet_tseep.png](images/sheet_tseep.png)
-
 The **tseep** worksheet defines a **transient** (time-dependent) seepage analysis: a set of time
 series that drive time-varying boundary conditions, together with the controls for the transient
 run. It is used only for seepage. **A filled-in tseep sheet is what makes a seepage analysis
 transient** — leave the sheet empty (as it is in the blank template) and seepage is the
 steady-state analysis described in the [seep bc](#worksheet-seep-bc) section.
+
+![sheet_tseep.png](images/sheet_tseep.png)
 
 This section documents the tseep sheet as an *input*. How the transient analysis is formulated and
 solved — the storage term, the time-stepping scheme, the initial and boundary conditions, and the

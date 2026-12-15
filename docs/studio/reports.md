@@ -255,6 +255,8 @@ strain concentrates, named that way.
 
 ## Composing the report
 
+**File → Generate Report…** opens this dialog:
+
 ![The Generate Report dialog](images/reports_dialog.png){width="920"}
 
 **Output.** The format, where the file goes, and the template it is built on.

@@ -369,6 +369,15 @@ LEM01_POINTS = [(0.0, 0.0), (20.0, 20.0), (60.0, 20.0)]
 LEM01_ZOOM_NOTCHES = 3
 
 
+def _grid_on(dlg, step):
+    """Tick **Grid** on the editor's preview toolbar and pick ``step``, as the
+    page's step tells the reader to."""
+    bar = dlg._vertex_edit.bar
+    bar.snap_grid.setChecked(True)
+    next(a for a in bar._step_actions if float(a.text()) == float(step)).trigger()
+    _settle()
+
+
 def _preview_wheel(dlg, x, y, notches):
     """Scroll the wheel ``notches`` notches (positive zooms in) over the preview,
     with the pointer at model point (x, y)."""
@@ -664,7 +673,10 @@ def lem02_dloads():
     from studio.editors import DloadsEditor
 
     dlg = DloadsEditor().build(_load(LEM02), None)
-    dlg.resize(1000, 620)
+    # Wide enough that the preview's toolbar shows the Snap boxes the step ticks,
+    # not the folded Snap menu.
+    dlg.resize(1180, 720)
+    _grid_on(dlg, 5.0)
     return _grab(dlg, "lem02_studio_dloads.png")
 
 
@@ -683,6 +695,7 @@ def lem02_lloads():
                         "label": "footing"}]
     dlg = LineLoadsEditor().build(d, None)
     dlg.resize(1000, 620)
+    _grid_on(dlg, 5.0)
     return _grab(dlg, "lem02_studio_lloads.png")
 
 

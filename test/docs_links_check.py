@@ -960,12 +960,13 @@ LEM02_INPUT_CATEGORIES = ("Distributed loads", "Line loads")
 #: familiar File verbs that drop it).
 LEM02_RUN_ACTIONS = {"act_run": "Run LEM…", "act_sensitivity": "Parametric…"}
 
-#: The two buttons LEM-2's Studio path presses to get a load into the model, and
-#: the Direction reading it leaves selected. The direction wording is the pinned
+#: The two buttons LEM-2's Studio path presses in the distributed-loads editor (one
+#: to draw the surcharge, one to take it out for the line load), and the Direction
+#: reading it leaves selected. The direction wording is the pinned
 #: one because the page's face-load section turns on the difference between the two
 #: options — a reworded combo would leave that section describing a choice the
 #: reader cannot find.
-LEM02_DLOAD_BUTTONS = ("Add load", "Add row")
+LEM02_DLOAD_BUTTONS = ("Add load", "Remove load")
 LEM02_DLOAD_DIRECTION = "Normal (perpendicular to the line)"
 
 #: The two tabs the page names in the distributed-loads editor, and the label on

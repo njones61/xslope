@@ -141,23 +141,31 @@ Save the file and continue at [Running the analysis](#running-the-analysis).
 ## C — Adding the load in Studio {#c-adding-the-load-in-studio}
 
 Open your copy of the embankment and click **Distributed loads** in the
-**Inputs** tree, then **Add load**.
+**Inputs** tree. The editor has two tabs. An ordinary analysis uses **Set 1**.
+**Set 2 (rapid drawdown)** is for the second stage of a rapid drawdown, and stays
+empty here.
 
-The editor holds two sets on tabs — **Set 1** and **Set 2 (rapid drawdown)**.
-Set 1 is what an ordinary analysis uses; Set 2 is the second stage of a rapid
-drawdown, and stays empty here.
+You can type or paste a load's points into the table, or click them on the
+ground in the preview. We draw this one:
 
-1. Enter `25, 20, 750` in the blank row the new load starts with, then **Add row**
-   once and enter `35, 20, 750`, under **X**, **Y** and **Normal**.
-2. Leave **Direction:** at **Normal (perpendicular to the line)**. On the level
+1. Under **Snap** on the preview's toolbar, tick **Grid** and set the step beside
+   it to `5`.
+2. Click **Add load**.
+3. Click the crest at x = 25 and again at x = 35. Each click lands on the ground
+   surface.
+4. Press `Enter` to finish the load.
+5. A new load's points start at a stress of 0. Type `750` in the **Normal**
+   column for both points.
+6. Leave **Direction:** at **Normal (perpendicular to the line)**. On the level
    crest the perpendicular *is* straight down, so the two options describe the
-   same force — the choice is made further down this page, on the face.
+   same force. The choice matters on the face, further down this page.
+
+Here is the editor with the load drawn and its stress entered. The table matches
+the one at the top of this page:
 
 ![The distributed-loads editor holding the surcharge](images/lem02_studio_dloads.png)
 
-The preview draws the load on the section as you type, which is where a mistyped
-X shows up: the arrows should stand on the crest between 25 and 35, not hang in
-the air above it. Click **OK**.
+Click **OK**.
 
 Continue below.
 
@@ -234,17 +242,21 @@ worksheet and Studio's line-loads editor share:
 | footing | 30 | 20 | 7500 | -90 |
 
 - **Studio** — click **Distributed loads** in the **Inputs** tree, select the
-  load in the list, press **Remove**, and click **OK**. Then click **Line loads**,
-  **Add row**, and enter the row above.
+  load in the list, click **Remove load**, and click **OK**. Then click
+  **Line loads**, tick **Grid** at step `5`, click **Add load**, and click the
+  crest at x = 30. Type `footing` under **Label** and `7500` under **P**. The
+  **Angle** is already `-90`.
 - **Excel** — on the **lloads** worksheet, paste the row into `B3:F3`. Delete
   the distributed load from `dloads`.
 - **Assistant** — say: *"Replace the distributed load with a line load of 7500
   lb/ft at x = 30, pointing straight down."*
 
+Here is the line-loads editor with the load in place:
+
 ![The line-loads editor](images/lem02_studio_lloads.png)
 
-**Angle is measured from horizontal**, and −90 is straight down — the default a
-blank cell takes, and the only value a dead weight ever needs. `P` is a
+**Angle is measured from horizontal**, and −90 is straight down: the default,
+and the only value a dead weight ever needs. `P` is a
 magnitude and must be positive; the direction lives entirely in the angle.
 
 ![Spencer with the line load](images/lem02_solution_lload.png){width=1000}

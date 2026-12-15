@@ -36,15 +36,6 @@ Most editors show their data in a table. **Materials**, **Reinforcement lines**,
 for geometry also have a preview, where you can draw and drag points (see
 [Editing geometry in the preview](#editing-geometry-in-the-preview)).
 
-In a table, type into a cell to replace its value, or press `Delete` to empty the
-selected cells. `Tab` moves to the next cell, and from the last cell of the table it
-adds a row. A row with blank coordinates is not drawn or saved.
-
-To paste from a spreadsheet or a [tutorial](../tutorials/index.md) table, click the
-first cell and press `Ctrl+V` (`⌘V` on macOS). Rows are added as needed, and a line
-under the table says what was pasted and what was not. `Ctrl+C` (`⌘C`) copies the
-selected rows.
-
 Nothing reaches the model until you click **OK**, and **Cancel** discards your
 changes. After **OK**, an asterisk in the title bar shows that the model has unsaved
 changes. Studio remembers each editor's size and layout.

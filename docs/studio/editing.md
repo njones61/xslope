@@ -66,6 +66,8 @@ or `k₁` of 0 before a run.
 
 ### Global parameters
 
+The **Global parameters** editor holds the settings that apply to the whole model:
+
 ![Global parameters editor](images/editing_global_form.png)
 
 **Units** declares SI, Imperial, or nothing. **Time** sets the time unit for
@@ -403,10 +405,10 @@ set, and a load snaps to where a piezometric line meets the ground.
 
 ### The preview toolbar
 
-![The toolbar over an editor's preview](images/editing_preview_toolbar.png){width="567"}
+The toolbar above the preview has **Undo** and **Redo**, the snaps, and the view
+tools: **Fit**, zoom in, zoom out, zoom to box, and the hand.
 
-The toolbar has **Undo** and **Redo**, the snaps, and the view tools: **Fit**, zoom
-in, zoom out, zoom to box, and the hand.
+![The toolbar over an editor's preview](images/editing_preview_toolbar.png){width="567"}
 
 Dragging on the preview edits. To pan, drag with the middle button, hold `Space` and
 drag, or use the hand. The scroll wheel zooms.

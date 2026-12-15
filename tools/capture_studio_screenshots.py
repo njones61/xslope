@@ -56,8 +56,9 @@ Editing geometry in the preview:
   * ``editing_preview_toolbar.png`` — the row of tools over an editor's preview.
   * ``editing_preview_insert.png`` — the Polygons editor on the levee: the + on an
     edge of the selected polygon.
-  * ``editing_preview_snap.png`` — the Polygons editor drawing the levee on its
-    foundation: the last corner snapping onto the foundation at the landside toe.
+  * ``editing_preview_lineup.png`` — the Profile lines editor drawing a new layer
+    boundary across a layered slope: the right end lined up with the other lines'
+    right ends, with the dashed guide showing.
   * ``interface_view_tools.png`` — the main window's view tools over the Inputs view.
   * ``editing_preview_segment.png`` — the Reinforcement editor drawing a new
     layer: one end placed on the face, the pointer at the other with Shift held.
@@ -358,14 +359,18 @@ PREVIEW_EDITOR_SIZE = (1200, 640)
 #: The levee's right slope, (30.8, 14.5) to (38, 10): its middle is where the +
 #: is shown. No other vertex lines up with it there.
 LEVEE_RIGHT_SLOPE = ((30.8, 14.5), (38.0, 10.0))
-#: The snap shot draws the levee on its foundation: points at the river-side toe
-#: and the crest's two corners, and the pointer above the landside toe, where the
-#: last corner snaps onto the foundation (model units).
-SNAP_PLACED = ((20.0, 10.0), (27.2, 14.5), (30.8, 14.5))
-SNAP_POINTER = (38.0, 10.0)
-#: How far above the toe the pointer rests, in screen pixels: inside the 8 px
-#: snap reach (studio.vertex_edit.TOL_PX), so the point snaps.
-SNAP_OFFSET_PX = 4
+#: The line-up shot draws a new, gently dipping layer boundary across the
+#: three-layer slope, below the foundation's top: its left end under the other
+#: lines' left ends, and the pointer at the right end (model units).
+LINEUP_LEFT = (-30.0, -4.0)
+LINEUP_RIGHT = (90.0, -9.0)
+#: The max depth for the shot, deeper than the sample's, so the right end lines up
+#: with the lines above it (a long guide) rather than the max-depth line's corner
+#: just under it.
+LINEUP_MAX_DEPTH = -25.0
+#: How far off the lined-up x and y the pointer rests, in screen pixels: inside the
+#: 8 px reach of lining up (studio.vertex_edit.TOL_PX), so the guides show.
+LINEUP_OFFSET_PX = 4
 
 
 def _preview_mouse(dlg, kind, p, mods=None):
@@ -481,35 +486,34 @@ def capture_preview_insert():
     return out
 
 
-def capture_preview_snap():
-    """The levee being drawn on its foundation (the levee zone taken out of the
-    model): points at the river-side toe and the crest's two corners, and the
-    pointer a few pixels above the landside toe, where the last corner snaps onto
-    the top of the foundation and the snap's marker shows."""
+def capture_preview_lineup():
+    """A new layer boundary being drawn across a layered slope in the Profile lines
+    editor: the left end placed a few pixels off the other lines' left ends, so it
+    lines up under them, and the pointer a few pixels off their right ends, so the
+    point takes that x exactly and the dashed green guide shows: a line spanning
+    the model, end to end."""
     from PySide6.QtWidgets import QPushButton
-    from shapely.geometry import LineString
     from xslope.fileio import load_slope_data
-    from studio.editors import PolygonEditor
+    from studio.editors import ProfileEditor
 
-    d = _quiet(load_slope_data, LEVEE_POLY)
-    d["polygons"] = d["polygons"][1:]                  # the foundation alone
-    d["ground_surface"] = LineString([(0.0, 10.0), (58.0, 10.0)])
-    dlg = PolygonEditor().build(d, None)
+    d = _quiet(load_slope_data, MULT_LAYERS)
+    d["max_depth"] = LINEUP_MAX_DEPTH
+    dlg = ProfileEditor().build(d, None)
     _open_preview(dlg, dlg._preview)
-    add = next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add polygon")
+    add = next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add line")
     add.click()
     _settle()
     canvas = dlg._preview.canvas
-    for pt in SNAP_PLACED:
-        q = canvas.data_to_viewport(*pt)
-        for kind in ("move", "press", "release"):
-            _preview_mouse(dlg, kind, q)
-        _settle()
-    p = canvas.data_to_viewport(*SNAP_POINTER)
-    p.setY(p.y() - SNAP_OFFSET_PX)
+    q = canvas.data_to_viewport(*LINEUP_LEFT)
+    q.setX(q.x() + LINEUP_OFFSET_PX)
+    for kind in ("move", "press", "release"):
+        _preview_mouse(dlg, kind, q)
+    _settle()
+    p = canvas.data_to_viewport(*LINEUP_RIGHT)
+    p.setX(p.x() - LINEUP_OFFSET_PX)
     _preview_mouse(dlg, "move", p)
     _settle()
-    out = _grab_box(dlg._preview, "editing_preview_snap.png", 0.0, 8.0, 58.0, 17.0)
+    out = _grab_box(dlg._preview, "editing_preview_lineup.png", -30.0, -12.0, 90.0, 20.0)
     dlg.close()
     return out
 
@@ -661,7 +665,7 @@ def capture_preview_circle():
 
 
 PREVIEW_SHOTS = (capture_preview_toolbar, capture_preview_insert,
-                 capture_preview_snap, capture_view_tools, capture_preview_segment,
+                 capture_preview_lineup, capture_view_tools, capture_preview_segment,
                  capture_preview_path, capture_preview_circle)
 
 

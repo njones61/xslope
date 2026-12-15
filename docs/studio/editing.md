@@ -422,10 +422,10 @@ the toolbar:
 - **Grid**: snaps to a grid at the step you choose. The arrow keys move a point by
   this step.
 
-Here a levee is being drawn on its foundation. Its last corner snaps onto the top
-of the foundation at the landside toe:
+Here a new layer boundary is being drawn across a slope. Its right end is lined up
+with the right end of the line above, as the dashed guide shows:
 
-![A levee's last corner snapping onto the foundation](images/editing_preview_snap.png){width="968"}
+![A new layer boundary's end lined up with the line above](images/editing_preview_lineup.png){width="1010"}
 
 Hold `Alt` (`Option` on macOS) to place a point with no snap.
 

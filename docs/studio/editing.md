@@ -222,8 +222,30 @@ Here is the **Joints** editor in List view:
 
 ![Joints editor (list view)](images/editing_joints_editor.png)
 
-To make many joints at once, use [Build network](#build-network). **Remove set**
-removes every line of a network.
+To make many joints at once, click **Build network…**. In its dialog, pick the kind,
+enter its numbers, choose where it goes, and set the joint properties:
+{: #build-network }
+
+![Build network dialog](images/editing_joint_network_dialog.png)
+
+There are three kinds:
+
+- *Parallel set*: one dip and one spacing. Dip is counterclockwise from horizontal: 0
+  is flat, 90 is vertical, and a set dipping down to the right is negative. A trace
+  length with a gap breaks each trace into pieces.
+- *Cross-jointed*: two parallel sets with different dips.
+- *Voronoi*: a blocky mass, set by a block size and a seed.
+
+A network can cover the whole section, one material, or a joint region (a polygon of
+Type `joints`; see [joint regions](../usage/input_template.md#joint-regions)). You can
+also limit it to a band of elevations, such as the sandstone above elevation 40.
+
+The lines are named for the network, such as `bed-01` and `bed-02`:
+
+![Joints editor after a network is built](images/editing_joints_network_rows.png)
+
+**Remove set** removes every line of the selected row's network. To change a
+network, remove it and build it again.
 
 ### Piles
 
@@ -251,33 +273,6 @@ also draw boundaries on the preview (see
 **Seep BC** editor:
 
 ![Seep BC editor](images/editing_seep_bc_editor.png)
-
-### Build network {#build-network}
-
-**Build network…**, beside **List view** in the Joints editor, makes a whole set of
-joints at once. In its dialog, pick the kind, enter its numbers, choose where it goes,
-and set the joint properties:
-
-![Build network dialog](images/editing_joint_network_dialog.png)
-
-There are three kinds:
-
-- *Parallel set*: one dip and one spacing. Dip is counterclockwise from horizontal: 0
-  is flat, 90 is vertical, and a set dipping down to the right is negative. A trace
-  length with a gap breaks each trace into pieces.
-- *Cross-jointed*: two parallel sets with different dips.
-- *Voronoi*: a blocky mass, set by a block size and a seed.
-
-A network can cover the whole section, one material, or a joint region (a polygon of
-Type `joints`; see [joint regions](../usage/input_template.md#joint-regions)). You can
-also limit it to a band of elevations, such as the sandstone above elevation 40.
-
-The lines are named for the network, such as `bed-01` and `bed-02`:
-
-![Joints editor after a network is built](images/editing_joints_network_rows.png)
-
-To change a network, select one of its rows, click **Remove set**, and build it
-again.
 
 ### Transient seepage
 

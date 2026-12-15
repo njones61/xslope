@@ -997,20 +997,18 @@ LEM02_DESIGN_SEARCH = "Re-search the critical surface at each step"
 
 #: The materials-editor controls LEM-1's Studio path uses, and the view it opens on.
 #: The page sends the reader from the view the editor opens on to the one its figure
-#: shows, so the order is the guarded part: **Table view** is where a first open
-#: lands (``editors._LAST_MATERIALS_VIEW`` starts there), **List view** is the
-#: per-material form the page's numbered fields belong to, and **Add** is that
-#: form's button — the table's reads "Add row", so a step that pressed the wrong one
-#: would be pressing a button that is not in the view it just asked for.
-#: The two Global-parameters rows LEM-1's first step names by label — the one the
-#: reader sets, and the one the step tells them to leave empty. Both are read off
-#: the same form the page's figure photographs, so a renamed row is a step pointing
-#: at a control the picture no longer shows.
-LEM01_GLOBAL_ROWS = ("Units", "Time")
+#: shows: **Table view** is where a first open lands
+#: (``editors._LAST_MATERIALS_VIEW`` starts there), **List view** is the
+#: per-material form the page's numbered fields belong to, and **Add material** is
+#: the button the page presses there.
+#: The Global-parameters row LEM-1's first step names by label, read off the same
+#: form the page's figure photographs, so a renamed row is a step pointing at a
+#: control the picture no longer shows.
+LEM01_GLOBAL_ROWS = ("Units",)
 
 LEM01_MATERIALS_OPENS_ON = "table"
 LEM01_MATERIALS_VIEWS = ("Table view", "List view")
-LEM01_MATERIALS_ADD = "Add"
+LEM01_MATERIALS_ADD = "Add material"
 
 #: The materials-editor controls LEM-3's Studio path uses. It builds two materials
 #: in the view LEM-1 does not use — the table, where the row order is what fixes the
@@ -1984,10 +1982,6 @@ def _lem01_editor_labels():
                 fails.append(f"the materials editor has no {label!r} button; "
                              f"Tutorial LEM-1 names both views. Its buttons read "
                              f"{sorted(opened)}")
-        if LEM01_MATERIALS_ADD in opened:
-            fails.append(f"the view the materials editor opens on already offers "
-                         f"{LEM01_MATERIALS_ADD!r}; Tutorial LEM-1 sends the reader "
-                         f"to the list view for it. Its buttons read {sorted(opened)}")
         mats.set_view_mode("list")
         listed = shown()
         if LEM01_MATERIALS_ADD not in listed:

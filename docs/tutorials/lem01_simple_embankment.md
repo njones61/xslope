@@ -241,13 +241,9 @@ then the starting circle.
 
 ### 1. Global parameters
 
-The global parameters declare what every number after them means. Click
-**Global parameters** and set **Units** to `Imperial` — XSLOPE never converts
-between unit systems; the declaration states what the numbers you type already
-mean, and drives the unit labels on the plots. The unit weight of water fills
-itself with `62.4`. Leave the tension crack and seismic fields at `0`. The
-finished form has the units and nothing else — **Time** and the two FEM
-fields stay empty on a limit-equilibrium model:
+Click **Global parameters** and set **Units** to `Imperial`. Units tells XSLOPE
+what your numbers mean and labels the plots. It never converts them. The unit
+weight of water fills in as `62.4`. Leave the other fields as they are:
 
 ![The global parameters form](images/lem01_studio_global.png)
 
@@ -255,87 +251,75 @@ Click **OK**.
 
 ### 2. Materials
 
-Here we name each material in the model and enter its properties — unit weight
-and strength parameters. Everything else will reference the material by its ID,
-which is why it comes first. This problem has one material. Click **Materials**.
-The editor opens on **Table view**, a material per row. Above the table, the
-**Show parameters for:** checkboxes set which inputs the editor shows. Tick
-**LEM** and untick the others, then press **List view** for the per-material
-form, and **Add**:
+Here we name the material and enter its unit weight and strength. The geometry
+refers to the material by its ID, so the material comes first. Click
+**Materials**. Under **Show parameters for:**, tick **LEM** and untick the others.
+Click **List view**, which shows one material at a time, and then
+**Add material**:
 
 1. **Name** = `soil`.
 2. **γ** = `125`.
 3. **Model (option)** = `mc`, **c** = `500`, **φ** = `0`.
 4. **Model (u)** = `none`. There is no pore pressure to compute.
 
-Together c = 500 and φ = 0 are the undrained strength: the envelope is flat, so
-the strength is 500 psf at every depth, whatever the normal stress.
+The strength plot shows the envelope you entered. With c = 500 and φ = 0 it is a
+flat line at τ = 500: an undrained strength, the same at every normal stress.
 
 ![The materials editor on this problem's one material](images/lem01_studio_materials.png)
-
-The strength plot beside the fields redraws as you type. Here it is a flat line at
-τ = 500 — the picture of an undrained strength, and confirmation you entered the
-one you meant.
 
 ### 3. Profile lines
 
 A profile line is the *top* of a material layer: everything below it, down to the
-next profile line or the maximum depth, is that layer's material. Geometry can be
-entered as profile lines or as polygons — one closed region per material — but
-profile lines are the faster input for simple layered geometry, and they are what
-this model uses. Entering the
-ground surface here therefore defines the whole body of the embankment — one line
-on the material you just created, closed from below by the rigid base. Click
-**Profile lines**, then **Add line**:
+next profile line or the maximum depth, is that layer's material. This model
+needs one line, the ground surface, on the material you just created. The rigid
+base closes it from below.
 
-1. Set **Max depth (bottom boundary elevation):** to `0`. This is an *elevation*,
-   not a thickness: it places a horizontal rigid base at the toe of the slope.
-2. Set **Material:** to `1: soil`.
-3. Enter `0, 0` in the blank row the new line starts with, then **Add row** twice
-   and enter `20, 20` / `60, 20`. The three points are the toe, the crest break at
-   the top of the 1:1 face, and the back of the crest.
+Click **Profile lines** and set **Max depth (bottom boundary elevation):** to
+`0`. This is an *elevation*, not a thickness: it places the rigid base at the toe
+of the slope.
 
-There are two ways to enter a line: type or paste its points into the table, or
-click them in the preview. Both fill the same table, and you can mix them. This
-tutorial types them, since there are only three.
-[LEM-6](lem06_polygon_geometry.md#c-building-it-in-studio) draws a zone by
-clicking, with each corner snapping to a grid.
+You can type or paste a line's points into the table, or click them on the
+preview. Both fill the same table. We draw this line, since every point of it is
+on a 10 ft grid:
 
-![The profile lines editor](images/lem01_studio_profile.png)
+1. The empty preview is 200 ft wide. Point at its lower-left corner, at (0, 0),
+   and scroll to zoom in until it is about 100 ft wide.
+2. Under **Snap** on the preview's toolbar, tick **Grid** and set the step beside
+   it to `10`.
+3. Click **Add line**. **Material:** reads `1: soil`.
+4. Click the toe at (0, 0), the crest break at (20, 20), and the back of the
+   crest at (60, 20).
+5. Press `Enter` to finish the line.
 
-The preview redraws as you type, so a mistyped vertex shows up before you commit
-it: the line in the material's color, and the hatched line marking the bottom
-boundary at y = 0 beneath it. Click **OK**, and the canvas draws the same two
-things. Profile-line geometry is drawn as lines; the shaded material zones you
-may have seen in other XSLOPE figures are how *polygon* input is drawn.
+Here the toe and the crest break are placed, and the pointer is at the back of
+the crest:
+
+![Drawing the ground surface: two points placed, the pointer at the back of the crest](images/lem01_studio_profile.png)
+
+The table fills as you click. Check it against the geometry table at the top of
+this page. To fix a point, drag it on the preview or type over it in the table
+(see [Editing geometry in the preview](../studio/editing.md#editing-geometry-in-the-preview)).
+Click **OK**. The canvas shows the ground surface and the rigid base:
 
 ![The canvas after the profile line](images/lem01_studio_canvas.png)
 
 ### 4. The starting circle
 
-A starting circle is a *guess* at the critical surface, and the search will refine
-it. A good guess puts the center's x-coordinate above the middle of the slope
-face, its y-coordinate at twice the slope's height, and sizes the circle so it
-just touches the rigid base. You can type that — or have it built for you.
+A starting circle is a *guess* at the critical surface, and the search refines
+it. A good guess puts the center above the middle of the slope face, at twice the
+slope's height, with the circle just touching the rigid base.
 
-Click **Circles**, then press **Generate starting circles…**. The generator reads
-the geometry you just entered and proposes the same circle typed by hand on the
-Excel path — center (10, 40), above the middle of the face at twice the slope height,
-tangent to the rigid base.
-
-The generator proposes **one circle through the toe, and one at the base of
-each layer**. Here the two candidates share a center and differ only in radius,
-and the one that survives is the layer-base circle: R = 40, tangent to the rigid
-base at y = 0. Reaching the toe from that same center would take R = 41.23, which
-puts the bottom of the circle 1.23 ft *below* the base, on ground the model does
-not contain — the candidate the generator reports dropping *"for not daylighting
-inside the model"*: its arc never comes back up to the ground surface inside
-the section.
+Click **Circles**, then click **Generate starting circles…**. The generator
+proposes one circle through the toe and one at the base of each layer. Here both
+have their center at (10, 40). The layer-base circle has R = 40 and touches the
+rigid base. The toe circle would need R = 41.23, which puts its bottom 1.23 ft
+below the base, outside the model. That is the candidate the generator reports
+dropping *"for not daylighting inside the model"*. The circle it keeps is the one
+the Excel path types by hand:
 
 ![The circles editor on the generated circle](images/lem01_studio_circles.png)
 
-Audit what it made — the same check-its-work step as on the assistant path — and
-click **OK**.
+Click **OK**.
 
 Continue below.
 

@@ -956,6 +956,46 @@ def click_preview(dlg, x, y, dx=0, dy=0):
         _process()
 
 
+def scroll_preview(dlg, x, y, notches):
+    """Scroll the wheel ``notches`` notches over the editor's preview with the
+    pointer at model point (x, y): positive zooms in. Each notch is waited out,
+    since the preview redraws on a timer."""
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+    from PySide6.QtWidgets import QApplication
+    canvas = dlg._preview.canvas
+    vp = canvas.view.viewport()
+    step = 120 if notches > 0 else -120
+    for _ in range(abs(int(notches))):
+        p = canvas.data_to_viewport(x, y)
+        QApplication.sendEvent(vp, QWheelEvent(QPointF(p), QPointF(vp.mapToGlobal(p)),
+                                               QPoint(0, 0), QPoint(0, step), Qt.NoButton,
+                                               Qt.NoModifier, Qt.NoScrollPhase, False))
+        for _ in range(40):
+            _process(2)
+            time.sleep(0.01)
+
+
+def preview_range(dlg):
+    """The model range the editor's preview shows: ((x0, x1), (y0, y1))."""
+    ax = dlg._preview.canvas.figure.axes[0]
+    return tuple(ax.get_xlim()), tuple(ax.get_ylim())
+
+
+def key_preview(dlg, key):
+    """Press and release ``key`` (``"Enter"``, ``"Esc"``, ``"Backspace"``) with the
+    pointer on the editor's preview."""
+    from PySide6.QtCore import QEvent, Qt
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtWidgets import QApplication
+    code = {"enter": Qt.Key_Return, "esc": Qt.Key_Escape,
+            "backspace": Qt.Key_Backspace}[key.lower()]
+    vp = dlg._preview.canvas.view.viewport()
+    for typ in (QEvent.KeyPress, QEvent.KeyRelease):
+        QApplication.sendEvent(vp, QKeyEvent(typ, code, Qt.NoModifier))
+    _process(10)
+
+
 def show_parameters_for(dlg, wanted):
     """Set an editor's **Show parameters for:** toggles to exactly ``wanted``
     (the words on the checkboxes: LEM, Seepage, FEM, Reliability)."""

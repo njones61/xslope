@@ -94,6 +94,11 @@ def _grab(dlg, name, settle=True):
     return out
 
 
+#: The circles editor's width in the tutorial shots: wide enough for every column
+#: of the table (Xo to R) beside a preview that shows the section.
+CIRCLES_SHOT_WIDTH = 1180
+
+
 def _circles_sized(dlg):
     """The circles editor at the height an input editor opens at on a full-size
     screen (``studio.editors._EDITOR_OPEN_MAX``), at a page-friendly width. The
@@ -103,7 +108,7 @@ def _circles_sized(dlg):
     from studio.editors import _EDITOR_OPEN_MAX
     dlg.show()
     _settle()
-    dlg.resize(600, _EDITOR_OPEN_MAX[1])
+    dlg.resize(CIRCLES_SHOT_WIDTH, _EDITOR_OPEN_MAX[1])
     _settle()
     # The preview re-fits a resize on a debounce timer; drawn now, as
     # _size_preview does.
@@ -357,13 +362,64 @@ def lem01_materials():
     return _grab(_fit_material_form(dlg, 1180, 720), "lem01_studio_materials.png")
 
 
+#: LEM-1's ground surface, the points the Studio step clicks.
+LEM01_POINTS = [(0.0, 0.0), (20.0, 20.0), (60.0, 20.0)]
+#: Wheel notches, with the pointer at the origin, that take the empty preview from
+#: 200 ft wide to about 100 ft (1.25 per notch: 200 / 1.25**3 = 102).
+LEM01_ZOOM_NOTCHES = 3
+
+
+def _preview_wheel(dlg, x, y, notches):
+    """Scroll the wheel ``notches`` notches (positive zooms in) over the preview,
+    with the pointer at model point (x, y)."""
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+    canvas = dlg._preview.canvas
+    vp = canvas.view.viewport()
+    p = canvas.data_to_viewport(x, y)
+    for _ in range(notches):
+        _app.sendEvent(vp, QWheelEvent(QPointF(p), QPointF(vp.mapToGlobal(p)),
+                                       QPoint(0, 0), QPoint(0, 120), Qt.NoButton,
+                                       Qt.NoModifier, Qt.NoScrollPhase, False))
+        _settle(30)
+
+
 def lem01_profile():
-    """The profile-lines editor on the finished geometry: three vertices, and the
-    preview drawing the section they make."""
+    """The profile-lines editor midway through LEM-1's Studio step, on a model
+    with no geometry yet: Max depth 0, the empty view zoomed to about 100 ft with
+    the pointer at the origin, Grid on at step 10, **Add line** pressed, the toe
+    and the crest break clicked (each a few pixels off, as a hand lands), and the
+    pointer resting near the back of the crest with the rubber band to it."""
+    from PySide6.QtWidgets import QPushButton
     from studio.editors import ProfileEditor
 
-    dlg = ProfileEditor().build(_load(LEM01), None, select=0)
+    d = _load(LEM01)
+    d["profile_lines"] = []
+    d["circles"] = []
+    d["circular"] = False
+    dlg = ProfileEditor().build(d, None)
+    dlg.show()
+    _settle()
     dlg.resize(1180, 720)
+    for _ in range(100):
+        _settle(2)
+        if dlg._preview.canvas.scene_transform() is not None:
+            break
+    _settle(20)
+    _preview_wheel(dlg, 0.0, 0.0, LEM01_ZOOM_NOTCHES)
+    ve = dlg._vertex_edit
+    ve.bar.snap_grid.setChecked(True)
+    next(a for a in ve.bar._step_actions if float(a.text()) == 10.0).trigger()
+    _settle()
+    next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add line").click()
+    _settle()
+    for (x, y), (dx, dy) in zip(LEM01_POINTS[:2], [(3, -2), (-3, 2)]):
+        _preview_mouse(dlg, ("move", "press", "release"), x, y, dx, dy)
+    _preview_mouse(dlg, ("move",), *LEM01_POINTS[2], 2, 3)
+    _settle(30)
+    got = [(r["x"], r["y"]) for r in dlg.table.result_rows()]
+    if got != LEM01_POINTS[:2]:
+        raise RuntimeError("lem01_profile: the clicks wrote %s" % got)
     return _grab(dlg, "lem01_studio_profile.png")
 
 

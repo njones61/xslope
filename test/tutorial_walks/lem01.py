@@ -7,9 +7,10 @@ the reader). Not walked: path A (the assistant: a provider call, see W-1) and
 path B (the Excel template cell by cell; the completed workbook it produces is
 the one the page's tags run).
 """
-from tutorial_walks.harness import (StepFailed, editable, field, press, rows,
-                                    set_field, show_parameters_for, type_cells,
-                                    value)
+from tutorial_walks.harness import (StepFailed, click_preview, editable, field,
+                                    key_preview, press, preview_range, rows,
+                                    scroll_preview, set_field, set_grid_step,
+                                    show_parameters_for, show_preview, tick, value)
 
 PAGE = "lem01_simple_embankment.md"
 TIMEOUT = 1800
@@ -60,7 +61,7 @@ def walk(w):
                     "the Materials editor does not open on Table view")
             show_parameters_for(dlg, {"LEM"})
             press(dlg, "List view")
-            press(dlg, "Add")
+            press(dlg, "Add material")
             set_field(dlg, "Name", "soil")
             set_field(dlg, "γ", "125")
             set_field(dlg, "Model (option)", "mc")
@@ -76,28 +77,54 @@ def walk(w):
                   "the material saved as %r" % ({k: m.get(k) for k in
                                                  ("name", "gamma", "option", "c", "phi", "u")},))
 
-    with w.step("C3: Profile lines, Add line, the blank row and Add row, three points"):
-        n_rows = p.count(r"then \*\*Add row\*\* (\w+) and enter `20, 20`")
-        pts = [(0, 0), (20, 20), (60, 20)]
+    with w.step("C3: Profile lines, the ground surface drawn on the grid"):
+        at = p.find(r"### 3\. Profile lines").start()
+        pts = [tuple(float(v) for v in r[:2])
+               for r in p.table(r"\*\*Geometry\*\* — Profile Line 1")[1:]]
+        said = [tuple(float(p.number(r"%s at\s+\((-?\d+), (-?\d+)\)" % what,
+                                     group=g, start=at)[0]) for g in (1, 2))
+                for what in ("the toe", "the crest break", r"the back of the\s+crest")]
+        w.require(said == pts, "the points the page clicks %s are not the geometry "
+                  "table %s" % (said, pts))
+        step = p.number(r"set the step beside\s+it to `(\d+)`", start=at)[0]
+        wide = float(p.number(r"The empty preview is (\d+) ft wide", start=at)[0])
+        target = float(p.number(r"until it is about (\d+) ft wide", start=at)[0])
+        # A hand never lands on the exact pixel: each click is a few pixels off.
+        offsets = [(3, -2), (-3, 2), (2, 3)]
 
         def prof(dlg):
-            press(dlg, "Add line")
+            show_preview(dlg)
             set_field(dlg, "Max depth (bottom boundary elevation)", "0")
-            set_field(dlg, "Material", "1: soil")
-            for _ in range(n_rows):
-                press(dlg, "Add row")
-            t = editable(dlg)
-            # The new line's own blank row and the rows Add row adds.
-            w.require(t.table.rowCount() == len(pts),
-                      "the blank row and Add row %d time(s) on a new line give %d rows "
-                      "for the page's %d points" % (n_rows, t.table.rowCount(), len(pts)))
-            type_cells(t, pts)
+            # The axis runs over the page's width; the plot's margins add a little.
+            (x0, x1), _ = preview_range(dlg)
+            w.check(x0 <= 0.0 and x1 >= wide and x1 - x0 < 1.15 * wide,
+                    "the empty preview shows x %.0f..%.0f, not 0 to %g" % (x0, x1, wide))
+            # Scrolled a notch at a time, as a reader watches the axis.
+            n = 0
+            while x1 - x0 > 1.15 * target and n < 10:
+                scroll_preview(dlg, 0.0, 0.0, 1)
+                (x0, x1), _ = preview_range(dlg)
+                n += 1
+            w.check(abs((x1 - x0) - target) < 0.15 * target and x0 <= 0.0 <= x1,
+                    "scrolling at (0, 0) gives x %.1f..%.1f, not about %g ft wide from "
+                    "the origin" % (x0, x1, target))
+            tick(dlg, "Grid", True)
+            set_grid_step(dlg, step)
+            press(dlg, "Add line")
+            w.require(dlg._vertex_edit.drawing, "Add line did not start drawing")
+            w.check(value(field(dlg, "Material")) == "1: soil",
+                    "Material reads %r, not 1: soil" % value(field(dlg, "Material")))
+            for (x, y), (dx, dy) in zip(said, offsets):
+                click_preview(dlg, x, y, dx, dy)
+            key_preview(dlg, "Enter")
+            w.require(not dlg._vertex_edit.drawing, "Enter did not finish the line")
+            got = [tuple(float(v) for v in r[:2]) for r in rows(editable(dlg))]
+            w.require(got == pts, "the clicks wrote %s, not the table's %s" % (got, pts))
         st.edit("Profile lines", prof)
         lines = st.data.get("profile_lines") or []
         w.require(len(lines) == 1, "%d profile lines saved" % len(lines))
         got = [tuple(map(float, xy)) for xy in lines[0]["coords"]]
-        w.require(got == [tuple(map(float, xy)) for xy in pts],
-                  "the profile line saved as %s" % (got,))
+        w.require(got == pts, "the profile line saved as %s" % (got,))
         w.require(float(st.data.get("max_depth")) == 0.0, "Max depth did not save as 0")
 
     with w.step("C4: Circles, Generate starting circles"):

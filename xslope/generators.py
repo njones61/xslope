@@ -1158,8 +1158,9 @@ def generate_noncircular_surface(slope_data, zone=None, separation=_SEPARATION,
       where it was. A dipping run keeps its stations, because there the same
       slide bends the surface and the point is a move the search can make.
     * **Every point carries an explicit Y and an explicit Movement.** A blank Y
-      reaches the slicer as a ``TypeError`` and a blank Movement silently means
-      ``Fixed``, which would freeze the search on the surface it was handed.
+      reaches the slicer as a ``TypeError``. A point on a level stretch of the
+      seam is ``Horiz``, so the search slides it along the seam without lifting
+      it off; every other point, the ends included, is ``Free`` (Norm 1069a).
 
     Parameters
     ----------
@@ -1385,8 +1386,15 @@ def _track_surface(slope_data, geom, zone, offset_frac, points):
     if problem:
         return [], problem
 
+    def _on_level(i):
+        """Point i is between the ends and on a level stretch of the seam: a
+        neighbour at its elevation."""
+        if i in (0, len(pts) - 1):
+            return False
+        return any(abs(pts[j][1] - pts[i][1]) <= tol for j in (i - 1, i + 1))
+
     surface = [{"X": float(x), "Y": float(y),
-                "Movement": "Free" if i in (0, len(pts) - 1) else "Horiz"}
+                "Movement": "Horiz" if _on_level(i) else "Free"}
                for i, (x, y) in enumerate(pts)]
     where = "; ".join(f"a {ang:.0f} degree ramp to the ground at the "
                       f"{'toe' if n == 'exit' else 'crest'}" for n, ang in ramps)

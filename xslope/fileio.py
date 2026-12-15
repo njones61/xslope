@@ -3280,9 +3280,9 @@ def noncirc_movement(value):
     one of the three words in any case, ``None`` for a blank cell, and the
     trimmed text itself for any other entry.
 
-    Only the non-circular search reads the column. A blank keeps its standing
-    meaning there (an end point slides along the ground surface, an interior
-    point stays where it is); a word outside the three is preflight's
+    Only the non-circular search reads the column. A blank is Free there (an
+    end point slides along the ground surface, an interior point moves freely);
+    a word outside the three is preflight's
     ``surface.movement_vocabulary`` and the search refuses it.
     """
     if value is None or (isinstance(value, float) and value != value):

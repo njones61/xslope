@@ -2426,14 +2426,13 @@ _NCPT_MARKER = {"Fixed": "s", "Horiz": "D", "Free": "o"}   # per movement type
 
 def _noncirc_point_movement(value, i, n):
     """The Movement the non-circular search gives point ``i`` of ``n`` (in table
-    order): Free, Horiz or Fixed matched in any case, and a blank by position — an
-    end point slides along the ground surface (Free), an interior point stays where
-    it is (Fixed). ``None`` for a word that is none of these, which the model checks
+    order): Free, Horiz or Fixed matched in any case, and a blank Free (Norm
+    1069a). ``None`` for a word that is none of these, which the model checks
     refuse."""
     from xslope.fileio import noncirc_movement
     word = noncirc_movement(value)
     if word is None:
-        return "Free" if i in (0, n - 1) else "Fixed"
+        return "Free"
     return word if word in _NCPT_MARKER else None
 
 
@@ -2474,7 +2473,7 @@ def _draw_noncirc_preview(ax, rows, selected, slope_data, style):
     pending polyline (all rows) drawn bold, each vertex marked with a per-movement
     glyph — □ Fixed, ◇ Horiz-only, ○ Free — and the selected vertex enlarged and
     filled. Horiz vertices also carry a small ↔ direction glyph. A blank Movement is
-    drawn as the search reads it (Free at an end, Fixed inside), and a word that is
+    drawn as the search reads it (Free), and a word that is
     no Movement as ×. Points are ordered left→right as entered."""
     import numpy as np
     from xslope.plot import plot_base_geometry
@@ -7855,7 +7854,7 @@ NONCIRC_HELP = {
     "Movement": "Movement constraint used by the automated search — Free "
                "(unrestricted), Horiz (horizontal only), or Fixed (does not move). An "
                "end point under Free or Horiz slides along the ground surface. Blank: "
-               "Free for an end point, Fixed for an interior one.",
+               "Free.",
 }
 
 
@@ -7992,9 +7991,9 @@ class NonCircEditor(CategoryEditor):
             row_actions=[("Remove all", "Remove every point of the surface. Undo puts "
                           "them back; nothing is committed until OK.",
                           _remove_all_noncirc, None)],
-            help_text="Points ordered left→right. A blank Movement is Free for the "
-                      "first and last points (they slide along the ground surface) and "
-                      "Fixed for the points between; Fixed pins an end point too.",
+            help_text="Points ordered left→right. A blank Movement is Free; the first "
+                      "and last points slide along the ground surface, and Fixed pins "
+                      "a point.",
             preview_draw=preview,
             preview_caption="Point marks show each point's Movement: ○ Free, ◇ Horiz-only, "
                             "□ Fixed, × not a Movement. Click a point to select it. Drag it, "

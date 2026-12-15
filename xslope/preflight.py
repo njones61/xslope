@@ -7818,9 +7818,8 @@ def _search_window_reversed(ctx):
       "A non-circular point's Movement is Free, Horiz or Fixed, or blank.")
 def _noncirc_movement_vocabulary(ctx):
     # Only the non-circular search reads Movement; a single-surface run never does.
-    # The three words match in any case. A blank resolves by position (an end
-    # point slides along the ground surface, an interior point stays where it
-    # is), and any other entry is refused by the search itself
+    # The three words match in any case. A blank is Free (an end point slides
+    # along the ground surface), and any other entry is refused by the search itself
     # (search.noncirc_point_movements) -- it was once read as Fixed, which froze
     # an interior point typed as lowercase "free".
     if not ctx.is_search or ctx.effective_surface_family != "noncircular":
@@ -7836,8 +7835,7 @@ def _noncirc_movement_vocabulary(ctx):
                f"point only as Free (across the surface), Horiz (along x) or Fixed "
                f"(not at all), and an end point slides along the ground surface "
                f"unless it is Fixed. Enter one of the three, or leave the cell "
-               f"blank: an end point then slides and an interior point stays "
-               f"where it is {_AT_NONCIRC}.")
+               f"blank for Free {_AT_NONCIRC}.")
 
 
 @rule("reinforce.pullout_length_missing", ERROR, ("lem", "fem"),

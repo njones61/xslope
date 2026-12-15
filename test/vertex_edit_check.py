@@ -52,7 +52,7 @@ Cancel, on the model itself. What is guarded:
      drawing when its tab is chosen; the other line is a snap target; a line runs
      one way in x, either way (a line drawn right to left is held right to left);
      Esc takes the points drawn away and Undo puts them back.
-  L. NON-CIRCULAR SURFACE. A blank Movement's wording ("Fixed (blank)") fits its
+  L. NON-CIRCULAR SURFACE. A blank Movement's wording ("Free (blank)") fits its
      column and the table pane in full. A point inserted between the ends is written
      Free (Norm 1067b) and leaves the other points' types alone; a point is held between its
      neighbors' x; undo.
@@ -1225,8 +1225,8 @@ def check_piezo(tmp):
 def check_noncirc(tmp):
     from PySide6.QtWidgets import QComboBox
     from studio.editors import NonCircEditor, _combo_need
-    # Every Movement blank first: the boxes show "Free (blank)" / "Fixed (blank)",
-    # and the column and the pane must show that in full (it was cut at "Fixed (").
+    # Every Movement blank first: the boxes show "Free (blank)" (a blank is Free,
+    # Norm 1069a), and the column and the pane must show that in full.
     blank = _load(NONCIRC_FILE, tmp)
     for r in blank["non_circ"]:
         r["Movement"] = None
@@ -1238,7 +1238,7 @@ def check_noncirc(tmp):
         need = max(_combo_need(b) for b in boxes if isinstance(b, QComboBox))
         words = sorted({b.placeholderText() for b in boxes if isinstance(b, QComboBox)})
         check("L: a blank Movement's wording fits its column in full",
-              words == ["Fixed (blank)", "Free (blank)"] and col >= need,
+              words == ["Free (blank)"] and col >= need,
               f"{words}: column {col} px, needs {need} px")
         pane = dlg._split.sizes()[0]
         check("L: ... and the table pane shows every column",

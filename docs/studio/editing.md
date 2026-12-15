@@ -254,7 +254,7 @@ also draw boundaries on the preview (see
 
 ### Build network {#build-network}
 
-**Build network…**, at the top right of the Joints editor, makes a whole set of
+**Build network…**, beside **List view** in the Joints editor, makes a whole set of
 joints at once. In its dialog, pick the kind, enter its numbers, choose where it goes,
 and set the joint properties:
 

@@ -7211,6 +7211,15 @@ class _LineEditorDialog(QDialog):
             self._seg[mode] = b
             top.addWidget(b)
         top.addSpacing(24)
+        # Actions on the whole list rather than on one row of it (the joints
+        # editor's "Build network…"), right after the view buttons, so they sit just
+        # above the line's properties in either view (Norm 1086a).
+        for _text, _tip, _callback in (extra_buttons or []):
+            b = QPushButton(_text)
+            if _tip:
+                b.setToolTip(_tip)
+            b.clicked.connect(lambda _checked=False, cb=_callback: cb(self))
+            top.addWidget(b)
         from PySide6.QtCore import QSettings
         s = QSettings("XSlope", "XSlope Studio")
         # Which engines this sheet's columns are split between. A sheet whose
@@ -7240,15 +7249,6 @@ class _LineEditorDialog(QDialog):
         self._legend_fields = fields
         if self._legend:
             top.addWidget(self._legend)
-        # Actions on the whole list rather than on one row of it (the joints
-        # editor's "Build network…"), right-aligned past the stretch so they sit
-        # opposite the view toggles however wide the dialog is.
-        for _text, _tip, _callback in (extra_buttons or []):
-            b = QPushButton(_text)
-            if _tip:
-                b.setToolTip(_tip)
-            b.clicked.connect(lambda _checked=False, cb=_callback: cb(self))
-            top.addWidget(b)
         layout.addLayout(top)
 
         self._stack = QStackedWidget()

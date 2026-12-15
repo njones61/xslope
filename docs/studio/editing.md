@@ -422,10 +422,10 @@ the toolbar:
 - **Grid**: snaps to a grid at the step you choose. The arrow keys move a point by
   this step.
 
-Here a levee is being drawn on its foundation. The pointer is lined up with the
-crest's first corner, so the crest will be level:
+Here a levee is being drawn on its foundation. Its last corner snaps onto the top
+of the foundation at the landside toe:
 
-![A levee being drawn with its crest lined up](images/editing_preview_lineup.png){width="968"}
+![A levee's last corner snapping onto the foundation](images/editing_preview_snap.png){width="968"}
 
 Hold `Alt` (`Option` on macOS) to place a point with no snap.
 

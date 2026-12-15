@@ -54,18 +54,19 @@ v21 input captures:
 Editing geometry in the preview:
 
   * ``editing_preview_toolbar.png`` — the row of tools over an editor's preview.
-  * ``editing_preview_insert.png`` / ``editing_preview_lineup.png`` — the Polygons
-    editor's preview on the levee model, zoomed in: the + on an edge of the selected
-    polygon, and a point being drawn that lines up with the crest's corner (the
-    dashed green guide). Both are driven by mouse events sent to the preview, as a
-    hand would.
+  * ``editing_preview_insert.png`` — the Polygons editor on the levee: the + on an
+    edge of the selected polygon.
+  * ``editing_preview_snap.png`` — the Polygons editor drawing the levee on its
+    foundation: the last corner snapping onto the foundation at the landside toe.
   * ``interface_view_tools.png`` — the main window's view tools over the Inputs view.
   * ``editing_preview_segment.png`` — the Reinforcement editor drawing a new
-    layer: one end placed on the face, the pointer at the other with Shift held,
-    and the coordinate box giving the line's length and angle.
-  * ``editing_preview_path.png`` — the Seep BC editor drawing a new boundary on the
-    earth dam: one point on the upstream slope, the pointer on the downstream one,
-    and the rubber band following the outline over the crest's corners.
+    layer: one end placed on the face, the pointer at the other with Shift held.
+  * ``editing_preview_path.png`` — the Seep BC editor drawing the levee's
+    river-side head boundary on a levee with none yet: the rubber band follows the
+    ground and turns up the slope at the toe.
+
+  These four are cropped from the preview at the size an editor opens at, never
+  zoomed, and driven by mouse events sent to the preview, as a hand would.
   * ``editing_preview_circle.png`` — the Circles editor drawing a starting circle:
     the center placed above the slope and the pointer snapped to the toe, so the
     circle is an Intercept one; the drawing tag on the shot.
@@ -357,15 +358,14 @@ PREVIEW_EDITOR_SIZE = (1200, 640)
 #: The levee's right slope, (30.8, 14.5) to (38, 10): its middle is where the +
 #: is shown. No other vertex lines up with it there.
 LEVEE_RIGHT_SLOPE = ((30.8, 14.5), (38.0, 10.0))
-#: The line-up shot draws the levee on its foundation: a point at the river-side
-#: toe, one at the crest's first corner, and the pointer where the crest's second
-#: corner goes, which lines up with the first (model units).
-LINEUP_TOE = (20.0, 10.0)
-LINEUP_CREST = (27.2, 14.5)
-LINEUP_POINTER = (30.8, 14.5)
-#: How far off the corner's elevation the pointer rests, in screen pixels: inside
-#: the 8 px reach of lining up (studio.vertex_edit.TOL_PX), so the guide shows.
-LINEUP_OFFSET_PX = 4
+#: The snap shot draws the levee on its foundation: points at the river-side toe
+#: and the crest's two corners, and the pointer above the landside toe, where the
+#: last corner snaps onto the foundation (model units).
+SNAP_PLACED = ((20.0, 10.0), (27.2, 14.5), (30.8, 14.5))
+SNAP_POINTER = (38.0, 10.0)
+#: How far above the toe the pointer rests, in screen pixels: inside the 8 px
+#: snap reach (studio.vertex_edit.TOL_PX), so the point snaps.
+SNAP_OFFSET_PX = 4
 
 
 def _preview_mouse(dlg, kind, p, mods=None):
@@ -481,11 +481,11 @@ def capture_preview_insert():
     return out
 
 
-def capture_preview_lineup():
+def capture_preview_snap():
     """The levee being drawn on its foundation (the levee zone taken out of the
-    model): one point at the river-side toe, one at the crest's first corner, and
-    the pointer a few pixels off that corner's elevation, so the point takes it
-    exactly and the dashed green guide runs level from the corner: a level crest."""
+    model): points at the river-side toe and the crest's two corners, and the
+    pointer a few pixels above the landside toe, where the last corner snaps onto
+    the top of the foundation and the snap's marker shows."""
     from PySide6.QtWidgets import QPushButton
     from shapely.geometry import LineString
     from xslope.fileio import load_slope_data
@@ -500,16 +500,16 @@ def capture_preview_lineup():
     add.click()
     _settle()
     canvas = dlg._preview.canvas
-    for pt in (LINEUP_TOE, LINEUP_CREST):
+    for pt in SNAP_PLACED:
         q = canvas.data_to_viewport(*pt)
         for kind in ("move", "press", "release"):
             _preview_mouse(dlg, kind, q)
         _settle()
-    p = canvas.data_to_viewport(*LINEUP_POINTER)
-    p.setY(p.y() - LINEUP_OFFSET_PX)
+    p = canvas.data_to_viewport(*SNAP_POINTER)
+    p.setY(p.y() - SNAP_OFFSET_PX)
     _preview_mouse(dlg, "move", p)
     _settle()
-    out = _grab_box(dlg._preview, "editing_preview_lineup.png", 0.0, 8.0, 58.0, 17.0)
+    out = _grab_box(dlg._preview, "editing_preview_snap.png", 0.0, 8.0, 58.0, 17.0)
     dlg.close()
     return out
 
@@ -661,7 +661,7 @@ def capture_preview_circle():
 
 
 PREVIEW_SHOTS = (capture_preview_toolbar, capture_preview_insert,
-                 capture_preview_lineup, capture_view_tools, capture_preview_segment,
+                 capture_preview_snap, capture_view_tools, capture_preview_segment,
                  capture_preview_path, capture_preview_circle)
 
 

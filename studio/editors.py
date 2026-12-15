@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog,
     QDialogButtonBox, QFormLayout, QFrame, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView,
     QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton,
-    QScrollArea, QSplitter, QStackedWidget, QStyle, QStyledItemDelegate,
+    QScrollArea, QSplitter, QSplitterHandle, QStackedWidget, QStyle, QStyledItemDelegate,
     QStyleOptionGroupBox, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
 
@@ -1714,6 +1714,9 @@ _PREVIEW_DIM_ALPHA = 0.35        # alpha applied to non-selected context geometr
 # stronger than the context, so an unselected line still reads over the soil colors
 # (Norm 1040a: at 0.35 a gray reinforcement line all but vanished on a fill).
 _PREVIEW_OTHER_ALPHA = 0.7
+# The dark edge an unselected reinforcement line is drawn with, so its gray shows
+# on any zone fill (Norm 1076a).
+_REINF_OUTLINE = "#333333"
 _PREVIEW_BAD = "#d50000"         # a polygon ring that crosses itself (OK refuses it)
 # A circle with no slip surface: gray and dotted, the whole circle, so it reads as
 # no surface at all rather than as another red circle (Norm 1052a); darker when
@@ -2340,8 +2343,13 @@ def _draw_reinforcement_preview(ax, rows, selected, slope_data, style):
                     marker="o", markersize=6, markerfacecolor=_PREVIEW_EMPH,
                     markeredgecolor="white", zorder=20)
         else:
-            ax.plot(xs, ys, color=base, linewidth=2.0, alpha=_PREVIEW_OTHER_ALPHA,
-                    zorder=6)
+            # Full strength with a thin dark outline (Norm 1076a): the plot's gray,
+            # faded, all but vanished on a zone's fill.
+            from matplotlib import patheffects
+            ax.plot(xs, ys, color=base, linewidth=2.0, zorder=6,
+                    path_effects=[patheffects.Stroke(linewidth=3.4,
+                                                     foreground=_REINF_OUTLINE),
+                                  patheffects.Normal()])
         # Pullout-length breakpoints along the line (only when 0 < lp < length).
         dx, dy = p2[0] - p1[0], p2[1] - p1[1]
         length = _math.hypot(dx, dy)
@@ -2457,7 +2465,9 @@ def _draw_line_loads_preview(ax, rows, selected, slope_data, style):
     """Preview for the line-loads editor: each pending load as an arrow pointing IN
     the force direction, its head on the point of application (mirrors plot_line_loads
     exactly, but with the selected load emphasized and the others dimmed). Arrow-tail
-    length is 6% of the model span, so the glyph and its label stay in view."""
+    length is 6% of the model span, so the glyph stays in view. No label: the table
+    names each load, and the selected one is the orange arrow (Norm 1077a: close
+    loads' labels ran into each other)."""
     import numpy as np
     from xslope.style import resolve_style
     rstyle = resolve_style(style)
@@ -2492,11 +2502,7 @@ def _draw_line_loads_preview(ax, rows, selected, slope_data, style):
         ax.plot([x], [y], linestyle="None", marker="o", markersize=7 if emph else 5,
                 color=color, markeredgecolor="white", markeredgewidth=1.2,
                 alpha=alpha, zorder=21 if emph else 7)
-        ax.plot([tx], [ty], linestyle="None")   # keep the arrow (+ label) framed
-        label = str(ll.get("label") or "L")
-        ax.annotate(f"{label}={P:.0f}", (tx, ty), textcoords="offset points",
-                    xytext=(4, 4), fontsize=8, color=color, alpha=alpha,
-                    fontweight="bold" if emph else "normal")
+        ax.plot([tx], [ty], linestyle="None")   # keep the arrow framed
     _finish_preview_axes(ax)
 
 
@@ -3274,6 +3280,47 @@ class _EditorGeometry(QObject):
         for name, sp in self._splitters().items():
             s.setValue(f"{self.KEY}/{self.key}/split/{name}",
                        ",".join(str(v) for v in sp.sizes()))
+
+
+class _GripHandle(QSplitterHandle):
+    """A splitter handle that shows where to grab it: a short rounded bar in its
+    middle. The platform's own handle is a few pixels with nothing drawn on it,
+    so the line editors' table/preview split could not be found (Norm)."""
+
+    BAR = (44, 4)                        # length, thickness (px)
+    COLOR = "#9e9e9e"
+
+    def paintEvent(self, event):
+        from PySide6.QtGui import QColor, QPainter
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(self.COLOR))
+        ln, th = self.BAR
+        r = self.rect()
+        if self.orientation() == Qt.Vertical:      # a horizontal bar
+            p.drawRoundedRect((r.width() - ln) / 2, (r.height() - th) / 2, ln, th,
+                              th / 2, th / 2)
+        else:
+            p.drawRoundedRect((r.width() - th) / 2, (r.height() - ln) / 2, th, ln,
+                              th / 2, th / 2)
+        p.end()
+
+
+class _GripSplitter(QSplitter):
+    """A QSplitter whose handle carries a visible grip (:class:`_GripHandle`) and
+    whose panes cannot be dragged shut: a table dragged to nothing left no sign of
+    how to get it back."""
+
+    HANDLE = 10                          # px
+
+    def __init__(self, orientation, parent=None):
+        super().__init__(orientation, parent)
+        self.setHandleWidth(self.HANDLE)
+        self.setChildrenCollapsible(False)
+
+    def createHandle(self):
+        return _GripHandle(self.orientation(), self)
 
 
 def _split_rest(splitter, fixed, width, margins=None):
@@ -4656,6 +4703,7 @@ class _BlockListWidget(QWidget):
                         for i, blk in enumerate(blocks or [])]
         self._cur = -1
         self.table = None
+        self._empty = None               # the grayed table shown with no block
         # The vertex tools on the owning dialog's preview (studio/vertex_edit.py), set
         # by it after construction: the controller, the dialog's undo history, the
         # block's point keys, what Add does next (draw the new block), and how a
@@ -4697,7 +4745,8 @@ class _BlockListWidget(QWidget):
         self.prop_combo = None
         if prop_spec is not None:
             prow = QHBoxLayout()
-            prow.addWidget(QLabel(prop_spec["label"]))
+            self.prop_label = QLabel(prop_spec["label"])
+            prow.addWidget(self.prop_label)
             self.prop_combo = QComboBox()
             for display, _val in prop_spec["items"]:
                 self.prop_combo.addItem(display)
@@ -4712,6 +4761,8 @@ class _BlockListWidget(QWidget):
         self._refresh_list()
         if self._blocks:
             self.list.setCurrentRow(0)
+        else:
+            self._load(-1)
 
     # --- per-block property -------------------------------------------------
     def _prop_value_at(self, index):
@@ -4761,7 +4812,21 @@ class _BlockListWidget(QWidget):
         if self.table is not None:
             self.table.setParent(None)
             self.table = None
-        if not (0 <= idx < len(self._blocks)):
+        if self._empty is not None:
+            self._empty.setParent(None)
+            self._empty = None
+        has = 0 <= idx < len(self._blocks)
+        if self.prop_combo is not None:
+            self.prop_label.setEnabled(has)
+            self.prop_combo.setEnabled(has)
+        if not has:
+            # No block: the column as a block shows it, its table empty and
+            # everything grayed, rather than a lone Direction box floating in an
+            # empty column (Norm).
+            self._empty = _EditableTable(self._fields, [], self._new_row,
+                                         noun="point", unit_labels=self._unit_labels)
+            self._empty.setEnabled(False)
+            self._holder.addWidget(self._empty)
             if self._ve is not None:
                 self._ve.item_changed()
             return
@@ -7437,7 +7502,7 @@ class _LineEditorDialog(QDialog):
         # screen (owner ruling 2026-08-14). The table keeps the height its rows
         # ask for; the preview absorbs the rest, so a taller dialog grows the
         # picture — the circles editor's stacked pattern.
-        split = QSplitter(Qt.Vertical)
+        split = _GripSplitter(Qt.Vertical)
         split.addWidget(self._table)
         split.addWidget(self._table_preview)
         split.setStretchFactor(0, 0)
@@ -8521,6 +8586,7 @@ class _SeepBcSetWidget(QWidget):
             self._bcs.append({"type": "exit face", "value": None, "coords": list(face)})
         self._cur = -1
         self.table = None
+        self._empty = None               # the grayed table shown with no boundary
         # Context-sensitive help: set by the owning dialog AFTER construction (it
         # needs the dialog's layout/button box built first — see attach_help), then
         # applied retroactively via _wire_help() to whichever table exists then and
@@ -8715,12 +8781,27 @@ class _SeepBcSetWidget(QWidget):
         if self.table is not None:
             self.table.setParent(None)
             self.table = None
+        if self._empty is not None:
+            self._empty.setParent(None)
+            self._empty = None
         has = 0 <= idx < len(self._bcs)
-        for w in (self.type_label, self.type_combo):
-            w.setVisible(has)
+        for w in (self.type_label, self.type_combo, self.value_label, self.value_edit):
+            w.setEnabled(has)
         if not has:
-            self.value_label.setVisible(False)
-            self.value_edit.setVisible(False)
+            # No boundary: the column as a new head boundary shows it, its table
+            # empty and everything grayed, rather than a blank column (Norm).
+            self.type_combo.blockSignals(True)
+            self.type_combo.setCurrentIndex(0)
+            self.type_combo.blockSignals(False)
+            self.value_label.setVisible(True)
+            self.value_edit.setVisible(True)
+            self.value_label.setText(self._head_text)
+            self.value_edit.blockSignals(True)
+            self.value_edit.setText("")
+            self.value_edit.blockSignals(False)
+            self._empty = _EditableTable(XY_FIELDS, [], _new_vertex, noun="point")
+            self._empty.setEnabled(False)
+            self._holder.addWidget(self._empty)
             if self._ve is not None:
                 self._ve.item_changed()
             return

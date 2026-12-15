@@ -1773,23 +1773,24 @@ class _StartView:
             return cls(default)
         return cls(default, default)
 
-    def drawn(self, lines, floor=None):
+    def drawn(self, lines):
         """Note the points being drawn: with none, the range is the box (set
-        from the last points' extent, or the default); the wheel changes it only
-        while there are none. ``floor`` is an elevation drawn with them (the
-        profile editor's max-depth line), part of that extent."""
-        pts = [q for ln in lines for q in _finite_coords(ln.get("coords"))]
-        self.empty = not pts
-        if pts:
-            xs = [q[0] for q in pts]
-            ys = [q[1] for q in pts]
-            if floor is not None and math.isfinite(floor):
-                ys.append(floor)
-            if max(xs) > min(xs) or max(ys) > min(ys):
-                self._last = ((min(xs), max(xs)), (min(ys), max(ys)))
-        elif self.box is None:
+        from the last picture's extent, or the default); the wheel changes it
+        only while there are none."""
+        self.empty = not any(_finite_coords(ln.get("coords")) for ln in lines)
+        if self.empty and self.box is None:
             self.box = self._last or self.default
         self._anchor = None              # the new picture is the one on screen
+
+    def framed(self, ax):
+        """Note the extent of everything a picture with points drew (the items,
+        the domain base, the max-depth line): the range kept when the last item
+        is deleted, so the view stays as it was."""
+        if self.empty:
+            return
+        (x0, y0), (x1, y1) = ax.dataLim.get_points()
+        if all(math.isfinite(v) for v in (x0, x1, y0, y1)) and (x1 > x0 or y1 > y0):
+            self._last = ((x0, x1), (y0, y1))
 
     def zoom(self, canvas, factor, vp_point, schedule):
         """The wheel or a pinch on the empty preview: the range shrinks by
@@ -1846,6 +1847,8 @@ def _finish_preview_axes(ax, start_view=None):
     way: equal aspect (data-lim adjustable, so circles read round), no grid, a touch
     of headroom. Titles/legends are omitted — the preview is a focused thumbnail.
     ``start_view`` (a :class:`_StartView`) keeps its box inside the frame."""
+    if start_view is not None:
+        start_view.framed(ax)
     if start_view is not None and start_view.box is not None:
         (x0, x1), (y0, y1) = start_view.box
         ax.update_datalim([(x0, y0), (x1, y1)])
@@ -10554,7 +10557,7 @@ class ProfileEditor(CategoryEditor):
 
         def preview(ax, lines, selected, max_depth):
             if start is not None:
-                start.drawn(lines, floor=max_depth)
+                start.drawn(lines)
             _draw_profile_preview(ax, lines, selected, max_depth, slope_data, style,
                                   start_view=start)
 

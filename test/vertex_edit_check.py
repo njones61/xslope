@@ -4754,18 +4754,25 @@ def check_empty_view(tmp):
     dlg = _open(PolygonEditor().build(poly, None))
     try:
         (a0, a1), (b0, b1) = lims(dlg)
+        # From the top of the list, so the last one left is a small zone: the
+        # view once shrank to it (Norm).
+        from PySide6.QtWidgets import QListWidget
+        lst = dlg.findChildren(QListWidget)[0]
         rem = next(b for b in dlg.findChildren(QPushButton)
                    if b.text() == "Remove polygon")
         for _ in range(len(poly["polygons"]) + 2):
-            if rem.isEnabled():
+            if lst.count():
+                lst.setCurrentRow(0)
+                _settle(5)
                 rem.click()
                 _settle(5)
         for _ in range(40):
             _settle(2)
         (x0, x1), (y0, y1) = lims(dlg)
-        check("AV: with every polygon deleted the view keeps the deleted extent",
+        check("AV: with every polygon deleted the view stays as it was",
               not any(_finite(q[0]) for q in _rows(dlg))
-              and abs((x1 - x0) - (a1 - a0)) < 0.1 * (a1 - a0),
+              and abs(x0 - a0) < 0.02 * (a1 - a0) and abs(x1 - a1) < 0.02 * (a1 - a0)
+              and abs(y0 - b0) < 0.02 * (b1 - b0) and abs(y1 - b1) < 0.02 * (b1 - b0),
               f"x {a0:.0f}..{a1:.0f} -> {x0:.0f}..{x1:.0f}, "
               f"y {b0:.0f}..{b1:.0f} -> {y0:.0f}..{y1:.0f}")
         canvas = dlg._preview.canvas

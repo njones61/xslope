@@ -1730,10 +1730,126 @@ def _doc_style(parent):
     return getattr(doc, "style", None) if doc is not None else None
 
 
-def _finish_preview_axes(ax):
+# The view the profile and polygon editors open on for a model with no geometry
+# yet (Norm 1072a): about the size of the shipped models, whose median runs 130 to
+# 240 ft wide and 35 to 70 ft high, nearly all from x = 0 and y = 0. The same
+# physical size in both systems.
+_EMPTY_VIEW = {"imperial": ((0.0, 200.0), (0.0, 100.0)),
+               "si": ((0.0, 60.0), (0.0, 30.0))}
+
+
+class _StartView:
+    """The view of a profile or polygon editor with nothing to draw (Norm 1072a).
+
+    ``box`` is ((x0, x1), (y0, y1)) or None. Once set it stays inside the
+    preview's frame for as long as the dialog is open, so drawing the first lines
+    never jumps the view to fit a point or two; points placed outside it widen
+    the frame. It is set when the preview has no point to draw: on a model with
+    no geometry, the default box for its units; after every item is deleted, the
+    extent of what was there, so the view does not jump. While there is no point,
+    the wheel (or a pinch, or the zoom buttons) changes this range about the
+    pointer rather than magnifying the empty picture: a way to set the scale
+    before any data goes in."""
+
+    def __init__(self, default, box=None):
+        self.default = default
+        self.box = box
+        self.empty = box is not None     # no item has a point (set by each draw)
+        self._last = None                # the extent of the points last drawn
+        self._anchor = None              # a scroll burst's pointer, in data
+
+    @classmethod
+    def for_model(cls, slope_data):
+        """The view for an editor over ``slope_data``: the default box at once for
+        a model with no profile lines and no polygons, else none until the
+        preview has nothing to draw."""
+        sd = slope_data or {}
+        from xslope.units import normalize_unit_system
+        unit = normalize_unit_system(sd.get("unit_system")) or "imperial"
+        default = _EMPTY_VIEW.get(unit, _EMPTY_VIEW["imperial"])
+        if any(_finite_coords(ln.get("coords")) for ln in (sd.get("profile_lines") or [])):
+            return cls(default)
+        if sd.get("polygons"):
+            return cls(default)
+        return cls(default, default)
+
+    def drawn(self, lines, floor=None):
+        """Note the points being drawn: with none, the range is the box (set
+        from the last points' extent, or the default); the wheel changes it only
+        while there are none. ``floor`` is an elevation drawn with them (the
+        profile editor's max-depth line), part of that extent."""
+        pts = [q for ln in lines for q in _finite_coords(ln.get("coords"))]
+        self.empty = not pts
+        if pts:
+            xs = [q[0] for q in pts]
+            ys = [q[1] for q in pts]
+            if floor is not None and math.isfinite(floor):
+                ys.append(floor)
+            if max(xs) > min(xs) or max(ys) > min(ys):
+                self._last = ((min(xs), max(xs)), (min(ys), max(ys)))
+        elif self.box is None:
+            self.box = self._last or self.default
+        self._anchor = None              # the new picture is the one on screen
+
+    def zoom(self, canvas, factor, vp_point, schedule):
+        """The wheel or a pinch on the empty preview: the range shrinks by
+        ``factor`` (> 1 zooms in) about the data point under the pointer, then the
+        preview redraws. False, leaving the canvas to zoom as usual, once there
+        is data. Ticks of one scroll, before the redraw lands, keep the first
+        tick's point: the picture they would map through is not drawn yet."""
+        if not self.empty or self.box is None or not factor > 0:
+            return False
+        if self._anchor is None:
+            p = canvas._viewport_to_data(vp_point, clip=False)
+            if p is None:
+                return False
+            self._anchor = p
+        anchor = self._anchor
+        if not canvas._at_fit():
+            # A view zoomed or panned before the items were deleted: what it
+            # shows becomes the range, so the first step starts from the picture
+            # on screen, not the whole old extent. Fitted to that range the frame
+            # adds its margins and the axis labels' room, so the range is drawn
+            # once and shrunk by what that added.
+            from PySide6.QtCore import QPoint
+            vp = canvas.view.viewport()
+
+            def shown():
+                a = canvas._viewport_to_data(QPoint(0, vp.height()), clip=False)
+                b = canvas._viewport_to_data(QPoint(vp.width(), 0), clip=False)
+                return None if a is None or b is None else (a, b)
+
+            was = shown()
+            if was is not None:
+                (ax0, ay0), (bx0, by0) = was
+                cx, cy = (ax0 + bx0) / 2, (ay0 + by0) / 2
+                hx, hy = abs(bx0 - ax0) / 2, abs(by0 - ay0) / 2
+                self.box = ((cx - hx, cx + hx), (cy - hy, cy + hy))
+            canvas.fit()                 # else the redraw keeps that zoom and undoes
+                                         # the change (the draw clears the anchor)
+            now = shown()
+            if was is not None and now is not None and now[1][0] > now[0][0]:
+                k = (bx0 - ax0) / (now[1][0] - now[0][0])
+                self.box = ((cx - hx * k, cx + hx * k), (cy - hy * k, cy + hy * k))
+        self._anchor = anchor
+        px, py = anchor
+        (x0, x1), (y0, y1) = self.box
+        s = 1.0 / factor
+        self.box = ((px + (x0 - px) * s, px + (x1 - px) * s),
+                    (py + (y0 - py) * s, py + (y1 - py) * s))
+        schedule()
+        return True
+
+
+def _finish_preview_axes(ax, start_view=None):
     """Match plot_inputs' final touches so the preview frames the section the same
     way: equal aspect (data-lim adjustable, so circles read round), no grid, a touch
-    of headroom. Titles/legends are omitted — the preview is a focused thumbnail."""
+    of headroom. Titles/legends are omitted — the preview is a focused thumbnail.
+    ``start_view`` (a :class:`_StartView`) keeps its box inside the frame."""
+    if start_view is not None and start_view.box is not None:
+        (x0, x1), (y0, y1) = start_view.box
+        ax.update_datalim([(x0, y0), (x1, y1)])
+        ax.autoscale_view()
     ax.set_aspect("equal", adjustable="datalim")
     ax.grid(False)
     y0, y1 = ax.get_ylim()
@@ -1777,7 +1893,8 @@ def _material_color(style, mat_id, fallback_idx, kind="material"):
     return material_style(style, idx)["color"]
 
 
-def _draw_profile_preview(ax, lines, selected, max_depth, slope_data, style):
+def _draw_profile_preview(ax, lines, selected, max_depth, slope_data, style,
+                          start_view=None):
     """Preview for the profile-line editor: ONLY the PENDING profile lines plus the
     max-depth base line — nothing else. The selected line is bold (emphasis color)
     with vertex markers; the others keep their material color, thin and dimmed. The
@@ -1813,10 +1930,11 @@ def _draw_profile_preview(ax, lines, selected, max_depth, slope_data, style):
         else:
             ax.plot(xs, ys, color=color, linewidth=1.2, alpha=_PREVIEW_DIM_ALPHA,
                     zorder=6)
-    _finish_preview_axes(ax)
+    _finish_preview_axes(ax, start_view)
 
 
-def _draw_polygon_preview(ax, polys, selected, slope_data, style, section=False):
+def _draw_polygon_preview(ax, polys, selected, slope_data, style, section=False,
+                          start_view=None):
     """Preview for the polygon editor: the PENDING material zones. The selected zone
     is filled (its material color, higher opacity + hatch) with a bold emphasis edge
     and vertex markers; the others are dimmed fills. The domain base gives context
@@ -1831,7 +1949,10 @@ def _draw_polygon_preview(ax, polys, selected, slope_data, style, section=False)
             # (its profile lines and max-depth line), which they snap to.
             from xslope.plot import plot_base_geometry
             plot_base_geometry(ax, slope_data, labels=False, style=rstyle)
-        else:
+        elif any(len(_finite_coords(pg.get("coords"))) >= 3 for pg in polys):
+            # The model's base, while there is a zone to sit on it: with every
+            # polygon deleted it would be the outline of a section no longer
+            # there, holding the view to it.
             plot_domain_base(ax, slope_data.get("domain_polygon"), style=rstyle)
     except Exception:
         pass
@@ -1861,7 +1982,7 @@ def _draw_polygon_preview(ax, polys, selected, slope_data, style, section=False)
             ax.fill(xs, ys, facecolor=color, alpha=0.12, zorder=4)
             ax.plot(xs, ys, color=color, linewidth=1.0, alpha=_PREVIEW_DIM_ALPHA,
                     zorder=5)
-    _finish_preview_axes(ax)
+    _finish_preview_axes(ax, start_view)
 
 
 def _cell_number(v):
@@ -9596,7 +9717,7 @@ class MatGeometryDialog(QDialog):
                  select=None, max_depth=None, preview_draw=None, preview_caption=None,
                  slope_data=None, style=None, pick_resolve=None, field_help=None,
                  poly_types=False, max_depth_field=False, left_to_right=False,
-                 closed=False, snap_model=None, overlay_only=False):
+                 closed=False, snap_model=None, overlay_only=False, start_view=None):
         # items: list of {"mat_id": int|None, "coords": [(x, y), ...],
         #                 "kind": str, "size": float|None}
         # poly_types: show the v21 Type combo (polygon sheet only — a profile line is
@@ -9790,6 +9911,13 @@ class MatGeometryDialog(QDialog):
                                               self.result_max_depth()),
                 caption=preview_caption)
             self._preview.set_length_unit(_length_unit(_unit_labels_for(slope_data)))
+            if start_view is not None:
+                # A model with no geometry yet: the wheel sets the range until the
+                # first point goes in (Norm 1072a).
+                pane = self._preview
+                pane.canvas.range_zoom = (
+                    lambda factor, vp: start_view.zoom(pane.canvas, factor, vp,
+                                                       pane.schedule))
             if self._pick_resolve is not None:
                 self._preview.clicked.connect(self._on_preview_click)
             from .vertex_edit import EditHistory, VertexEditController
@@ -10422,8 +10550,13 @@ class ProfileEditor(CategoryEditor):
     def build(self, slope_data, parent, select=None):
         style = _doc_style(parent)
 
+        start = _StartView.for_model(slope_data)
+
         def preview(ax, lines, selected, max_depth):
-            _draw_profile_preview(ax, lines, selected, max_depth, slope_data, style)
+            if start is not None:
+                start.drawn(lines, floor=max_depth)
+            _draw_profile_preview(ax, lines, selected, max_depth, slope_data, style,
+                                  start_view=start)
 
         return MatGeometryDialog(
             "Profile lines",
@@ -10447,7 +10580,7 @@ class ProfileEditor(CategoryEditor):
             # The preview draws the pending lines and the max-depth line only, so
             # those are all a point snaps to (the max-depth line through
             # vertex_edit_snap_lines): no other input is drawn here.
-            snap_model=None)
+            snap_model=None, start_view=start)
 
     def apply(self, slope_data, dlg):
         slope_data["profile_lines"] = dlg.result_lines()
@@ -10529,9 +10662,13 @@ class PolygonEditor(CategoryEditor):
                           "coords": [tuple(c) for c in (r.get("polygon") or [])]})
         style = _doc_style(parent)
 
+        start = None if overlay else _StartView.for_model(slope_data)
+
         def preview(ax, polys, selected, _max_depth):
+            if start is not None:
+                start.drawn(polys)
             _draw_polygon_preview(ax, polys, selected, slope_data, style,
-                                  section=overlay)
+                                  section=overlay, start_view=start)
 
         if overlay:
             title = "Polygons (overlay)"
@@ -10564,7 +10701,7 @@ class PolygonEditor(CategoryEditor):
             # no other input is a snap target here. A profile-line model's overlays
             # are drawn over its section, and snap to it.
             snap_model=_section_snap_model(slope_data) if overlay else None,
-            overlay_only=overlay)
+            overlay_only=overlay, start_view=start)
 
     def apply(self, slope_data, dlg):
         from shapely.geometry import Polygon

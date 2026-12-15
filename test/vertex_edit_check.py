@@ -4659,6 +4659,187 @@ def _type_cell(table, row, key, text):
     table.table.item(row, j).setText(text)
 
 
+def check_empty_view(tmp):
+    """AV. A model with no geometry (Norm 1072a): the profile and polygon editors
+    open on 0-200 by 0-100 ft (0-60 by 0-30 m), not matplotlib's 0-1; with no
+    point in, the wheel changes that range about the pointer instead of magnifying
+    the empty picture; the first points drawn do not shrink the view; and once
+    there is data the wheel zooms as before. A model with data still fits it."""
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+    from PySide6.QtWidgets import QApplication
+    from studio.document import new_slope_data
+    from studio.editors import PolygonEditor, ProfileEditor, _StartView
+
+    def lims(dlg):
+        ax = dlg._preview.canvas.figure.axes[0]
+        return ax.get_xlim(), ax.get_ylim()
+
+    def covers(dlg, box):
+        (x0, x1), (y0, y1) = lims(dlg)
+        (bx0, bx1), (by0, by1) = box
+        return x0 <= bx0 and x1 >= bx1 and y0 <= by0 and y1 >= by1
+
+    def wheel(dlg, vp, notches=1):
+        view = dlg._preview.canvas.view
+        ev = QWheelEvent(QPointF(vp), QPointF(view.viewport().mapToGlobal(vp)),
+                         QPoint(0, 0), QPoint(0, 120 * notches), Qt.NoButton,
+                         Qt.NoModifier, Qt.NoScrollPhase, False)
+        QApplication.sendEvent(view.viewport(), ev)
+        for _ in range(60):
+            _settle(2)
+        _settle()
+
+    for unit, box, wide in (("imperial", ((0, 200), (0, 100)), 400),
+                            ("si", ((0, 60), (0, 30)), 120)):
+        for name, editor in (("Profile lines", ProfileEditor()),
+                             ("Polygons", PolygonEditor())):
+            sd = new_slope_data()
+            sd["unit_system"] = unit
+            dlg = _open(editor.build(sd, None))
+            try:
+                (x0, x1), (y0, y1) = lims(dlg)
+                check(f"AV ({name}, {unit}): an empty model opens on the start box",
+                      covers(dlg, box) and x1 - x0 < wide,
+                      f"x {x0:.0f}..{x1:.0f}, y {y0:.0f}..{y1:.0f}")
+                if unit != "imperial":
+                    continue
+                canvas = dlg._preview.canvas
+                # At y = 0, so the zoomed range still holds the max-depth line the
+                # profile editor draws there once a line exists.
+                at = _vp(dlg, 150.0, 0.0)
+                before = canvas._viewport_to_data(at)
+                wheel(dlg, at)
+                (u0, u1), _ = lims(dlg)
+                after = canvas._viewport_to_data(at)
+                # A step of the wheel, about the pointer; the re-laid-out tick
+                # labels move the frame a percent or so either way.
+                check(f"AV ({name}): with no data the wheel narrows the range about "
+                      f"the pointer, the picture unmagnified",
+                      canvas._at_fit() and 1.15 < (x1 - x0) / (u1 - u0) < 1.35
+                      and math.dist(before, after) < 0.02 * (u1 - u0),
+                      f"width {x1 - x0:.1f} -> {u1 - u0:.1f}, point {before} -> "
+                      f"{after}, fit {canvas._at_fit()}")
+                if name != "Profile lines":
+                    continue
+                zoomed = lims(dlg)
+                from PySide6.QtWidgets import QPushButton
+                next(b for b in dlg.findChildren(QPushButton)
+                     if b.text() == "Add line").click()
+                _settle()
+                _click(dlg, _vp(dlg, 130.0, 60.0))
+                _click(dlg, _vp(dlg, 160.0, 60.0))
+                _settle(40)
+                (v0, v1), _ = lims(dlg)
+                check("AV: the first points drawn keep the view the wheel set",
+                      len(_rows(dlg)) == 2
+                      and abs((v1 - v0) - (zoomed[0][1] - zoomed[0][0])) < 0.05 * (v1 - v0),
+                      f"rows {_rows(dlg)}, width {zoomed[0][1] - zoomed[0][0]:.1f} -> "
+                      f"{v1 - v0:.1f}")
+                wheel(dlg, _vp(dlg, 145.0, 60.0))
+                check("AV: with points in, the wheel zooms the picture as before",
+                      abs(canvas.view.transform().m11() - 1.25) < 0.01,
+                      f"scale {canvas.view.transform().m11():.3f}")
+            finally:
+                dlg.reject()
+                dlg.deleteLater()
+    prof = _load(PROFILE_FILE, tmp)
+    check("AV: a model with profile lines has no start box (it fits its data)",
+          _StartView.for_model(prof).box is None)
+
+    # Every polygon deleted (Norm): the view keeps the extent of what was there,
+    # never matplotlib's 0-1, and the wheel changes that range.
+    from PySide6.QtWidgets import QPushButton
+    poly = _load(POLY_FILE, tmp)
+    dlg = _open(PolygonEditor().build(poly, None))
+    try:
+        (a0, a1), (b0, b1) = lims(dlg)
+        rem = next(b for b in dlg.findChildren(QPushButton)
+                   if b.text() == "Remove polygon")
+        for _ in range(len(poly["polygons"]) + 2):
+            if rem.isEnabled():
+                rem.click()
+                _settle(5)
+        for _ in range(40):
+            _settle(2)
+        (x0, x1), (y0, y1) = lims(dlg)
+        check("AV: with every polygon deleted the view keeps the deleted extent",
+              not any(_finite(q[0]) for q in _rows(dlg))
+              and abs((x1 - x0) - (a1 - a0)) < 0.1 * (a1 - a0),
+              f"x {a0:.0f}..{a1:.0f} -> {x0:.0f}..{x1:.0f}, "
+              f"y {b0:.0f}..{b1:.0f} -> {y0:.0f}..{y1:.0f}")
+        canvas = dlg._preview.canvas
+        wheel(dlg, _vp(dlg, (x0 + x1) / 2, (y0 + y1) / 2))
+        (u0, u1), _ = lims(dlg)
+        check("AV: ... and the wheel then changes the range, the picture unmagnified",
+              canvas._at_fit() and 1.15 < (x1 - x0) / (u1 - u0) < 1.35,
+              f"width {x1 - x0:.1f} -> {u1 - u0:.1f}, fit {canvas._at_fit()}")
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+    # Zoomed in, then every polygon deleted: the view stays as it was, and the
+    # wheel's first step starts from that picture, not the whole old extent.
+    poly = _load(POLY_FILE, tmp)
+    dlg = _open(PolygonEditor().build(poly, None))
+    try:
+        canvas = dlg._preview.canvas
+        mid = QPoint(canvas.view.viewport().width() // 2,
+                     canvas.view.viewport().height() // 2)
+        for _ in range(3):
+            canvas.zoom_in()
+        _settle(20)
+        vp = canvas.view.viewport()
+        def shown():
+            a = canvas._viewport_to_data(QPoint(0, vp.height()), clip=False)
+            b = canvas._viewport_to_data(QPoint(vp.width(), 0), clip=False)
+            return b[0] - a[0]
+        w0 = shown()
+        rem = next(b for b in dlg.findChildren(QPushButton)
+                   if b.text() == "Remove polygon")
+        for _ in range(len(poly["polygons"]) + 2):
+            if rem.isEnabled():
+                rem.click()
+                _settle(5)
+        for _ in range(40):
+            _settle(2)
+        w1 = shown()
+        wheel(dlg, mid)
+        w2 = shown()
+        check("AV: zoomed in, every polygon deleted: the view stays, and the wheel "
+              "steps from it",
+              abs(w1 - w0) < 0.02 * w0 and 1.05 < w1 / w2 < 1.45,
+              f"shown width {w0:.1f} -> {w1:.1f} after the delete -> {w2:.1f} "
+              f"after a step")
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+    # Every profile line deleted: the same, the max-depth line's floor included.
+    dlg = _open(ProfileEditor().build(prof, None))
+    try:
+        (a0, a1), (b0, b1) = lims(dlg)
+        rem = next(b for b in dlg.findChildren(QPushButton)
+                   if b.text() == "Remove line")
+        for _ in range(len(prof["profile_lines"]) + 2):
+            if rem.isEnabled():
+                rem.click()
+                _settle(5)
+        for _ in range(40):
+            _settle(2)
+        (x0, x1), (y0, y1) = lims(dlg)
+        check("AV: with every profile line deleted the view keeps the section's "
+              "extent, its floor included",
+              not any(_finite(q[0]) for q in _rows(dlg))
+              and abs((x1 - x0) - (a1 - a0)) < 0.1 * (a1 - a0)
+              and y0 <= b0 + 0.1 * (b1 - b0),
+              f"x {a0:.0f}..{a1:.0f} -> {x0:.0f}..{x1:.0f}, "
+              f"y {b0:.0f}..{b1:.0f} -> {y0:.0f}..{y1:.0f}")
+    finally:
+        dlg.reject()
+        dlg.deleteLater()
+
+
 def check_blank_rows_all_tables(tmp):
     import math as _m
     from PySide6.QtCore import QEvent, Qt
@@ -5426,7 +5607,7 @@ def run():
                        check_segment_editors, check_line_loads,
                        check_seep_bc, check_dloads, check_delete_whole,
                        check_new_item_blank_row, check_undo_whole_drawing,
-                       check_circles, check_drawing_tips,
+                       check_circles, check_drawing_tips, check_empty_view,
                        check_take_back,
                        check_click_distance, check_hand,
                        check_blank_rows_all_tables, check_cursor_states,

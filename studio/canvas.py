@@ -1592,6 +1592,15 @@ class MplCanvas(QWidget):
         self._render_current()
         self._restore_pan_cursor()
 
+    #: ``callable(factor, viewport_point) -> bool``, or None: a preview that sets
+    #: its range itself while it has no data takes the wheel and the pinch first
+    #: (an empty profile or polygon editor, Norm 1072a); False zooms as usual.
+    range_zoom = None
+
+    def _range_zoomed(self, factor, vp_point):
+        hook = self.range_zoom
+        return bool(hook is not None and hook(factor, vp_point))
+
     def _zoom_about_middle(self, factor):
         """Scale the view by ``factor`` about the middle of what it shows: the
         zoom buttons' anchor. Not the view's own anchor: that is the pointer (for
@@ -1600,6 +1609,8 @@ class MplCanvas(QWidget):
         (the dialog opening, a splitter dragged, an edit redrawn) leaves stale —
         the first click then zoomed somewhere else entirely."""
         vp = self.view.viewport().rect()
+        if self._range_zoomed(factor, QPoint(vp.width() // 2, vp.height() // 2)):
+            return
         inv, _ok = self.view.viewportTransform().inverted()
         middle = inv.map(QPointF(vp.width() / 2.0, vp.height() / 2.0))
         # Consecutive clicks keep the middle they started from: the scroll bars
@@ -1683,6 +1694,8 @@ class MplCanvas(QWidget):
             # when pinching (zoom out), anchored under the cursor.
             if event.gestureType() == Qt.ZoomNativeGesture:
                 factor = 1.0 + event.value()
+                if factor > 0 and self._range_zoomed(factor, event.position().toPoint()):
+                    return True
                 if factor > 0:
                     self.view.scale(factor, factor)
                     self._schedule_refine()
@@ -1704,6 +1717,8 @@ class MplCanvas(QWidget):
             dy = event.angleDelta().y() or 2 * event.pixelDelta().y()
             if dy:
                 factor = ZOOM_STEP ** (dy / 120.0)
+                if self._range_zoomed(factor, event.position().toPoint()):
+                    return True
                 self.view.scale(factor, factor)
                 self._schedule_refine()
                 self._restore_pan_cursor()

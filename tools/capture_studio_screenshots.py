@@ -357,13 +357,14 @@ PREVIEW_EDITOR_SIZE = (1200, 640)
 #: The levee's right slope, (30.8, 14.5) to (38, 10): its middle is where the +
 #: is shown. No other vertex lines up with it there.
 LEVEE_RIGHT_SLOPE = ((30.8, 14.5), (38.0, 10.0))
-#: The crest's right corner, which the drawn point lines up with, and where the
-#: drawing starts and the pointer rests (model units).
-LEVEE_CREST_CORNER = (30.8, 14.5)
-LINEUP_FIRST_POINT = (36.0, 18.5)
-LINEUP_POINTER_Y = 17.5
-#: How far right of the corner's x the pointer rests, in screen pixels: inside the
-#: 8 px reach of lining up (studio.vertex_edit.TOL_PX), so the guide shows.
+#: The line-up shot draws the levee on its foundation: a point at the river-side
+#: toe, one at the crest's first corner, and the pointer where the crest's second
+#: corner goes, which lines up with the first (model units).
+LINEUP_TOE = (20.0, 10.0)
+LINEUP_CREST = (27.2, 14.5)
+LINEUP_POINTER = (30.8, 14.5)
+#: How far off the corner's elevation the pointer rests, in screen pixels: inside
+#: the 8 px reach of lining up (studio.vertex_edit.TOL_PX), so the guide shows.
 LINEUP_OFFSET_PX = 4
 
 
@@ -398,17 +399,39 @@ def _preview_editor():
     return dlg
 
 
-def _zoom_preview(dlg, x0, y0, x1, y1):
-    """Zoom the preview onto the model box (x0, y0)-(x1, y1), as the zoom box does,
-    and let the sharper render land."""
-    from PySide6.QtCore import QRectF, Qt
+#: The size an editor with a preview opens at (studio.editors), so the gesture shots
+#: show the preview at the scale a person first sees it, with no zoom (Norm 1087a).
+OPEN_EDITOR_SIZE = (1600, 1000)
 
-    canvas = dlg._preview.canvas
-    a = canvas.view.mapToScene(canvas.data_to_viewport(x0, y1))
-    b = canvas.view.mapToScene(canvas.data_to_viewport(x1, y0))
-    canvas.view.fitInView(QRectF(a, b).normalized(), Qt.KeepAspectRatio)
-    canvas._schedule_refine()
-    _settle(30)
+
+def _open_preview(dlg, preview):
+    """Show ``dlg`` at :data:`OPEN_EDITOR_SIZE` (sized after show(), which holds a
+    dialog to the small offscreen screen) and let ``preview`` render at Fit."""
+    dlg.show()
+    dlg.resize(*OPEN_EDITOR_SIZE)
+    for _ in range(100):
+        _settle(2)
+        if preview.canvas.scene_transform() is not None:
+            break
+    _settle(40)
+    preview.canvas.fit()
+    _settle()
+
+
+def _grab_box(preview, name, x0, y0, x1, y1, pad=10):
+    """Grab the part of the preview's viewport over the model box (x0, y0)-(x1, y1),
+    at the view the editor opens with: cropped, never zoomed, so lines and marks are
+    drawn at the size the editor draws them."""
+    from PySide6.QtCore import QRect
+
+    canvas = preview.canvas
+    vp = canvas.view.viewport()
+    a = canvas.data_to_viewport(x0, y1)
+    b = canvas.data_to_viewport(x1, y0)
+    rect = QRect(a, b).normalized().adjusted(-pad, -pad, pad, pad) & vp.rect()
+    out = os.path.join(OUT_DIR, name)
+    vp.grab(rect).save(out)
+    return out
 
 
 def _grab_preview_viewport(dlg, name, top_y=None):
@@ -447,37 +470,48 @@ def capture_preview_toolbar():
 def capture_preview_insert():
     """The + on an edge of the selected polygon: the pointer on the middle of the
     levee's right slope, the edge lit, the coordinate box showing the point."""
-    dlg = _preview_editor()
-    _zoom_preview(dlg, 17.5, 8.0, 40.5, 16.5)
+    dlg = _polygon_dialog(select=0)
+    _open_preview(dlg, dlg._preview)
     (xa, ya), (xb, yb) = LEVEE_RIGHT_SLOPE
     p = dlg._preview.canvas.data_to_viewport((xa + xb) / 2, (ya + yb) / 2)
     _preview_mouse(dlg, "move", p)
     _settle()
-    return _grab_preview_viewport(dlg, "editing_preview_insert.png", top_y=16.5)
+    out = _grab_box(dlg._preview, "editing_preview_insert.png", 0.0, 8.0, 58.0, 16.5)
+    dlg.close()
+    return out
 
 
 def capture_preview_lineup():
-    """A new polygon being drawn: one point placed above the levee, and the pointer
-    just right of the crest corner's x, so the point takes that x exactly and the
-    dashed green guide runs up from the corner."""
+    """The levee being drawn on its foundation (the levee zone taken out of the
+    model): one point at the river-side toe, one at the crest's first corner, and
+    the pointer a few pixels off that corner's elevation, so the point takes it
+    exactly and the dashed green guide runs level from the corner: a level crest."""
     from PySide6.QtWidgets import QPushButton
+    from shapely.geometry import LineString
+    from xslope.fileio import load_slope_data
+    from studio.editors import PolygonEditor
 
-    dlg = _preview_editor()
-    _zoom_preview(dlg, 22.0, 8.0, 41.0, 21.0)
+    d = _quiet(load_slope_data, LEVEE_POLY)
+    d["polygons"] = d["polygons"][1:]                  # the foundation alone
+    d["ground_surface"] = LineString([(0.0, 10.0), (58.0, 10.0)])
+    dlg = PolygonEditor().build(d, None)
+    _open_preview(dlg, dlg._preview)
     add = next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add polygon")
     add.click()
     _settle()
     canvas = dlg._preview.canvas
-    first = canvas.data_to_viewport(*LINEUP_FIRST_POINT)
-    _preview_mouse(dlg, "move", first)
-    _preview_mouse(dlg, "press", first)
-    _preview_mouse(dlg, "release", first)
-    _settle()
-    p = canvas.data_to_viewport(LEVEE_CREST_CORNER[0], LINEUP_POINTER_Y)
-    p.setX(p.x() + LINEUP_OFFSET_PX)
+    for pt in (LINEUP_TOE, LINEUP_CREST):
+        q = canvas.data_to_viewport(*pt)
+        for kind in ("move", "press", "release"):
+            _preview_mouse(dlg, kind, q)
+        _settle()
+    p = canvas.data_to_viewport(*LINEUP_POINTER)
+    p.setY(p.y() - LINEUP_OFFSET_PX)
     _preview_mouse(dlg, "move", p)
     _settle()
-    return _grab_preview_viewport(dlg, "editing_preview_lineup.png")
+    out = _grab_box(dlg._preview, "editing_preview_lineup.png", 0.0, 8.0, 58.0, 17.0)
+    dlg.close()
+    return out
 
 
 def capture_view_tools():
@@ -522,16 +556,9 @@ def capture_preview_segment():
 
     dlg = ReinforcementEditor().build(_quiet(load_slope_data, REINFORCE), None)
     dlg.set_view_mode("list")
-    dlg.resize(*PREVIEW_EDITOR_SIZE)
-    dlg.show()
     lv = dlg._list_view
     view = SimpleNamespace(_preview=lv._preview)
-    for _ in range(100):
-        _settle(2)
-        if view._preview.canvas.scene_transform() is not None:
-            break
-    _settle()
-    _zoom_preview(view, -4.0, -2.0, 52.0, 27.0)
+    _open_preview(dlg, lv._preview)
     add = next(b for b in lv.findChildren(QPushButton) if b.text() == "Add line")
     add.click()
     _settle()
@@ -545,42 +572,35 @@ def capture_preview_segment():
     pb.setY(pb.y() + 3)
     _preview_mouse(view, "move", pb, Qt.ShiftModifier)
     _settle()
-    vp = canvas.view.viewport()
-    top = max(0, canvas.data_to_viewport(0.0, 27.0).y())
-    out = os.path.join(OUT_DIR, "editing_preview_segment.png")
-    vp.grab(QRect(0, top, vp.width(), vp.height() - top)).save(out)
+    out = _grab_box(lv._preview, "editing_preview_segment.png", -10.0, -2.0, 70.0, 27.0)
     dlg.close()
     return out
 
 
-#: The seepage boundary drawn in the path shot, on the earth dam: its first point
-#: halfway up the upstream slope, and the pointer halfway down the downstream one,
-#: so the rubber band runs over the crest's two corners to the pointer.
-PATH_FIRST_POINT = (21.0, 9.0)
-PATH_POINTER = (82.0, 12.0)
+#: The seepage boundary drawn in the path shot: the levee's river-side head, on a
+#: levee with no boundaries yet. The first point is on the river-side ground and the
+#: pointer partway up the river-side slope, so the rubber band runs along the ground
+#: and turns the corner at the toe (the boundary the levee model itself has).
+PATH_FIRST_POINT = (5.0, 10.0)
+PATH_POINTER = (24.0, 12.5)
 
 
 def capture_preview_path():
     """A new seepage boundary being drawn along the model's outline: Add boundary,
-    one point placed on the crest, and the pointer down the right side, so the
-    rubber band follows the outline round its corners to the pointer."""
+    one point placed on the river-side ground, and the pointer partway up the
+    river-side slope, so the rubber band follows the ground round the toe."""
     from types import SimpleNamespace
-    from PySide6.QtCore import QRect
     from PySide6.QtWidgets import QPushButton
     from xslope.fileio import load_slope_data
     from studio.editors import SeepBcEditor
 
-    dlg = SeepBcEditor().build(_quiet(load_slope_data, DAM), None)
-    dlg.resize(*PREVIEW_EDITOR_SIZE)
-    dlg.show()
+    data = _quiet(load_slope_data, LEVEE_POLY)
+    data["seepage_bc"] = {"specified_heads": [], "specified_fluxes": [],
+                          "exit_face": []}
+    dlg = SeepBcEditor().build(data, None)
     w = dlg._sets[0]
     view = SimpleNamespace(_preview=w._preview)
-    for _ in range(100):
-        _settle(2)
-        if view._preview.canvas.scene_transform() is not None:
-            break
-    _settle()
-    _zoom_preview(view, -4.0, -4.0, 114.0, 27.0)
+    _open_preview(dlg, w._preview)
     add = next(b for b in w.findChildren(QPushButton) if b.text() == "Add boundary")
     add.click()
     _settle()
@@ -591,13 +611,7 @@ def capture_preview_path():
     _settle()
     _preview_mouse(view, "move", canvas.data_to_viewport(*PATH_POINTER))
     _settle()
-    vp = canvas.view.viewport()
-    # From above the crest to just under the base: the dam, not the empty band the
-    # equal-aspect axes leave below it.
-    top = max(0, canvas.data_to_viewport(0.0, 27.0).y())
-    bottom = min(vp.height(), canvas.data_to_viewport(0.0, -6.0).y())
-    out = os.path.join(OUT_DIR, "editing_preview_path.png")
-    vp.grab(QRect(0, top, vp.width(), bottom - top)).save(out)
+    out = _grab_box(w._preview, "editing_preview_path.png", 0.0, 8.0, 58.0, 16.5)
     dlg.close()
     return out
 

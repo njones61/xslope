@@ -322,7 +322,7 @@ selected item:
 
 Here a **+** shows where a new point will go on the edge of the selected polygon:
 
-![A + on an edge of the selected polygon](images/editing_preview_insert.png){width="635"}
+![A + on an edge of the selected polygon](images/editing_preview_insert.png){width="973"}
 
 A point shared by two items, such as a corner where two polygons meet, moves with
 both. Hold `Shift` while you drag to move it on the selected item only. A point added
@@ -361,7 +361,7 @@ In the **Reinforcement**, **Piles**, and **Joints** editors, each line has two e
 While you draw or drag, the coordinate box shows the line's length and angle. Here a
 geogrid layer is drawn level from the face:
 
-![A new reinforcement layer being drawn](images/editing_preview_segment.png){width="549"}
+![A new reinforcement layer being drawn](images/editing_preview_segment.png){width="502"}
 
 In the **Line loads** editor, click **Add load**, then click where the load goes. It
 lands on the nearest point of the ground surface. Drag a load to slide it along the
@@ -400,9 +400,10 @@ added for you.
 | Extend from an end | Select the end and `Ctrl`-click (`Cmd`-click on macOS) farther along the line. |
 | Delete a whole boundary or load | Select it, with no point selected, and press `Delete`. |
 
-Here a new seepage boundary is being drawn over the crest:
+Here a levee's river-side head boundary is being drawn. It follows the ground and
+turns up the slope at the toe:
 
-![A new seepage boundary being drawn over the crest](images/editing_preview_path.png){width="650"}
+![A levee's river-side head boundary being drawn](images/editing_preview_path.png){width="895"}
 
 Around the outline, a boundary goes the shorter way between two clicks. To go the
 long way, click a point partway along. Double-click at one spot for a one-point exit
@@ -421,9 +422,10 @@ the toolbar:
 - **Grid**: snaps to a grid at the step you choose. The arrow keys move a point by
   this step.
 
-Here a point is lined up with a vertex:
+Here a levee is being drawn on its foundation. The pointer is lined up with the
+crest's first corner, so the crest will be level:
 
-![A point lined up with a vertex](images/editing_preview_lineup.png){width="635"}
+![A levee being drawn with its crest lined up](images/editing_preview_lineup.png){width="968"}
 
 Hold `Alt` (`Option` on macOS) to place a point with no snap.
 
@@ -434,12 +436,12 @@ set, and a load snaps to where a piezometric line meets the ground.
 ### The preview toolbar
 
 The toolbar above the preview has **Undo** and **Redo**, the snaps, and the view
-tools: **Fit**, zoom in, zoom out, zoom to box, and the hand.
+tools: **Fit**, zoom in, zoom out, zoom to box, and **Pan** (the hand).
 
 ![The toolbar over an editor's preview](images/editing_preview_toolbar.png){width="567"}
 
 Dragging on the preview edits. To pan, drag with the middle button, hold `Space` and
-drag, or use the hand. The scroll wheel zooms.
+drag, or click **Pan**. The scroll wheel zooms.
 
 ### Undo, redo, and Cancel
 

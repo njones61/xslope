@@ -46,6 +46,13 @@ What is guarded here:
   I. ITS PREVIEW DOT — the Seep BC editor's preview draws the point as a dot when
      another boundary is the selection, as the canvas draws it, and not only when
      it is the selected row.
+  J. EVERY EDITOR OPENS AT ITS PICK — a double-click on a reinforcement line, a
+     pile, a joint, a line load, a starting circle, or (on a profile-based file) a
+     zone opens that editor with the clicked item selected, through the window's
+     own handler (MainWindow._on_canvas_pick -> edit_category, its exec() stubbed
+     to Cancel). The LAST item is clicked, so an editor that drops the pick and
+     opens on its first row fails; the editors with a Table and a List view are
+     opened in each (1089a).
 
 Legs A-D, G and H's resolver are file-less and Qt-free; E, F, H's double-click and
 I open real Studio widgets offscreen and skip cleanly (exit 0) when PySide6 is not
@@ -371,6 +378,121 @@ def test_row_lands():
     return fails
 
 
+# ------------------------------------------- J. every editor opens at its pick
+_DAM = os.path.join(_REPO, "docs/inputs/slope/xslope_dam.xlsx")
+
+
+def _on_item(category, data):
+    """``(index, (x, y))``: the last item of ``category`` in ``data`` and a point
+    exactly on it, where a user double-clicks."""
+    import math
+    if category in ("reinforce", "piles", "joints"):
+        key = {"reinforce": "reinforcement_lines", "piles": "pile_lines",
+               "joints": "joint_lines"}[category]
+        rows = data.get(key) or []
+        r = rows[-1]
+        return len(rows) - 1, ((r["x1"] + r["x2"]) / 2, (r["y1"] + r["y2"]) / 2)
+    if category == "line_loads":
+        rows = data["line_loads"]
+        return len(rows) - 1, (rows[-1]["x"], rows[-1]["y"])
+    if category == "circles":
+        rows = data["circles"]
+        c, a = rows[-1], math.radians(210.0)       # low on the upstream side
+        return len(rows) - 1, (c["Xo"] + c["R"] * math.cos(a),
+                               c["Yo"] + c["R"] * math.sin(a))
+    # A zone of the last material, on a profile-based file: its interior.
+    k = max(z["mat_id"] for z in data["polygons"])
+    zone = next(z for z in data["polygons"] if z["mat_id"] == k)
+    c = zone["polygon"].representative_point()
+    return k, (c.x, c.y)
+
+
+def _shown_row(dlg):
+    """The row the dialog shows selected, in whichever view it is showing."""
+    mode = getattr(dlg, "_mode", None)
+    if mode == "table":
+        return dlg._table.selected_row()
+    if mode == "list":
+        return dlg._list_view.list.currentRow()
+    return dlg._editable.selected_row()
+
+
+def test_every_editor_opens_at_pick():
+    """A double-click on the last item opens its editor with that item selected."""
+    fails = []
+    from studio import editors
+    from studio.main_window import MainWindow
+
+    cases = [  # category, file, mode index (0 LEM, 2 FEM), the views it has
+        ("reinforce", os.path.join(_REPO, "docs/lem/files/xslope_reinforce.xlsx"), 0,
+         ("list", "table")),
+        ("piles", os.path.join(_REPO, "docs/lem/files/xslope_piles.xlsx"), 0,
+         ("list", "table")),
+        ("joints", os.path.join(_REPO, "docs/usage/sample_sheets/sheets_joints.xlsx"),
+         2, ("list", "table")),
+        ("line_loads", _DAM, 0, (None,)),
+        ("circles", _DAM, 0, (None,)),
+        ("materials", _DAM, 0, ("table", "list")),
+    ]
+    opened = []
+    classes = (editors.TableEditorDialog, editors.MaterialsDialog,
+               editors._LineEditorDialog)
+    saved = {cls: cls.__dict__.get("exec") for cls in classes}
+    views = (dict(editors._LAST_LINE_VIEW), editors._LAST_MATERIALS_VIEW)
+
+    def cancel(dlg):
+        opened.append(dlg)
+        return 0
+
+    mw = MainWindow()
+    try:
+        for cls in classes:
+            cls.exec = cancel
+        for category, path, mode, shown in cases:
+            _quiet(mw.doc.load, path)
+            data = mw.doc.slope_data
+            if category == "line_loads":
+                # Two loads on the dam's crest; the sample carries none.
+                data["line_loads"] = [
+                    {"x": 280.0, "y": 317.0, "P": 10.0, "angle": -90.0, "label": "A"},
+                    {"x": 300.0, "y": 317.0, "P": 10.0, "angle": -90.0, "label": "B"}]
+            mw.set_mode_index(mode)
+            index, (x, y) = _on_item(category, data)
+            if index < 1:
+                fails.append(f"{category}: {os.path.basename(path)} has one item — "
+                             "a pick of the first proves nothing")
+                continue
+            for view in shown:
+                if category == "materials":
+                    editors._LAST_MATERIALS_VIEW = view
+                elif view is not None:
+                    editors._LAST_LINE_VIEW[category] = view
+                opened.clear()
+                mw._on_canvas_pick(x, y, 1e-6)
+                where = f"{category}" + (f" ({view} view)" if view else "")
+                if len(opened) != 1:
+                    fails.append(f"{where}: a double-click on item {index} opened "
+                                 f"{len(opened)} editors, want 1")
+                    continue
+                dlg = opened[0]
+                row = _shown_row(dlg)
+                if row != index:
+                    fails.append(f"{where}: a double-click on item {index} opened "
+                                 f"the editor at row {row}")
+                dlg.deleteLater()
+    finally:
+        for cls, fn in saved.items():
+            if fn is None:
+                del cls.exec
+            else:
+                cls.exec = fn
+        editors._LAST_LINE_VIEW.clear()
+        editors._LAST_LINE_VIEW.update(views[0])
+        editors._LAST_MATERIALS_VIEW = views[1]
+        mw.close()
+    return fails
+
+
 # ------------------------------------------------------- H. a one-point head
 def test_one_point_head():
     """A head given as one point is picked by its distance to the point, ahead of
@@ -583,7 +705,8 @@ def run():
                  ("resolved row is the editor row", test_row_lands),
                  ("double-click on a one-point head's dot", test_one_point_head_click),
                  ("preview dots an unselected one-point head",
-                  test_one_point_head_preview)]
+                  test_one_point_head_preview),
+                 ("every editor opens at its pick", test_every_editor_opens_at_pick)]
     except Exception:
         print("  (PySide6 not installed — Studio legs skipped)")
 

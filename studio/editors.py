@@ -4351,6 +4351,12 @@ class TableEditorDialog(QDialog):
         if self._preview is not None:
             self._preview.schedule()
 
+    def select_row(self, i):
+        """Select row ``i``: the item a double-click on the main canvas picked.
+        Anything but a row index in range (None, a tuple) selects nothing."""
+        if isinstance(i, int):
+            self._editable.select_row(i)
+
     def _on_preview_click(self, x, y, tol):
         """A click in the preview: resolve it to a table row and select that row
         (the selection-changed path then re-renders the preview with the new
@@ -6165,6 +6171,19 @@ MATERIALS_HELP = {
 }
 
 
+def _select_in_view(dlg, i):
+    """Select item ``i`` in whichever view a Table/List dialog is showing: the item
+    a double-click on the main canvas picked. Anything but an index in range (None,
+    a tuple) selects nothing."""
+    if not isinstance(i, int):
+        return
+    if dlg._mode == "table" and dlg._table is not None:
+        dlg._table.select_row(i)
+    elif dlg._mode == "list" and dlg._list_view is not None:
+        if 0 <= i < dlg._list_view.list.count():
+            dlg._list_view.list.setCurrentRow(i)
+
+
 class MaterialsDialog(QDialog):
     """The materials editor dialog: a segmented Table/List view toggle over a
     QStackedWidget. Both views bind to ``self._rows`` (the single source of truth):
@@ -6407,6 +6426,9 @@ class MaterialsDialog(QDialog):
         """Programmatic view switch (used by the round-trip guard)."""
         self._set_mode(mode)
 
+    def select_row(self, i):
+        _select_in_view(self, i)
+
     def result_rows(self):
         self._harvest()
         return self._rows
@@ -6540,13 +6562,13 @@ class MaterialsEditor(CategoryEditor):
         Field("Sy", "Sy", "optfloat", usage="seep", tooltip=MATERIALS_HELP["Sy"]),
     ]
 
-    def build(self, slope_data, parent):
+    def build(self, slope_data, parent, select=None):
         # The display-color swatch edits the project's style delta, which lives on the
         # document (reached via the parent window); headless/round-trip callers pass a
         # bare parent, so both are optional and colors simply aren't committed then.
         doc = getattr(parent, "doc", None)
         style = getattr(doc, "style", None) if doc is not None else None
-        return MaterialsDialog(
+        dlg = MaterialsDialog(
             "Materials", self.FIELDS, slope_data.get("materials", []), _new_material, parent,
             unit_labels=_unit_labels_for(slope_data),
             help_text="Table view mirrors the 'mat' worksheet (row order = Mat ID "
@@ -6558,6 +6580,8 @@ class MaterialsEditor(CategoryEditor):
                       "'Reliability' adds each value's σ. The color "
                       "swatch sets the material's display color on the Inputs plot.",
             usage_toggles=["lem", "seep", "fem", "rel"], style=style, doc=doc)
+        dlg.select_row(select)    # the item a canvas double-click picked
+        return dlg
 
     def apply(self, slope_data, dlg):
         slope_data["materials"] = dlg.result_rows()
@@ -7610,6 +7634,9 @@ class _LineEditorDialog(QDialog):
             return -1
         return row if row is not None and row >= 0 else -1
 
+    def select_row(self, i):
+        _select_in_view(self, i)
+
     def replace_rows(self, rows, select=None):
         """Rewrite the whole list — what an action that writes many rows at once
         does (the joints editor's network builder).
@@ -7937,7 +7964,7 @@ class CirclesEditor(CategoryEditor):
         row.update({k: cells.get(k, c.get(k, float("nan"))) for k in cls._SIZE_CELLS})
         return row
 
-    def build(self, slope_data, parent):
+    def build(self, slope_data, parent, select=None):
         style = _doc_style(parent)
         window = _SearchWindowGroup(slope_data.get("search_window"),
                                     _unit_labels_for(slope_data))
@@ -7946,7 +7973,7 @@ class CirclesEditor(CategoryEditor):
             _draw_circles_preview(ax, rows, selected, slope_data, style,
                                   window=window.result_values())
 
-        return TableEditorDialog(
+        dlg = TableEditorDialog(
             "Circles", self.FIELDS,
             [self._shown_row(c) for c in slope_data.get("circles", [])],
             _new_circle, parent, noun="circle",
@@ -7979,6 +8006,8 @@ class CirclesEditor(CategoryEditor):
                          "circle_arc": lambda xo, yo, r: _circle_arc(
                              slope_data, xo, yo, r, yo - r),
                          "circle_floor": _section_bottom(slope_data)})
+        dlg.select_row(select)    # the item a canvas double-click picked
+        return dlg
 
     def apply(self, slope_data, dlg):
         # A row with no center (added and left blank, or half typed) is no circle.
@@ -9323,13 +9352,13 @@ class PilesEditor(CategoryEditor):
               tooltip=PILES_HELP["tip_fixity"]),
     ]
 
-    def build(self, slope_data, parent):
+    def build(self, slope_data, parent, select=None):
         style = _doc_style(parent)
 
         def preview(ax, rows, selected):
             _draw_piles_preview(ax, rows, selected, slope_data, style)
 
-        return _LineEditorDialog(
+        dlg = _LineEditorDialog(
             "Piles", self.FIELDS, slope_data.get("pile_lines", []), _new_pile,
             _PILE_FORM_GROUPS, _pile_item_label, preview,
             lambda x, y, tol, rows: _pick_line_rows(rows, x, y, tol), noun="pile",
@@ -9347,6 +9376,8 @@ class PilesEditor(CategoryEditor):
                             "pile whole.",
             field_help=PILES_HELP,
             vertex_edit=_segment_vertex_edit(slope_data, "pile"))
+        dlg.select_row(select)    # the item a canvas double-click picked
+        return dlg
 
     def apply(self, slope_data, dlg):
         from xslope.slice import pile_force_angle
@@ -9451,13 +9482,13 @@ class JointsEditor(CategoryEditor):
               tooltip=JOINTS_HELP["jred"]),
     ]
 
-    def build(self, slope_data, parent):
+    def build(self, slope_data, parent, select=None):
         style = _doc_style(parent)
 
         def preview(ax, rows, selected):
             _draw_joints_preview(ax, rows, selected, slope_data, style)
 
-        return _LineEditorDialog(
+        dlg = _LineEditorDialog(
             "Joints", self.FIELDS, slope_data.get("joint_lines", []),
             _new_joint, _JOINT_FORM_GROUPS, _joint_item_label, preview,
             lambda x, y, tol, rows: _pick_line_rows(rows, x, y, tol), noun="joint",
@@ -9492,6 +9523,8 @@ class JointsEditor(CategoryEditor):
                  "Remove every joint line in the model, generated and "
                  "hand-entered alike. Nothing is committed until OK.",
                  _remove_all_joints, None)])
+        dlg.select_row(select)    # the item a canvas double-click picked
+        return dlg
 
     def apply(self, slope_data, dlg):
         # A row whose end points are not both typed is no joint, and is not saved.
@@ -11101,13 +11134,13 @@ class ReinforcementEditor(CategoryEditor):
     PRESET_SPEC = {"driver": "type", "fills": ("dir", "appl"),
                    "presets": REINFORCE_TYPE_PRESETS}
 
-    def build(self, slope_data, parent):
+    def build(self, slope_data, parent, select=None):
         style = _doc_style(parent)
 
         def preview(ax, rows, selected):
             _draw_reinforcement_preview(ax, rows, selected, slope_data, style)
 
-        return _LineEditorDialog(
+        dlg = _LineEditorDialog(
             "Reinforcement", self.FIELDS,
             [self._per_element(r) for r in slope_data.get("reinforcement_lines", [])],
             _new_reinf, _REINF_FORM_GROUPS, _reinf_item_label, preview,
@@ -11131,6 +11164,8 @@ class ReinforcementEditor(CategoryEditor):
                             "grid step. Drag the middle to move the line whole.",
             field_help=REINFORCE_HELP,
             vertex_edit=_segment_vertex_edit(slope_data, "line"))
+        dlg.select_row(select)    # the item a canvas double-click picked
+        return dlg
 
     def apply(self, slope_data, dlg):
         from xslope.fileio import build_reinforce_lines, attach_reinforce_pullout
@@ -11186,13 +11221,13 @@ class LineLoadsEditor(CategoryEditor):
         Field("angle", "Angle", "optfloat", default=-90.0),
     ]
 
-    def build(self, slope_data, parent):
+    def build(self, slope_data, parent, select=None):
         style = _doc_style(parent)
 
         def preview(ax, rows, selected):
             _draw_line_loads_preview(ax, rows, selected, slope_data, style)
 
-        return TableEditorDialog(
+        dlg = TableEditorDialog(
             "Line loads", self.FIELDS, slope_data.get("line_loads", []),
             _new_lload, parent, noun="load",
             help_text="A concentrated line load (force per unit width) acting at a "
@@ -11213,6 +11248,8 @@ class LineLoadsEditor(CategoryEditor):
                          "model": _section_snap_model(slope_data),
                          "along": lambda: _ground_coords(slope_data),
                          "along_label": "ground surface"})
+        dlg.select_row(select)    # the item a canvas double-click picked
+        return dlg
 
     def apply(self, slope_data, dlg):
         # A row whose point is not typed is no load, and is not saved.

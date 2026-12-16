@@ -336,23 +336,13 @@ are the design answers, each searched again from a grid.
 
 This tutorial covered:
 
-- A pile row with **H** blank, whose force Ito & Matsui computes for each trial
-  surface.
-- Each row's share, measured on a fixed circle.
-- The structural capacities capping the soil force.
-- Pile spacing: closer piles carry more, and wider spacing can make another
-  surface critical.
+- A pile row whose force Ito & Matsui computes for each trial surface.
+- The structural capacities that cap that force.
+- How pile spacing changes the force and the critical surface.
 - A stated force, right only for the surface it came from.
-- The shallow surface that slides over the pile heads.
 
-**Where to go next:** the [tutorials index](index.md) lists the series.
-[Piles and Concrete Piers](../piles/lem.md) derives the Ito & Matsui equations,
-the capacity checks and the per-unit-width convention;
-in [LEM-9](lem09_tieback_wall.md) we enter a pile with its force stated, beside
-the tieback anchors it carries; and
-[VP106](../verification/rocscience.md#vp106) and
-[VP54](../verification/rocscience.md#vp54) check the computed and stated routes
-against published solutions.
+**Where to go next:** [LEM-13](lem13_rock_slope.md) analyzes a rock slope.
+[Piles and Concrete Piers](../piles/lem.md) derives the equations.
 
 ---
 

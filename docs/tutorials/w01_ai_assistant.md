@@ -826,19 +826,8 @@ the checks above re-run the measurements rather than read the conclusions.
 
 This tutorial covered:
 
-- Setting the assistant up: a provider, a model and a key in **Settings…**, and
-  13 turns of work for about \$0.80.
-- Building a layered model from a drawing and editing it three ways — face, water
-  and strength — with every factor of safety reproducing from the saved workbook.
-- Two sweeps, a strength reduction run, two questions answered without leaving a
-  change in the model, a diagnosis that fixed all three planted faults, and a
-  report documenting the run it names.
-- Checking what came back: reload the workbook and re-run the search, read the
-  findings as well as the numbers, and look for changes nobody asked for — the
-  build and the face change both widened the ground beyond what they were given.
+- Setting the assistant up, and what it costs.
+- Building, editing, sweeping, and diagnosing models with it.
+- Checking its work: reload, rerun, and look for changes nobody asked for.
 
-**Where to go next:** The [AI Assistant reference](../studio/assistant.md)
-documents the helpers the assistant calls, the checks that run after every edit,
-and what each provider can do. In [LEM-3](lem03_layered_slope.md) this same
-slope is built by hand three ways, and in [LEM-8](lem08_reinforced_slope.md) we
-build the reinforced slope the comparison above runs on.
+**Where to go next:** [W-2](w02_import.md) imports models from other programs.

@@ -189,13 +189,12 @@ earthquake. The [Newmark Displacement](../seismic/newmark.md#limits) page lists 
 
 This tutorial covered:
 
-- Finding the yield coefficient in one run, on the static critical circle and by search.
-- The three candidate surfaces for a Newmark analysis, and how the first two compare on this slope.
-- Running an acceleration record through the Newmark sliding block, in both directions.
-- Scaling a record, and how much faster the displacement grows than the record.
+- Finding the yield coefficient in one run.
+- Running an earthquake record through the Newmark sliding block.
+- Scaling a record, and how fast the displacement grows.
 
-**Where to go next:** the [Seismic Analysis](../seismic/overview.md) pages cover choosing the seismic coefficient, the
-yield coefficient's surfaces, and the Newmark method in detail.
+**Where to go next:** [Seismic Analysis](../seismic/overview.md) covers the methods
+in detail.
 
 ## References
 

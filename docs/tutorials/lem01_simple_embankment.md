@@ -402,20 +402,13 @@ reasonable; the uncracked 1.282 is not.
 
 This tutorial covered:
 
-- Building the smallest complete model — one material, one profile line, a
-  maximum depth, and a starting circle — three different ways.
-- A starting circle as a guess the automated search refines to the critical
-  surface.
-- Spencer's method as the default, with admissibility warnings that flag a
-  solution requiring impossible soil behavior.
-- Recognizing crest tension on a φ = 0 slope as a modeling omission, and fixing
-  it with a tension crack.
-- Water in the tension crack as a horizontal force on the crack face, and the
-  factor of safety it costs.
+- Building a one-material model three ways.
+- A starting circle, refined by the search to the critical surface.
+- Spencer's method and its admissibility warnings.
+- Crest tension on a φ = 0 slope, fixed with a tension crack.
+- Water in the crack, and what it costs.
 
-**Where to go next:** [Tutorial LEM-2](lem02_loads_on_the_crest.md) adds loads to
-this same section — a surcharge on the crest, the same force as a line load, and
-the strength it would take to carry them.
+**Where to go next:** [LEM-2](lem02_loads_on_the_crest.md) adds loads to this slope.
 
 ---
 

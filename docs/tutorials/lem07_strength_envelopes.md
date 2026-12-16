@@ -342,22 +342,10 @@ stages. Use the ratio only for a clay that has consolidated under the slope.
 
 This tutorial covered:
 
-- The `pow` strength option — a curved envelope from four coefficients, drawn
-  live in the materials editor.
-- A curved fit against a straight line through the same triaxial data: the
-  linear fit extrapolates cohesion the tests never measured, and on shallow
-  surfaces it can overstate the answer badly.
-- The `cp` option for an undrained strength that grows with depth.
-- The `ratio` option for an undrained strength tied to the vertical effective
-  stress. It agrees with `cp` under level ground and is stronger under a slope,
-  and it applies once the clay has consolidated under the slope's weight.
-- Replacing a strength profile with a constant changes the surface the search
-  selects, not just the number it reports.
+- The `pow` option, a curved envelope fitted to triaxial data.
+- Why a straight-line fit can overstate a shallow surface.
+- The `cp` option, an undrained strength that grows with depth.
+- The `ratio` option, an undrained strength tied to the effective stress.
 
-**Where to go next:** the [tutorials index](index.md) lists the series.
-In [LEM-4](lem04_water_in_the_slope.md) we cover the other input that changes
-the strength on a slice base — the pore pressure that turns total stress into
-effective — and the [Limit Equilibrium Method overview](../lem/overview.md)
-gives each strength option's equation.
-In [LEM-13](lem13_rock_slope.md) we take the third nonlinear option, the `hb`
-Hoek-Brown envelope for rock, through both engines.
+**Where to go next:** [LEM-8](lem08_reinforced_slope.md) reinforces a slope with
+geogrids.

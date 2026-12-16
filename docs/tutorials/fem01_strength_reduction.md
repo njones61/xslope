@@ -348,34 +348,11 @@ band is already there; past the critical factor it runs away:
 
 This tutorial covered:
 
-- Strength reduction as a search over *F* rather than over surfaces: *c*/*F* and
-  tan φ/*F* at every trial, and the factor of safety as the largest *F* the
-  slope still finds equilibrium at.
-- The two elastic properties a mesh needs, where a nominal E comes from, and the
-  measurement that E fixes the scale of every displacement while moving the
-  factor of safety by at most one bisection step.
-- Quadratic elements as a requirement rather than a preference, a target element
-  size chosen against what the mechanism needs, and the base and side conditions
-  the mesh is held by.
-- The bracket the search validates and bisects, and the iteration count climbing
-  from 56 to 393 as the trials approach the critical factor.
-- Two controls that are easy to confuse: the tolerance that sets the
-  bracket's stopping width, and the per-trial iteration budget, after which a
-  trial that is still moving goes on only if its movement is dying away.
-- Reading the mechanism out of shear strain, a deformed mesh and displacement
-  vectors, and the converged state against the failed one, each on its own
-  color scale.
+- Strength reduction: the factor of safety as the largest *F* the slope still
+  stands at.
+- The elastic properties a mesh needs, and why a nominal E is enough here.
+- Quadratic elements and the element size.
+- The search's bracket, its tolerance, and its iteration budget.
+- Reading the failed and last converged states.
 
-**Where to go next:** the [tutorials index](index.md) lists the series.
-[Finite Element Analysis](../fem/overview.md) gives the formulation, the
-viscoplastic iteration, the four failure criteria, K0 initial stress, exclusion
-zones and the rest of the plot types;
-[the SSRM benchmarks](../verification/ssrm.md#verification-griffiths1) run this
-embankment and five more Griffiths & Lane problems against their published
-answers. In [LEM-1](lem01_simple_embankment.md) the same kind of slope is solved
-by limit equilibrium from scratch, and in
-[SEEP-1](seep01_sheetpile.md#building-the-mesh) mesh generation and element order
-are worked through on a problem where that choice is a trade rather than a
-requirement. In [FEM-2](fem02_reinforcement.md) we take the method to a
-reinforced slope, where the bars have a stiffness of their own and the two
-engines' answers differ, and we measure why.
+**Where to go next:** [FEM-2](fem02_reinforcement.md) adds reinforcement.

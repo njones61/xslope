@@ -449,28 +449,12 @@ on it. With a second material, only the ratio of the conductivities matters.
 
 This tutorial covered:
 
-- A confined model built from three inputs — one soil, a profile line whose
-  slot is the sheetpile, and two specified-head boundaries — with every other
-  edge no-flow by default.
-- The solver reading confined off the model: no exit-face nodes and no
-  unsaturated law on the soil, so one direct solve and no phreatic surface.
-- A discharge reported per meter of wall — the convention every quantity a
-  two-dimensional analysis carries.
-- Setting the flow net up to be read — ten contour levels making the channel
-  count land near a whole number — and reading the discharge back off it by
-  counting lines.
-- A discharge that keeps falling with refinement, because the section's two
-  singular points never resolve — and how element type and local refinement
-  reduce that error.
-- A discharge exactly proportional to an isotropic conductivity, and not
-  proportional when one principal value moves alone.
+- A confined seepage model: one soil, a profile line with the sheetpile as a slot,
+  and two head boundaries.
+- A discharge per meter of wall.
+- Reading a flow net, and checking the discharge from it.
+- How the mesh affects the discharge.
+- How the discharge scales with the conductivity.
 
-**Where to go next:** [Tutorial SEEP-2](seep02_johnson_dam.md) is the next
-seepage tutorial — an unconfined problem on a zoned dam, where the water table
-is part of the answer and the unsaturated conductivity model we left at its
-default here starts doing work. The [tutorials index](index.md) lists the series.
-[Seepage Analysis](../seep/overview.md) gives the governing equations, the
-boundary-condition types in full, and the flow-net rule the channel count follows;
-[Seepage and Slope Stability](../seep/seep_slope.md) is how a solved
-head field becomes the pore pressure on a slice base, and where the requirement for
-quadratic elements comes from.
+**Where to go next:** [SEEP-2](seep02_johnson_dam.md) solves an unconfined problem
+through a zoned dam.

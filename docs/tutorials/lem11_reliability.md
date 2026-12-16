@@ -376,16 +376,9 @@ the surface found at the most-likely values.
 
 This tutorial covered:
 
-- The **± σ** boxes a reliability run reads.
-- The Taylor series: a probability of failure from five solves.
-- Monte Carlo on the same surface, agreeing to about a percentage point.
-- The variance Pareto, and the effect of halving the σ that drives the spread.
-- When to use each of the three engines.
+- The **± σ** values a reliability run reads.
+- The Taylor series and Monte Carlo methods, and how they compare.
+- Which input drives the uncertainty, and what reducing it is worth.
 
-**Where to go next:** the [tutorials index](index.md) lists the series.
-[Reliability Analysis](../reliability/index.md) gives the theory and the equation
-each index is built from, the [Taylor Series](../reliability/taylor.md) and
-[Monte Carlo](../reliability/monte_carlo.md) pages document the two engines, and
-[Reliability Analysis (FEM)](../reliability/fem.md) runs the same Taylor series
-with a strength-reduction factor of safety in place of a limit-equilibrium
-search.
+**Where to go next:** [LEM-12](lem12_piles.md) adds stabilizing piles.
+[Reliability Analysis](../reliability/index.md) gives the theory.

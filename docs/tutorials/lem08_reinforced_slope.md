@@ -330,27 +330,12 @@ them together.
 
 This tutorial covered:
 
-- Reinforcement entered as lines, with a tensile capacity applied wherever a
-  surface crosses one.
-- The capacity envelope: pullout lengths taper the tension toward the ends.
+- Reinforcement entered as lines, with a capacity wherever a surface crosses one.
+- The capacity envelope and its pullout lengths.
 - The **Type** presets, which set **Dir** and **Appl**.
-- The reinforced search against the unreinforced one: a different factor of
-  safety and a different mechanism.
-- Where added length stops mattering: once every crossing clears its pullout
-  length, `Tmax` governs.
+- How the reinforcement changes the factor of safety and the mechanism.
 
-**Where to go next:** in [LEM-9](lem09_tieback_wall.md) we build the other
-reinforced problem — a tieback wall, where the support is discrete and stiff
-rather than continuous and flexible, and the Type preset that describes it
-changes both **Dir** and **Appl**. In [FEM-2](fem02_reinforcement.md) we run
-this same model through the finite element engine, where each line is meshed
-into bar elements that carry an axial stiffness and develop their force from the
-movement of the soil around them. The [tutorials index](index.md) lists the
-series.
-[Soil Reinforcement in LEM](../reinforcement/lem.md) derives the capacity
-envelope and the per-method equations the force enters, and
-[Piles and Concrete Piers](../piles/lem.md) is the other support family — where
-shear and bending govern rather than tension.
+**Where to go next:** [LEM-9](lem09_tieback_wall.md) builds a tieback wall.
 
 ---
 

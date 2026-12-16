@@ -816,31 +816,9 @@ The procedure itself is verified on four published dams
 
 This tutorial covered:
 
-- The three-stage procedure: consolidation stresses at full pool, undrained
-  strengths under the drawn-down water, and a drained re-check that can only lower
-  the answer.
-- The three inputs it needs: $d$ and $\psi$ on every material that does not drain,
-  a second statement of where the water is, and **Water loads** on `auto`.
-- Three sources for that second statement on one dam — a piezometric pair, two
-  steady seepage solutions, two frames of a transient run — reading 1.196, 1.210,
-  and 1.037, the first two governed by stage 2 and the third by stage 3.
-- What the spread is made of: 0.19 for the load removal alone, a further 0.27 for
-  the water the foundation and the core still hold on day 50, and 0.12 or 0.02 for
-  the undrained strength depending on which field it is applied to. Stage 2 reads
-  no pore pressure on the core, so the transient and two-steady answers differ
-  through the water still in the drained zones, mostly the foundation's.
-- The ranking of the three: run the transient analysis where it can be had, take two steady
-  solves as the long-term case, and read a piezometric pair as the state Line 2
-  was drawn from.
-- The governing stage as a property of the material rather than the method:
-  control passes from stage 2 to stage 3 at an undrained intercept of 241 psf,
-  below the 250 psf this core has.
+- The three-stage rapid drawdown procedure and the inputs it needs.
+- Three sources for the drawn-down water, and why their answers differ.
+- When stage 2 or stage 3 governs.
 
-**Where to go next:** [Rapid drawdown analysis](../lem/rapid.md) gives the
-equations, the time-factor rubric and the interpolation between the two envelopes
-in full. In [SEEP-3](seep03_reservoir_drawdown.md) we build a transient drawdown
-model from scratch; in [SEEP-2](seep02_johnson_dam.md) we build this dam, and in
-[COMBO-1](combo01_seepage_stability.md) we run it under a standing pool. The
-[tutorials index](index.md) lists the series.
-
-<!-- test: file=../lem/files/xslope_johnson_rapid_KEY.xlsx, type=single_circle, rapid=true, num_slices=40, fs_oms=1.272, fs_bishop=1.465, fs_janbu=1.390, fs_corps=1.756, fs_lowe=1.577, fs_spencer=1.524, fs_mprice=1.535 -->
+**Where to go next:** [COMBO-3](combo03_fs_vs_time.md) tracks the factor of safety
+through time. [Rapid Drawdown Analysis](../lem/rapid.md) gives the procedure in full.

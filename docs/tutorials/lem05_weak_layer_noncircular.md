@@ -255,16 +255,9 @@ polyline runs 23.1 ft along it.
 
 This tutorial covered:
 
-- A failure surface entered as a table of points, with Y given at both ends.
-- The **Movement** column: `Horiz` slides points along the seam, and `Free`
-  moves the ends along the ground.
-- Which methods support a non-circular surface, and the 65° limit on end ramps.
-- How deep in the seam the track belongs.
-- A circle on the same section: close on a shallow seam, but it can't stay in it.
+- A non-circular failure surface entered as points.
+- The **Movement** column, which controls how the search moves each point.
+- Why a circle can't follow a thin seam.
 
-**Where to go next:** [Tutorial LEM-6](lem06_polygon_geometry.md) changes how the
-section itself is entered — closed material-zone polygons instead of profile
-lines, on bedrock that dips across the model and excludes the circles that would
-cut below it. [Tutorial LEM-10](lem10_global_minimum.md) is the circular
-counterpart of the same hazard — a section where the surface a search settles on
-depends entirely on where it was started.
+**Where to go next:** [LEM-6](lem06_polygon_geometry.md) enters the section as
+polygons.

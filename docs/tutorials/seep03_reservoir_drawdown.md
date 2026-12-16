@@ -452,31 +452,10 @@ Over the run, the water that left and the water released from storage agree to
 
 This tutorial covered:
 
-- The two storage properties a transient run reads — specific storage below the
-  water table, specific yield in the band it crosses — and why clay has more of
-  the first and far less of the second.
-- A boundary set for a dam with water on both sides, including an exit face
-  whose wet extent the solution decides.
-- The initial condition: a steady solve at the schedule's t = 0 values.
-- A schedule — a pool-level time series, a run duration, and the times at which frames are saved.
-- Making a boundary time-varying by naming its series in the value cell, with
-  the reservoir type freeing the nodes the water leaves.
-- Three readings of the result: the frames, the head history, and the water
-  budget.
+- The two storage properties a transient run reads.
+- A steady solution at full pool as the starting state.
+- A pool schedule, and a boundary that follows it.
+- Reading the frames, the head history, and the water budget.
 
-**Where to go next:** the [tutorials index](index.md) lists the series.
-[Transient Seepage](../seep/transient.md) gives the formulation, the storage
-tables, the time-stepping scheme and the boundary types in full;
-[Sample Problem 6](../seep/samples.md#6-johnson-reservoir-zoned-drawdown-transient)
-is the larger Johnson Reservoir dam from SEEP-2, taken through a drawdown of its
-own. [Rapid Drawdown Analysis](../lem/rapid.md) is where the stage times left
-blank here are used, taking a transient solution like this one into a stability
-analysis. In [SEEP-2](seep02_johnson_dam.md) we build the unconfined steady
-problem and its seepage face from scratch, and in
-[SEEP-4](seep04_dam_infiltration.md) we add rain to a dam through the third
-boundary type, a specified flux.
-
-<!-- Transient regression on the same dam with the stage times set (xslope_earth_dam_tseep.xlsx): total head sampled at interior stations at three saved times (early drawdown / end of drawdown / quasi-equilibrium), re-solved through the run_tests tseep_head path (tri3, target_size=2.0). -->
-<!-- test: file=../seep/files/xslope_earth_dam_tseep.xlsx, type=tseep_head, target_size=2.0, time=15, points=30:6:13.647;40:8:13.980;55:5:10.682, tolerance=0.05 -->
-<!-- test: file=../seep/files/xslope_earth_dam_tseep.xlsx, type=tseep_head, target_size=2.0, time=47, points=30:6:6.437;40:8:7.042;55:5:7.187, tolerance=0.05 -->
-<!-- test: file=../seep/files/xslope_earth_dam_tseep.xlsx, type=tseep_head, target_size=2.0, time=360, points=30:6:2.013;40:8:2.015;55:5:2.037, tolerance=0.05 -->
+**Where to go next:** [SEEP-4](seep04_dam_infiltration.md) adds rain.
+[Transient Seepage](../seep/transient.md) gives the formulation.

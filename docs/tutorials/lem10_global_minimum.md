@@ -186,18 +186,13 @@ values differ, and reported nothing unusual. The full
 
 This tutorial covered:
 
-- A section with two minima, where the search returns the one its starting
-  circle sits nearest.
-- The surficial slide a cohesionless face produces: a real minimum, not a design
-  case.
-- **Min slip depth** to reject skin slides, and **Grid search** to sweep the
-  section with no seed at all.
-- The James Bay dike, where a search from a single reasonable starting circle
-  converged 23% high.
+- A section with two minima, where the starting circle decides which one the
+  search finds.
+- Rejecting shallow skin slides with **Min slip depth**.
+- **Grid search**, which needs no starting circle.
 
-**Where to go next:** the [tutorials index](index.md) lists the series.
-In [LEM-3](lem03_layered_slope.md) we build the per-layer starting-circle
-rule, and [Automated Search](../lem/search.md) documents the search itself.
+**Where to go next:** [LEM-11](lem11_reliability.md) turns the factor of safety into
+a probability of failure.
 
 ---
 

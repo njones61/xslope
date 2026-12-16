@@ -285,19 +285,10 @@ uses Spencer. On this soft rock, every method converges.
 
 This tutorial covered:
 
-- The four Hoek-Brown inputs, and the three constants XSLOPE derives from them.
-- The instantaneous tangent, recomputed at every slice base.
+- The four Hoek-Brown inputs.
+- The tangent strength, recomputed at every slice base.
 - One rock slope by Spencer and by strength reduction, agreeing to 0.1%.
-- Sweeps of GSI and D, and why GSI carries so much weight at low confinement.
+- How much the answer depends on GSI and D.
 
-**Where to go next:** the [tutorials index](index.md) lists the series.
-In [LEM-11](lem11_reliability.md) we turn the same kind of input uncertainty into
-a probability of failure instead of a sweep.
-In [LEM-7](lem07_strength_envelopes.md) we cover the other two nonlinear strength
-options — a power-curve envelope and an undrained strength that grows with depth —
-and the [Limit Equilibrium Method overview](../lem/overview.md#hoek-brown-strength)
-gives Balmer's transformation and the two cautions a rock slope raises: the
-methods that can fail with steep instantaneous friction angles, and the shallow
-crest mechanism that can develop in a very weak rock mass.
-In [FEM-1](fem01_strength_reduction.md) we take strength reduction on its own, on
-an embankment.
+**Where to go next:** [LEM-14](lem14_pseudostatic.md) analyzes a slope for earthquake
+loading.

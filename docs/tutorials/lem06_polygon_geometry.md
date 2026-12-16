@@ -216,20 +216,12 @@ above it. The deep starting circle is what lets the search find it. With
 
 This tutorial covered:
 
-- Material zones entered as polygons, for a base that dips, a lens, or a section
-  from CAD.
-- The base of the model read off the zones, with no maximum depth.
-- A circle that leaves the model, refused or truncated as a composite surface.
-- A weak foundation moving the critical mechanism down to the base.
+- Material zones entered as polygons, with no maximum depth.
+- Circles that leave the model, refused or truncated.
+- A weak foundation drawing the critical surface down to the base.
 
-**Where to go next:**
-[LEM-8 — A Reinforced Slope](lem08_reinforced_slope.md) builds a slope that
-stands only because of its reinforcement. The [tutorials index](index.md) lists the
-series. [DXF Import/Export](../usage/dxf.md) is the route from a
-CAD drawing to the `polygon` sheet we filled by hand here, and
-[Composite Failure Surfaces](../lem/overview.md#composite-failure-surfaces)
-derives what the truncated surface does to the moment methods that assumed a
-constant radius.
+**Where to go next:** [LEM-7](lem07_strength_envelopes.md) looks at strength models
+beyond c and φ.
 
 ---
 

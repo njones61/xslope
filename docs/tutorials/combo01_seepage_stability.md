@@ -231,17 +231,9 @@ reached by independent routes.
 
 This tutorial covered:
 
-- One quadratic mesh for all three analyses, chosen for the strictest of them.
-- A seepage run that leaves a pore pressure at every mesh node.
-- The materials table's `u` column: `seep` reads that field, `none` ignores it
-  (Spencer 1.629 instead of 1.276).
-- Spencer 1.276 and strength reduction 1.262 from the same model and field,
-  with nothing exported or retyped.
-- Results go stale when the inputs they depend on change.
+- One quadratic mesh for seepage and strength reduction.
+- The `u` column, which connects the seepage field to the stability runs.
+- Spencer and strength reduction from the same model and field.
 
-**Where to go next:** [Seepage and Slope Stability](../seep/seep_slope.md)
-gives the interpolation, the negative-pressure treatment and the element-type
-requirement in full. In [SEEP-2](seep02_johnson_dam.md) we build this dam
-and work its seepage physics; strength reduction and the Run FEM dialog's
-controls are covered in [FEM-1](fem01_strength_reduction.md). The
-[tutorials index](index.md) lists the series.
+**Where to go next:** [COMBO-2](combo02_rapid_drawdown.md) analyzes a rapid
+drawdown.

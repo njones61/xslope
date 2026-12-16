@@ -190,24 +190,12 @@ search find this mechanism.
 
 This tutorial covered:
 
-- A layered section built from one profile line per material, placed at the
-  boundaries where the material changes and nowhere else.
-- Starting circles at the base of each layer — and trying several to confirm
-  the search found the minimum rather than a local one.
-- Checking the depth of the critical surface: here it runs along the contact,
-  staying above the stronger layer.
-- A strong layer under a weak one keeps the critical surface above it; with a
-  weaker foundation, the surface goes deeper and the factor of safety drops.
-- Moment-equilibrium methods agreeing exactly on a φ = 0 circle, with the
-  force-equilibrium procedures a few percent higher.
+- A layered section built from one profile line per material.
+- A starting circle at the base of each layer.
+- How a stronger foundation keeps the critical surface above it, and a weaker
+  one draws it down.
 
-**Where to go next:** [Tutorial LEM-4](lem04_water_in_the_slope.md) adds pore
-pressure — a piezometric line through a three-layer section — and measures how
-much it lowers the factor of safety on the critical circle. Two later tutorials
-extend the layering. [Tutorial LEM-6](lem06_polygon_geometry.md) enters the
-layers as polygons rather than profile lines because the base dips, and
-[Tutorial LEM-10](lem10_global_minimum.md) works a slope with two competing
-mechanisms, where the starting circles determine which one the search finds.
+**Where to go next:** [LEM-4](lem04_water_in_the_slope.md) adds pore pressure.
 
 ---
 

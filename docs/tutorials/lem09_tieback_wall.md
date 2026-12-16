@@ -333,20 +333,10 @@ type `passive` over a line's Appl.
 
 This tutorial covered:
 
-- Grouted tiebacks entered with the **Tieback** preset: force along the bar,
-  applied as a working load.
-- Different anchorage at the two ends: a plate at the wall, a development length
-  at the grouted end.
-- A discrete anchor's capacity divided by its spacing into force per foot of wall.
-- A soldier pile as a separate shear contribution.
-- The wall searched with and without its supports, and active against passive on
-  one fixed surface.
+- Grouted tiebacks, with the **Tieback** preset.
+- A plate at the wall end and a development length at the grouted end.
+- A discrete anchor's capacity as force per foot of wall.
+- A soldier pile as a shear contribution.
 
-**Where to go next:** in [LEM-10](lem10_global_minimum.md) we search a section
-that has two competing mechanisms, where the surface a search returns depends
-on the circle it started from. The [tutorials index](index.md) lists the series.
-[VP49](../verification/rocscience.md#vp49) catalogs this model against the
-published solutions it comes from, [Soil Reinforcement in LEM](../reinforcement/lem.md)
-derives the capacity envelope and the per-method equations the anchor force enters,
-and [Piles and Concrete Piers](../piles/lem.md) covers the support family the
-soldier pile belongs to.
+**Where to go next:** [LEM-10](lem10_global_minimum.md) searches a slope with two
+competing mechanisms.

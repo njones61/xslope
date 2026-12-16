@@ -441,23 +441,10 @@ pile ends are held and enter the section's capacities.
 
 This tutorial covered:
 
-- How each engine models a pile row: one computed force at the crossing in the
-  limit equilibrium method, a chain of beam elements in the finite element
-  method.
+- How each engine models a pile row.
 - Why a plane-strain model turns a discrete row into a continuous wall.
-- Why the engines disagree on the pile rows, and what the toe condition and the
-  shafts' own moment capacity each contribute to the finite element answer.
-- What spacing does to each engine: a 36% swing in the limit equilibrium
-  answer, and almost none in the finite element one until the shafts reach their
-  moment capacity.
-- How a continuous wall is entered and what the finite element engine reports
-  for it that no limit equilibrium analysis can: moment, shear, deflection and
-  soil reaction down the member.
+- What spacing and the shafts' end conditions do to each engine.
+- A sheet pile wall, and the moment and shear it carries.
 
-**Where to go next:** [Piles and concrete piers in FEM](../piles/fem.md) gives
-the beam formulation, the assembly and the applicability rule in full, and
-[stabilizing piles in LEM](../piles/lem.md) gives the Ito & Matsui theory and
-the same rule from the other side; in [LEM-12](lem12_piles.md) the pile row is
-analyzed on its own. For a sheet pile wall checked against a published analysis,
-see
-[the SIGMA/W wall benchmark](../verification/geostudio.md#sigmaw-wall).
+**Where to go next:** [FEM-5](fem05_rock_slope_joints.md) analyzes a jointed rock
+slope.

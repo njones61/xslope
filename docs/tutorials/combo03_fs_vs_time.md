@@ -862,23 +862,10 @@ plateau.
 
 ## Conclusion
 
-In this tutorial we covered:
+This tutorial covered:
 
-- Running a stability analysis at one time step of a transient seepage solution,
-  and sweeping every saved time step with **Run → Parametric… → Factor of safety
-  vs time**.
-- Reading the curve: on Part 1's dam the minimum falls mid-drawdown, before the
-  pool stops moving, and the governing face changes as the pool falls.
-- Repeating the sweep as a rapid drawdown at each time step, for a dam whose core
-  has an undrained envelope.
-- Comparing the two curves: the rapid drawdown curve governs through the fall and
-  just after it, the drained curve the long-term condition.
+- A stability analysis at each saved time step of a transient seepage run.
+- Reading the factor of safety against time.
+- The same sweep as a rapid drawdown, and which curve governs when.
 
-**Where to go next:** Part 1's transient seepage model is built in
-[SEEP-3](seep03_reservoir_drawdown.md), and Part 2's in
-[COMBO-2](combo02_rapid_drawdown.md), where the three-stage procedure is run at
-one instant.
-[Factor of safety versus time](../parametric/sensitivity.md#factor-of-safety-versus-time)
-covers the sweep mode, [Transient seepage](../seep/transient.md) the formulation,
-and [Rapid drawdown analysis](../lem/rapid.md) the three-stage procedure. The
-[tutorials index](index.md) lists the series.
+**Where to go next:** [W-1](w01_ai_assistant.md) introduces the AI assistant.

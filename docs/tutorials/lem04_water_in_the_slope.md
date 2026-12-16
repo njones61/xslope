@@ -289,22 +289,13 @@ because its pore pressure doesn't depend on the soil's weight.
 
 This tutorial covered:
 
-- A piezometric line as the model's water table — one polyline, read by every
-  material whose `u` option is `piezo`.
-- The search finding the deep mechanism a wet foundation really has.
-- Effective stress: pore pressure lowers the factor of safety through friction
-  alone — by about a fifth here.
-- The two unit-weight columns, γ above the water table and γsat below — both
-  *total* unit weights, never buoyant.
-- r<sub>u</sub> as the chart-era alternative: pore pressure from vertical
-  stress, no line required.
+- A piezometric line as the water table.
+- How pore pressure lowers the factor of safety through friction.
+- The two unit weights, γ above the water table and γsat below.
+- r<sub>u</sub>, a pore pressure without a line.
 
-**Where to go next:** [Tutorial LEM-5](lem05_weak_layer_noncircular.md) has you
-define the failure surface yourself — a 2 ft seam of soft clay no circle can
-follow, entered as a table of vertices and searched from there.
-The [seepage documentation](../seep/overview.md) replaces the hand-drawn line
-with a computed flow field — the `seep` option of the `u` column, which this page
-does not use.
+**Where to go next:** [LEM-5](lem05_weak_layer_noncircular.md) follows a weak seam
+with a non-circular surface.
 
 ---
 

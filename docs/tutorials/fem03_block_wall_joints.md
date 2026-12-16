@@ -510,29 +510,10 @@ bonded bar needs a single node to attach to, so those sheets have to be jointed.
 
 This tutorial covered:
 
-- The contacts in a block wall entered as joint lines — under the base, on the
-  back face and between every course — and the blocks declared elastic so the
-  strength reduction weakens the contacts rather than the concrete.
-- Every column of the joints worksheet, what a blank means in each, and where a
-  contact's friction angle comes from.
-- A local element size on the block polygons, which resolves a 0.6 m course
-  without refining the whole section.
-- The iteration limit a jointed run needs, and how the displacement-vs-F plot
-  and the closing summary tell a wall that fails from one that keeps moving.
-- That a trial cut off early is not a failed trial: a jointed model settles
-  slowly, and when the summary says the factor of safety depends on the limit
-  or reports it as "at least", raise the limit and let the run finish.
-- The wall standing on its own blocks against the same wall with three geogrid
-  layers tied into the facing.
-- Whether a failure surface cuts across a geosynthetic sheet or runs along it,
-  and how each case is modeled, measured both ways on two small models.
+- A block wall's contacts entered as joint lines.
+- The iteration limit a jointed model needs.
+- What the geogrid adds, and reading a wall that keeps moving.
+- When a geosynthetic sheet should be a slip surface rather than a bonded bar.
 
-**Where to go next:** the [tutorials index](index.md) lists the series.
-[Joints and Interface Elements](../fem/joints.md) describes the element and the
-split mesh, [Soil Reinforcement](../reinforcement/fem.md) describes the bar, the
-interface and the ties, and
-[Worksheet: joints](../usage/input_template.md#worksheet-joints) documents the
-inputs with the rest of the template. In
-[FEM-5](fem05_rock_slope_joints.md) the same element is used with no
-reinforcement anywhere near it — a rock slope whose only strength is the strength
-of the surfaces cutting through it.
+**Where to go next:** [FEM-4](fem04_piles.md) compares the two engines on piles.
+[Joints and Interface Elements](../fem/joints.md) describes the element.

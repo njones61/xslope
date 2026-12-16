@@ -487,33 +487,11 @@ discharge, and by day 600 it is back within a fraction of a percent of it.
 
 This tutorial covered:
 
-- The specified flux — a boundary that prescribes the rate water crosses at and
-  leaves the head to the solution, which is what rainfall infiltration needs.
-- Turning a vertical rain rate into the normal flux a boundary takes, by the
-  cosine of the face's slope, and checking it against the water that fell.
-- Drawing a flux boundary on the section's own corners rather than on mesh nodes,
-  and the collision rule where it overlaps a head or a draining exit face.
-- A drain written as an exit face rather than as a head of zero, so the solution
-  keeps a free surface to find.
-- Reading one run against another and scaling the rain by q/k: the discharge up
-  75%, the reservoir's share down 36%, and the rate above which the soil cannot
-  take what the boundary prescribes.
-- Rain on a schedule — a flux value naming a tseep series, the storage a
-  transient run needs, and a dam that lags the weather by months.
+- A flux boundary for rain, and turning a vertical rain rate into a normal flux.
+- A drain entered as an exit face.
+- How the rain changes the discharge and the water table, and the rate the soil
+  can't take.
+- Rain on a schedule, and a dam that lags the weather by months.
 
-**Where to go next:** the [tutorials index](index.md) lists the series.
-[Seepage Analysis](../seep/overview.md#specified-flux-boundary-conditions-neumann)
-gives the flux formulation, the nodal loads it assembles into, and the rest of
-the boundary condition types, and
-[Transient Seepage](../seep/transient.md) gives the storage laws, the series
-semantics and the time stepping behind a transient run;
-[GW6](../verification/rocscience_groundwater.md#gw6) lists five published cases
-for this dam, among them the dry dam solved here, the same dam under rain, and
-the same dam again with its drain replaced by a seepage face.
-In [SEEP-2](seep02_johnson_dam.md) we build the unconfined steady problem
-and its seepage face from scratch, and in
-[SEEP-3](seep03_reservoir_drawdown.md) we drive a *head* boundary from a series
-instead of a flux, on a zoned dam whose core controls the response. In
-[FEM-1](fem01_strength_reduction.md) we mesh a slope for stability
-instead of seepage and find its factor of safety by reducing the soil's
-strength until it fails.
+**Where to go next:** [FEM-1](fem01_strength_reduction.md) starts the finite element
+series.

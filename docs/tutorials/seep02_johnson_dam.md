@@ -559,31 +559,16 @@ dam on to a Spencer search and a strength reduction, both at **FS = 1.28**.
 
 This tutorial covered:
 
-- Building a zoned section from stacked profile lines — each line the top of its
-  material, with shared vertices making the zones meet exactly.
-- The boundary set an unconfined problem needs, with the exit face drawn over the
-  whole downstream slope so the solver can find the discharge point itself.
-- Reading the solution: the phreatic surface, the head drop concentrated in the
-  core, and most of the flow passing under the cutoff key.
-- Scaling the flow net to the zone that carries the through-flow — the one base
-  material that gives a readable net on a zoned section.
-- The three unsaturated conductivity models, which moved the discharge by under
-  5% and the phreatic surface by about a foot; the linear front is the
-  simplest and the right default for stability work.
-- What a run that fails to converge looks like, and the habits that matter:
-  check `converged` before quoting a flowrate, and raise **Max iterations**
-  rather than loosening the tolerance when a steep curve needs more iterations.
+- A zoned section built from stacked profile lines.
+- An unconfined problem's boundaries, with the exit face over the whole downstream
+  slope.
+- Reading the phreatic surface, the head drop across the core, and the flow under
+  the key.
+- Scaling the flow net on a zoned section.
+- The three unsaturated models, and why the linear front is the default for
+  stability work.
+- A run that doesn't converge, and checking `converged` before quoting a discharge.
 
-**Where to go next:** [Tutorial SEEP-3](seep03_reservoir_drawdown.md) is the
-next seepage tutorial — a reservoir drawn down through a cored dam, where the
-boundary heads change with time and the answer depends on the time. The
-[tutorials index](index.md) lists the series.
-[Seepage Analysis](../seep/overview.md) gives the governing equations, all three
-unsaturated models with their parameter tables, and the convergence conditions in
-full; the [seepage verification page](../verification/seep.md#verification-seep2d-johnson) reports this model's
-cross-check against the USACE SEEP2D program on an identical mesh;
-[Seepage and Slope Stability](../seep/seep_slope.md) takes this head field into a
-limit equilibrium search and a finite element strength reduction on the same file;
-and [Sample Problem 6](../seep/samples.md#6-johnson-reservoir-zoned-drawdown-transient)
-is this same dam solved through a 45-day reservoir drawdown.
-In [SEEP-1](seep01_sheetpile.md) we build a seepage model from scratch.
+**Where to go next:** [SEEP-3](seep03_reservoir_drawdown.md) lowers the reservoir
+through a cored dam. [Seepage Analysis](../seep/overview.md) has the equations and the
+unsaturated models in full.

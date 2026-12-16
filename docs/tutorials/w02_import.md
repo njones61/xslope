@@ -279,17 +279,7 @@ circle and reaches lower than a circular search can.
 
 This tutorial covered:
 
-- A DXF drawing imported layer by layer, then given the properties no CAD file
-  holds: Spencer 1.185.
-- A GeoStudio model imported whole, its solved circle putting both programs on one
-  surface: 1.939 against 1.934.
-- A Slide2 scenario arriving with no failure surface, because Slide2 stores a
-  search: 1.372 against 1.360 once a circle is added.
-- The notes every import reports, which name what the import could not bring across and
-  what to set before solving.
+- Importing a DXF drawing, a GeoStudio model, and a Slide2 scenario.
+- The notes each import reports about what it couldn't bring across.
 
-**Where to go next:** [DXF Import/Export](../usage/dxf.md) and
-[GeoStudio Import/Export](../usage/geostudio.md) give the full mapping tables and
-the script route; the [GeoStudio](../verification/geostudio.md) and
-[Slide2](../verification/rocscience.md) verification pages hold the corpora these
-two models come from.
+**Where to go next:** [W-3](w03_report.md) generates a report.

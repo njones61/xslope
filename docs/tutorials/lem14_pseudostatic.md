@@ -335,17 +335,13 @@ The strain is largest at the toe and spreads back under the crest, farther back 
 
 This tutorial covered:
 
-- Entering a seismic coefficient, and how its sign matters to the finite element engine but not to the limit
-  equilibrium methods.
-- The one-stage analysis with the R envelope, and the two-stage analysis with c′, φ′, d, and ψ.
-- The two stage 2 strengths, the K<sub>c</sub> = 1 envelope and the interpolation, and how far apart they can be.
-- How a water table lowers every answer, and why the one-stage analysis needs the pore pressures from before the
-  earthquake.
+- Entering a seismic coefficient.
+- The one-stage and two-stage analyses, and their undrained strengths.
+- How a water table lowers every answer.
 - Strength reduction at the same seismic coefficient.
 
-**Where to go next:** in [LEM-15](lem15_yield_newmark.md) we find the yield coefficient of this slope and the
-displacement an earthquake record would cause. The [Seismic Analysis](../seismic/overview.md) pages cover choosing the
-seismic coefficient and the strengths.
+**Where to go next:** [LEM-15](lem15_yield_newmark.md) finds this slope's yield
+coefficient and its displacement in an earthquake.
 
 ## References
 

@@ -324,27 +324,10 @@ element program such as UDEC or a rockfall program
 
 This tutorial covered:
 
-- Discontinuities entered as joint lines on the joints worksheet, with their
-  endpoints set by the geometry of the mechanism rather than chosen.
-- Elastic rock, which leaves the strength reduction nothing but the joints to
-  weaken, and what giving the rock a strength instead would change.
-- The settings a jointed run needs: the Hybrid failure criterion, an iteration
-  limit large enough for the joints to reach equilibrium, and the accelerated
-  solver the dialog turns on for them.
-- A factor of safety checked against tan φ / tan β by hand, and what that check
-  does and does not depend on.
-- A joint set generated from a dip and a spacing over a joint region, and the
-  toppling mechanism the set produces on a slope that slid before.
-- What this kind of joint element can model, and where a different tool is
-  needed.
+- Discontinuities entered as joint lines, on elastic rock.
+- A factor of safety checked by hand against tan φ / tan β.
+- A joint set generated from a dip and a spacing, and a Voronoi block mass.
+- What the method can and can't predict.
 
-**Where to go next:** the [tutorials index](index.md) lists the series.
-[Joints and Interface Elements](../fem/joints.md) describes the element, the split
-mesh and every column of the joints worksheet, and
-[Worksheet: joints](../usage/input_template.md#worksheet-joints) documents the
-inputs with the rest of the template. In
-[FEM-3](fem03_block_wall_joints.md) the same element holds a structure together
-rather than a rock mass — a segmental block wall whose every contact is a joint —
-and in [LEM-13](lem13_rock_slope.md) a rock slope is solved the other way, with a
-Hoek-Brown strength given to the rock mass itself and no discontinuities drawn in
-it at all.
+**Where to go next:** [COMBO-1](combo01_seepage_stability.md) chains a seepage
+analysis into both stability engines.

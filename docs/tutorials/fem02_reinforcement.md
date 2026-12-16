@@ -399,29 +399,10 @@ a residual as a back-analysis parameter, not a design default.
 
 This tutorial covered:
 
-- The two limits every reinforcement model has — bond, which limits what the
-  embedment can develop and slips perfectly plastically once reached, and
-  rupture of the reinforcement itself, whose aftermath is the `Tres` column.
-- What each engine does with those limits: a limit equilibrium method applies
-  the envelope as a prescribed force at one crossing, and a finite element method
-  meshes the line into bar elements whose force emerges from the movement of the
-  soil around them.
-- The three finite element reinforcement inputs, the axial stiffness *EA* two of
-  them amount to, and the model checks that block a run without them.
-- The per-trial iteration budget and the ceiling it extends to, left at their
-  defaults for every run.
-- Reading a reinforced result: the mechanism out of shear strain, and each
-  layer's force profile, bond transfer and how it is working, out of the 1D details panel at
-  the last converged trial.
-- How the two engines' answers stand against each other, a residual capacity that
-  lands on steps rather than a curve, and what changes when the bond is read from
-  the depth of burial instead of a stated length.
+- The two limits on a reinforcement line: bond and rupture.
+- How each engine applies them.
+- The stiffnesses a finite element run needs.
+- What a residual capacity and a pullout law from the overburden change.
 
-**Where to go next:** [Soil reinforcement in FEM](../reinforcement/fem.md) and
-[soil reinforcement in LEM](../reinforcement/lem.md) give both formulations; in
-[LEM-8](lem08_reinforced_slope.md) we build this model from scratch and measure
-what the geogrid adds to the bare section, and in
-[FEM-1](fem01_strength_reduction.md) the method is run on an unreinforced
-embankment. In [FEM-4](fem04_piles.md) we put stabilizing piles through the same
-two-engine comparison, and measure which engine a discrete row belongs in and
-which a continuous wall does.
+**Where to go next:** [FEM-3](fem03_block_wall_joints.md) builds a block wall on slip
+joints.

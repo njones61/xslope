@@ -221,18 +221,12 @@ shorter surface.
 
 This tutorial covered:
 
-- Distributed loads along the ground surface and line loads at a point, each
-  with a direction.
-- Loads reshape the critical surface, so every load case gets its own search.
-- Design mode: sweeping one input to find the value that meets a target factor
-  of safety, re-searching the surface at every step.
+- Distributed loads and line loads.
+- Why each load case needs its own search.
+- Design mode: finding the strength that meets a target factor of safety.
 
-**Where to go next:** [Tutorial LEM-3](lem03_layered_slope.md) gives the ground
-under the slope a second material.
-[Design Mode](../parametric/design.md) and
-[Back-Analysis](../parametric/back_analysis.md) carry the sweep above further —
-every parameter it can vary, and what a sweep that never reaches its target
-reports instead.
+**Where to go next:** [LEM-3](lem03_layered_slope.md) adds a second material.
+[Design Mode](../parametric/design.md) covers the sweep in full.
 
 ---
 

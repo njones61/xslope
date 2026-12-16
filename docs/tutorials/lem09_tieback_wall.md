@@ -191,11 +191,6 @@ so it tracks the ground automatically — the behavior some programs mark with a
 `Auto` vertex is built in. In [LEM-5](lem05_weak_layer_noncircular.md) we cover the column and what the
 other two options do.
 
-The tables are the model, and each is laid out exactly as its destination is — the
-template's worksheets and Studio's editors, same columns in the same order. Select
-a table's block of values, copy, and paste it straight into the sheet or editor
-rather than retyping it.
-
 ---
 
 ## Choose how you want to build it

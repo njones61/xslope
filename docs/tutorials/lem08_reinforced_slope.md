@@ -185,11 +185,6 @@ above the middle of the face:
 The first is tangent to the toe elevation, the second to the bottom of the
 model. **Depth is an elevation**, not a thickness.
 
-The tables are the model, and each is laid out exactly as its destination is —
-the template's worksheets and Studio's editors, same columns in the same order.
-Select a table's block of values, copy, and paste it straight into the sheet or
-editor rather than retyping it.
-
 ---
 
 ## Choose how you want to build it

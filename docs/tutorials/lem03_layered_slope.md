@@ -87,11 +87,6 @@ twice the slope height, one tangent to the base of each layer:
 | 20 | 40 | Depth | 0 |
 | 20 | 40 | Depth | -10 |
 
-Each table above is laid out exactly as its destination — the template's
-worksheets and Studio's editors, same columns in the same order. Select a
-table's block of values, copy, and paste it straight into the sheet or editor
-rather than retyping it.
-
 ---
 
 ## Choose how you want to build it

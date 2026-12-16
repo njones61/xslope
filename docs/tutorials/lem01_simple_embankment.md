@@ -54,11 +54,6 @@ The three vertices are the toe, the crest break — 20 ft up over 20 ft across, 
 1:1 face — and the back of the crest. Maximum depth = `0`, the elevation of the
 rigid base.
 
-Each table above is laid out exactly as its destination — the template's
-worksheets and Studio's editors, same columns in the same order. Select a
-table's block of values, copy, and paste it straight into the sheet or editor
-rather than retyping it.
-
 ---
 
 ## Choose how you want to build it

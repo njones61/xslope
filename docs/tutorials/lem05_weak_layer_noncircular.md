@@ -148,11 +148,6 @@ four points are what Studio's non-circular editor derives from the geometry when
 its **Generate from the weak zone…** button is pressed, as the
 [Studio path below](#3-generating-the-surface) shows.
 
-Each table above is laid out exactly as its destination — the template's
-worksheets and Studio's editors, same columns in the same order. Select a
-table's block of values, copy, and paste it straight into the sheet or editor
-rather than retyping it.
-
 Three rules govern the non-circular failure surface table:
 
 - **The points are joined by straight segments, ordered left to right — and the

@@ -59,7 +59,6 @@ def walk(w):
     st = w.studio()
     mats = p.table(r"γsat is left blank:")
     lines = [page_rows(p.table(r"\*\*Profile Line %d — material %d" % (i, i))) for i in (1, 2, 3, 4)]
-    piezo = page_rows(p.table(r"\*\*Water\*\* — a level piezometric line"))
     surf = page_rows(p.table(r"\*\*The failure surface\*\* — four points"))
     names = [r[0] for r in mats[1:]]
 
@@ -121,8 +120,6 @@ def walk(w):
         step = p.number(r"Tick \*\*Grid\*\*\s+at step `(\d+)`", start=at)[0]
         m = p.find(r"click \((−?\d+), (−?\d+)\) and \((−?\d+), (−?\d+)\), and press `Enter`")
         pts = [(_num(m.group(1)), _num(m.group(2))), (_num(m.group(3)), _num(m.group(4)))]
-        w.require(pts == [(float(r[0]), float(r[1])) for r in piezo],
-                  "the clicks %s are not the water table %s" % (pts, piezo))
 
         def z_act(dlg):
             show_preview(dlg)

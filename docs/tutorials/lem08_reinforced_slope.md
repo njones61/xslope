@@ -33,21 +33,45 @@ unreinforced one and read the force each crossing actually mobilizes.
 
 ## The problem
 
-**Materials** — two Mohr-Coulomb (`mc`) soils at the same unit weight. Unit
-weights are pcf and cohesions psf. Neither soil has pore pressure, so the table
-ends at φ:
+The slope is 24 ft high at 1.25:1, with a 240 psf surcharge on the crest. The
+reinforced fill, `base`, is clean sand with no cohesion (φ = 37°). `shell` is a 2 ft
+band of cohesive fill along the face (c = 300 psf). It keeps the search off the face
+itself: a c = 0 sand at 1.25:1 has endless shallow surfaces skimming the face, each
+more critical than the mechanism the reinforcement is designed for.
+
+Six geogrid layers, 4 ft apart, each start on the face and run 20 ft back into the
+fill. Wherever a trial surface crosses a layer, the layer's tension acts on the sliding
+mass at the crossing.
+
+---
+
+## Building the model
+
+We start with **File → New** and work down the **Inputs** tree.
+
+### 1. Materials
+
+Click **Materials**. Under **Show parameters for:**, tick **LEM** and untick the
+others. Click **Add material** twice and paste the two materials, starting at the
+first `name` cell. Unit weights are pcf and cohesions psf. Neither soil has pore
+pressure, so the table ends at φ:
 
 | name | γ | γsat | option | c | φ |
 | --- | :---: | :---: | --- | :---: | :---: |
 | `shell` | 130 |  | `mc` | 300 | 37 |
 | `base` | 130 |  | `mc` | 0 | 37 |
 
-The reinforced fill, `base`, is clean sand with no cohesion. `shell` is a 2 ft band
-of cohesive fill along the face. It keeps the search off the face itself: a c = 0
-sand at 1.25:1 has endless shallow surfaces skimming the face, each more critical
-than the mechanism the reinforcement is designed for.
+The editor then looks like this:
 
-**Geometry** — two profile lines, the face band on top:
+![The materials editor on this problem's two soils](images/lem08_studio_materials.png){width=978}
+
+Click **OK**.
+
+### 2. Profile lines
+
+Click **Profile lines** and set **Max depth (bottom boundary elevation):** to
+`-10`. For each line in turn, click **Add line**, set its **Material:**, and paste
+its points into the blank row:
 
 **Profile Line 1 — material 1 (`shell`):**
 
@@ -67,32 +91,62 @@ than the mechanism the reinforcement is designed for.
 | 100 | 24 |
 
 Line 1 is the toe, the face, and 2 ft of crest. Line 2 runs 30 ft in front of the
-toe, climbs the face 2 ft behind line 1, and continues along the crest. Maximum
-depth = `-10`, the elevation of the bottom of the model.
+toe, climbs the face 2 ft behind line 1, and continues along the crest. Here the
+face band is selected:
 
-**Surcharge** — 240 psf over the crest, from the crest break to the right-hand
-edge, acting normal to the ground:
+![The profile lines editor on the face band](images/lem08_studio_profile.png)
+
+Click **OK**.
+
+### 3. The surcharge
+
+Click **Distributed loads**, click **Add load**, and paste these two points into
+the blank row, 240 psf from the crest break to the right-hand edge:
 
 | X | Y | N |
 | :---: | :---: | :---: |
 | 30 | 24 | 240 |
 | 100 | 24 | 240 |
 
-**Reinforcement** — six lines. Wherever a trial surface crosses a line, the line's
-tension acts on the sliding mass at the crossing. Each line here starts on the face
-and runs 20 ft back into the fill, the lowest at the toe:
+Leave **Direction:** at
+`Normal (perpendicular to the line)`, which on the level crest is straight down:
 
-| Label | x1 | y1 | x2 | y2 |
-| --- | :---: | :---: | :---: | :---: |
-| Line 1 | 0 | 0 | 20 | 0 |
-| Line 2 | 5 | 4 | 25 | 4 |
-| Line 3 | 10 | 8 | 30 | 8 |
-| Line 4 | 15 | 12 | 35 | 12 |
-| Line 5 | 20 | 16 | 40 | 16 |
-| Line 6 | 25 | 20 | 45 | 20 |
+![The distributed-loads editor holding the crest surcharge](images/lem08_studio_dloads.png)
 
-Every line's **Type** is `Geosynthetic`. A Type sets two other columns, **Dir** and
-**Appl**:
+Click **OK**.
+
+### 4. Reinforcement lines
+
+Click **Reinforcement lines**. Under **Show parameters for:**, tick **LEM** and
+untick the others, and click **Table view**. Then:
+
+1. Paste the endpoint block, `Label` through `y2`, into the first cell. The rows
+   come with it. Each line here starts on the face and runs 20 ft back into the fill,
+   the lowest at the toe:
+
+   | Label | x1 | y1 | x2 | y2 |
+   | --- | :---: | :---: | :---: | :---: |
+   | Line 1 | 0 | 0 | 20 | 0 |
+   | Line 2 | 5 | 4 | 25 | 4 |
+   | Line 3 | 10 | 8 | 30 | 8 |
+   | Line 4 | 15 | 12 | 35 | 12 |
+   | Line 5 | 20 | 16 | 40 | 16 |
+   | Line 6 | 25 | 20 | 45 | 20 |
+
+2. Set each row's **Type** to `geosynthetic`, which fills **Dir** and **Appl**.
+3. Paste the capacity block into the first `Tmax` cell. It has the same eight values
+   on every line:
+
+   | Tmax | Lp1 | Lp2 | Adhesion | Delta | Tend1 | Tend2 | Spacing |
+   | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+   | 800 | 4 | 4 |  |  | 0 | 0 | 1 |
+   | 800 | 4 | 4 |  |  | 0 | 0 | 1 |
+   | 800 | 4 | 4 |  |  | 0 | 0 | 1 |
+   | 800 | 4 | 4 |  |  | 0 | 0 | 1 |
+   | 800 | 4 | 4 |  |  | 0 | 0 | 1 |
+   | 800 | 4 | 4 |  |  | 0 | 0 | 1 |
+
+A Type sets **Dir** and **Appl**:
 
 | Type | Dir | Appl |
 | --- | --- | --- |
@@ -107,77 +161,13 @@ pulling along its own line. **Appl** says whether the force is divided by the
 factor of safety: `Active` treats it as an allowable working load, `Passive` as a
 nominal capacity. [Soil Reinforcement in LEM](../reinforcement/lem.md) derives both.
 
-The capacity block has the same eight values on every line:
-
-| Tmax | Lp1 | Lp2 | Adhesion | Delta | Tend1 | Tend2 | Spacing |
-| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| 800 | 4 | 4 |  |  | 0 | 0 | 1 |
-| 800 | 4 | 4 |  |  | 0 | 0 | 1 |
-| 800 | 4 | 4 |  |  | 0 | 0 | 1 |
-| 800 | 4 | 4 |  |  | 0 | 0 | 1 |
-| 800 | 4 | 4 |  |  | 0 | 0 | 1 |
-| 800 | 4 | 4 |  |  | 0 | 0 | 1 |
-
 **Tmax** is the tensile capacity, 800 lb/ft, an allowable long-term strength.
 **Lp1** and **Lp2** are the pullout lengths: the tension rises from zero at each end
 to the full Tmax 4 ft in. With **Adhesion** and **Delta** blank, those lengths
 apply. **Tend1** and **Tend2** are end anchorage, 0 for friction-only geogrids, and
 **Spacing** stays at 1 because geogrid capacities are already per foot of slope.
 
-**Starting circles** — two, with centers 40 ft up, one above the toe and one above
-the middle of the face:
-
-| Xo | Yo | Option | Depth |
-| :---: | :---: | --- | :---: |
-| 0 | 40 | Depth | 0 |
-| 15 | 40 | Depth | -10 |
-
----
-
-## Building the model
-
-We start with **File → New** and work down the **Inputs** tree.
-
-### 1. Materials
-
-Click **Materials**. Under **Show parameters for:**, tick **LEM** and untick the
-others. Click **Add material** twice and paste the two materials from the table
-above, starting at the first `name` cell:
-
-![The materials editor on this problem's two soils](images/lem08_studio_materials.png){width=978}
-
-Click **OK**.
-
-### 2. Profile lines
-
-Click **Profile lines** and set **Max depth (bottom boundary elevation):** to
-`-10`. For each line in turn, click **Add line**, set its **Material:**, and paste
-its points from its table above into the blank row. Here the face band is
-selected:
-
-![The profile lines editor on the face band](images/lem08_studio_profile.png)
-
-Click **OK**.
-
-### 3. The surcharge
-
-Click **Distributed loads**, click **Add load**, and paste the two points from the
-table above into the blank row. Leave **Direction:** at
-`Normal (perpendicular to the line)`, which on the level crest is straight down:
-
-![The distributed-loads editor holding the crest surcharge](images/lem08_studio_dloads.png)
-
-Click **OK**.
-
-### 4. Reinforcement lines
-
-Click **Reinforcement lines**. Under **Show parameters for:**, tick **LEM** and
-untick the others, and click **Table view**. Then:
-
-1. Paste the endpoint block, `Label` through `y2`, into the first cell. The rows
-   come with it.
-2. Set each row's **Type** to `geosynthetic`, which fills **Dir** and **Appl**.
-3. Paste the capacity block into the first `Tmax` cell.
+The table view then looks like this:
 
 ![The reinforcement editor's table view on the six layers](images/lem08_studio_reinforcement_table.png)
 
@@ -190,8 +180,15 @@ Click **OK**.
 
 ### 5. Starting circles
 
-Click **Circles** and paste the two circles from the table above into the first
-cell. The rows come with it:
+Click **Circles** and paste these two circles into the first cell, centered 40 ft
+up, one above the toe and one above the middle of the face. The rows come with it:
+
+| Xo | Yo | Option | Depth |
+| :---: | :---: | --- | :---: |
+| 0 | 40 | Depth | 0 |
+| 15 | 40 | Depth | -10 |
+
+The editor then looks like this:
 
 ![The circles editor on the two starting circles](images/lem08_studio_circles.png)
 

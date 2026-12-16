@@ -31,60 +31,11 @@ could fail, and how to read which layer the critical surface runs in and why.
 
 ## The problem
 
-**Materials** — two Mohr-Coulomb (`mc`) soils, both undrained. Unit weights are
-pcf and cohesions psf; the row order is the Mat ID the profile lines reference,
-and neither soil has pore pressures — `u` stays `none` — so the table ends
-at φ:
-
-| name | γ | γsat | option | c | φ |
-| --- | :---: | :---: | --- | :---: | :---: |
-| `embankment` | 130 |  | `mc` | 400 | 0 |
-| `foundation` | 135 |  | `mc` | 800 | 0 |
-
-**Geometry** — a profile line is the *top* of a material layer: everything below
-it, down to the next line or the maximum depth, is that layer's material, so a
-two-layer section takes two lines and the second is the boundary between the
-layers. Geometry can be entered as profile lines or as polygons — one closed
-region per material — but profile lines are the faster input for simple layered
-sections like this one. One line per material, listed top down, each table one
-vertex per row.
-
-**Profile Line 1 — material 1 (`embankment`):**
-
-| x (ft) | y (ft) |
-| :---: | :---: |
-| 0 | 0 |
-| 40 | 20 |
-| 90 | 20 |
-
-**Profile Line 2 — material 2 (`foundation`):**
-
-| x (ft) | y (ft) |
-| :---: | :---: |
-| -30 | 0 |
-| 90 | 0 |
-
-Line 1 is the ground surface: the toe, the crest break at the top of the 2:1
-face, and the back of the crest. Line 2 is the contact — the top of the
-foundation, running the full width of the section. Maximum depth = `-10`, the
-elevation of the rigid rock.
-
-**Lines go where the material changes, and nowhere else.** The toe and the crest
-break are corners of the ground surface, not layer boundaries: they are vertices
-of line 1.
-
-The ground runs 30 ft past the toe at elevation 0 because the foundation
-continues there. A surface that dips into the foundation has to come back up
-somewhere, and it comes up on that flat ground — a section that stopped at the
-toe would have nowhere to put the deep mechanism this problem is about.
-
-**Starting circles** — two, sharing a center above the middle of the face at
-twice the slope height, one tangent to the base of each layer:
-
-| Xo | Yo | Option | Depth |
-| :---: | :---: | --- | :---: |
-| 20 | 40 | Depth | 0 |
-| 20 | 40 | Depth | -10 |
+The embankment is 20 ft high with a 2:1 face and a 50 ft crest, on a 10 ft
+foundation over rigid rock at elevation −10. Both soils are undrained clays
+(φ = 0) with no pore pressure: the embankment at 130 pcf and c = 400 psf, the
+foundation at 135 pcf and c = 800 psf. The ground runs 30 ft past the toe, so
+a surface that dips into the foundation has somewhere to come back up.
 
 ---
 
@@ -96,14 +47,28 @@ We start with **File → New** and work down the **Inputs** tree.
 
 Click **Materials**. The editor opens on **Table view**, one material per row.
 Under **Show parameters for:**, tick **LEM** and untick the others. Click
-**Add material** twice and paste the two materials from the table above,
-starting at the first `name` cell:
+**Add material** twice and paste the two materials, starting at the first
+`name` cell:
+
+| name | γ | γsat | option | c | φ |
+| --- | :---: | :---: | --- | :---: | :---: |
+| `embankment` | 130 |  | `mc` | 400 | 0 |
+| `foundation` | 135 |  | `mc` | 800 | 0 |
+
+The row order sets each material's ID, which the profile lines refer to.
+The editor then looks like this:
 
 ![The materials editor on this problem's two materials](images/lem03_studio_materials.png)
 
 Click **OK**.
 
 ### 2. Profile lines
+
+A profile line is the *top* of a material layer: everything below it, down to the
+next line or the maximum depth, is that material. So this section takes two lines:
+the ground surface, and the contact between the layers. The toe and the crest
+break are corners of the ground surface, not layer boundaries, so they are
+points on line 1.
 
 Click **Profile lines** and set **Max depth (bottom boundary elevation):** to
 `-10`. This is an elevation: it puts the rigid base 10 ft below the toe.

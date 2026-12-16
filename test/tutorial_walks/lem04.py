@@ -57,8 +57,8 @@ def walk(w):
     st = w.studio()
     mats = p.table(r"The columns none of the three soils use are left empty:")
     lines = [page_rows(p.table(r"\*\*Profile Line %d — material %d" % (i, i))) for i in (1, 2, 3)]
-    piezo = page_rows(p.table(r"\*\*Water\*\* — a piezometric line of eight points"))
-    circle = page_rows(p.table(r"\*\*The starting circle\*\* — one seed"))
+    piezo = page_rows(p.table(r"Paste these eight points into the blank row:"))
+    circle = page_rows(p.table(r"paste this circle into the new row:"))
 
     with w.step("C: File → New"):
         st.trigger("File", "New")
@@ -98,7 +98,7 @@ def walk(w):
                   "the profile lines saved as %s" % got)
 
     with w.step("C2: The piezometric line"):
-        w.require(p.says("Paste the eight points from the table above into the blank row"),
+        w.require(p.says("Paste these eight points into the blank row"),
                   "the page no longer pastes the line into its blank row")
         seen = {}
 

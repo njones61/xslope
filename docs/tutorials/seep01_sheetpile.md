@@ -91,47 +91,11 @@ surface is covered by a clay blanket, which is impervious. The pool behind the
 wall stands 3 m above the ground, and the tailwater in front of it stands at
 ground level.
 
-**Material** — one soil, isotropic, with a hydraulic conductivity of 30 m/yr. `k1`
-and `k2` are the principal conductivities and `alpha` the angle of `k1`; an
-isotropic soil has `k1` = `k2`. The soil has no strength properties: this model is
-for flow only.
-
-| name | k1 | k2 | alpha | unsat |
-| --- | :---: | :---: | :---: | --- |
-| `soil` | 30 | 30 | 0 | `lf` |
-
-**Geometry** — Profile Line 1, on material 1 (`soil`), with Maximum depth = `0`.
-The drawing shows the ground at elevation 10, the wall down to elevation 7, and the
-two base corners the maximum depth supplies. The wall is a thin slot, 29.9 to
-30.1, so its two faces are separate boundaries:
-
-![The profile line's vertices](../seep/images/clay_blanket_geometry.png){width=650}
-
-| x (m) | y (m) |
-| :---: | :---: |
-| 0 | 10 |
-| 20 | 10 |
-| 29.9 | 10 |
-| 30 | 7 |
-| 30.1 | 10 |
-| 50 | 10 |
-
-The middle three vertices are the **sheetpile**: a 0.2 m slot into the top of the
-section, which the mesh goes around. Its faces carry no boundary condition, so
-water can't cross the wall.
-
-**Boundary conditions** — two specified-head blocks:
-
-| Block | Type | Value (m) | From | To |
-| --- | --- | :---: | :---: | :---: |
-| Seep BC #1 | `head` | 13 | (0, 10) | (20, 10) |
-| Seep BC #2 | `head` | 10 | (30.1, 10) | (50, 10) |
-
-The upstream head of 13 m is the ground at elevation 10 with 3 m of water on it. It
-stops at x = 20: the 10 m of ground up to the wall has no boundary condition, which
-models the impervious clay blanket. The downstream head of 10 m is the tailwater
-at ground level. The base and the two ends are no-flow; the ends are drawn far
-enough from the wall that nothing crosses them.
+The soil is isotropic, with a hydraulic conductivity of 30 m/yr. It has no strength
+properties: this model is for flow only. The upstream head of 13 m is the ground at
+elevation 10 with 3 m of water on it, and it stops at the blanket. The base and the
+two ends are no-flow; the ends are far enough from the wall that nothing crosses
+them.
 
 ---
 
@@ -154,14 +118,15 @@ Click **OK**.
 ### 2. Materials
 
 Click **Materials**. Under **Show parameters for:**, tick **Seepage** and untick the
-others. Click **Add material**, and fill it:
+others. Click **Add material**, and fill the row. `k1` and `k2` are the principal
+conductivities and `alpha` the angle of `k1`; an isotropic soil has `k1` = `k2`:
 
-1. **name** = `soil`.
-2. **k1 (m/yr)** = `30` and **k2 (m/yr)** = `30`.
-3. **alpha** = `0`.
+| name | k1 | k2 | alpha | unsat |
+| --- | :---: | :---: | :---: | --- |
+| `soil` | 30 | 30 | 0 | `lf` |
 
-Leave **unsat** and the columns after it alone: they belong to unconfined and
-transient analyses.
+**unsat** already reads `lf`. Leave it and the columns after it alone: they belong
+to unconfined and transient analyses. The editor then looks like this:
 
 ![The materials editor with the Seepage columns showing](images/seep01_studio_materials.png)
 
@@ -170,8 +135,24 @@ Click **OK**.
 ### 3. Profile lines
 
 Click **Profile lines** and set **Max depth (bottom boundary elevation):** to
-`0`. Click **Add line**, set **Material:** to `1: soil`, and paste the vertex table
-above into the blank row:
+`0`. Click **Add line**, set **Material:** to `1: soil`, and paste the line's points
+into the blank row. The drawing shows them: the ground at elevation 10, the wall
+down to elevation 7, and the two base corners the maximum depth supplies:
+
+![The profile line's vertices](../seep/images/clay_blanket_geometry.png){width=650}
+
+| x (m) | y (m) |
+| :---: | :---: |
+| 0 | 10 |
+| 20 | 10 |
+| 29.9 | 10 |
+| 30 | 7 |
+| 30.1 | 10 |
+| 50 | 10 |
+
+The middle three points are the **sheetpile**: a 0.2 m slot, 29.9 to 30.1, that the
+mesh goes around, so its two faces are separate boundaries. They carry no boundary
+condition, so water can't cross the wall. The editor then looks like this:
 
 ![The profile lines editor](images/seep01_studio_profile.png)
 
@@ -181,13 +162,16 @@ instead means one of the 29.9 / 30.1 values is wrong. Click **OK**.
 ### 4. Boundary conditions
 
 Click **Seep BC**. **Set 1** is the one we use; **Set 2** is for rapid drawdown
-and stays empty. For each of the two boundaries in the table above:
+and stays empty. The **Boundary conditions** are two specified heads:
 
-1. Click **Add boundary** and leave **Type:** at `head`.
-2. Set **Head value (m):**, `13` for the upstream boundary and `10` for the
-   downstream one.
-3. Paste or type its two points into the blank row: `0, 10` and `20, 10`
-   upstream, `30.1, 10` and `50, 10` downstream.
+| Block | Type | Value (m) | From | To |
+| --- | --- | :---: | :---: | :---: |
+| Seep BC #1 | `head` | 13 | (0, 10) | (20, 10) |
+| Seep BC #2 | `head` | 10 | (30.1, 10) | (50, 10) |
+
+For each, click **Add boundary**, leave **Type:** at `head`, set **Head value (m):**,
+and paste its two points into the blank row. The editor then shows the upstream
+head:
 
 ![The seepage boundary conditions on the upstream head](images/seep01_studio_seep_bc.png)
 

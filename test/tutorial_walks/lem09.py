@@ -81,7 +81,7 @@ def walk(w):
                for m in st.data["materials"]]
         w.require(got == [(r[0], float(r[1]), float(r[2]), float(r[4]), float(r[5])) for r in mats[1:]],
                   "the materials saved as %s" % got)
-        depth = p.number(r"Maximum depth = `(-?\d+)`, the elevation of the bottom")[0]
+        depth = p.number(r"set \*\*Max depth \(bottom boundary\s+elevation\):\*\* to\s+`(-?\d+)`")[0]
 
         def p_act(dlg):
             set_field(dlg, "Max depth (bottom boundary elevation)", depth)

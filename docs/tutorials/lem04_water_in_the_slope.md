@@ -31,13 +31,39 @@ two unit-weight columns do, and when to reach for the r<sub>u</sub> alternative.
 
 ## The problem
 
-**Materials** — three Mohr-Coulomb (`mc`) soils, listed top down, each an
-effective-stress strength with its pore pressure from the piezometric line. Each states **two** unit
-weights: γ, what the soil weighs above the water table, and γsat, what it
-weighs below it.
+Three soils, top down, each with an effective-stress strength and its pore pressure
+from a piezometric line. Each has two unit weights: γ above the water table and γsat
+below it. The third soil, the foundation, is a soft clay with φ′ = 12°, weaker than
+the two layers above it, and it is where the critical surface goes.
 
-Unit weights are pcf, cohesions psf and φ′ degrees, and the row order is the Mat
-ID. The columns none of the three soils use are left empty:
+The crest is level at 84 ft. The face falls through a break at (174.7, 64) to the toe
+at (204.3, 40), and flat ground runs out to x = 320. Soil 1 is 20 ft thick, soil 2 is
+24 ft, and soil 3 runs 40 ft down to the rigid base. The water table starts 4 ft below
+the crest and comes down to the toe; from x = 189.5 on it lies on the lower face and
+the flat ground, where the water reaches the surface.
+
+The section and the starting circle come from two exercises in
+[CE 544](https://byu-ce544.readthedocs.io/en/latest/), Seepage and Slope Stability
+Analysis, a graduate course at Brigham Young University — the
+[Ordinary Method of Slices exercise](https://byu-ce544.readthedocs.io/en/latest/unit2/02_limiteq1/limiteq1_class/)
+and the
+[Bishop's Simplified Method exercise](https://byu-ce544.readthedocs.io/en/latest/unit2/03_limiteq2/limiteq2_class/)
+— which solve the method of slices on this one circle in a spreadsheet, with
+material properties different from this page's.
+
+---
+
+## Building the model
+
+We start with **File → New** and work down the **Inputs** tree. None of this
+model's points sit on a grid, so each table is pasted rather than drawn.
+
+### 1. Materials
+
+Click **Materials** and tick **LEM** alone under **Show parameters for:**. Click
+**Add material** three times and paste the three soils, starting at the first
+`name` cell. Unit weights are pcf, cohesions psf and φ′
+degrees. The columns none of the three soils use are left empty:
 
 | name | γ | γsat | option | c | φ | c/p | r-elev | d | psi | u |
 | --- | :---: | :---: | --- | :---: | :---: | :---: | :---: | :---: | :---: | --- |
@@ -46,16 +72,19 @@ ID. The columns none of the three soils use are left empty:
 | `soil 3` | 115 | 118 | `mc` | 900 | 12 |  |  |  |  | `piezo` |
 
 **c** and **φ** are the effective-stress strengths c′ and φ′, because **u** reads
-the piezometric line.
+the piezometric line. The editor then looks like this:
 
-The third soil — the drawing's **soil 3 (foundation)** — is the one to watch: a soft
-clay, φ′ = 12°, carrying almost all of its strength as cohesion. It is weaker
-than the two layers above it, and it is where the critical surface goes.
+![The materials editor on this problem's three soils](images/lem04_studio_materials.png)
 
-**Geometry** — entered as profile lines, one per material and each the top of
-its layer (the faster of the two geometry inputs for layered ground; polygons
-are the other), with the maximum depth at `0`, the elevation of the rigid base.
-Each table is one vertex per row.
+Click **OK**.
+
+### 2. Profile lines
+
+Click **Profile lines** and set **Max depth (bottom boundary elevation):** to
+`0`. Then, for each of the three lines in turn:
+
+1. Click **Add line**. **Material:** reads the next soil.
+2. Paste the line's points into the blank row.
 
 **Profile Line 1 — material 1 (`soil 1`):**
 
@@ -80,14 +109,18 @@ Each table is one vertex per row.
 | 0 | 40 |
 | 320 | 40 |
 
-The ground surface is the top edge of the section the three lines make
-together: level crest at 84, a face falling through the break at (174.7, 64)
-to the toe at (204.3, 40), then flat ground at 40 running out to x = 320. By
-the [top-of-a-layer rule](lem03_layered_slope.md#the-problem), lines 2 and 3
-are the contacts — soil 1 is 20 ft thick, soil 2 is 24 ft, and soil 3 runs 40
-ft down to the base.
+The preview draws the three lines stacked down the section:
 
-**Water** — a piezometric line of eight points, spanning the full section:
+![The profile lines editor with the three lines](images/lem04_studio_profile.png)
+
+Click **OK**.
+
+### 3. The piezometric line
+
+Click **Piezometric lines**. The water table goes on **Line 1**, and
+**Line 2 (rapid drawdown)** stays empty. Leave **Type** at `piezo`: the pore
+pressure below the line is then the full static head, γw times the depth below
+the line. Paste these eight points into the blank row:
 
 | x (ft) | y (ft) |
 | :---: | :---: |
@@ -100,63 +133,7 @@ ft down to the base.
 | 204.3 | 40 |
 | 320 | 40 |
 
-It starts 4 ft below the crest, steepens as it approaches the face, and comes
-down to the toe — from x = 189.5 on, it lies *on* the lower face and the flat
-ground beyond it. That stretch is where the water reaches the surface.
-
-**The starting circle** — one seed for the search to begin from; the surface
-this page measures is the one the search finds, not this one:
-
-| Xo | Yo | Option | Depth |
-| :---: | :---: | --- | :---: |
-| 195 | 150 | Depth | 18.1 |
-
-The section and this circle come from two exercises in
-[CE 544](https://byu-ce544.readthedocs.io/en/latest/), Seepage and Slope Stability
-Analysis, a graduate course at Brigham Young University — the
-[Ordinary Method of Slices exercise](https://byu-ce544.readthedocs.io/en/latest/unit2/02_limiteq1/limiteq1_class/)
-and the
-[Bishop's Simplified Method exercise](https://byu-ce544.readthedocs.io/en/latest/unit2/03_limiteq2/limiteq2_class/)
-— which solve the method of slices on this one circle in a spreadsheet, with
-material properties different from the ones above.
-
----
-
-## Building the model
-
-We start with **File → New** and work down the **Inputs** tree. None of this
-model's points sit on a grid, so each table is pasted rather than drawn.
-
-### 1. Materials
-
-Click **Materials** and tick **LEM** alone under **Show parameters for:**. Click
-**Add material** three times and paste the three soils, starting at the first
-`name` cell:
-
-![The materials editor on this problem's three soils](images/lem04_studio_materials.png)
-
-Click **OK**.
-
-### 2. Profile lines
-
-Click **Profile lines** and set **Max depth (bottom boundary elevation):** to
-`0`. Then, for each of the three lines in turn:
-
-1. Click **Add line**. **Material:** reads the next soil.
-2. Paste the line's points from its table above into the blank row.
-
-The preview draws the three lines stacked down the section:
-
-![The profile lines editor with the three lines](images/lem04_studio_profile.png)
-
-Click **OK**.
-
-### 3. The piezometric line
-
-Click **Piezometric lines**. The water table goes on **Line 1**, and
-**Line 2 (rapid drawdown)** stays empty. Leave **Type** at `piezo`: the pore
-pressure below the line is then the full static head, γw times the depth below
-the line. Paste the eight points from the table above into the blank row:
+The editor then holds the water table:
 
 ![The piezometric-lines editor holding the water table](images/lem04_studio_piezo.png)
 
@@ -165,8 +142,13 @@ The points should fall smoothly from 80 at the left edge to 40 at the toe. Click
 
 ### 4. The starting circle
 
-Click **Circles**, click **Add circle**, and paste the circle from the table
-above into the new row. The preview draws it bottoming out 21.9 ft below the toe:
+Click **Circles**, click **Add circle**, and paste this circle into the new row:
+
+| Xo | Yo | Option | Depth |
+| :---: | :---: | --- | :---: |
+| 195 | 150 | Depth | 18.1 |
+
+The preview draws it bottoming out 21.9 ft below the toe:
 
 ![The circles editor on this problem's one starting circle](images/lem04_studio_circles.png)
 

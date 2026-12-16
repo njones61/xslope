@@ -47,17 +47,38 @@ the analysis as a reinforcement line, as the geogrids did in
 - **It is discrete**, one anchor every 8 ft along the wall, so its capacity enters
   as a force per foot of wall.
 
-**Materials** — two Mohr-Coulomb (`mc`) soils. Unit weights are pcf, cohesions psf
-and φ degrees. Neither soil has pore pressure, so the table ends at φ:
+The wall is 30 ft high, retaining two soils, with two tiebacks and a soldier pile at
+its face. The failure surface is a bilinear wedge from the wall toe, taken from the
+reference manual.
+
+---
+
+## Building the model
+
+We start with **File → New** and work down the **Inputs** tree. Each table is
+pasted.
+
+### 1. Materials and profile lines
+
+Click **Materials**. Under **Show parameters for:**, tick **LEM** and untick the
+others. Click **Add material** twice and paste the two materials, starting at the
+first `name` cell. Unit weights are pcf, cohesions psf and φ degrees. Neither soil
+has pore pressure, so the table ends at φ:
 
 | name | γ | γsat | option | c | φ |
 | --- | :---: | :---: | --- | :---: | :---: |
 | `Layer 1` | 120 | 120 | `mc` | 600 | 24 |
 | `Layer 2` | 130 | 130 | `mc` | 300 | 34 |
 
-**Geometry** — two profile lines. Layer 1's line is the ground surface behind the
-wall. Layer 2's line runs beneath it and includes the wall face, a vertical run
-from (0, 0) to (0, 30):
+The editor then looks like this:
+
+![The materials editor on the wall's two soils](images/lem09_studio_materials.png){width=978}
+
+Click **OK**. Click **Profile lines** and set **Max depth (bottom boundary
+elevation):** to `-20`. For each line in turn, click **Add line**, set its
+**Material:**, and paste its points into the blank row. Layer 1's line is the
+ground surface behind the wall. Layer 2's runs beneath it and includes the wall
+face, a vertical run from (0, 0) to (0, 30):
 
 **Profile Line 1 — material 1 (Layer 1):**
 
@@ -80,51 +101,16 @@ from (0, 0) to (0, 30):
 | 33 | 53 |
 | 195 | 26 |
 
-Maximum depth = `-20`, the elevation of the bottom of the model.
+Here the lower layer is selected:
 
-**Tiebacks** — two lines, from elevations 20 and 8 on the face, 35 ft and 33 ft
-long. Both are declined 25°:
+![The profile lines editor on the lower layer](images/lem09_studio_profile.png)
 
-| Label | x1 | y1 | x2 | y2 |
-| --- | :---: | :---: | :---: | :---: |
-| tieback y=20 | 0 | 20 | 31.7208 | 5.20836 |
-| tieback y=8 | 0 | 8 | 29.9082 | -5.9464 |
+Click **OK**.
 
-Both have **Type** `Tieback`, which sets **Dir** to `Axial`, the force along the
-bar, and **Appl** to `Active`, an allowable working load:
+### 2. The failure surface
 
-| Type | Dir | Appl |
-| --- | --- | --- |
-| Geosynthetic | Tangent | Active |
-| Nail | Axial | Active |
-| Tieback | Axial | Active |
-| Anchor | Axial | Active |
-
-Their capacity values are their own table:
-
-| Tmax | Lp1 | Lp2 | Adhesion | Delta | Tend1 | Tend2 | Spacing |
-| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| 15043.1 | 0 | 8.86735 |  |  | 0 | 0 | 1 |
-| 20527.2 | 0 | 12.1 |  |  | 0 | 0 | 1 |
-
-**Tmax** is per foot of wall, the bar capacity divided by the 8 ft spacing, so
-**Spacing** stays at 1. **Lp1** = 0 means full capacity at the wall end: the plate.
-**Lp2** is the grouted end's development length, the bar capacity divided by the
-bond strength of 13,571.68 lb per foot of anchor.
-
-**Soldier pile** — a separate input, on its own editor, because a pile resists in
-shear and bending rather than in tension:
-
-| Label | x1 | y1 | x2 | y2 | H | Appl | D | S |
-| --- | :---: | :---: | :---: | :---: | :---: | --- | :---: | :---: |
-| soldier pile | 0.5 | 30 | 0.5 | -7 | 5900 | Active | 0.5 | 1 |
-
-**H** = 5900 is the reference's shear resistance per foot of wall, so **S** = 1.
-**D** is the pile diameter. Left blank, H would be computed by the Ito & Matsui
-(1975) method ([Piles and Concrete Piers](../piles/lem.md)).
-
-**Failure surface** — a bilinear wedge from the wall toe, from the reference
-manual, entered as three points:
+Click **Non-circular pts** and paste the wedge into the blank row. It is
+entered as three points:
 
 | X | Y | Movement |
 | :---: | :---: | --- |
@@ -133,36 +119,7 @@ manual, entered as three points:
 | 61 | 67.069 | Free |
 
 All three are `Free`, so a search moves them, and the end points slide along the
-ground.
-
----
-
-## Building the model
-
-We start with **File → New** and work down the **Inputs** tree. These tables are
-pasted.
-
-### 1. Materials and profile lines
-
-Click **Materials**. Under **Show parameters for:**, tick **LEM** and untick the
-others. Click **Add material** twice and paste the two materials from the table
-above, starting at the first `name` cell:
-
-![The materials editor on the wall's two soils](images/lem09_studio_materials.png){width=978}
-
-Click **OK**. Click **Profile lines** and set **Max depth (bottom boundary
-elevation):** to `-20`. For each line in turn, click **Add line**, set its
-**Material:**, and paste its points into the blank row. The lower layer's line
-includes the wall face:
-
-![The profile lines editor on the lower layer](images/lem09_studio_profile.png)
-
-Click **OK**.
-
-### 2. The failure surface
-
-Click **Non-circular pts** and paste the three points from the table above into
-the blank row:
+ground. The editor then holds the wedge:
 
 ![The non-circular editor holding the wall's wedge](images/lem09_studio_noncirc.png)
 
@@ -174,9 +131,39 @@ Click **Reinforcement lines**. Under **Show parameters for:**, tick **LEM** and
 untick the others, and click **Table view**. Then:
 
 1. Paste the endpoint block, `Label` through `y2`, into the first cell. The rows
-   come with it.
+   come with it. The two tiebacks start at elevations 20 and 8 on the face and run
+   35 ft and 33 ft. Both are declined 25°:
+
+   | Label | x1 | y1 | x2 | y2 |
+   | --- | :---: | :---: | :---: | :---: |
+   | tieback y=20 | 0 | 20 | 31.7208 | 5.20836 |
+   | tieback y=8 | 0 | 8 | 29.9082 | -5.9464 |
+
 2. Set each row's **Type** to `tieback`, which fills **Dir** and **Appl**.
-3. Paste the capacity block into the first `Tmax` cell.
+3. Paste the capacity block into the first `Tmax` cell. Their capacity values are
+   their own table:
+
+   | Tmax | Lp1 | Lp2 | Adhesion | Delta | Tend1 | Tend2 | Spacing |
+   | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+   | 15043.1 | 0 | 8.86735 |  |  | 0 | 0 | 1 |
+   | 20527.2 | 0 | 12.1 |  |  | 0 | 0 | 1 |
+
+**Type** `Tieback` sets **Dir** to `Axial`, the force along the bar, and **Appl** to
+`Active`, an allowable working load:
+
+| Type | Dir | Appl |
+| --- | --- | --- |
+| Geosynthetic | Tangent | Active |
+| Nail | Axial | Active |
+| Tieback | Axial | Active |
+| Anchor | Axial | Active |
+
+**Tmax** is per foot of wall, the bar capacity divided by the 8 ft spacing, so
+**Spacing** stays at 1. **Lp1** = 0 means full capacity at the wall end: the plate.
+**Lp2** is the grouted end's development length, the bar capacity divided by the
+bond strength of 13,571.68 lb per foot of anchor.
+
+The table view then looks like this:
 
 ![The reinforcement editor's table view on the two tiebacks](images/lem09_studio_reinforcement_table.png)
 
@@ -190,8 +177,19 @@ Click **OK**.
 ### 4. The soldier pile
 
 Click **Piles**. Under **Show parameters for:**, tick **LEM** and untick the
-others, click **Table view**, and paste the row from the table above into the
-first cell:
+others, click **Table view**, and paste this row into the first cell. The pile is
+a separate input, on its own editor, because a pile resists in shear and bending
+rather than in tension:
+
+| Label | x1 | y1 | x2 | y2 | H | Appl | D | S |
+| --- | :---: | :---: | :---: | :---: | :---: | --- | :---: | :---: |
+| soldier pile | 0.5 | 30 | 0.5 | -7 | 5900 | Active | 0.5 | 1 |
+
+**H** = 5900 is the reference's shear resistance per foot of wall, so **S** = 1.
+**D** is the pile diameter. Left blank, H would be computed by the Ito & Matsui
+(1975) method ([Piles and Concrete Piers](../piles/lem.md)).
+
+The table view then looks like this:
 
 ![The piles editor's table view on the soldier pile](images/lem09_studio_piles_table.png)
 

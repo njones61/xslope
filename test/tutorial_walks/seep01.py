@@ -28,7 +28,7 @@ def _q(st):
 def walk(w):
     p = w.page
     st = w.studio()
-    mat = p.table(r"\*\*Material\*\* — one soil, isotropic")
+    mat = p.table(r"Click \*\*Add material\*\*, and fill the row\.")
     verts = page_rows(p.table(r"two base corners the maximum depth supplies"))
 
     with w.step("C: File → New, Seepage mode"):
@@ -73,7 +73,7 @@ def walk(w):
         w.require(got == [tuple(map(float, r)) for r in verts], "the line saved as %s" % got)
 
     with w.step("C4: Boundary conditions"):
-        bcs = p.table(r"\*\*Boundary conditions\*\* — two specified-head blocks")
+        bcs = p.table(r"The \*\*Boundary conditions\*\* are two specified heads:")
 
         def act(dlg):
             s1 = seep_bc_set(dlg, 0)

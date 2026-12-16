@@ -36,9 +36,28 @@ seam.
 
 ## The problem
 
-**Materials** — four Mohr-Coulomb (`mc`) soils, listed top down. Unit weights are
-pcf and cohesions psf. The UTEXASED manual gives one unit weight per soil, so
-γsat is left blank:
+Four soils, top down: sand fill, sand, a 2 ft seam of soft clay, and dense sand. The
+slope rises from the toe at (0, 0) to a crest at elevation 10, and the clay seam lies
+between elevations −4 and −6, under a level water table at −2. The sands drain freely,
+so they have effective-stress strengths and read the piezometric line. The soft clay
+is undrained: its strength, S<sub>u</sub>, takes no pore pressure.
+
+A circle can't follow a thin seam, so this page uses a **non-circular** failure
+surface: points joined by straight segments, running along the seam and ramping up to
+the ground at each end.
+
+---
+
+## Building the model
+
+We start with **File → New** and work down the **Inputs** tree.
+
+### 1. Materials
+
+Click **Materials** and tick **LEM** alone under **Show parameters for:**. Click
+**Add material** four times and paste the four soils, starting at the first
+`name` cell. Unit weights are pcf and cohesions psf. The UTEXASED manual
+gives one unit weight per soil, so γsat is left blank:
 
 | name | γ | γsat | option | c | φ | c/p | r-elev | d | psi | u |
 | --- | :---: | :---: | --- | :---: | :---: | :---: | :---: | :---: | :---: | --- |
@@ -47,13 +66,23 @@ pcf and cohesions psf. The UTEXASED manual gives one unit weight per soil, so
 | `Soft Clay` | 118 |  | `mc` | 200 | 0 |  |  |  |  | `none` |
 | `Dense Sand` | 131 |  | `mc` | 0 | 37 |  |  |  |  | `piezo` |
 
-The sands drain freely, so their strengths are effective-stress strengths and
-they read the piezometric line (`u` = `piezo`). Above the line, the pore pressure
-is zero. The soft clay is undrained: its strength, S<sub>u</sub>, takes no pore
-pressure, so its `u` is `none`.
+The sands read the piezometric line (`u` = `piezo`); the undrained clay's `u` is
+`none`. The editor then looks like this:
 
-**Geometry** — four profile lines, one per material, each the top of its layer,
-with the maximum depth at `-10`:
+![The materials editor on this problem's four soils](images/lem05_studio_materials.png)
+
+Click **OK**.
+
+### 2. Profile lines
+
+Click **Profile lines** and set **Max depth (bottom boundary elevation):** to
+`-10`. Every point is on a 2 ft grid, so we draw the lines:
+
+1. Click **View…** on the preview's toolbar, and set **x min** to `-30`,
+   **x max** to `60` and **y min** to `-15`.
+2. Under **Snap**, tick **Grid** and set the step beside it to `2`.
+3. For each line in turn, click **Add line**, click its points below, left to
+   right, and press `Enter`. **Material:** reads the next soil each time.
 
 **Profile Line 1 — material 1 (`Sand Fill`):**
 
@@ -84,67 +113,7 @@ with the maximum depth at `-10`:
 | -20 | -6 |
 | 50 | -6 |
 
-Line 1 is the ground surface. Lines 3 and 4, at y = −4 and −6, make the clay a
-2 ft seam.
-
-**Water** — a level piezometric line at elevation −2:
-
-| x (ft) | y (ft) |
-| :---: | :---: |
-| -20 | -2 |
-| 50 | -2 |
-
-**The failure surface** — four points, left to right:
-
-| X (ft) | Y (ft) | Movement |
-| :---: | :---: | --- |
-| 0 | 0 | Free |
-| 10.6823 | -5.8 | Horiz |
-| 30 | -5.8 | Horiz |
-| 39.1221 | 10 | Free |
-
-The two interior points run the surface 19 ft along the seam at y = −5.8, low in
-the clay, and the end segments ramp down from the toe and up to the back of the
-crest. A circle can't follow that shape.
-
-**Movement** tells the search how it may move each point: `Free` in any
-direction, `Horiz` sideways only, and `Fixed` not at all. The end points are
-`Free`, and the seam points `Horiz`, so the run can slide along the seam but not
-leave it.
-
-Three rules apply to the table:
-
-- The points run left to right, joined by straight segments.
-- The first and last points sit on the ground surface, with their Y given.
-- **Movement** applies only to a search. A blank cell means `Free`.
-
----
-
-## Building the model
-
-We start with **File → New** and work down the **Inputs** tree.
-
-### 1. Materials
-
-Click **Materials** and tick **LEM** alone under **Show parameters for:**. Click
-**Add material** four times and paste the four soils, starting at the first
-`name` cell:
-
-![The materials editor on this problem's four soils](images/lem05_studio_materials.png)
-
-Click **OK**.
-
-### 2. Profile lines
-
-Click **Profile lines** and set **Max depth (bottom boundary elevation):** to
-`-10`. Every point is on a 2 ft grid, so we draw the lines:
-
-1. Click **View…** on the preview's toolbar, and set **x min** to `-30`,
-   **x max** to `60` and **y min** to `-15`.
-2. Under **Snap**, tick **Grid** and set the step beside it to `2`.
-3. For each line in turn, click **Add line**, click its points from its table
-   above, left to right, and press `Enter`. **Material:** reads the next soil each
-   time.
+Line 1 is the ground surface. Lines 3 and 4 make the clay a 2 ft seam.
 
 Here is the editor with the four lines drawn:
 
@@ -165,11 +134,33 @@ Click **OK**.
 ### 4. The failure surface
 
 Click **Non-circular pts**, then click **Generate from the weak zone…**. It picks
-the weakest zone, the clay, and builds the four points in the table above: a run
-along the seam 10% of its thickness above its base, with a ramp to the ground at
-each end:
+the weakest zone, the clay, and builds a run along the seam 10% of its thickness
+above its base, with a ramp to the ground at each end:
 
 ![The editor after the weak-zone generator has run](images/lem05_studio_generate.png)
+
+**The failure surface** — four points, left to right:
+
+| X (ft) | Y (ft) | Movement |
+| :---: | :---: | --- |
+| 0 | 0 | Free |
+| 10.6823 | -5.8 | Horiz |
+| 30 | -5.8 | Horiz |
+| 39.1221 | 10 | Free |
+
+The two interior points run the surface 19 ft along the seam at y = −5.8, low in
+the clay.
+
+**Movement** tells the search how it may move each point: `Free` in any
+direction, `Horiz` sideways only, and `Fixed` not at all. The end points are
+`Free`, and the seam points `Horiz`, so the run can slide along the seam but not
+leave it.
+
+Three rules apply to the table:
+
+- The points run left to right, joined by straight segments.
+- The first and last points sit on the ground surface, with their Y given.
+- **Movement** applies only to a search. A blank cell means `Free`.
 
 Click **OK**.
 

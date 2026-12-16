@@ -70,10 +70,10 @@ def walk(w):
     mats = p.table(r"so the table ends at φ:")
     line1 = page_rows(p.table(r"\*\*Profile Line 1 — material 1"))
     line2 = page_rows(p.table(r"\*\*Profile Line 2 — material 2"))
-    load = page_rows(p.table(r"\*\*Surcharge\*\* — 240 psf over the crest"))
+    load = page_rows(p.table(r"paste these two points into\s+the blank row"))
     ends = page_rows(p.table(r"Each line here starts on the face and runs 20 ft back"))
     caps = page_rows(p.table(r"the same eight values on every line:"))
-    circles = page_rows(p.table(r"\*\*Starting circles\*\* — two, with centers 40 ft up"))
+    circles = page_rows(p.table(r"paste these two circles into the first cell"))
 
     with w.step("C: File → New"):
         st.trigger("File", "New")
@@ -96,7 +96,7 @@ def walk(w):
                   "the materials saved as %s" % got)
 
     with w.step("C2: Profile lines"):
-        depth = p.number(r"Maximum depth = `(-?\d+)`, the elevation of the bottom")[0]
+        depth = p.number(r"set \*\*Max depth \(bottom boundary\s+elevation\):\*\* to\s+`(-?\d+)`")[0]
 
         def act(dlg):
             set_field(dlg, "Max depth (bottom boundary elevation)", depth)

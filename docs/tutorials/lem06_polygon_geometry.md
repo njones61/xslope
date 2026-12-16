@@ -32,57 +32,16 @@ circles truncate against the base instead of being refused by it.
 
 ## The problem
 
-**Geometry** — this model enters its geometry as **polygons**, one closed region
-per material zone. Profile lines, used in LEM-3 to LEM-5, give the top of each
-layer over one flat maximum depth. Polygons are for zones whose bottom isn't
-flat, like the dipping bedrock here, and for lenses, zoned embankments, and
-sections from CAD. A model uses one or the other.
+This model enters its geometry as **polygons**, one closed region per material zone.
+Profile lines, used in LEM-3 to LEM-5, give the top of each layer over one flat
+maximum depth. Polygons are for zones whose bottom isn't flat, like the dipping
+bedrock here, and for lenses, zoned embankments, and sections from CAD. A model uses
+one or the other.
 
-Two zones, one table each:
-
-**Polygon 1 — material 1 (`embankment`):**
-
-| x (ft) | y (ft) |
-| :---: | :---: |
-| 0 | 0 |
-| 40 | 20 |
-| 120 | 20 |
-| 120 | 0 |
-
-**Polygon 2 — material 2 (`foundation`):**
-
-| x (ft) | y (ft) |
-| :---: | :---: |
-| -50 | 0 |
-| 120 | 0 |
-| 120 | -5 |
-| -50 | -15 |
-
-Each ring closes itself: list each corner once, in either direction.
-
-The foundation's base drops from −15 at the left to −5 at the right: dipping
-bedrock, at 3.4°. There is no maximum depth. The bottom edge of the zones is the
-base of the model, and no failure surface may pass below it.
-
-**Materials** — two Mohr-Coulomb (`mc`) soils, both undrained, the fill weaker
-than the foundation. Unit weights are pcf and cohesions psf. Neither soil has pore
-pressure, so the table ends at φ:
-
-| name | γ | γsat | option | c | φ |
-| --- | :---: | :---: | --- | :---: | :---: |
-| `embankment` | 130 |  | `mc` | 400 | 0 |
-| `foundation` | 135 |  | `mc` | 800 | 0 |
-
-**Starting circles** — two, sharing a center above the middle of the face at twice
-the slope height:
-
-| Xo | Yo | Option | Depth |
-| :---: | :---: | --- | :---: |
-| 20 | 40 | Depth | -10.7887 |
-| 20 | 40 | Depth | 0 |
-
-The first reaches down to −10.7887, just above the bedrock beneath its center
-(−10.88). The second is tangent to the contact between the two soils.
+The section is LEM-3's: an undrained embankment (c = 400 psf) on a stronger undrained
+foundation (c = 800 psf). But the foundation's base dips from −15 at the left to −5 at
+the right, at 3.4°. There is no maximum depth: the bottom edge of the zones is the base
+of the model, and no failure surface may pass below it.
 
 ---
 
@@ -94,8 +53,16 @@ We start with **File → New** and work down the **Inputs** tree.
 
 Click **Materials**. The editor opens on **Table view**. Under
 **Show parameters for:**, tick **LEM** and untick the others. Click
-**Add material** twice and paste the two materials from the table above, starting
-at the first `name` cell:
+**Add material** twice and paste the two materials, starting at the first `name`
+cell. Unit weights are pcf and cohesions psf. Neither soil has pore pressure, so
+the table ends at φ:
+
+| name | γ | γsat | option | c | φ |
+| --- | :---: | :---: | --- | :---: | :---: |
+| `embankment` | 130 |  | `mc` | 400 | 0 |
+| `foundation` | 135 |  | `mc` | 800 | 0 |
+
+The editor then looks like this:
 
 ![The materials editor on this problem's two soils](images/lem06_studio_materials.png){width=978}
 
@@ -108,7 +75,18 @@ bottom of the zones is the base of the model. We paste the foundation, then draw
 the embankment on it, so the embankment's corners can snap to the foundation:
 
 1. Click **Add polygon**, set **Material:** to `2: foundation`, and paste the
-   foundation's corners from its table above into the blank row.
+   foundation's corners below into the blank row. Each ring closes itself: list
+   each corner once.
+
+   **Polygon 2 — material 2 (`foundation`):**
+
+   | x (ft) | y (ft) |
+   | :---: | :---: |
+   | -50 | 0 |
+   | 120 | 0 |
+   | 120 | -5 |
+   | -50 | -15 |
+
 2. Under **Snap** on the preview's toolbar, tick **Grid** and set the step beside
    it to `5`.
 3. Click **Add polygon** again and set **Material:** to `1: embankment`.
@@ -128,10 +106,17 @@ Click **OK**.
 
 Click **Circles** and click **Generate starting circles…**. It proposes two
 circles at (20, 40): one through the toe and one tangent to the contact. Change
-the first circle's **Option** to `Depth` and its **Depth** to `-10.7887`, to reach
-down toward the bedrock. The generator can't propose that circle itself, because
-the dipping base has no single elevation to aim at. The table now matches the one
-above:
+the first circle's **Option** to `Depth` and its **Depth** to `-10.7887`, just
+above the bedrock beneath its center (−10.88). The generator can't propose that
+circle itself, because the dipping base has no single elevation to aim at. The
+two **Starting circles** are then:
+
+| Xo | Yo | Option | Depth |
+| :---: | :---: | --- | :---: |
+| 20 | 40 | Depth | -10.7887 |
+| 20 | 40 | Depth | 0 |
+
+The editor now looks like this:
 
 ![The circles editor after the deep seed is typed in](images/lem06_studio_circles.png)
 

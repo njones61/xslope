@@ -100,15 +100,15 @@ CIRCLES_SHOT_WIDTH = 1180
 
 
 def _circles_sized(dlg):
-    """The circles editor at the height an input editor opens at on a full-size
-    screen (``studio.editors._EDITOR_OPEN_MAX``), at a page-friendly width. The
-    offscreen screen is 800 x 800, where the editor opens at 75% of it and its
-    form leaves the preview a strip. Resized once shown: showing it sizes it for
-    the screen it is on."""
-    from studio.editors import _EDITOR_OPEN_MAX
+    """The circles editor at a page-friendly width and the height its own content
+    asks for (its size hint: the table, the buttons and the whole Search window),
+    no taller (Norm): a taller dialog only gives the preview blank space above and
+    below the section. Resized once shown: showing it sizes it for the screen it
+    is on (the offscreen 800 x 800)."""
     dlg.show()
     _settle()
-    dlg.resize(CIRCLES_SHOT_WIDTH, _EDITOR_OPEN_MAX[1])
+    dlg.resize(CIRCLES_SHOT_WIDTH,
+               max(dlg.sizeHint().height(), dlg.minimumSizeHint().height()))
     _settle()
     # The preview re-fits a resize on a debounce timer; drawn now, as
     # _size_preview does.

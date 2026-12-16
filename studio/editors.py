@@ -3223,10 +3223,15 @@ class _EditorGeometry(QObject):
 
     KEY = "editor_geometry"
 
-    def __init__(self, dialog, key, splitters, reserve=0):
+    def __init__(self, dialog, key, splitters, reserve=0, fit_height=False):
         super().__init__(dialog)
         self.dialog = dialog
         self.key = key
+        # Open at the height the dialog's content asks for, not the editors'
+        # height: an editor whose table rarely holds more than a few rows
+        # (Starting circles, Line loads; Norm) would only give the spare height to
+        # an empty table. True, or a callable giving a height not to open under.
+        self._fit_height = fit_height
         self._splitters = splitters          # () -> {name: QSplitter}
         self._reserve = int(reserve)
         self._baseline = None
@@ -3252,7 +3257,18 @@ class _EditorGeometry(QObject):
     def open(self, parent, old, layout=None):
         """Size the dialog for opening (see the class docstring)."""
         w, h = _editor_open_size(self.dialog, parent)
-        self.dialog.resize(max(w, old[0]), max(h, old[1]))
+        if self._fit_height:
+            self.dialog.ensurePolished()
+            lay = self.dialog.layout()
+            if lay is not None:
+                lay.activate()
+            want = max(self.dialog.sizeHint().height(),
+                       self.dialog.minimumSizeHint().height())
+            if callable(self._fit_height):
+                want = max(want, int(self._fit_height()))
+            self.dialog.resize(max(w, old[0]), min(h, want))
+        else:
+            self.dialog.resize(max(w, old[0]), max(h, old[1]))
         if layout is not None:
             layout(self.dialog.width())
         s = self._settings()
@@ -3658,7 +3674,7 @@ class TableEditorDialog(QDialog):
                  pick_resolve=None, field_help=None, unit_labels=None,
                  generate=None, preview_below=False, extra_widget=None,
                  dim_rule=None, vertex_edit=None, length_unit=None,
-                 side_column=False, noun="row", row_actions=None):
+                 side_column=False, noun="row", row_actions=None, fit_height=False):
         # vertex_edit: the vertex editor's spec for a table of points (the
         #   non-circular surface): {"keys": (x key, y key), "order": None |
         #   "ascending" | "monotone", "new_values": {...} for an inserted point's
@@ -3820,7 +3836,8 @@ class TableEditorDialog(QDialog):
             split_name = "side" if self._side_layout is not None else "main"
             self._geometry = _EditorGeometry(
                 self, title, lambda: {split_name: self._split},
-                reserve=self._summary_reserve() if generate is not None else 0)
+                reserve=self._summary_reserve() if generate is not None else 0,
+                fit_height=fit_height)
 
             def _layout(width):
                 if preview_below:
@@ -7930,6 +7947,28 @@ def _circles_generate_spec(slope_data):
     return spec
 
 
+_CIRCLES_EDITOR_HEIGHT = []
+
+
+def _circles_editor_height():
+    """The height the Starting circles editor opens at: its content's, set by the
+    column of the table, its buttons and the Search window. Line loads opens no
+    shorter (Norm 1108a): its own content is a short table, which leaves its plot
+    a strip. Measured once, on an empty model, and kept."""
+    if not _CIRCLES_EDITOR_HEIGHT:
+        from .document import new_slope_data
+        dlg = CirclesEditor().build(new_slope_data(), None)
+        try:
+            dlg.ensurePolished()
+            if dlg.layout() is not None:
+                dlg.layout().activate()
+            _CIRCLES_EDITOR_HEIGHT.append(max(dlg.sizeHint().height(),
+                                              dlg.minimumSizeHint().height()))
+        finally:
+            dlg.deleteLater()
+    return _CIRCLES_EDITOR_HEIGHT[0]
+
+
 class CirclesEditor(CategoryEditor):
     label = "Circles"
     # Mirror the 'circles' worksheet: Xo, Yo, Option, Depth, Xi, Yi, R.
@@ -7995,7 +8034,7 @@ class CirclesEditor(CategoryEditor):
         dlg = TableEditorDialog(
             "Circles", self.FIELDS,
             [self._shown_row(c) for c in slope_data.get("circles", [])],
-            _new_circle, parent, noun="circle",
+            _new_circle, parent, noun="circle", fit_height=True,
             row_actions=[("Remove all", "Remove every starting circle. Undo puts "
                           "them back; nothing is committed until OK.",
                           _remove_all_circles, None)],
@@ -11249,7 +11288,7 @@ class LineLoadsEditor(CategoryEditor):
 
         dlg = TableEditorDialog(
             "Line loads", self.FIELDS, slope_data.get("line_loads", []),
-            _new_lload, parent, noun="load",
+            _new_lload, parent, noun="load", fit_height=_circles_editor_height,
             help_text="A concentrated line load (force per unit width) acting at a "
                       "point on the ground surface — e.g. the weight of a facing "
                       "plate. P is the magnitude (positive); Angle is the direction "

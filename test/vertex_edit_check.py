@@ -60,7 +60,9 @@ Cancel, on the model itself. What is guarded:
   N. PAN. Dragging empty space still pans a zoomed view.
   O. SIZE. On a 1920x1080 and a 3440x1440 screen (child processes), every input
      editor with a preview opens at min(1600 x 1000, 75% of the usable screen),
-     never smaller than its old size, with the preview its widest pane, and at
+     never smaller than its old size, with the preview its widest pane (Starting
+     circles at the height its content asks for, Line loads at that or the
+     circles' height, whichever is more; Norm), and at
      1600 px the four editors show the whole toolbar row; one with no preview
      keeps its size. A size and splitter the user leaves are remembered per editor
      and restored; a dialog closed untouched writes nothing.
@@ -5606,7 +5608,9 @@ def _size_leg(ini):
             dlg = build()
             dlg.show()
             _settle(15)
-            rec = {"name": name, "w": dlg.width(), "h": dlg.height()}
+            rec = {"name": name, "w": dlg.width(), "h": dlg.height(),
+                   "hint_h": max(dlg.sizeHint().height(),
+                                 dlg.minimumSizeHint().height())}
             if split_attr is not None:
                 rec["sizes"] = getattr(dlg, split_attr).sizes()
             ve = getattr(dlg, "_vertex_edit", None)
@@ -5675,14 +5679,32 @@ def check_default_size():
         aw, ah = res["screen"]
         check(f"O: the {tag} leg ran on a {tag} screen", [aw, ah] == [width, height])
         ew, eh = min(1600, int(0.75 * aw)), min(1000, int(0.75 * ah))
+        circles_h = next(d["h"] for d in res["dialogs"] if d["name"] == "Starting circles")
         for d in res["dialogs"]:
             ow, oh = old.get(d["name"], (0, 0))
             want_w, want_h = max(ew, ow), max(eh, oh)
-            if d["name"] in ("Starting circles", "Build joint network"):
-                # Sized from their content first (the circles' rows and a readable
-                # preview; the network dialog's preview as wide as the section's
-                # aspect asks, up to 90% of the screen), which is the old size the
-                # editors' size never goes under.
+            if d["name"] in ("Starting circles", "Line loads"):
+                # Their tables rarely hold more than a few rows: they open at the
+                # height their content asks for, never over the editors' height
+                # (Norm), at the editors' width.
+                want_h = min(eh, d["hint_h"])
+                if d["name"] == "Line loads":
+                    # Never shorter than Starting circles (Norm 1108a): its own
+                    # content, a short table, would leave the plot a strip.
+                    want_h = min(eh, max(d["hint_h"], circles_h))
+                ok = (d["w"] >= want_w and d["w"] <= max(want_w, int(0.9 * aw))
+                      and abs(d["h"] - want_h) <= 2)
+                check(f"O ({tag}): {d['name']} opens at its content's height "
+                      f"(capped at the editors'), at the editors' width", ok,
+                      f"{d['w']} x {d['h']}, want {want_w} x {want_h}")
+                if "sizes" in d:
+                    check(f"O ({tag}): {d['name']}'s preview takes the extra width",
+                          d["sizes"][-1] == max(d["sizes"]), str(d["sizes"]))
+                continue
+            if d["name"] == "Build joint network":
+                # Sized from its content first (the preview as wide as the
+                # section's aspect asks, up to 90% of the screen), which is the old
+                # size the editors' size never goes under.
                 ok = (d["w"] >= want_w and d["h"] >= want_h and d["h"] <= ah
                       and d["w"] <= max(want_w, int(0.9 * aw)))
             else:

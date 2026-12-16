@@ -1,6 +1,6 @@
 ---
 title: "Tutorial LEM-4 — Water in the Slope"
-description: "Build a three-layer slope with a piezometric line in XSLOPE, search it for the critical circle, and measure how much the water lowers the factor of safety on that circle: pore pressure on the slice bases, the γ/γ_sat unit-weight split, and the r_u alternative."
+description: "Build a three-layer slope with a piezometric line in XSLOPE, search it for the critical circle, and measure how much the water lowers the factor of safety on that circle: pore pressure on the slice bases, the γ/γsat unit-weight split, and the r_u alternative."
 ---
 
 # Tutorial LEM-4 — Water in the Slope
@@ -33,7 +33,7 @@ two unit-weight columns do, and when to reach for the r<sub>u</sub> alternative.
 
 **Materials** — three Mohr-Coulomb (`mc`) soils, listed top down, each an
 effective-stress strength with its pore pressure from the piezometric line. Each states **two** unit
-weights: γ, what the soil weighs above the water table, and γ_sat, what it
+weights: γ, what the soil weighs above the water table, and γsat, what it
 weighs below it.
 
 Unit weights are pcf, cohesions psf and φ′ degrees, and the row order is the Mat
@@ -245,109 +245,64 @@ as it is:
 
 ![Spencer on the held circle, dry](images/lem04_solution_dry.png){width=1000}
 
-**FS = 1.671.** Same circle, same 134.3 ft of base, same 355,845 lb/ft of soil
-— the pore pressure costs **22% of the factor of safety** and nothing else
-moved. (The weight is identical because the piezometric line is still in the
-model for its *other* use, [splitting the weight](#the-two-unit-weight-columns);
-switching `u` off stops the line producing pressure, not the soil below it
-being saturated.) The green bars are the legend's **Eff Normal Stress (σ')**,
-and with u = 0 everywhere the effective normal stress *is* the total normal
-stress: all of it contributes frictional strength at tan φ′.
+**FS = 1.671.** On the same circle, the pore pressure costs **22% of the factor
+of safety**. The strength on each base is τ = c′ + (σ − u) tan φ′, so the water
+removes only frictional strength: Σ u Δℓ tan φ′ over the slices is
+**47,050 lb/ft**.
 
-The strength on each base is τ = c′ + (σ − u) tan φ′. Cohesion is untouched
-— c′ Δℓ summed over the base is **101,184 lb/ft** in both states, because
-neither c′ nor the base changed — so all of the strength the water removes is
-friction, and it can be computed: Σ u Δℓ tan φ′ over the 40 slices is
-**47,050 lb/ft** of frictional resistance that the pore pressure removes. In the
-wet figure the green effective-stress bars are reduced by the blue pore-pressure
-bars.
-
-We run the other methods on both states, and the pattern holds everywhere:
+The other methods on both states:
 
 | | OMS | Bishop | Janbu | Corps | Lowe | Spencer | M-P |
 | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | u = `none` | 1.514 | 1.698 | 1.650 | 2.070 | 1.809 | 1.671 | 1.674 |
 | Piezometric line | 1.128 | 1.330 | 1.281 | 1.677 | 1.422 | 1.305 | 1.307 |
 
-Spencer and Morgenstern-Price agree to 0.1% wet or dry — both satisfy force
-*and* moment equilibrium, so where they agree either is defensible. Spencer is
-the one to report because it reaches the same complete equilibrium on the
-simpler assumption — one constant interslice force inclination, where
-Morgenstern-Price assumes an interslice force distribution function — which is
-why it is the standard reference method. Bishop, which satisfies moment
-equilibrium alone, sits 2% above them on this circle. The water also widens the
-spread between methods: the Ordinary Method of Slices (OMS) sits 9% under
-Spencer dry but 14% under it wet,
-because OMS computes each slice's normal force from the weight alone and then
-subtracts the full u·dℓ from it — on a deep circle under high pore pressure
-that approximation removes too much normal force. This is a known conservative
-error of the method, and it is largest in conditions like these.
+Every method drops. The Ordinary Method of Slices (OMS) falls furthest behind
+Spencer, from 9% under it dry to 14% under it wet. It subtracts the full u·Δℓ from a normal force
+computed from the weight alone, which removes too much normal force under high
+pore pressure.
 
-A held surface also cannot show that the water changes *which* mechanism is
-critical, not just how strong it is. With every **u** still `none`, run
-**Auto search** rather than the single surface, and the dry slope's own
-critical circle is a shorter, shallower one that never reaches as far into the
-foundation — 1.658. Isolating a variable and
-finding the critical surface are two different runs, and they answer two
-different questions.
+The held circle isolates the water's effect, but it is not the dry slope's
+critical circle. With every **u** still `none`, run **Auto search**: the dry
+critical circle is shallower, at FS = 1.658.
 
 Set each **u** back to `piezo` before going on.
 
 ### The two unit-weight columns {#the-two-unit-weight-columns}
 
-Each material has two unit weights, and this model fills both. **γ** is the total unit weight of the soil as it sits above the water
-table — solids plus whatever moisture it holds. **γsat** is the total unit
-weight when the voids are full, which is what the soil below the water table
-actually weighs; a saturated soil is typically a few pcf heavier. Given both,
-the engine splits each slice's column at the water table — γ above, γ_sat
-below, with the piezometric line serving as the water table. With **γsat**
-blank it uses **γ** for the whole column instead.
+Each material has two unit weights: **γ** is the total unit weight above the
+water table, and **γsat** the total unit weight below it, with the voids full.
+XSLOPE splits each slice at the piezometric line, γ above and γsat below. With
+**γsat** blank, it uses **γ** throughout.
 
-That split is already in every number on this page. To measure it, we clear the
-three **γsat** values in **Materials** and run the held circle again:
+To see the split's effect, clear the three **γsat** values in **Materials** and
+run the held circle again:
 
 | | ΣW (lb/ft) | FS (Spencer) |
 | --- | :---: | :---: |
 | γ only (γsat blank) | 346,387 | 1.315 |
-| γ above the line, γ_sat below | 355,845 | 1.305 |
+| γ above the line, γsat below | 355,845 | 1.305 |
 
-The sliding mass gains 2.7% of its weight, all of it below the water table,
-and the factor of safety falls 0.8%. Both effects are small and neither
-direction is a rule: added weight adds driving moment, but it also adds normal
-stress on a base whose pore pressure is fixed by the line, and which of the two
-dominates depends on where the extra weight sits on the arc.
+Without γsat, the sliding mass is 2.7% lighter and the factor of safety 0.8%
+higher. The pore pressure doesn't change: it comes from the line, not from what
+the soil weighs.
 
-The pore pressure `u` did **not** change. Pore pressure comes from the line's
-elevation and the base's, never from what the soil weighs — the two columns and
-the `u` option are separate inputs about the same water.
-
-γ_sat is **not** a buoyant unit weight. Both columns are *total* unit
-weights, and the water's effects enter the analysis explicitly — the weight of
-the pore water through γ_sat, and its pressure through u — never by
-pre-subtracting them into an effective weight. A γ_sat entered as
-γ − 62.4 builds a model that is wrong twice: the slices weigh too little,
-and u is still subtracted from a normal stress that no longer contains the
-water it removes. Any cancellation between the two effects belongs in the
-analysis, not in the input file.
+γsat is a total unit weight, not a buoyant one. A γsat entered as γ − 62.4
+counts the water twice: the slices weigh too little, and the pore pressure is
+still subtracted.
 
 Click **Edit → Undo** to put them back before going on.
 
 ### r_u — a pore pressure without a line {#r_u-a-pore-pressure-without-a-line}
 
-The `u` column has two more settings. `seep` reads pore pressures from a
-finite element seepage solution — the subject of the
-[seepage documentation](../seep/overview.md), and the step to take when the
-flow field matters. `ru` needs no piezometric line or seepage solution: it computes
-u = r<sub>u</sub> × σ<sub>v</sub> on each slice base, where σ<sub>v</sub> is
-the vertical stress of the soil column above it and r<sub>u</sub> is a
-per-material ratio entered in the **ru** column beside **u**. It is the
-classic chart parameter — Bishop and Morgenstern's stability coefficients are
-tabulated against it — and it survives as a quick global estimate
-("pore pressures run about a third of overburden") where no line has been
-drawn. An r<sub>u</sub> pore pressure *scales with the soil weight*, while a
-piezometric line's u depends only on geometry — the two models respond
-differently to a change in weight, which is one reason the line, when you have
-one, is the better input.
+The **u** column has two more settings. `seep` reads pore pressures from a
+finite element seepage solution (see the
+[seepage documentation](../seep/overview.md)). `ru` needs no line:
+u = r<sub>u</sub> × σ<sub>v</sub> on each slice base, where σ<sub>v</sub> is the
+vertical stress from the soil above and r<sub>u</sub> is the value in the **ru**
+column. It is the classic chart parameter, useful as a quick estimate when no
+line has been drawn. A piezometric line is the better input when you have one,
+because its pore pressure doesn't depend on the soil's weight.
 
 ---
 

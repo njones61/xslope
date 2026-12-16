@@ -160,34 +160,47 @@ def walk(w):
         _set_u(st, "none")
         st.run_lem(_run(analysis="Single surface"))
         dry = _bundle(st)
-        w.expect("dry FS", dry["results"]["FS"], r"\*\*FS = (1\.\d+)\.\*\* Same circle")
-        w.expect("base length", float(dry["slice_df"]["dl"].sum()), r"same (\d+\.\d) ft of base")
-        w.expect("sliding mass", float(dry["slice_df"]["w"].sum()), r"same ([\d,]+) lb/ft of soil")
+        w.expect("dry FS", dry["results"]["FS"], r"\*\*FS = (1\.\d+)\.\*\* On the same circle")
         w.expect("cost of the water (%)", 100 * (1 - wet["results"]["FS"] / dry["results"]["FS"]),
                  r"the pore pressure costs \*\*(\d+)% of the factor of safety\*\*")
-        for label, bb in (("wet", wet), ("dry", dry)):
-            dfx = bb["slice_df"]
-            w.expect("c′Δℓ (%s)" % label, float((dfx["c"] * dfx["dl"]).sum()),
-                     r"c′ Δℓ summed over the base is \*\*([\d,]+) lb/ft\*\*")
+        w.check(abs(float((wet["slice_df"]["c"] * wet["slice_df"]["dl"]).sum())
+                    - float((dry["slice_df"]["c"] * dry["slice_df"]["dl"]).sum())) < 1e-6,
+                "the cohesion on the base differs wet and dry, so the water removes more "
+                "than friction")
         dfw = wet["slice_df"]
         lost = float((dfw["u"] * dfw["dl"] * np.tan(np.radians(dfw["phi"].astype(float)))).sum())
-        w.expect("friction the water removes", lost, r"\*\*([\d,]+) lb/ft\*\* of frictional resistance")
+        w.expect("friction the water removes", lost,
+                 r"tan φ′ over the slices is\s+\*\*([\d,]+) lb/ft\*\*")
 
     with w.step("Effect of the pore pressure: the methods table"):
-        at = p.find(r"the pattern holds everywhere:").end()
+        at = p.find(r"The other methods on both states:").end()
+        got = {}
         for state, row_label in (("none", r"u = `none`"), ("piezo", "Piezometric line")):
             _set_u(st, state)
             for i, (head, meth) in enumerate(METHODS):
                 st.run_lem(_run(meth, "Single surface"))
                 fs = _bundle(st)["results"]["FS"]
+                got[(head, state)] = fs
                 w.expect("%s, %s" % (head, state), fs,
                          r"\| %s \|" % row_label + r" [\d.]+ \|" * i + r" ([\d.]+) \|",
                          nth=0, start=at)
+        w.check(all(got[(h, "piezo")] < got[(h, "none")] for h, _m in METHODS),
+                "not every method drops with the water")
+        w.expect("OMS under Spencer, dry (%)",
+                 100 * (1 - got[("OMS", "none")] / got[("Spencer", "none")]),
+                 r"from (\d+)% under it dry")
+        w.expect("OMS under Spencer, wet (%)",
+                 100 * (1 - got[("OMS", "piezo")] / got[("Spencer", "piezo")]),
+                 r"to (\d+)% under it wet")
 
     with w.step("Effect of the pore pressure: the dry search"):
         _set_u(st, "none")
         st.run_lem(_run())
-        w.expect("dry search", _bundle(st)["results"]["FS"], r"foundation — (1\.\d+)\. Isolating")
+        bd = _bundle(st)
+        w.expect("dry search", bd["results"]["FS"], r"critical circle is shallower, at FS = (1\.\d+)\.")
+        w.check(bd["search"]["fs_cache"][0]["Depth"] > float(held[2]),
+                "the dry critical circle bottoms out at %.2f, not above the held circle's %s"
+                % (bd["search"]["fs_cache"][0]["Depth"], held[2]))
         _set_u(st, "piezo")
 
     with w.step("The two unit-weight columns"):
@@ -207,10 +220,16 @@ def walk(w):
         b = _bundle(st)
         w.expect("γ only, weight", float(b["slice_df"]["w"].sum()), r"\| γ only \(γsat blank\) \| ([\d,]+) \|")
         w.expect("γ only, FS", b["results"]["FS"], r"\| γ only \(γsat blank\) \| [\d,]+ \| (1\.\d+) \|")
-        w.expect("split, weight", float(wet["slice_df"]["w"].sum()), r"γ_sat below \| ([\d,]+) \|")
-        w.expect("split, FS", wet["results"]["FS"], r"γ_sat below \| [\d,]+ \| (1\.\d+) \|")
+        w.expect("split, weight", float(wet["slice_df"]["w"].sum()), r"γsat below \| ([\d,]+) \|")
+        w.expect("split, FS", wet["results"]["FS"], r"γsat below \| [\d,]+ \| (1\.\d+) \|")
         w.check(np.allclose(b["slice_df"]["u"].values, wet["slice_df"]["u"].values),
                 "clearing γsat changed u")
+        w.expect("lighter without γsat (%)",
+                 100 * (1 - float(b["slice_df"]["w"].sum()) / float(wet["slice_df"]["w"].sum())),
+                 r"the sliding mass is (\d\.\d)% lighter")
+        w.expect("FS higher without γsat (%)",
+                 100 * (b["results"]["FS"] / wet["results"]["FS"] - 1),
+                 r"the factor of safety (\d\.\d)%\s+higher")
         st.trigger("Edit", "Undo")
         w.require([float(m.get("gamma_sat") or 0) for m in st.data["materials"]] ==
                   [float(r[2]) for r in mats[1:]], "Undo did not put the γsat cells back")

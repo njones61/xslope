@@ -189,17 +189,9 @@ and the critical one in red:
 
 ![The Spencer search on the four points](images/lem05_search.png){width=1000}
 
-**FS = 1.656.** The search moved each point as its **Movement** allows:
-
-| Point | As entered | Where the search left it | Movement |
-| --- | :---: | :---: | --- |
-| toe end | (0.00, 0.00) | (−7.57, 0.00) | `Free` |
-| seam | (10.68, −5.80) | (4.09, −5.80) | `Horiz` |
-| seam | (30.00, −5.80) | (27.23, −5.80) | `Horiz` |
-| crest end | (39.12, 10.00) | (40.85, 10.00) | `Free` |
-
-Both seam points slid toward the toe along y = −5.8, stretching the run from
-19.3 ft to 23.1 ft, and the end points slid along the ground. With all four points
+**FS = 1.656.** The search moved each point as its **Movement** allows: both seam
+points slid toward the toe along y = −5.8, stretching the run from 19.3 ft to
+23.1 ft, and the end points slid along the ground. With all four points
 `Free`, the search reaches only **1.727**, and with the seam points `Fixed`,
 **1.763**.
 

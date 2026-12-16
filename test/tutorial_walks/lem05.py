@@ -175,19 +175,8 @@ def walk(w):
         w.expect("search FS", b["results"]["FS"], r"\*\*FS = (1\.\d+)\.\*\* The search moved")
         coords = list(b["failure_surface"].coords)
         seam = [c for c in coords if abs(c[1] + 5.8) < 1e-6]
-        moved = {"toe end": coords[0], "crest end": coords[-1]}
-        if seam:
-            moved["seam 1"] = min(seam)
-            moved["seam 2"] = max(seam)
-        for key, label, nth in (("toe end", "toe end", None), ("seam 1", "seam", 0),
-                                ("seam 2", "seam", 1), ("crest end", "crest end", None)):
-            if key not in moved:
-                w.fail("the searched surface has no vertex on the seam at y = −5.8")
-                continue
-            x, y = moved[key]
-            pat = r"\| %s \| \([^)]*\) \| \((−?\d+\.\d+), (−?\d+\.\d+)\) \|" % label
-            w.expect("%s x" % key, x, pat, nth=nth)
-            w.expect("%s y" % key, y, pat, nth=nth, group=2)
+        if not seam:
+            w.fail("the searched surface has no vertex on the seam at y = −5.8")
         if seam:
             w.expect("run along the seam, before", _num(surf[2][0]) - _num(surf[1][0]),
                      r"stretching the run from\s+(\d+\.\d) ft")

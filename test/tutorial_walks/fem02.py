@@ -113,7 +113,7 @@ def walk(w):
 
     with w.step("The stiffnesses the run needs: the layers"):
         tbl = p.table(r"Fill `E \(psf\)` and `Area` on all six rows")
-        _reinf(st, table_view=bool(p.finditer(r"Open \*\*Reinforcement\*\* in the Inputs dock, press \*\*Table view\*\*")),
+        _reinf(st, table_view=bool(p.finditer(r"Open \*\*Reinforcement\*\* in the Inputs dock, (?:press|click) \*\*Table view\*\*")),
                **dict(zip(tbl[0], tbl[1])))
         for rl in st.data["reinforcement_lines"]:
             w.require(float(rl.get("E") or 0) == float(tbl[1][0]) and float(rl.get("area") or rl.get("Area") or 0)

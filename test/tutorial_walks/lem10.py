@@ -41,7 +41,7 @@ def _circles(st, block):
     def act(dlg):
         t = editable(dlg)
         t.table.selectAll()
-        press(dlg, "Remove selected")
+        press(dlg, "Remove all")
         paste(t, block, 0, column(t, "Xo"))
     st.edit("Circles", act)
     got = [(float(c["Xo"]), float(c["Yo"]), float(c["Depth"])) for c in st.data["circles"]]
@@ -81,9 +81,9 @@ def walk(w):
         w.expect("surface length", float(df["dl"].sum()), r"(\d+\.\d) ft of failure surface carrying")
         w.expect("sliding mass", float(df["w"].sum()), r"carrying ([\d,]+) lb/ft of soil")
         one = w.lem(dict(st.data), "spencer", analysis="single_surface")
-        w.expect("the starting circle alone", one["results"]["FS"], r"solved as entered it gives (1\.\d+)")
+        w.expect("the starting circle alone", one["results"]["FS"], r"the starting circle gives (1\.\d+)")
 
-    emb = page_rows(p.table(r"tangent to the top of the foundation instead of the bottom"))
+    emb = page_rows(p.table(r"tangent to the\s+top of the foundation instead of the bottom"))
 
     with w.step("Part A: changing the starting circle"):
         _circles(st, emb)

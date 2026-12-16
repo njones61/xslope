@@ -255,32 +255,14 @@ labeled step. Nothing is saved until you use **Save As**.
 
 ### Check its work
 
-Check what it built against the section it was
-given, and correct it in the same conversation — plain sentences work, and each
-correction is undoable.
+- One material, k₁ = k₂ = 30, with no strength properties.
+- No material for the clay blanket: the ground from x = 20 to 30 has no boundary
+  condition.
+- Two specified-head boundaries, the upstream head 13, and no exit face.
+- The sheetpile slot reaching elevation 7, 0.1 m either side of x = 30.
+- The time unit declared.
 
-- **The blanket is a gap in the boundary condition, with no material of its own.**
-  Check this first: the drawing shows the blanket as a colored layer, so the
-  assistant may add it as a second material. If a low-conductivity layer was added
-  over x = 20 to 30, say: *"The clay blanket is impervious — remove that material
-  and model it by leaving the ground surface from x = 20 to x = 30 with no
-  boundary condition."*
-- **Two specified-head boundaries and no exit face.** With the soil's
-  unsaturated settings blank, the problem is confined; an exit face would make
-  the solver iterate for a phreatic surface that does not exist here.
-- **The upstream head is 13, not 3.** A head is a total head, measured from the
-  same datum as the geometry, so 3 m of water on ground at elevation 10 is a head
-  of 13.
-- **The sheetpile slot reaches elevation 7** and is narrow — a tenth of a meter
-  either side of x = 30. If the profile line has the wall as a single vertical
-  segment, the mesh has nothing to go around and water will cross it freely.
-- **The time unit is declared.** Conductivity, flux and discharge all carry a time
-  dimension, and XSLOPE labels them with whatever **Time** says. Leave it blank and
-  the plots and forms show these quantities unlabeled.
-- **One material, k₁ = k₂ = 30**, with no strength properties. A seepage-only model
-  needs none.
-
-Then open the [completed model](../seep/files/xslope_clay_blanket.xlsx) beside
+If anything differs, tell the assistant what to change. Then open the [completed model](../seep/files/xslope_clay_blanket.xlsx) beside
 yours and compare. Continue at [Building the mesh](#building-the-mesh).
 
 ---

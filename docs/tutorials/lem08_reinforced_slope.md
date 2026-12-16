@@ -218,29 +218,17 @@ Build a model for a 24 ft embankment with a 1.25:1 face, toe at (0, 0) and crest
 
 ### Check its work
 
-- **Six reinforcement lines, all 20 ft long.** Each starts *on the face*, so its
-  first x is 1.25 times its elevation: 0, 5, 10, 15, 20, 25. A layer that starts
-  at the same x on every row is a stack of lines hanging in space at the bottom
-  and buried at the top.
-- **Type is `Geosynthetic` on all six lines.** It sets the kind of
-  reinforcement, and it fills `Dir` with tangent and `Appl` with active. If it came back empty, say: *"Set the support type to Geosynthetic on
-  every reinforcement line."*
-- **Both ends have a pullout length.** `Lp1` and `Lp2` = 4 on every line. A
-  blank or 0 means *fully anchored* — the whole 800 lb/ft available right at the
-  free end on the face, which is the opposite of what a geogrid does. If they
-  came back empty, say: *"Set the pullout length to 4 ft at both ends of every
-  reinforcement line."*
-- **Tmax is per foot of slope**, 800 lb/ft, with the spacing left at 1. Geogrid
-  capacities are quoted that way already.
-- **c = 0 in the fill.** The reinforcement exists because the sand has no
-  cohesion; a fill that came back with cohesion in it is a slope that would
-  stand without any of this.
-- **The face band is a separate material**, 2 ft wide, on its own profile line —
-  not a property of the fill and not the ground surface.
-- **The surcharge sits on the crest only**, starting at the crest break, and its
-  direction is left blank.
+- Six reinforcement lines, each 20 ft long, starting on the face at x = 0, 5,
+  10, 15, 20 and 25.
+- Type `Geosynthetic` on all six.
+- `Lp1` and `Lp2` = 4 on every line.
+- Tmax 800 lb/ft, with Spacing 1.
+- c = 0 in the fill.
+- The face band a separate material, 2 ft wide, on its own profile line.
+- The surcharge on the crest only, starting at the crest break, with its
+  direction blank.
 
-Continue at [Running the analysis](#running-the-analysis).
+If anything differs, tell the assistant what to change. Continue at [Running the analysis](#running-the-analysis).
 
 ---
 

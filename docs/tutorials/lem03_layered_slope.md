@@ -119,26 +119,14 @@ Build a model for a 20 ft embankment with a 2:1 face, toe at (0, 0) and crest br
 
 ### Check its work
 
-- **Two materials, the fill first.** The order fixes the Mat IDs, and the profile
-  lines reference materials by ID — so an embankment entered second is a section
-  built upside down.
-- **φ = 0 in both.** The drawing gives each soil a cohesion and φ = 0, which is an
-  undrained strength, though it never uses the word. If a friction angle appeared, say:
-  *"Both strengths are undrained. Set phi to 0 in both materials and leave the
-  pore pressure option at none."*
-- **Two profile lines, one per material.** The ground surface on material 1, and
-  the contact at y = 0 on material 2. A model with a single line has one layer,
-  whatever the material table says.
-- **The foundation's line spans the whole section**, from x = −30 to x = 90 —
-  including the 30 ft beyond the toe, where the foundation is the ground surface.
-- **The maximum depth is the elevation of the rock**, `-10`, not a thickness and
-  not the toe elevation. If it came back at 0, say: *"The rigid base is 10 ft
-  below the toe — set the maximum depth to -10."*
-- **One starting circle at the base of each layer**, both centered above the
-  middle of the face. If only one arrived, say: *"Add a second starting circle
-  tangent to the base of the foundation, at the same center."*
+- Two materials, the fill first, both with φ = 0.
+- Two profile lines: the ground surface on material 1, and the contact at y = 0
+  on material 2, from x = −30 to 90.
+- Maximum depth `-10`.
+- A starting circle at the base of each layer, centered above the middle of the
+  face.
 
-Continue at [Running the analysis](#running-the-analysis).
+If anything differs, tell the assistant what to change. Continue at [Running the analysis](#running-the-analysis).
 
 ---
 

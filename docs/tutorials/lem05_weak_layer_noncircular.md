@@ -202,40 +202,14 @@ Build a model for a 10 ft sand embankment with a 3:1 face over a layered foundat
 
 ### Check its work
 
-- **Four materials, top down.** The order fixes the Mat IDs, and the profile
-  lines reference materials by ID — so a foundation entered above the fill is a
-  section built upside down.
-- **The clay is undrained.** S<sub>u</sub> = 200 psf is a cohesion with no
-  friction angle. If a friction angle appeared in that row, say: *"The clay is an
-  undrained strength: c = 200, phi = 0."*
-- **Every sand reads the piezometric line.** The three sands are drained,
-  effective-stress strengths, so each one's pore pressure option is `piezo` —
-  the fill included, even though it sits above the line where the reading is
-  zero: the option describes how the soil drains, not where it sits. Only the clay's is
-  `none`, because an undrained strength reads no pore pressure. If a sand came
-  back `none`, say: *"The sands are drained — set every sand's pore pressure
-  option to piezo. Only the clay is none."*
-- **Four profile lines**, at the ground surface, y = 0, y = −4 and y = −6. The
-  two that bracket the clay define the seam: a section missing either of them
-  has no seam.
-- **The failure surface is the problem's four points** — (0, 0), (10.6823, −5.8),
-  (30, −5.8), (39.1221, 10), the interior pair low in the seam at y = −5.8,
-  between the contacts at −4 and −6. Another track inside the seam is a legal
-  surface but a different one, with a different answer, and every number on this
-  page is about this one. If any point differs, say: *"Set the failure surface to
-  (0, 0), (10.6823, -5.8), (30, -5.8), (39.1221, 10)."*
-- **Both end points have an explicit Y on the ground surface** — (0, 0) at the
-  toe and (39.1221, 10) on the crest. If either Y is blank, say: *"Give the entry
-  and exit points their ground-surface elevations: 0 is at y = 0 and 39.1221 is
-  at y = 10."*
-- **The end segments are inclined, not vertical.** The segment from the entry point into the
-  seam should stand at roughly 45° − φ/2 ≈ 28° and the exit at 60°. If either end
-  came back near vertical, say: *"Move the first interior point out to
-  x = 10.6823 so the leading segment ramps at about 28 degrees."* A search
-  [will not start](#the-end-ramps-a-search-will-start-from) from an end ramp
-  steeper than 65°.
+- Four materials, top down.
+- The clay undrained: c = 200 psf, φ = 0, **u** = `none`.
+- Every sand with **u** = `piezo`, the fill included.
+- Four profile lines: the ground surface, y = 0, y = −4 and y = −6.
+- The failure surface at (0, 0), (10.6823, −5.8), (30, −5.8) and
+  (39.1221, 10), with a Y given at both ends.
 
-Continue at [Running the analysis](#running-the-analysis).
+If anything differs, tell the assistant what to change. Continue at [Running the analysis](#running-the-analysis).
 
 ---
 

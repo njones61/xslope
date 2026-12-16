@@ -116,30 +116,15 @@ labeled step. Nothing is saved until you use **Save As**.
 
 ### Check its work
 
-Now we read what it built against the section it was given, and correct it in the
-same conversation — plain sentences work, and each correction is undoable.
+- One material: γ `125` pcf, `mc`, c `500` psf, φ = 0.
+- No piezometric line.
+- The ground rising 20 ft over a 20 ft run, then running level.
+- Maximum depth at the toe elevation.
+- A starting circle centered above and behind the face, its lowest point no
+  lower than the maximum depth.
+- Units Imperial.
 
-- **φ = 0.** Check this first: it is the likeliest miss. The drawing states it, but
-  a soil given a cohesion is easily given a friction angle as well. If the assistant
-  supplied one, say: *"c = 500 psf is an undrained strength. Set phi to 0 and leave
-  the pore pressure option at none."*
-- **One material**, γ = `125` pcf, c = `500` psf, strength option `mc`.
-- **No water.** There should be no piezometric line. If one was added, have it
-  removed — with φ = 0 it cannot change the answer, but it is not part of the
-  problem.
-- **The ground surface** rises 20 ft over a 20 ft run, then runs level. The origin
-  does not matter, only the height and the 1:1 face.
-- **The maximum depth is at the toe elevation.** The hatched band under the toe is a
-  rigid foundation, and it is easy to miss. If the maximum depth is blank or below
-  the toe, say: *"The foundation is rigid — set the maximum depth to the elevation of
-  the toe."*
-- **A starting circle exists**, with its center above and behind the face — and its
-  lowest point no lower than the maximum depth. On a rigid base the deep circle is
-  *tangent* to the base, never past it. If a circle dips below, say: *"That circle's
-  bottom is below the rigid base — set its depth to the base elevation."*
-- **Units are declared Imperial**, so the plots label their axes in feet.
-
-Then open the [completed model](../lem/files/xslope_simple_embankment.xlsx) beside
+If anything differs, tell the assistant what to change. Then open the [completed model](../lem/files/xslope_simple_embankment.xlsx) beside
 yours and compare. Continue at [Running the analysis](#running-the-analysis).
 
 ---

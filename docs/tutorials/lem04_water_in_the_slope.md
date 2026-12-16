@@ -159,31 +159,14 @@ Build a model with three horizontal soil layers over a rigid base at elevation 0
 
 ### Check its work
 
-- **Three materials, top down**, and every one of them `u` = `piezo`. The
-  strengths are effective-stress pairs — a c′ *and* a φ′ — and an
-  effective-stress strength without a pore-pressure source reads u = 0
-  everywhere. If any material came back with `none`, say: *"All three soils
-  read the piezometric line — set every pore pressure option to piezo."*
-- **One piezometric line, eight points, spanning x = 0 to 320.** A line that
-  stops short of the surface's reach is an error at run time, not a warning.
-- **The line never rises above the ground.** Here it touches the ground at the
-  toe and runs along it. A piezometric line *above* the ground surface means
-  standing water, and the weight of standing water is a distributed load —
-  XSLOPE derives it automatically when `main!D25` **Water loads** is `auto` —
-  not something to skip.
-- **Both unit-weight columns are filled**, and γ_sat is the larger of the pair
-  in every row. A saturated soil weighs more than the same soil moist, never
-  less, and neither number is ever a buoyant weight —
-  [what the pair does](#the-two-unit-weight-columns) is split each slice's
-  weight at the water table.
-- **The maximum depth is `0`** — the elevation of the rigid base, not a
-  thickness.
-- **The circle's Depth is `18.1`**, an *elevation*: the loader forms
-  R = Yo − Depth = 131.9. A circle entered with a 18.1 ft radius is a
-  different, far smaller surface.
-- **Units are declared Imperial.**
+- Three materials, top down, each with **u** = `piezo`.
+- Both unit weights filled, with γsat the larger in every row.
+- One piezometric line of eight points, from x = 0 to 320.
+- Maximum depth `0`.
+- One circle at (195, 150) with **Depth** `18.1`.
+- Units Imperial.
 
-Continue at [Running the analysis](#running-the-analysis).
+If anything differs, tell the assistant what to change. Continue at [Running the analysis](#running-the-analysis).
 
 ---
 

@@ -223,24 +223,14 @@ Build a model for a 30 ft vertical soldier-pile wall with its toe at (0, 0), gro
 
 ### Check its work
 
-- **Type is `Tieback` on both lines.** A blank Type is a generic tensile line, and
-  it acts *tangent* to the slip surface — a flexible geogrid, not a grouted bar.
-  If the Type column came back empty, say: *"Set the support type to Tieback on
-  both reinforcement lines."*
-- **Lp1 = 0 and Lp2 is the development length.** The plate end is fully anchored
-  and the grouted end tapers. Both pullout lengths equal, or both zero, is a
-  different anchor from this one.
-- **The capacities are per foot of wall**, not per anchor. An anchor at 8 ft
-  centers delivers an eighth of its bar capacity to each foot of wall, and the
-  numbers above already include that division, with Spacing left at 1.
-- **The pile is on the piles sheet, not the reinforcement sheet.** A soldier pile
-  is a shear element; entering its 5,900 lb/ft as a tensile capacity would apply
-  it in the wrong direction entirely.
-- **The wall face is vertical**, two profile-line points at x = 0 and elevations 0
-  and 30. A face that came back battered is a different problem.
-- **No water.** Both materials take `none` for pore pressure.
+- Type `Tieback` on both lines.
+- Lp1 = 0, and Lp2 the development length.
+- Capacities per foot of wall, with Spacing 1.
+- The soldier pile on the piles sheet, not the reinforcement sheet.
+- A vertical wall face at x = 0, from elevation 0 to 30.
+- **u** = `none` in both materials.
 
-Continue at [Running the analysis](#running-the-analysis).
+If anything differs, tell the assistant what to change. Continue at [Running the analysis](#running-the-analysis).
 
 ---
 

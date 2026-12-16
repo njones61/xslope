@@ -150,30 +150,16 @@ Build a model for a 20 ft embankment with a 2:1 face on a foundation whose bedro
 
 ### Check its work
 
-- **The geometry is on the `polygon` sheet, not the `profile` sheet.** A model
-  states its geometry one way or the other; a dipping base entered as profile
-  lines has lost the dip, because a profile-line model's bottom boundary is a
-  single elevation. If both sheets came back filled, say: *"Use polygons only —
-  clear the profile sheet."*
-- **Two zones, each on its own material.** The order of the materials fixes
-  their IDs, the fill 1 and the foundation 2, and each polygon names its
-  material by that ID. The order of the polygons does not matter.
-- **Each ring is listed once**, four vertices apiece, with no repeated closing
-  point.
-- **The zones meet along elevation 0** and neither overlaps the other. The
-  embankment's fourth side and the foundation's top edge are the same contact,
-  and a gap between them is a hole in the domain.
-- **The base dips the right way** — deeper at the left (−15 at x = −50), shallower
-  at the right (−5 at x = 120). Reversed, the model is a different problem with
-  the same numbers in it.
-- **φ = 0 in both.** The drawing gives a cohesion and no friction angle, which is
-  an undrained strength; it never says so. If a friction angle appeared, say:
-  *"Both strengths are undrained. Set phi to 0 in both materials and leave the
-  pore pressure option at none."*
-- **No maximum depth was added.** Polygon input has none, and a value entered
-  anyway is an input the loader has no use for.
+- The geometry on the `polygon` sheet only, with the `profile` sheet empty.
+- Two materials, the fill first, and each polygon on its own material.
+- Each polygon listed once, four vertices, with no repeated closing point.
+- The two zones meeting along elevation 0, with no gap or overlap.
+- The base deeper at the left (−15 at x = −50) than at the right (−5 at
+  x = 120).
+- φ = 0 in both materials.
+- No maximum depth.
 
-Continue at [Running the analysis](#running-the-analysis).
+If anything differs, tell the assistant what to change. Continue at [Running the analysis](#running-the-analysis).
 
 ---
 

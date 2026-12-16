@@ -9,8 +9,9 @@ interslice forces the warning strip quotes, the load replaced by a line load
 distributed load" (through the engine: the page gives their result, not the
 clicks that enter them), Edit → Undo twice back to the distributed load, and the
 Parametric design sweep on c. Not walked: path A (the assistant), path B (the
-dloads sheet cell by cell; its workbook is ../lem/files/xslope_crest_surcharge.xlsx,
-which the page's tags run), and the factor-of-safety-by-method table (tags).
+dloads sheet cell by cell, then the file opened in Studio; its workbook is
+../lem/files/xslope_crest_surcharge.xlsx, which the page's tags run), and the
+factor-of-safety-by-method table (tags).
 """
 import re
 
@@ -148,11 +149,11 @@ def walk(w):
             press(s1, "Remove load")
         st.edit("Distributed loads", rm)
         w.require(not st.data.get("dloads"), "the distributed load is still there")
-        row = page_rows(p.table(r"one row, in the columns the `lloads` worksheet"))[0]
+        row = page_rows(p.table(r"single point at the middle of the strip"))[0]
         label, lx, ly, lp, lang = row[0], float(row[1]), float(row[2]), row[3], float(row[4])
         at = p.find(r"### The same force as a line load").start()
         step = p.number(r"tick \*\*Grid\*\* at step `(\d+)`", start=at)[0]
-        w.require(float(p.number(r"click the\s+crest at x = (\d+)\.", start=at)[0]) == lx,
+        w.require(float(p.number(r"Click the crest at x = (\d+)\.", start=at)[0]) == lx,
                   "the page's click is not the table's x = %g" % lx)
         w.require(p.says("Type `%s` under **Label** and `%s` under **P**" % (label, lp)),
                   "the page does not type the table's label %r and P %s" % (label, lp))
@@ -203,6 +204,8 @@ def walk(w):
                  r"The two settings differ by (\d+)% here")
 
     with w.step("Finding the cohesion for a target factor of safety: Edit → Undo twice"):
+        w.require(p.says("Click **Edit → Undo** twice to put it back"),
+                  "the page no longer undoes twice back to the distributed load")
         st.trigger("Edit", "Undo")
         st.trigger("Edit", "Undo")
         w.require(len(st.data.get("dloads") or []) == 1 and not st.data.get("line_loads"),

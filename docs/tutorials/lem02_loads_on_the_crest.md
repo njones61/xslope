@@ -66,8 +66,8 @@ straight into the sheet or editor rather than retyping them.
 
 ## Choose how you want to build it
 
-Three ways to add the load to the model you opened. They produce the same file —
-pick one and skip the other two.
+Three ways to add the load to the model you opened. They give the same model.
+Pick one and skip the other two.
 
 1. **[Add it with the AI assistant](#a-adding-the-load-with-the-ai-assistant)** —
    describe the surcharge in a sentence and check what it entered.
@@ -134,7 +134,8 @@ further down this page.
 round, but the intensity between two points is interpolated along the line, so
 the order decides which end carries which value on a load that is not uniform.
 
-Save the file and continue at [Running the analysis](#running-the-analysis).
+Save the file, open it in Studio, and continue at
+[Running the analysis](#running-the-analysis).
 
 ---
 
@@ -234,22 +235,18 @@ crest of a φ = 0 slope is prone to tension.
 A **line load** is a concentrated force per unit width, acting at one point on
 the ground surface: a footing, or the weight of a wall facing. The surcharge
 above amounts to 750 psf × 10 ft = **7500 lb/ft**. Now we put all of it on the
-single point at the middle of the strip — one row, in the columns the `lloads`
-worksheet and Studio's line-loads editor share:
+single point at the middle of the strip:
 
 | Label | x (ft) | y (ft) | P (lb/ft) | Angle (deg) |
 | --- | :---: | :---: | :---: | :---: |
 | footing | 30 | 20 | 7500 | -90 |
 
-- **Studio** — click **Distributed loads** in the **Inputs** tree, select the
-  load in the list, click **Remove load**, and click **OK**. Then click
-  **Line loads**, tick **Grid** at step `5`, click **Add load**, and click the
-  crest at x = 30. Type `footing` under **Label** and `7500` under **P**. The
-  **Angle** is already `-90`.
-- **Excel** — on the **lloads** worksheet, paste the row into `B3:F3`. Delete
-  the distributed load from `dloads`.
-- **Assistant** — say: *"Replace the distributed load with a line load of 7500
-  lb/ft at x = 30, pointing straight down."*
+1. Click **Distributed loads** in the **Inputs** tree, select the load in the
+   list, click **Remove load**, and click **OK**.
+2. Click **Line loads**, tick **Grid** at step `5`, and click **Add load**.
+3. Click the crest at x = 30.
+4. Type `footing` under **Label** and `7500` under **P**. The **Angle** is
+   already `-90`.
 
 Here is the line-loads editor with the load in place:
 
@@ -258,6 +255,8 @@ Here is the line-loads editor with the load in place:
 **Angle is measured from horizontal**, and −90 is straight down: the default,
 and the only value a dead weight ever needs. `P` is a
 magnitude and must be positive; the direction lives entirely in the angle.
+
+Click **OK** and run the Spencer search again:
 
 ![Spencer with the line load](images/lem02_solution_lload.png){width=1000}
 
@@ -315,14 +314,8 @@ displacement.
 
 ### Finding the cohesion for a target factor of safety {#what-strength-would-carry-it}
 
-This section uses the model with the distributed load, so put it back first:
-
-- **Studio** — **Edit → Undo** twice. The line load goes and the distributed
-  load returns.
-- **Excel** — delete the row on `lloads` and enter the two `dloads` points
-  again.
-- **Assistant** — say: *"Put the distributed load back and remove the line
-  load."*
+This section uses the model with the distributed load. Click **Edit → Undo**
+twice to put it back: the line load goes and the distributed load returns.
 
 The model with the surcharge is not supportable: its factor of safety, 0.919, is
 below 1. The next question is what strength would raise the factor of safety
@@ -332,7 +325,7 @@ to the value required, and a parametric sweep answers it.
 and reports the value where the answer crosses a target. Here we ask it what
 cohesion would hold FS = 1.5 under the surcharge.
 
-In Studio, click **Run → Parametric…**:
+Click **Run → Parametric…**:
 
 ![The Parametric dialog set up for the design sweep](images/lem02_studio_parametric.png)
 

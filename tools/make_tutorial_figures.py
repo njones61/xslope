@@ -618,18 +618,6 @@ def lem05_plots():
     capture("lem05_solution.png", plot_solution, sd, crit["slices"],
             crit["failure_surface"], crit["solver_result"], frame="content")
 
-    # The generator's proposal, solved as entered — the audit the Studio path asks
-    # the reader to make, and the page's evidence that a generated surface is a
-    # starting shape rather than an answer.
-    from xslope.generators import generate_noncircular_surface
-    gen = generate_noncircular_surface(sd, report=True)
-    if not gen["surface"]:
-        raise SystemExit("LEM-5: the weak-zone generator built nothing — %s"
-                         % (gen["reason"],))
-    gs, gsurf, gres = _lem05_solve(sd, gen["surface"])
-    capture("lem05_solution_generated.png", plot_solution, sd, gs, gsurf, gres,
-            frame="content")
-
     # What a circle gets on the same section — search against search, which is the
     # only fair pairing. The file defines no circles (it is a non-circular model),
     # so the question is asked with the starting circles the geometry itself
@@ -646,9 +634,8 @@ def lem05_plots():
     capture("lem05_solution_circle.png", plot_solution, circ, best["slices"],
             best["failure_surface"], best["solver_result"], frame="content")
 
-    print("   searched %.4f · generated as entered %.4f · best circle %.4f "
-          "(depth %.3f)"
-          % (crit["FS"], gres["FS"], best["FS"], best["Depth"]))
+    print("   searched %.4f · best circle %.4f (depth %.3f)"
+          % (crit["FS"], best["FS"], best["Depth"]))
 
 
 # --------------------------------------------------------------------------- #

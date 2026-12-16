@@ -249,19 +249,6 @@ to the base of the clay at elevation **−6.000**, and 20.0 ft of its 47.4 ft ba
 lies in the seam. It touches the bottom of the seam at one point, where the
 polyline runs 23.1 ft along it.
 
-### The generated surface as a starting point {#the-generated-surface-as-a-starting-point}
-
-Run **Analysis** = `Single surface` with **Surface** = `Non-circular`, which
-solves the generated points as they are:
-
-![Spencer on the generated surface](images/lem05_solution_generated.png){width=1000}
-
-<!-- test: file=../lem/files/xslope_noncircular.xlsx, type=single_noncirc, num_slices=40, fs_janbu=1.789, fs_corps=2.650, fs_lowe=2.442, fs_spencer=2.022, fs_mprice=1.977, tolerance=0.005 -->
-
-**FS = 2.022** on the generated surface, against the **1.656** the search reached
-from it. A generated surface is a starting shape, not the critical surface: run a
-search from it.
-
 ---
 
 ## Conclusion
@@ -272,8 +259,7 @@ This tutorial covered:
 - The **Movement** column: `Horiz` slides points along the seam, and `Free`
   moves the ends along the ground.
 - Which methods support a non-circular surface, and the 65° limit on end ramps.
-- How deep in the seam the track belongs, and why a generated surface still needs
-  the search.
+- How deep in the seam the track belongs.
 - A circle on the same section: close on a shallow seam, but it can't stay in it.
 
 **Where to go next:** [Tutorial LEM-6](lem06_polygon_geometry.md) changes how the

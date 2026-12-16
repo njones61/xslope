@@ -3446,8 +3446,7 @@
         {
           "anchor": "tutorial-lem-5-a-weak-layer-non-circular",
           "checks": [
-            "noncircular_search",
-            "single_noncirc"
+            "noncircular_search"
           ],
           "level": 1,
           "page": "tutorials/lem05_weak_layer_noncircular/",
@@ -30382,7 +30381,7 @@
       "verification/ssrm/",
       "videos/"
     ],
-    "tags": 782,
+    "tags": 781,
     "topics": {
       "anchors-tiebacks": 5,
       "cutoff-walls": 3,

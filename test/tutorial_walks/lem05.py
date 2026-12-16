@@ -6,10 +6,9 @@ Add material, the four profile lines drawn on the 2 ft grid after View…, the
 piezometric line drawn on the empty Line 1, and the weak-zone generator on the
 empty surface (its rows against the page's table, its ramps) — the Run LEM
 dialog's fixed Surface label and dimmed circle methods, the Spencer search and
-where it left each point, the run along the seam before and after, the base in
+the run along the seam before and after, the base in
 the clay, the crest point pulled in past the ramp limit and the refusal, the
-circular search from the generated starting circles, and the generated surface
-solved alone. Through the engine (the page reports their results, not the
+circular search from the generated starting circles. Through the engine (the page reports their results, not the
 clicks): the two other Movement patterns and the track elevations. Not walked:
 the five-method search table (tags).
 """
@@ -252,9 +251,3 @@ def walk(w):
         w.expect("circle base", float(df["dl"].sum()), r"of its (\d+\.\d) ft base\s+lies in the seam")
         if seam:
             w.expect("polyline run along the seam", run_after, r"polyline runs (\d+\.\d) ft along it")
-
-    with w.step("The generated surface as a starting point"):
-        st.run_lem(lambda dlg: (set_field(dlg, "Method", "Spencer"), set_field(dlg, "Analysis", "Single surface"),
-                                set_field(dlg, "Surface", "Non-circular")))
-        w.expect("generated surface alone", _bundle(st)["results"]["FS"],
-                 r"\*\*FS = (2\.\d+)\*\* on the generated surface")

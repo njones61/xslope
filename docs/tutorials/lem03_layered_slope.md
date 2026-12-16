@@ -306,30 +306,11 @@ the tension never prevented a surface from being solved: Spencer answered on all
 
 ### Guarding against local minima
 
-A search moves downhill from its starting circle, so it can stop at a local
-minimum. That is why the model has a starting circle at the base of each layer.
-Here every one of them leads the search to the same surface, tangent to the
-contact. [Tutorial LEM-10](lem10_global_minimum.md) works a slope where they
-don't.
-
-### Factor of safety by method {#what-the-other-methods-say}
-
-The search finds each method its own critical circle:
-
-| OMS | Bishop | Janbu | Corps | Lowe | Spencer | M-P |
-| :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| 1.245 | 1.245 | 1.314 | 1.327 | 1.286 | 1.245 | 1.245 |
-
-<!-- test: file=../lem/files/xslope_simple_mult_layers.xlsx, type=circular_search, num_slices=40, fs_oms=1.245, fs_bishop=1.245, fs_janbu=1.314, fs_corps=1.327, fs_lowe=1.286, fs_spencer=1.245, fs_mprice=1.245 -->
-
-The four methods that satisfy moment equilibrium — the Ordinary Method of
-Slices (OMS), Bishop, Spencer and
-Morgenstern-Price — land on the same circle and the same 1.245. With φ = 0 they
-give the same factor of safety on any circle, and here each of them could solve
-the critical one. The three force-equilibrium procedures each settle on a flatter,
-larger-radius circle of their own (Janbu R = 46.0, Lowe 48.2, Corps 53.3, against
-Spencer's 43.0) and come out 3–7% higher. Spencer satisfies both force and
-moment equilibrium and is the one to report.
+A search moves from its starting circle to nearby circles with a lower factor
+of safety, so it can stop at a local minimum. That is why the model has a
+starting circle at the base of each layer. Here every one of them leads the
+search to the same surface, tangent to the contact.
+[Tutorial LEM-10](lem10_global_minimum.md) works a slope where they don't.
 
 ### A weak foundation {#when-the-deep-circle-is-the-answer}
 
@@ -356,10 +337,10 @@ This tutorial covered:
   the search found the minimum rather than a local one.
 - Checking the depth of the critical surface: here it runs along the contact,
   staying above the stronger layer.
-- Moment-equilibrium methods agreeing exactly on a φ = 0 circle, with the
-  force-equilibrium procedures a few percent higher.
 - A strong layer under a weak one keeps the critical surface above it; with a
   weaker foundation, the surface goes deeper and the factor of safety drops.
+- Moment-equilibrium methods agreeing exactly on a φ = 0 circle, with the
+  force-equilibrium procedures a few percent higher.
 
 **Where to go next:** [Tutorial LEM-4](lem04_water_in_the_slope.md) adds pore
 pressure — a piezometric line through a three-layer section — and measures how
@@ -368,3 +349,25 @@ extend the layering. [Tutorial LEM-6](lem06_polygon_geometry.md) enters the
 layers as polygons rather than profile lines because the base dips, and
 [Tutorial LEM-10](lem10_global_minimum.md) works a slope with two competing
 mechanisms, where the starting circles determine which one the search finds.
+
+---
+
+## Factor of safety by method {#what-the-other-methods-say}
+
+The table gives each method's own search on the model with the strong
+foundation, c = 800 psf:
+
+| OMS | Bishop | Janbu | Corps | Lowe | Spencer | M-P |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| 1.245 | 1.245 | 1.314 | 1.327 | 1.286 | 1.245 | 1.245 |
+
+<!-- test: file=../lem/files/xslope_simple_mult_layers.xlsx, type=circular_search, num_slices=40, fs_oms=1.245, fs_bishop=1.245, fs_janbu=1.314, fs_corps=1.327, fs_lowe=1.286, fs_spencer=1.245, fs_mprice=1.245 -->
+
+The four methods that satisfy moment equilibrium — the Ordinary Method of
+Slices (OMS), Bishop, Spencer and
+Morgenstern-Price — land on the same circle and the same 1.245. With φ = 0 they
+give the same factor of safety on any circle, and here each of them could solve
+the critical one. The three force-equilibrium procedures each settle on a flatter,
+larger-radius circle of their own (Janbu R = 46.0, Lowe 48.2, Corps 53.3, against
+Spencer's 43.0) and come out 3–7% higher. Spencer satisfies both force and
+moment equilibrium and is the one to report.

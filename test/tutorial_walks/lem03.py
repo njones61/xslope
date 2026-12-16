@@ -187,12 +187,6 @@ def walk(w):
                     "the search from Depth %s ends at elevation %.3f, not on the contact"
                     % (c["Depth"], bb["search"]["fs_cache"][0]["Depth"]))
 
-    with w.step("Factor of safety by method: the force-equilibrium radii"):
-        for meth, label in (("janbu", "Janbu"), ("lowe", "Lowe"), ("corps", "Corps")):
-            b = w.lem(sd, meth)
-            w.expect("%s radius" % label, _radius(b["search"]["fs_cache"][0]),
-                     r"%s(?: R =)? (\d+\.\d)" % label)
-
     with w.step("A weak foundation"):
         weak = dict(sd, materials=[dict(m) for m in sd["materials"]])
         weak["materials"][1]["c"] = float(
@@ -213,6 +207,12 @@ def walk(w):
         b1 = w.lem(dict(weak, circles=[circ]), "spencer", analysis="single_surface")
         w.expect("contact circle, weak foundation", b1["results"]["FS"],
                  r"so it still has FS = (1\.\d+)")
+
+    with w.step("Factor of safety by method: the force-equilibrium radii"):
+        for meth, label in (("janbu", "Janbu"), ("lowe", "Lowe"), ("corps", "Corps")):
+            b = w.lem(sd, meth)
+            w.expect("%s radius" % label, _radius(b["search"]["fs_cache"][0]),
+                     r"%s(?: R =)? (\d+\.\d)" % label)
 
 
 def _from_warnings(label, text, bundle):

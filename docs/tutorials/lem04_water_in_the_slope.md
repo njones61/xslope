@@ -39,11 +39,11 @@ weighs below it.
 Unit weights are pcf, cohesions psf and φ′ degrees, and the row order is the Mat
 ID. The columns none of the three soils use are left empty:
 
-| name | γ | γsat | option | c | φ | c/p | r-elev | d | psi | t_cut | E | ν | u |
-| --- | :---: | :---: | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
-| `soil 1` | 125 | 130 | `mc` | 400 | 30 |  |  |  |  |  |  |  | `piezo` |
-| `soil 2` | 122 | 127 | `mc` | 600 | 28 |  |  |  |  |  |  |  | `piezo` |
-| `soil 3` | 115 | 118 | `mc` | 900 | 12 |  |  |  |  |  |  |  | `piezo` |
+| name | γ | γsat | option | c | φ | c/p | r-elev | d | psi | u |
+| --- | :---: | :---: | --- | :---: | :---: | :---: | :---: | :---: | :---: | --- |
+| `soil 1` | 125 | 130 | `mc` | 400 | 30 |  |  |  |  | `piezo` |
+| `soil 2` | 122 | 127 | `mc` | 600 | 28 |  |  |  |  | `piezo` |
+| `soil 3` | 115 | 118 | `mc` | 900 | 12 |  |  |  |  | `piezo` |
 
 **c** and **φ** are the effective-stress strengths c′ and φ′, because **u** reads
 the piezometric line.
@@ -129,13 +129,11 @@ model's points sit on a grid, so each table is pasted rather than drawn.
 
 ### 1. Materials
 
-Click **Materials**. Under **Show parameters for:**, tick **LEM** and **FEM**. The
-table above includes the empty `t_cut`, `E` and `ν` columns, which the editor
-shows only with **FEM** ticked, so the table pastes as one block. Click
+Click **Materials** and tick **LEM** alone under **Show parameters for:**. Click
 **Add material** three times and paste the three soils, starting at the first
 `name` cell:
 
-![The materials editor on this problem's three soils](images/lem04_studio_materials.png){width=1195}
+![The materials editor on this problem's three soils](images/lem04_studio_materials.png)
 
 Click **OK**.
 

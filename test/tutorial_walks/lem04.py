@@ -67,7 +67,7 @@ def walk(w):
         n = p.count(r"Click\s+\*\*Add material\*\* (\w+) times and paste the three soils")
 
         def act(dlg):
-            show_parameters_for(dlg, {"LEM", "FEM"})
+            show_parameters_for(dlg, {"LEM"})
             press(dlg, "Table view")
             for _ in range(n):
                 press(dlg, "Add material")
@@ -78,7 +78,7 @@ def walk(w):
         st.edit("Materials", act)
         got = [(m["name"], float(m["gamma"]), float(m["gamma_sat"]), float(m["c"]), float(m["phi"]), m["u"])
                for m in st.data["materials"]]
-        want = [(r[0], float(r[1]), float(r[2]), float(r[4]), float(r[5]), r[13]) for r in mats[1:]]
+        want = [(r[0], float(r[1]), float(r[2]), float(r[4]), float(r[5]), r[-1]) for r in mats[1:]]
         w.require(got == want, "the materials saved as %s" % got)
 
     with w.step("C1: Profile lines"):

@@ -40,12 +40,12 @@ seam.
 pcf and cohesions psf. The UTEXASED manual gives one unit weight per soil, so
 γsat is left blank:
 
-| name | γ | γsat | option | c | φ | c/p | r-elev | d | psi | t_cut | E | ν | u |
-| --- | :---: | :---: | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
-| `Sand Fill` | 120 |  | `mc` | 0 | 37 |  |  |  |  |  |  |  | `piezo` |
-| `Sand` | 123 |  | `mc` | 0 | 33 |  |  |  |  |  |  |  | `piezo` |
-| `Soft Clay` | 118 |  | `mc` | 200 | 0 |  |  |  |  |  |  |  | `none` |
-| `Dense Sand` | 131 |  | `mc` | 0 | 37 |  |  |  |  |  |  |  | `piezo` |
+| name | γ | γsat | option | c | φ | c/p | r-elev | d | psi | u |
+| --- | :---: | :---: | --- | :---: | :---: | :---: | :---: | :---: | :---: | --- |
+| `Sand Fill` | 120 |  | `mc` | 0 | 37 |  |  |  |  | `piezo` |
+| `Sand` | 123 |  | `mc` | 0 | 33 |  |  |  |  | `piezo` |
+| `Soft Clay` | 118 |  | `mc` | 200 | 0 |  |  |  |  | `none` |
+| `Dense Sand` | 131 |  | `mc` | 0 | 37 |  |  |  |  | `piezo` |
 
 The sands drain freely, so their strengths are effective-stress strengths and
 they read the piezometric line (`u` = `piezo`). Above the line, the pore pressure
@@ -126,13 +126,11 @@ We start with **File → New** and work down the **Inputs** tree.
 
 ### 1. Materials
 
-Click **Materials**. Under **Show parameters for:**, tick **LEM** and **FEM**. The
-table above includes the empty `t_cut`, `E` and `ν` columns, which the editor
-shows only with **FEM** ticked, so the table pastes as one block. Click
+Click **Materials** and tick **LEM** alone under **Show parameters for:**. Click
 **Add material** four times and paste the four soils, starting at the first
 `name` cell:
 
-![The materials editor on this problem's four soils](images/lem05_studio_materials.png){width=1195}
+![The materials editor on this problem's four soils](images/lem05_studio_materials.png)
 
 Click **OK**.
 

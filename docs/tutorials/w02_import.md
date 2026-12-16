@@ -106,15 +106,15 @@ The Inputs tree counts what arrived — 3 materials, 3 polygons, 2 circles, the
 piezometric line's 3 points and 1 distributed load — and one note comes back:
 *distributed-load magnitudes and reinforcement strengths imported as 0 — set them
 in the editors*. There is no reinforcement here, so two things still have to be
-typed. We open the materials editor and fill in the three rows. Unit weights are
-pcf, cohesions psf and φ′ degrees; the columns none of the three soils use stay
-blank:
+typed. We open the materials editor, tick **LEM** alone under **Show parameters
+for:**, and fill in the three rows. Unit weights are pcf, cohesions psf and φ′
+degrees; the columns none of the three soils use stay blank:
 
-| name | γ | γsat | option | c | φ | c/p | r-elev | d | psi | t_cut | E | ν | u |
-| --- | :---: | :---: | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
-| `embankment` | 125 | 130 | `mc` | 250 | 28 |  |  |  |  |  |  |  | `piezo` |
-| `silty clay` | 118 | 123 | `mc` | 700 | 0 |  |  |  |  |  |  |  | `none` |
-| `dense sand` | 132 | 137 | `mc` | 0 | 36 |  |  |  |  |  |  |  | `piezo` |
+| name | γ | γsat | option | c | φ | c/p | r-elev | d | psi | u |
+| --- | :---: | :---: | --- | :---: | :---: | :---: | :---: | :---: | :---: | --- |
+| `embankment` | 125 | 130 | `mc` | 250 | 28 |  |  |  |  | `piezo` |
+| `silty clay` | 118 | 123 | `mc` | 700 | 0 |  |  |  |  | `none` |
+| `dense sand` | 132 | 137 | `mc` | 0 | 36 |  |  |  |  | `piezo` |
 
 Then we open the distributed loads editor and set the surcharge to 600 psf at both
 of its points. That model is available as

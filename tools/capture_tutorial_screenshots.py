@@ -947,19 +947,6 @@ def _all_usages(dlg):
     return dlg
 
 
-def _lem_and_fem(dlg):
-    """Tick LEM and FEM, untick Seepage and Reliability.
-
-    For LEM-4 and LEM-5, whose material tables carry the worksheet's empty
-    ``t_cut``, ``E`` and ``nu`` columns so that one block pastes into both the
-    sheet and the editor: the editor shows those columns only with FEM ticked,
-    and the page tells the reader to set exactly these two.
-    """
-    for tag, cb in (getattr(dlg, "_toggles", None) or {}).items():
-        cb.setChecked(tag in ("lem", "fem"))
-    return dlg
-
-
 def _lem_only(dlg):
     """Untick every non-LEM usage toggle so the capture shows the LEM problem.
 
@@ -1282,7 +1269,7 @@ def lem04_materials():
     """
     from studio.editors import MaterialsEditor
 
-    return _grab(_mat_table(_lem_and_fem(MaterialsEditor().build(_load(LEM04), None))),
+    return _grab(_mat_table(_lem_only(MaterialsEditor().build(_load(LEM04), None))),
                  "lem04_studio_materials.png")
 
 
@@ -1327,7 +1314,7 @@ def lem05_materials():
     d = _load(LEM05)
     d = dict(d, materials=[dict(m, E=0.0, nu=0.0, t_cut=None)
                            for m in d["materials"]])
-    return _grab(_mat_table(_lem_and_fem(MaterialsEditor().build(d, None))),
+    return _grab(_mat_table(_lem_only(MaterialsEditor().build(d, None))),
                  "lem05_studio_materials.png")
 
 

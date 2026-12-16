@@ -436,7 +436,7 @@ set, and a load snaps to where a piezometric line meets the ground.
 ### The preview toolbar
 
 The toolbar above the preview has **Undo** and **Redo**, the snaps, and the view
-tools: **Fit**, **View…**, zoom in, zoom out, zoom to box, and **Pan** (the hand).
+tools: **View…**, **Fit**, zoom in, zoom out, zoom to box, and **Pan** (the hand).
 
 ![The toolbar over an editor's preview](images/editing_preview_toolbar.png){width="607"}
 

@@ -237,7 +237,7 @@ Cancel, on the model itself. What is guarded:
      boundary's start then along the outline, a polygon's first point then the
      next — and is gone once the drawing ends.
   AW. VIEW… (Norm 1105a). The Profile lines and Polygons editors' rows have View…
-     right after Fit; the editors that always open on their geometry do not.
+     just before Fit; the editors that always open on their geometry do not.
      It asks for x min, x max and y min, prefilled with what is on screen, and
      refuses an x max not above x min. On an empty profile editor it sets the
      range exactly: x as typed, y min at the bottom, the top from the plot's shape
@@ -4681,10 +4681,10 @@ def check_view_range(tmp):
             row = bar.layout()
             fit = bar._canvas_tools.get("fit")
             if name in ("Polygons", "Profile lines"):
-                check(f"AW ({name}): View… is in the row, right after Fit",
+                check(f"AW ({name}): View… is in the row, just before Fit",
                       bar.btn_view.isVisible() and bar.btn_view.text() == "View…"
                       and fit is not None
-                      and row.indexOf(bar.btn_view) == row.indexOf(fit) + 1,
+                      and row.indexOf(bar.btn_view) == row.indexOf(fit) - 1,
                       f"View at {row.indexOf(bar.btn_view)}, Fit at {row.indexOf(fit)}")
             else:
                 check(f"AW ({name}): no View… (the editor opens on its geometry)",

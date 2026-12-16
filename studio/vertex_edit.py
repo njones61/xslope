@@ -1506,7 +1506,7 @@ class VertexEditBar(QWidget):
 
         # --- view group: the canvas's own tools -----------------------------
         self._canvas_tools = canvas.take_tool_buttons() if canvas is not None else {}
-        # View…: a typed range, beside Fit (Norm 1105a).
+        # View…: a typed range, just before Fit (Norm 1105a).
         self.btn_view = self._button(
             "View…", "Show a chosen part of the section: x from min to max, with y "
             "min at the bottom. The scale is the same in x and y, so the top "
@@ -1518,8 +1518,8 @@ class VertexEditBar(QWidget):
                 continue
             if key == "fit":
                 b.setFixedHeight(H)
-                row.addWidget(b)
                 row.addWidget(self.btn_view)
+                row.addWidget(b)
                 continue
             else:
                 # The canvas's magnifiers and hand, redrawn in this row's colors

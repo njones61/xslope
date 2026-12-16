@@ -1962,14 +1962,95 @@ def seep01_profile():
     return _grab(dlg, "seep01_studio_profile.png")
 
 
+
+#: The size the Seep BC click diagrams are taken at: wide enough that the numbered
+#: click markers on a dam section don't crowd each other.
+BC_CLICK_SIZE = (1400, 640)
+
+
+def _grab_bc_clicks(dlg, set_index, marks, name):
+    """Grab the Seep BC editor with each boundary's clicks marked (Norm 1118a): a
+    numbered dot where the page says to click, in the order the page gives them,
+    and the boundary's name beside its first click. Two clicks on one point share
+    a dot ("2, 3"). ``marks`` is ``[(label, (x1, y1), (x2, y2)), ...]`` in model
+    coordinates, mapped through the set's own preview, so the dots sit where a
+    reader's clicks land on this very drawing."""
+    from PySide6.QtCore import QPoint, QRect, Qt
+    from PySide6.QtGui import QColor, QFont, QPainter, QPen
+    from PySide6.QtWidgets import QTabWidget
+
+    dlg.resize(*BC_CLICK_SIZE)
+    dlg.show()
+    _settle()
+    tabs = dlg.findChildren(QTabWidget)[0]
+    tabs.setCurrentIndex(set_index)
+    _settle()
+    widget = tabs.widget(set_index)
+    canvas = widget._preview.canvas
+    for _ in range(200):
+        if canvas.scene_transform() is not None:
+            break
+        _settle(2)
+    widget._preview.refresh_now()
+    _settle(20)
+    vp = canvas.view.viewport()
+    to_dlg = lambda x, y: vp.mapTo(dlg, canvas.data_to_viewport(x, y))
+    pix = dlg.grab()
+    dpr = pix.devicePixelRatio() or 1.0
+    paint = QPainter(pix)
+    paint.setRenderHint(QPainter.Antialiasing)
+    dots, n = {}, 0
+    names = []
+    for label, a, b in marks:
+        for q in (a, b):
+            n += 1
+            dots.setdefault((round(q[0], 6), round(q[1], 6)), []).append(n)
+        names.append((label, a))
+    font = QFont()
+    font.setBold(True)
+    font.setPointSizeF(9.5)
+    paint.setFont(font)
+    fm = paint.fontMetrics()
+    for (x, y), nums in dots.items():
+        c = to_dlg(x, y)
+        text = ", ".join(str(k) for k in nums)
+        w = max(20, fm.horizontalAdvance(text) + 12)
+        r = QRect(c.x() - w // 2, c.y() - 10, w, 20)
+        paint.setPen(QPen(QColor("white"), 2))
+        paint.setBrush(QColor("#1f3b73"))
+        paint.drawRoundedRect(r, 10, 10)
+        paint.setPen(QColor("white"))
+        paint.drawText(r, Qt.AlignCenter, text)
+    font.setBold(False)
+    font.setPointSizeF(9)
+    paint.setFont(font)
+    fm = paint.fontMetrics()
+    for label, a in names:
+        c = to_dlg(*a)
+        w = fm.horizontalAdvance(label) + 10
+        r = QRect(c.x() - w // 2, c.y() - 36, w, 18)
+        paint.setPen(QPen(QColor("#1f3b73"), 1))
+        paint.setBrush(QColor(255, 255, 255, 235))
+        paint.drawRect(r)
+        paint.setPen(QColor("#1f3b73"))
+        paint.drawText(r, Qt.AlignCenter, label)
+    paint.end()
+    out = os.path.join(OUT_DIR, name)
+    pix.save(out)
+    dlg.close()
+    print("-> %s" % name)
+    return out
+
+
 def seep01_seep_bc():
     """The seepage boundary conditions on Set 1, upstream boundary selected — the
     head value and the two points it is held along."""
     from studio.editors import SeepBcEditor
 
     dlg = SeepBcEditor().build(_load(SEEP01), None, select=(0, 0))
-    dlg.resize(1080, 560)
-    return _grab(dlg, "seep01_studio_seep_bc.png")
+    return _grab_bc_clicks(dlg, 0, [("Head 1", (0.0, 10.0), (20.0, 10.0)),
+                                    ("Head 2", (30.1, 10.0), (50.0, 10.0))],
+                           "seep01_studio_seep_bc.png")
 
 
 def _seep01_build_mesh(name, **over):
@@ -2054,6 +2135,10 @@ SHOTS.update({
 # selected, which is the control this page spends its length on.
 # --------------------------------------------------------------------------- #
 SEEP02 = os.path.join(REPO_ROOT, "docs/seep/files/xslope_johnson_res.xlsx")
+#: SEEP-2's (and COMBO-2's Set 1) boundary clicks, as the page gives them.
+SEEP02_BC_CLICKS = [("Head 1", (0.0, 100.0), (320.0, 160.0)),
+                    ("Head 2", (550.0, 100.0), (750.0, 100.0)),
+                    ("Exit face", (380.0, 180.0), (550.0, 100.0))]
 #: The mesh the page builds, in the Build mesh dialog's own controls: tri3,
 #: auto-sized at 120 divisions across the 750 ft section — the 6.25 ft target the
 #: sample page's discharge and its SEEP2D cross-check were both computed on.
@@ -2106,8 +2191,7 @@ def seep02_seep_bc():
     from studio.editors import SeepBcEditor
 
     dlg = SeepBcEditor().build(_load(SEEP02), None, select=(0, 2))
-    dlg.resize(1080, 560)
-    return _grab(dlg, "seep02_studio_seep_bc.png")
+    return _grab_bc_clicks(dlg, 0, SEEP02_BC_CLICKS, "seep02_studio_seep_bc.png")
 
 
 def seep02_build_mesh():
@@ -2194,8 +2278,10 @@ def seep03_seep_bc():
     head["kind"] = "head"
     head["head"] = float(data["tseep"]["series"]["pool"][0])
     dlg = SeepBcEditor().build(data, None, select=(0, 0))
-    dlg.resize(1080, 560)
-    return _grab(dlg, "seep03_studio_seep_bc.png")
+    return _grab_bc_clicks(dlg, 0, [("Head 1", (0.0, 0.0), (42.0, 18.0)),
+                                    ("Head 2", (105.0, 2.0), (110.0, 0.0)),
+                                    ("Exit face", (59.0, 22.0), (105.0, 2.0))],
+                           "seep03_studio_seep_bc.png")
 
 
 def seep03_transient_editor():
@@ -2347,8 +2433,25 @@ def seep04_seep_bc():
 
     data = _load(SEEP04)
     dlg = SeepBcEditor().build(data, None, select=(0, SEEP04_BC_ROW))
-    dlg.resize(1080, 560)
-    return _grab(dlg, "seep04_studio_seep_bc.png")
+    return _grab_bc_clicks(dlg, 0, [("Flux 1", (20.0, 10.0), (24.0, 12.0)),
+                                    ("Flux 2", (24.0, 12.0), (28.0, 12.0)),
+                                    ("Flux 3", (28.0, 12.0), (52.0, 0.0))],
+                           "seep04_studio_seep_bc.png")
+
+
+def seep04_seep_bc_dry():
+    """The boundary set before the rain: the reservoir head and the toe drain, with
+    their clicks marked. The flux blocks are dropped from the loaded dict only, as
+    the page has the set at that step."""
+    from studio.editors import SeepBcEditor
+
+    data = _load(SEEP04)
+    bc = data["seepage_bc"]
+    bc["specified_fluxes"] = []
+    dlg = SeepBcEditor().build(data, None, select=(0, 0))
+    return _grab_bc_clicks(dlg, 0, [("Head 1", (0.0, 0.0), (20.0, 10.0)),
+                                    ("Exit face", (40.0, 0.0), (52.0, 0.0))],
+                           "seep04_studio_seep_bc_dry.png")
 
 
 def seep04_run_seep():
@@ -2491,6 +2594,7 @@ def seep04_playbar():
 
 SHOTS.update({
     "seep04_seep_bc": seep04_seep_bc,
+    "seep04_seep_bc_dry": seep04_seep_bc_dry,
     "seep04_run_seep": seep04_run_seep,
     "seep04_transient_editor": seep04_transient_editor,
     "seep04_seep_bc_series": seep04_seep_bc_series,
@@ -3576,8 +3680,19 @@ def combo02_seep_bc2():
     from studio.editors import SeepBcEditor
 
     dlg = SeepBcEditor().build(_load(COMBO02), None, select=(1, 0))
-    dlg.resize(1080, 560)
-    return _grab(dlg, "combo02_studio_seep_bc2.png")
+    return _grab_bc_clicks(dlg, 1, [("Head 1", (0.0, 100.0), (220.0, 110.0)),
+                                    ("Head 2", (550.0, 100.0), (750.0, 100.0)),
+                                    ("Exit face", (380.0, 180.0), (550.0, 100.0))],
+                           "combo02_studio_seep_bc2.png")
+
+
+def combo02_seep_bc1():
+    """Set 1 of the drawdown model, the full-pool boundaries, with their clicks
+    marked: the same three SEEP-2 draws."""
+    from studio.editors import SeepBcEditor
+
+    dlg = SeepBcEditor().build(_load(COMBO02), None, select=(0, 0))
+    return _grab_bc_clicks(dlg, 0, SEEP02_BC_CLICKS, "combo02_studio_seep_bc1.png")
 
 
 def combo02_transient():
@@ -3695,6 +3810,7 @@ SHOTS.update({
     "combo02_materials": combo02_materials,
     "combo02_piezo": combo02_piezo,
     "combo02_seep_bc2": combo02_seep_bc2,
+    "combo02_seep_bc1": combo02_seep_bc1,
     "combo02_transient": combo02_transient,
     "combo02_run_lem": combo02_run_lem,
     "combo02_run_lem_staged": combo02_run_lem_staged,

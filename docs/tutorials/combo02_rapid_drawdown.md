@@ -344,6 +344,10 @@ click (380, 180) and then (550, 100).
 | 380 | 180 |
 | 550 | 100 |
 
+The numbered dots mark Set 1's clicks, in order:
+
+![Set 1, the full-pool boundaries, with their clicks numbered](images/combo02_studio_seep_bc1.png)
+
 The three boundary types and the no-flow default are worked through in
 [SEEP-2](seep02_johnson_dam.md#4-boundary-conditions), on this same set.
 
@@ -352,9 +356,10 @@ section. Its job is to describe the dam under the drawn-down pool, so that a
 second steady solve can be made from it. It is the same three entries Set 1
 has, with the reservoir 50 ft lower. Click the **Set 2 (rapid drawdown)** tab. The
 residual pool ends partway up the face, so first tick **Grid** under **Snap** and set
-the step beside it to `10`. Then add two heads and an exit face the same way:
+the step beside it to `10`. Then add two heads and an exit face the same way. The
+numbered dots mark the clicks:
 
-![Set 2, the drawn-down boundary set](images/combo02_studio_seep_bc2.png)
+![Set 2, the drawn-down boundaries, with their clicks numbered](images/combo02_studio_seep_bc2.png)
 
 *Head 1 — the residual pool*, at **Head value (ft)** `110`, along the upstream
 foreshore and up the face as far as the lowered pool wets it: click (0, 100) and

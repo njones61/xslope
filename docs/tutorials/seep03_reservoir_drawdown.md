@@ -179,7 +179,9 @@ press `Enter`. Its points:
 | 59 | 22 |
 | 105 | 2 |
 
-![The three boundaries on Set 1](images/seep03_studio_seep_bc.png)
+The numbered dots mark the clicks, in order:
+
+![The three boundaries on Set 1, with their clicks numbered](images/seep03_studio_seep_bc.png)
 
 Everything else is no-flow. **Set 2 (rapid drawdown)** stays empty. Click **OK**,
 and save the model with **File → Save As**.

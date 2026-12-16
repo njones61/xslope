@@ -229,7 +229,9 @@ points:
 | 380 | 180 |
 | 550 | 100 |
 
-![The exit face on the downstream slope](images/seep02_studio_seep_bc.png)
+The numbered dots mark the clicks, in order:
+
+![The three boundaries, with their clicks numbered](images/seep02_studio_seep_bc.png)
 
 The exit face covers the whole downstream slope, crest to toe. Draw it over the
 whole slope, not just the part you expect to be wet: the solver finds where the

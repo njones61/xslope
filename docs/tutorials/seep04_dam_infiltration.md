@@ -134,6 +134,10 @@ the pool meets the face, and press `Enter`. Its points:
 | 40 | 0 |
 | 52 | 0 |
 
+The numbered dots mark the clicks, in order:
+
+![The reservoir head and the toe drain, with their clicks numbered](images/seep04_studio_seep_bc_dry.png)
+
 A drain lets water out at atmospheric pressure. An exit face states that, but only
 where water is actually leaving, so how much of the drain runs is an output. The
 rest of the boundary, including the exposed surface for now, is no-flow. Click
@@ -253,7 +257,9 @@ then (52, 0):
 | 28 | 12 |
 | 52 | 0 |
 
-![The boundary list with Flux 1 selected](images/seep04_studio_seep_bc.png)
+The numbered dots mark the clicks, in order; the blocks share their corners:
+
+![The three rain blocks, with their clicks numbered](images/seep04_studio_seep_bc.png)
 
 The list now reads `Head 1 (h = 10)`, the three flux blocks with their rates, and
 `Exit face 1`.

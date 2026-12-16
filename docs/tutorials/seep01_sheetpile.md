@@ -183,9 +183,9 @@ A boundary is drawn along the model's outline: click its two ends, and press
    | 30.1 | 10 |
    | 50 | 10 |
 
-The editor then shows the upstream head:
+The numbered dots mark the clicks, in order:
 
-![The seepage boundary conditions on the upstream head](images/seep01_studio_seep_bc.png)
+![The two head boundaries, with their clicks numbered](images/seep01_studio_seep_bc.png)
 
 Don't add an exit face, and leave the ground from x = 20 to 29.9 out of both
 boundaries: that is the blanket. Click **OK**.

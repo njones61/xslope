@@ -1221,20 +1221,66 @@ def lem02_run_lem():
     return _run_lem(LEM02, "lem02_studio_run_lem.png")
 
 
-def lem03_profile():
-    """The profile-lines editor with both of LEM-3's lines entered, the CONTACT
-    selected.
+#: LEM-3's two profile lines as the page draws them: the ground surface, then the
+#: contact, which starts at x = -30, which is why the page zooms out once first.
+LEM03_LINES = [[(0.0, 0.0), (40.0, 20.0), (90.0, 20.0)], [(-30.0, 0.0), (90.0, 0.0)]]
 
-    The second line rather than the first: it is the one the step's paragraph is
-    about — the top of the foundation, and by the top-of-a-layer rule everything
-    beneath it down to the maximum depth — and selecting it puts its two vertices
-    in the table while the preview draws it running the full width of the section
-    under the embankment.
+
+def lem03_profile():
+    """The profile-lines editor just after LEM-3's two lines are drawn, the way the
+    page's steps draw them: one Zoom out on the empty preview so x = -30 is in
+    view, Grid on at 10, the ground surface clicked and finished with Enter, then
+    the contact clicked and finished. The contact is the line left selected, which is the one
+    the paragraph beside the figure is about.
     """
+    from PySide6.QtCore import QEvent, Qt
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtWidgets import QApplication, QPushButton
+
     from studio.editors import ProfileEditor
 
-    dlg = ProfileEditor().build(_load(LEM03), None, select=1)
+    d = _load(LEM03)
+    d["profile_lines"] = []
+    d["circles"] = []
+    d["circular"] = False
+    dlg = ProfileEditor().build(d, None)
+    dlg.show()
+    _settle()
     dlg.resize(1180, 720)
+    for _ in range(100):
+        _settle(2)
+        if dlg._preview.canvas.scene_transform() is not None:
+            break
+    _settle(20)
+    ve = dlg._vertex_edit
+    # One Zoom out on the empty preview, so x = -30 is in view; the zoom redraws
+    # the plot at its new limits on a timer.
+    ve.bar._canvas_tools["zoom_out"].click()
+    for _ in range(20):
+        _settle(10)
+        if dlg._preview.canvas.figure.axes[0].get_xlim()[0] < -30.0:
+            break
+    else:
+        raise RuntimeError("lem03_profile: one Zoom out leaves x from %.1f"
+                           % dlg._preview.canvas.figure.axes[0].get_xlim()[0])
+    ve.bar.snap_grid.setChecked(True)
+    next(a for a in ve.bar._step_actions if float(a.text()) == 10.0).trigger()
+    _settle()
+    add = next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add line")
+    vp = dlg._preview.canvas.view.viewport()
+    for pts in LEM03_LINES:
+        add.click()
+        _settle()
+        for (x, y), (dx, dy) in zip(pts, [(3, -2), (-3, 2), (2, 3)]):
+            _preview_mouse(dlg, ("move", "press", "release"), x, y, dx, dy)
+        for typ in (QEvent.KeyPress, QEvent.KeyRelease):
+            QApplication.sendEvent(vp, QKeyEvent(typ, Qt.Key_Return, Qt.NoModifier))
+        # The preview redraws on a timer after a line is finished.
+        _settle(60)
+    rows = [(r["x"], r["y"]) for r in dlg.table.result_rows()]
+    if rows != LEM03_LINES[1]:
+        raise RuntimeError("lem03_profile: the selected line holds %s" % rows)
+    _settle(30)
     return _grab(dlg, "lem03_studio_profile.png")
 
 

@@ -188,7 +188,8 @@ layered ground, put one circle at the base of each layer: each circle starts the
 search on the mechanism along that layer's base, and the search reports whichever
 has the lower factor of safety.
 
-Save the file and continue at [Running the analysis](#running-the-analysis).
+Save the file, open it in Studio with **File → Open…**, and continue at
+[Running the analysis](#running-the-analysis).
 
 ---
 
@@ -198,73 +199,62 @@ We start with **File → New** and work down the **Inputs** tree.
 
 ### 1. Materials
 
-Click **Materials**. The editor opens on **Table view**, which mirrors the `mat`
-worksheet one material per row — the right shape here, because the two soils are
-read against each other and the row order fixes the Mat IDs.
-
-Set the **Show parameters for:** toggles to **LEM** alone. Press **Add row**
-twice and enter (or copy-paste) the two materials from the table above — the block
-starts at the first `name` cell, and its columns are the editor's own:
+Click **Materials**. The editor opens on **Table view**, one material per row.
+Under **Show parameters for:**, tick **LEM** and untick the others. Click
+**Add material** twice and paste the two materials from the table above,
+starting at the first `name` cell:
 
 ![The materials editor on this problem's two materials](images/lem03_studio_materials.png)
 
-The swatch at the left of each row is the color that material's zone takes on
-every plot. Click **OK**.
+Click **OK**.
 
 ### 2. Profile lines
 
-Click **Profile lines**, and set **Max depth (bottom boundary elevation):** to
-`-10` — an elevation, which puts the rigid base 10 ft below the toe.
+Click **Profile lines** and set **Max depth (bottom boundary elevation):** to
+`-10`. This is an elevation: it puts the rigid base 10 ft below the toe.
 
-1. Press **Add line**, set **Material:** to `1: embankment`, enter `0, 0` in the
-   blank row, and **Add row** twice for `40, 20` / `90, 20`.
-2. Press **Add line** again, set **Material:** to `2: foundation`, enter `-30, 0`
-   in the blank row, and **Add row** once for `90, 0`.
+Every point of both lines is on a 10 ft grid, so we draw them:
 
-The second line is the contact: by the [top-of-a-layer rule](#the-problem),
-everything below it down to the maximum depth is foundation. With it selected,
-the editor holds its two vertices and the preview draws it running the full
-width of the section:
+1. Click **Zoom out** on the preview's toolbar once, so that x = −30 is in view.
+2. Under **Snap**, tick **Grid** and set the step beside it to `10`.
+3. Click **Add line**. **Material:** reads `1: embankment`.
+4. Click the toe at (0, 0), the crest break at (40, 20), and the back of the
+   crest at (90, 20). Press `Enter` to finish the line.
+5. Click **Add line**. **Material:** reads `2: foundation`.
+6. Click (−30, 0) and (90, 0). Press `Enter`.
+
+The second line is the contact: everything below it, down to the maximum depth,
+is foundation. With it selected, the preview draws it across the full width of
+the section:
 
 ![The profile lines editor on the contact](images/lem03_studio_profile.png)
 
-The preview redraws as you type: two lines in the two materials' colors, and the
-hatched line marking the bottom boundary at elevation −10 beneath both. Click
-**OK**.
+Click **OK**.
 
 ### 3. Starting circles
 
-Click **Circles**, then press **Generate starting circles…**. The generator
-reads the geometry and proposes a set from it — one circle through the toe, one
-at the base of each layer, all centered above the middle of the face at twice the
-slope height.
+Click **Circles**, then click **Generate starting circles…**. It makes three
+circles, all centered above the middle of the face at twice the slope height:
 
 ![The circles editor on the generated circles](images/lem03_studio_circles.png)
 
-On this section that is **three circles**, and the summary line under the button
-says so: *"Generated 3 circles: 3 on the left-facing face (toe at x = 0, height
-20)."* Read the **Depth** column, which is the elevation each one reaches:
+Read the **Depth** column, which is the elevation each one reaches:
 
 | # | Depth | Description |
 | :---: | :---: | --- |
-| 1 | −4.72136 | the toe circle — from this center, the arc through the toe bottoms out 4.7 ft inside the foundation |
+| 1 | −4.72136 | through the toe |
 | 2 | −10 | tangent to the rigid rock, the base of the foundation |
 | 3 | 0 | tangent to the top of the foundation, the base of the embankment |
 
-The summary reports all three candidates kept. On a section where a circle cannot
-daylight — come back up to the ground surface — inside the model, the summary says
-so instead. Click **OK**.
+The generator also adds a circle through the toe (row 1), so you have three
+circles where the file has two. The search still finds FS = 1.245, on a circle
+within a fraction of a foot of the one in the figures below. Click **OK**.
 
 Continue below.
 
 ## Running the analysis
 
-However you built it, the geometry and materials are now the same. The Studio
-path has one more starting circle than the file, the toe circle, and the search
-gives the same factor of safety from either set. The circle it ends on differs
-by a fraction of a foot: from Studio's three circles the search stops at
-(18.3, 43.4) with a radius of 43.4, and the warnings below come out a little
-different. The figures and numbers below are from the file's two circles:
+The canvas shows the finished model:
 
 ![The finished model](images/lem03_inputs.png){width=1000}
 
@@ -283,33 +273,6 @@ Click **Run LEM…** and choose **Method** = `Spencer` and **Analysis** =
 ---
 
 ## Exploring the results
-
-### Solving the starting circles {#what-the-starting-circles-say-before-anything-is-searched}
-
-Each starting circle is a complete failure surface in its own right, so we solve
-the three of them — the two the file carries, plus the generator's toe circle —
-for the fastest read on which mechanism this section has. **The table below
-collects three separate runs; the program does not print it.** Each row is a run
-you can repeat with **Run LEM…** and **Analysis** = `Single surface`, which solves
-the first circle in the **Circles** list. To solve another circle, select the rows
-above it in the **Circles** editor, press **Remove selected** and then **OK**, run,
-and choose **Edit → Undo** to put the removed rows back. The factor of safety is
-the number on that run's solution plot, and the weight is ΣW summed over the
-run's slices:
-
-| Circle | Depth | Factor of safety | Weight of the sliding mass (lb/ft) |
-| --- | :---: | :---: | :---: |
-| Base of the embankment | 0 | **1.248** | 61,222 |
-| Through the toe | −4.72 | 1.647 | 100,867 |
-| Base of the foundation | −10 | 1.658 | 157,476 |
-
-<!-- test: file=../lem/files/xslope_simple_mult_layers.xlsx, type=single_circle, method=spencer, num_slices=40, circle_index=0, expected_fs=1.248, tolerance=0.005 -->
-<!-- test: file=../lem/files/xslope_simple_mult_layers.xlsx, type=single_circle, method=spencer, num_slices=40, circle_index=1, expected_fs=1.658, tolerance=0.005 -->
-
-The deep circles carry up to 2.57 times the weight of the shallow one and are
-still a third safer, because everything they add is in the foundation:
-twice the cohesion of the fill along every extra foot of base. On this section
-the shallow mechanism controls before the search starts.
 
 ### The search result
 
@@ -343,60 +306,11 @@ the tension never prevented a surface from being solved: Spencer answered on all
 
 ### Guarding against local minima
 
-A search moves downhill from its starting circle, so what it returns is the best
-surface in the neighborhood it started in — not necessarily the model's minimum.
-To guard against a local minimum, try several starting circle locations and
-confirm they agree; the circles at the base of each layer serve that purpose. We
-run the search from the shallow
-circle, the deep circle and the generator's toe circle: every one returns the same
-surface here — tangent to the contact, FS = 1.245.
-
-The check passes here even from starting circles far from the answer. Started
-from a circle far out of scale with the section — a center 220 ft above the slope,
-R = 269 ft, an arc that never reaches the ground surface inside the section, so
-the Log notes that it cannot be built and the search starts from the grid of
-centers around it — the search moves back down to the same contact-tangent circle
-and reports the same **1.245**, because of the two soils: in a uniform φ = 0 fill the
-deepest surface available is the critical one, so the search drives down through
-the embankment, and everything below the contact is twice as strong, so a trial
-surface that dips into the foundation gains more strength than the weight it
-adds and is pushed back up. The minimum sits on the contact and is reached
-downhill from either side. Because every start agrees, 1.245 is the minimum for
-the model and not only for one neighborhood.
-
-Other sections have two competing mechanisms, and layering is the usual cause:
-[Tutorial LEM-10](lem10_global_minimum.md) works a cohesionless embankment on
-soft clay where the two mechanisms have different factors of safety and the
-search returns whichever one its starting circle sits nearest, so a circle placed
-in the fill finds a shallow sliver on the face and the deep foundation surface is
-found only when a circle is placed for it. For this reason the starting circles
-go one per layer rather than one per model: an unnecessary circle costs one row
-on a worksheet, while a missing one can miss the critical surface.
-
-### A weak foundation {#when-the-deep-circle-is-the-answer}
-
-Which layer is weak is a property of the soils, not of the geometry, and it
-decides which circle is critical. Now we take the same section and give the foundation
-c = 300 psf — below the fill's 400 — with everything else unchanged:
-
-![Spencer on the same section with a weak foundation](images/lem03_solution_weak.png){width=1000}
-
-**FS = 0.793**, and it is a different mechanism entirely. The critical circle is
-now tangent to the rock at elevation −10; it exits 9 ft beyond the toe, on the
-flat ground the section provides for it, and reaches back to x = 63 in the crest.
-It weighs 150,635 lb/ft against the 60,693 of the answer above, and its base runs
-through both soils. The deeper surface now has the lower factor of safety: a
-circle tangent to the contact lies wholly in the fill, where nothing has changed,
-so solved alone it returns the same 1.248 it did before — against the 0.793 at
-the rock.
-
-A layered model has one candidate mechanism per layer, and a starting circle at
-the base of each layer gives the search each of them: the circle that looked
-unnecessary on the original section is the critical one with the weak
-foundation. The factor of safety alone does not show which mechanism the search
-found. 1.245 and 0.793 come from the same geometry, the same three build paths
-and the same run settings, and only the depth of the reported surface and the
-soils it passes through tell them apart.
+A search moves downhill from its starting circle, so it can stop at a local
+minimum. That is why the model has a starting circle at the base of each layer.
+Here every one of them leads the search to the same surface, tangent to the
+contact. [Tutorial LEM-10](lem10_global_minimum.md) works a slope where they
+don't.
 
 ### Factor of safety by method {#what-the-other-methods-say}
 
@@ -417,6 +331,19 @@ larger-radius circle of their own (Janbu R = 46.0, Lowe 48.2, Corps 53.3, agains
 Spencer's 43.0) and come out 3–7% higher. Spencer satisfies both force and
 moment equilibrium and is the one to report.
 
+### A weak foundation {#when-the-deep-circle-is-the-answer}
+
+Which layer controls depends on the soils. Click **Materials**, change the
+foundation's **c** to `300`, below the fill's 400, and run the search again:
+
+![Spencer on the same section with a weak foundation](images/lem03_solution_weak.png){width=1000}
+
+**FS = 0.793.** The critical circle now runs down to the rock at elevation −10
+and exits 9 ft beyond the toe, through both soils. The circle tangent to the
+contact lies wholly in the fill, so it still has FS = 1.245, but it is no longer
+critical. The starting circle at the base of the foundation is what lets the
+search find this mechanism.
+
 ---
 
 ## Conclusion
@@ -429,10 +356,10 @@ This tutorial covered:
   the search found the minimum rather than a local one.
 - Checking the depth of the critical surface: here it runs along the contact,
   staying above the stronger layer.
-- A strong layer under a weak one keeps the critical surface above it; with a
-  weaker foundation, the surface goes deeper and the factor of safety drops.
 - Moment-equilibrium methods agreeing exactly on a φ = 0 circle, with the
   force-equilibrium procedures a few percent higher.
+- A strong layer under a weak one keeps the critical surface above it; with a
+  weaker foundation, the surface goes deeper and the factor of safety drops.
 
 **Where to go next:** [Tutorial LEM-4](lem04_water_in_the_slope.md) adds pore
 pressure — a piezometric line through a three-layer section — and measures how

@@ -1008,16 +1008,16 @@ LEM01_MATERIALS_OPENS_ON = "table"
 LEM01_MATERIALS_VIEWS = ("Table view", "List view")
 LEM01_MATERIALS_ADD = "Add material"
 
-#: The materials-editor controls LEM-3's Studio path uses. It builds two materials
-#: in the view LEM-1 does not use — the table, where the row order is what fixes the
-#: Mat IDs the profile lines reference — so both the view toggle and the button that
-#: adds a row are labels the page tells the reader to press.
-LEM03_MATERIALS_BUTTONS = ("Table view", "Add row")
+#: The materials-editor controls LEM-3's Studio path names. It builds two materials
+#: in the table view, where the row order is what fixes the Mat IDs the profile
+#: lines reference, so the view and the button that adds a material are both labels
+#: the page names.
+LEM03_MATERIALS_BUTTONS = ("Table view", "Add material")
 
-#: The profile-lines editor's controls, in the order LEM-3 drives them: add a line,
-#: give it a material, add its vertices — plus the bottom-boundary field, whose
-#: wording carries the fact that the value is an elevation.
-LEM03_PROFILE_BUTTONS = ("Add line", "Add row")
+#: The profile-lines editor's controls LEM-3 names: the button that starts each
+#: drawn line, and the bottom-boundary field, whose wording carries the fact that
+#: the value is an elevation.
+LEM03_PROFILE_BUTTONS = ("Add line",)
 LEM03_PROFILE_LABELS = ("Material:", "Max depth (bottom boundary elevation):")
 
 #: The material choices the page dictates, as the combo spells them. A profile line
@@ -1025,11 +1025,9 @@ LEM03_PROFILE_LABELS = ("Material:", "Max depth (bottom boundary elevation):")
 #: numbered steps quote.
 LEM03_PROFILE_MATERIALS = ("1: embankment", "2: foundation")
 
-#: What the starting-circle generator reports on LEM-3's two-layer section, quoted
-#: verbatim on the page beside a capture of the same line. The count and the phrasing
-#: are both load-bearing: the page's audit table walks the three circles it announces
-#: (one through the toe, one at the base of each layer) row by row.
-LEM03_GENERATE_SUMMARY = "3 on the left-facing face (toe at x = 0, height 20)"
+#: The depths of the circles the starting-circle generator makes on LEM-3's
+#: two-layer section: the page's Depth table walks the three (one through the toe,
+#: one at the base of each layer) row by row.
 LEM03_GENERATE_DEPTHS = (-4.72136, -10.0, 0.0)
 
 #: The Inputs-tree rows LEM-5 sends the reader to. Both are added unconditionally,
@@ -2009,8 +2007,7 @@ def _lem03_editor_labels():
 
     The circles editor is driven the way the tutorial's step drives it: the model
     arrives with its circles dropped (the state the geometry steps leave), and the
-    generator is *pressed*, because the summary line the page quotes exists only as
-    the answer to a press.
+    generator is *pressed*, as the reader presses it.
     """
     from PySide6.QtWidgets import QComboBox, QLabel, QPushButton
 
@@ -2057,11 +2054,6 @@ def _lem03_editor_labels():
     circles_data["circles"], circles_data["circular"] = [], False
     circles = CirclesEditor().build(circles_data, None)
     _quiet(circles._run_generate)
-    summary = " ".join(lab.text() for lab in circles.findChildren(QLabel))
-    if LEM03_GENERATE_SUMMARY not in summary:
-        fails.append(f"the starting-circle generator no longer reports "
-                     f"{LEM03_GENERATE_SUMMARY!r} on LEM-3's section, which the page "
-                     f"quotes. It reports {summary.strip()!r}")
     depths = tuple(round(float(c["Depth"]), 5) for c in circles.result_rows())
     if depths != LEM03_GENERATE_DEPTHS:
         fails.append(f"the generator proposes circles at depths {depths} on LEM-3's "

@@ -1,7 +1,7 @@
 """SEEP-2, Unconfined Seepage Through a Zoned Dam: built in Studio from File → New.
 
 Walked: the units and time unit; the three material rows pasted after the page's
-Add row count; the three profile lines; the two heads and the exit face from the
+Add material count; the three profile lines; the two heads and the exit face from the
 page's tables; the built model held against the completed workbook; the mesh and
 its Log size line; the run, its quoted Log block, the iteration count, the Base
 material the Display panel opens on, the discharge, the head and pore-pressure
@@ -86,15 +86,15 @@ def walk(w):
         st.edit("Global parameters", act)
 
     with w.step("2. Materials"):
-        n = p.count(r"Press \*\*Add row\*\* (\w+) times — the zones go in the order")
+        n = p.count(r"Click \*\*Add material\*\* (\w+) times, top of the section first")
 
         def act(dlg):
             press(dlg, "Table view")
             show_parameters_for(dlg, {"Seepage"})
             for _ in range(n):
-                press(dlg, "Add row")
+                press(dlg, "Add material")
             t = editable(dlg)
-            w.require(t.table.rowCount() == len(mats) - 1, "Add row %d times gives %d rows" % (n, t.table.rowCount()))
+            w.require(t.table.rowCount() == len(mats) - 1, "Add material %d times gives %d rows" % (n, t.table.rowCount()))
             paste(t, page_rows(mats), 0, column(t, "name"))
         st.edit("Materials", act)
         got = [(m["name"], float(m["k1"]), float(m["k2"]), m["unsat"], float(m["kr0"]), float(m["h0"]))
@@ -118,11 +118,11 @@ def walk(w):
                   "the profile lines saved as %s" % got)
 
     with w.step("4. Boundary conditions"):
-        h1 = (p.number(r"\*\*Head 1 — the reservoir\.\*\* Press \*\*Add boundary\*\*, leave \*\*Type:\*\* at `head`, set \*\*Head value \(ft\):\*\* to `(\d+)`")[0],
+        h1 = (p.number(r"\*\*Head 1 — the reservoir\.\*\* Click \*\*Add boundary\*\*, leave \*\*Type:\*\* at `head`, set \*\*Head value \(ft\):\*\* to `(\d+)`")[0],
               page_rows(p.table(r"\*\*Head 1 — the reservoir\.\*\*")))
         h2 = (p.number(r"\*\*Head value \(ft\):\*\* = `(\d+)`, applied along the downstream")[0],
               page_rows(p.table(r"\*\*Head 2 — the tailwater\.\*\*")))
-        ex = page_rows(p.table(r"\*\*Exit face\.\*\* Press \*\*Add boundary\*\*, set \*\*Type:\*\* to `exit face`"))
+        ex = page_rows(p.table(r"\*\*Exit face\.\*\* Click \*\*Add boundary\*\*, set \*\*Type:\*\* to `exit face`"))
 
         def act(dlg):
             s1 = seep_bc_set(dlg, 0)
@@ -142,7 +142,7 @@ def walk(w):
                     "material %s differs from the completed file's" % a["name"])
 
     with w.step("Building the mesh"):
-        div = p.number(r"Set \*\*Size divisions\*\* to `(\d+)`")[0]
+        div = p.number(r"set \*\*Size divisions\*\* to `(\d+)`")[0]
 
         def act(dlg):
             set_field(dlg, "Element type", "Linear triangles (tri3)")

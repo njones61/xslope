@@ -1122,21 +1122,14 @@ LEM06_COMPOSITE_CHECKBOX = "Composite surfaces (truncate circles at the base)"
 LEM06_DEEP_CIRCLE = {"Xo": 20.0, "Yo": 40.0, "Depth": -12.0, "R": 52.0}
 LEM06_DOMAIN_REFUSAL = "Failure surface extends outside the domain polygon"
 
-#: The reinforcement editor as LEM-8's Studio step drives it: the two buttons
-#: that build the list of lines, the view the page sends the reader to for a
-#: tiered wall, and the five form groups the page walks in order. The group
-#: titles are pinned because the page teaches a line *as* those groups —
-#: identity, geometry, capacity, anchorage, type.
-LEM08_REINF_BUTTONS = ("Add", "Remove")
+#: The reinforcement editor as LEM-8's Studio step drives it: the two views the
+#: page names (it pastes in Table view and reads in List view).
 LEM08_REINF_VIEWS = ("Table view", "List view")
-LEM08_REINF_GROUPS = ("Identity", "Geometry", "Capacity", "Anchorage", "Type")
 
 #: The capacity fields the page names, as label *prefixes*: the list view appends
-#: the units the model implies ("Tmax (per unit width, lb/ft)"), which the page
-#: quotes for Tmax and which must therefore stay attached to it.
+#: the units the model implies ("Tmax (per unit width, lb/ft)").
 LEM08_REINF_FIELDS = ("Tmax", "Lp1", "Lp2", "Adhesion", "Delta",
                       "Tend1", "Tend2", "Spacing")
-LEM08_REINF_TMAX_LABEL = "Tmax (per unit width, lb/ft)"
 
 #: The support-type preset table the page reproduces, as the template's own
 #: lookup block (reinforce!AB8:AD11) — the values the Type drop-down offers and
@@ -2426,28 +2419,17 @@ def _lem08_editor_labels(mw):
         fails.append(f"the reinforcement editor is titled {dlg.windowTitle()!r}, "
                      f"not 'Reinforcement'")
     buttons = {b.text() for b in dlg.findChildren(QPushButton)}
-    for label in LEM08_REINF_BUTTONS + LEM08_REINF_VIEWS:
+    for label in LEM08_REINF_VIEWS:
         if label not in buttons:
             fails.append(f"the reinforcement editor has no {label!r} button; "
                          f"Tutorial LEM-8 names it. Its buttons read "
                          f"{sorted(buttons)}")
-    groups = {g.title() for g in dlg.findChildren(QGroupBox)}
-    for title in LEM08_REINF_GROUPS:
-        if title not in groups:
-            fails.append(f"the reinforcement editor's list view has no {title!r} "
-                         f"group; Tutorial LEM-8 walks the form group by group. "
-                         f"Its groups read {sorted(groups)}")
     labels = [lab.text() for lab in dlg.findChildren(QLabel)]
     for field in LEM08_REINF_FIELDS:
         if not any(text == field or text.startswith(field + " ")
                    for text in labels):
             fails.append(f"the reinforcement editor has no {field!r} field; "
                          f"Tutorial LEM-8 tells the reader what to put in it")
-    if LEM08_REINF_TMAX_LABEL not in labels:
-        fails.append(f"the reinforcement editor no longer labels Tmax "
-                     f"{LEM08_REINF_TMAX_LABEL!r}; Tutorial LEM-8 quotes that "
-                     f"label as how a per-element capacity shows up as the wrong "
-                     f"quantity")
     combo_items = set()
     for combo in dlg.findChildren(QComboBox):
         combo_items.update(combo.itemText(i) for i in range(combo.count()))

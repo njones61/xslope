@@ -177,7 +177,7 @@ Two slopes whose strength is not a pair of numbers — a compacted clay fitted o
 <span class="tut-num">8</span>
 </div>
 <div class="tut-body" markdown>
-<p class="tut-kicker">LEM-8 · Limit equilibrium · 15–35 min</p>
+<p class="tut-kicker">LEM-8 · Limit equilibrium · ~40 min</p>
 
 ### [A Reinforced Slope (Geogrids)](lem08_reinforced_slope.md)
 

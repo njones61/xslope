@@ -856,29 +856,6 @@ def _lem08_search(model, method="spencer"):
     return fs_cache, path, circles
 
 
-def lem08_sheets():
-    """The five worksheets LEM-8's Excel path fills.
-
-    ``reinforce`` is the one this page is about. Its window runs from the
-    column-name row (row 2) to column Q, the last column a limit equilibrium run
-    reads — the six lines plus two blank rows under them, so the block reads as
-    unfilled below the last line. Columns R:T (Tres, E, Area) are read only by
-    the finite element engine, and the Type preset's lookup table beyond them is
-    the sheet's own machinery rather than an input.
-
-    ``mat`` and ``profile`` take LEM-3's frames — the same two-material shape,
-    and the same window through the empty Line #3 beside the two filled ones —
-    ``dloads`` takes LEM-2's four-columns-per-load frame, and ``circles`` the
-    frame LEM-3 and LEM-6 use.
-    """
-    render("lem08_sheet_mat.png", LEM08, "mat", rows=(10, 13), cols="A:O")
-    render("lem08_sheet_profile.png", LEM08, "profile", rows=(1, 13), cols="A:H")
-    render("lem08_sheet_dloads.png", LEM08, "dloads", rows=(4, 10), cols="A:H")
-    # LEM problem: the render stops before the FEM-only columns (Tres, E, Area).
-    render("lem08_sheet_reinforce.png", LEM08, "reinforce", rows=(2, 10), cols="A:Q")
-    render("lem08_sheet_circles.png", LEM08, "circles", rows=(1, 5), cols="A:H")
-
-
 def lem08_plots():
     """The states LEM-8 reads, in the order the page walks them.
 
@@ -7595,7 +7572,6 @@ GROUPS = {
     "lem04_plots": lem04_plots,
     "lem06_plots": lem06_plots,
     "lem07_plots": lem07_plots,
-    "lem08_sheets": lem08_sheets,
     "lem08_plots": lem08_plots,
     "lem08_lengths": lem08_lengths,
     "lem09_sheets": lem09_sheets,

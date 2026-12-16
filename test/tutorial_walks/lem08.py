@@ -1,7 +1,7 @@
 """LEM-8, A Reinforced Slope (Geogrids): built in Studio from File → New, then the
 page's runs.
 
-Walked: path C (Studio) — the two soils pasted, the two profile lines, the
+Walked: the Studio build — the two soils pasted, the two profile lines, the
 crest surcharge, the six reinforcement lines (endpoint block pasted, Type set to
 geosynthetic row by row and what it fills, capacity block pasted at Tmax), the
 two circles — the Spencer search, the sliding mass and the tension it takes, the
@@ -10,9 +10,8 @@ and solved alone at the file's, zero and 10 ft pullout lengths (with the force
 and the limiting end of each crossing), and everything put back as the page
 says. Through the engine (the page reports the results, not the clicks): the
 reinforcement removed, the length study and its 10 ft crossings, and Dir and
-Appl switched. Not walked: path A (the assistant), path B (the template cell
-by cell), the methods table and the UTEXASED circle (both held by the page's
-tags), and the List view's five groups.
+Appl switched. Not walked: the methods table and the UTEXASED circle (both
+held by the page's tags).
 """
 import re
 
@@ -73,22 +72,22 @@ def walk(w):
     line2 = page_rows(p.table(r"\*\*Profile Line 2 — material 2"))
     load = page_rows(p.table(r"\*\*Surcharge\*\* — 240 psf over the crest"))
     ends = page_rows(p.table(r"Each line here starts on the face and runs 20 ft back"))
-    caps = page_rows(p.table(r"with the same eight values on every line:"))
+    caps = page_rows(p.table(r"the same eight values on every line:"))
     circles = page_rows(p.table(r"\*\*Starting circles\*\* — two, with centers 40 ft up"))
 
     with w.step("C: File → New"):
         st.trigger("File", "New")
 
     with w.step("C1: Materials"):
-        n = p.count(r"press \*\*Add row\*\* (\w+), and enter \(or copy-paste\) the two materials")
+        n = p.count(r"Click\s+\*\*Add material\*\* (\w+) and paste the two materials")
 
         def act(dlg):
             show_parameters_for(dlg, {"LEM"})
             press(dlg, "Table view")
             for _ in range(n):
-                press(dlg, "Add row")
+                press(dlg, "Add material")
             t = editable(dlg)
-            w.require(t.table.rowCount() == len(mats) - 1, "Add row %d times gives %d rows"
+            w.require(t.table.rowCount() == len(mats) - 1, "Add material %d times gives %d rows"
                       % (n, t.table.rowCount()))
             paste(t, page_rows(mats), 0, column(t, "name"))
         st.edit("Materials", act)

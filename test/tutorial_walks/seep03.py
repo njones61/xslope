@@ -17,7 +17,7 @@ import re
 
 import numpy as np
 
-from tutorial_walks.harness import (StepFailed, editable, field, page_rows, paste,
+from tutorial_walks.harness import (draw_on_outline, show_set, StepFailed, editable, field, page_rows, paste,
                                     preflight_items, press, rows, seep_bc_set,
                                     select_row, set_field, set_value,
                                     show_parameters_for, tick, value)
@@ -74,23 +74,29 @@ def walk(w):
                     "a material row reads %s, not the page's %s" % (b, a))
 
     with w.step("Building the boundary conditions"):
-        h1 = (p.number(r"\*\*Head 1 — the reservoir\.\*\* Leave \*\*Type:\*\* at `head` and set \*\*Head value \(m\):\*\* to `(\d+)`")[0],
+        h1 = (p.number(r"\*\*Head 1 — the reservoir\.\*\* Click \*\*Add boundary\*\*, leave \*\*Type:\*\* at `head`, set \*\*Head value \(m\):\*\* to `(\d+)`")[0],
               page_rows(p.table(r"\*\*Head 1 — the reservoir\.\*\*")))
         h2 = (p.number(r"\*\*Head 2 — the tailwater\.\*\* Click \*\*Add boundary\*\* again, leave \*\*Type:\*\* at `head`, set \*\*Head value \(m\):\*\* to `(\d+)`")[0],
               page_rows(p.table(r"\*\*Head 2 — the tailwater\.\*\*")))
         ex = page_rows(p.table(r"\*\*Exit face\.\*\* Click \*\*Add boundary\*\*, set \*\*Type:\*\* to `exit face`"))
 
+        pt = r"\((\d+), (\d+)\)"
+        ends = [((float(m.group(1)), float(m.group(2))), (float(m.group(3)), float(m.group(4))))
+                for m in p.finditer(r"click (?:the heel at |the crest corner at |)%s and then (?:the downstream toe at\s+|)%s,(?: where the pool meets the upstream face,)? and\s+press\s+`Enter`" % (pt, pt))]
+        w.require(len(ends) == 3, "the page gives %d click pairs, not three" % len(ends))
+
         def act(dlg):
             s1 = seep_bc_set(dlg, 0)
-            press(s1, "Add boundary")
-            press(s1, "Add boundary")
-            for i, (val, pts) in enumerate((h1, h2), 1):
-                select_row(s1.list, "Head %d" % i)
-                set_field(s1, "Head value (m)", val)
-                paste(editable(s1), pts)
-            press(s1, "Add boundary")
-            set_field(s1, "Type", "exit face")
-            paste(editable(s1), ex)
+            show_set(dlg, s1)
+            for (val, pts), two in zip(((h1[0], h1[1]), (h2[0], h2[1]), (None, ex)), ends):
+                press(s1, "Add boundary")
+                if val is None:
+                    set_field(s1, "Type", "exit face")
+                else:
+                    set_field(s1, "Head value (m)", val)
+                got = draw_on_outline(s1, two)
+                want = [tuple(float(v) for v in r[:2]) for r in pts]
+                w.require(got == want, "the clicks wrote %s, not the page's %s" % (got, want))
         st.edit("Seep BC", act)
         sb = st.data["seepage_bc"]
         w.require([float(h["head"]) for h in sb["specified_heads"]] == [float(h1[0]), float(h2[0])],

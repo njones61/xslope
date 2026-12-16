@@ -145,24 +145,25 @@ Click **OK**.
 ## Building the boundary conditions
 
 We first build and solve a **steady** model at full pool, then make it transient.
-Click **Seep BC**. For each of the three boundaries below, click **Add boundary**,
-set its **Type:**, and paste its points into the blank row
+Click **Seep BC**. A boundary is drawn along the model's outline: click its two ends,
+and the outline's corners between them are added; press `Enter` to finish. Or paste
+its points into the blank row
 ([SEEP-2](seep02_johnson_dam.md#4-boundary-conditions) explains each type).
 
-**Head 1 — the reservoir.** Leave **Type:** at `head` and set
-**Head value (m):** to `18`. Its polyline runs along the foundation contact at
-the heel and up the submerged part of the upstream face:
+**Head 1 — the reservoir.** Click **Add boundary**, leave **Type:** at `head`, set
+**Head value (m):** to `18`, click the heel at (0, 0) and then (42, 18), where the
+pool meets the upstream face, and press `Enter`. Its points:
 
 | x | y |
 | :---: | :---: |
 | 0 | 0 |
 | 42 | 18 |
 
-It runs up the submerged upstream face to where the pool meets it. It becomes a
-`reservoir` boundary when we add the drawdown.
+It becomes a `reservoir` boundary when the drawdown is added.
 
 **Head 2 — the tailwater.** Click **Add boundary** again, leave **Type:** at
-`head`, set **Head value (m):** to `2`, and paste the points:
+`head`, set **Head value (m):** to `2`, click (105, 2) and then the downstream toe at
+(110, 0), and press `Enter`. Its points:
 
 | x | y |
 | :---: | :---: |
@@ -170,7 +171,8 @@ It runs up the submerged upstream face to where the pool meets it. It becomes a
 | 110 | 0 |
 
 **Exit face.** Click **Add boundary**, set **Type:** to `exit face`, and draw it over
-the whole downstream slope:
+the whole downstream slope: click the crest corner at (59, 22) and then (105, 2), and
+press `Enter`. Its points:
 
 | x | y |
 | :---: | :---: |

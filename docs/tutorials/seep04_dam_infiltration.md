@@ -111,10 +111,14 @@ Click **OK**.
 
 ## Building the boundary conditions
 
-Before the rain, the dam takes two boundaries. Click **Seep BC**.
+Before the rain, the dam takes two boundaries. Click **Seep BC**. A boundary is drawn
+along the model's outline: click its two ends and press `Enter`, or paste its points
+into the blank row. Some ends sit partway along an edge, so first tick **Grid** under
+**Snap** and set the step beside it to `2`.
 
 **Head 1 — the reservoir.** Click **Add boundary**, leave **Type:** at `head`,
-and set **Head value (m):** to `10`. Paste its points, up the submerged face:
+set **Head value (m):** to `10`, click the heel at (0, 0) and then (20, 10), where
+the pool meets the face, and press `Enter`. Its points:
 
 | x | y |
 | :---: | :---: |
@@ -122,7 +126,8 @@ and set **Head value (m):** to `10`. Paste its points, up the submerged face:
 | 20 | 10 |
 
 **Exit face — the toe drain.** Click **Add boundary**, set **Type:** to
-`exit face`, and paste its points, along the base under the drain:
+`exit face`, click (40, 0) and then the downstream toe at (52, 0), and press
+`Enter`. That is the base under the drain. Its points:
 
 | x | y |
 | :---: | :---: |
@@ -221,25 +226,27 @@ lower; here we keep the full rate, as the source problem does.
 
 ### Entering the flux boundary conditions
 
-In **Seep BC**, enter each block the same way: click **Add boundary**, set **Type:**
-to `flux` and **Flux value (m/sec):**, and paste its points.
+In **Seep BC**, with **Grid** still on at step `2`, enter each block the same way:
+click **Add boundary**, set **Type:** to `flux` and **Flux value (m/sec):**, click
+the block's two ends, and press `Enter`. Or paste its points.
 
 **Flux 1 — the upstream face above the waterline.** Flux value
-`8.94427191e-09`:
+`8.94427191e-09`; click (20, 10) and then (24, 12):
 
 | x | y |
 | :---: | :---: |
 | 20 | 10 |
 | 24 | 12 |
 
-**Flux 2 — the crest.** Flux value `1e-08`:
+**Flux 2 — the crest.** Flux value `1e-08`; click (24, 12) and then (28, 12):
 
 | x | y |
 | :---: | :---: |
 | 24 | 12 |
 | 28 | 12 |
 
-**Flux 3 — the downstream face.** Flux value `8.94427191e-09`:
+**Flux 3 — the downstream face.** Flux value `8.94427191e-09`; click (28, 12) and
+then (52, 0):
 
 | x | y |
 | :---: | :---: |

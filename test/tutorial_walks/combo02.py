@@ -15,7 +15,7 @@ import re
 
 import numpy as np
 
-from tutorial_walks.harness import (StepFailed, button, column, editable, field,
+from tutorial_walks.harness import (draw_on_outline, show_set, set_grid_step, StepFailed, button, column, editable, field,
                                     list_rows, page_rows, paste, press, rows,
                                     seep_bc_set, select_row, set_field, set_value,
                                     show_parameters_for, tick, type_cells, value)
@@ -104,16 +104,15 @@ def walk(w):
         w.check(st.tree_count("Piezometric lines") == "0",
                 "the Piezometric lines row reads %s, not 0" % st.tree_count("Piezometric lines"))
 
-    def bc_set(s, heads, exit_pts):
-        for _ in heads:
+    def bc_set(s, heads, exit_pts, ends):
+        for (val, pts), two in zip(list(heads) + [(None, exit_pts)], ends):
             press(s, "Add boundary")
-        for i, (val, pts) in enumerate(heads, 1):
-            select_row(s.list, "Head %d" % i)
-            set_field(s, "Head value (ft)", val)
-            paste(editable(s), pts)
-        press(s, "Add boundary")
-        set_field(s, "Type", "exit face")
-        paste(editable(s), exit_pts)
+            if val is None:
+                set_field(s, "Type", "exit face")
+            else:
+                set_field(s, "Head value (ft)", val)
+            got = draw_on_outline(s, two)
+            w.require(got == [tuple(map(float, r)) for r in pts], "the clicks wrote %s, not %s" % (got, pts))
 
     with w.step("The second boundary set"):
         at2 = p.find(r"\*\*Set 2 \(rapid drawdown\)\*\* is a second").start()
@@ -127,9 +126,22 @@ def walk(w):
         r2 = (h2[0], page_rows(p.table(r"\*Head 2 — the tailwater\*, at `\d+`, unchanged")))
         ex2 = page_rows(p.table(r"\*Exit face 1\*, over the whole downstream slope, unchanged"))
 
+        sec = p.find(r"### The second boundary set").start()
+        pt = r"\((\d+), (\d+)\)"
+        ends = [((float(m.group(1)), float(m.group(2))), (float(m.group(3)), float(m.group(4))))
+                for m in p.finditer(r"click %s and\s+then %s\." % (pt, pt)) if m.start() > sec][:6]
+        w.require(len(ends) == 6, "the page gives %d click pairs, not six" % len(ends))
+        grid = p.number(r"tick \*\*Grid\*\* under \*\*Snap\*\* and set\s+the step beside it to `(\d+)`", start=sec)[0]
+
         def act(dlg):
-            bc_set(seep_bc_set(dlg, 0), [h1, h2], ex)
-            bc_set(seep_bc_set(dlg, 1), [r1, r2], ex2)
+            s1 = seep_bc_set(dlg, 0)
+            show_set(dlg, s1)
+            bc_set(s1, [h1, h2], ex, ends[:3])
+            s2 = seep_bc_set(dlg, 1)
+            show_set(dlg, s2)
+            tick(s2, "Grid", True)
+            set_grid_step(s2, grid)
+            bc_set(s2, [r1, r2], ex2, ends[3:])
         st.edit("Seep BC", act)
         sb, sb2 = st.data["seepage_bc"], st.data.get("seepage_bc2") or {}
         w.require(len(sb.get("specified_heads") or []) == 2 and len(sb2.get("specified_heads") or []) == 2,

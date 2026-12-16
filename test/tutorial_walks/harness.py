@@ -930,7 +930,8 @@ def show_preview(dlg, size=(1400, 900), timeout=20):
 
 def set_grid_step(dlg, step):
     """Pick ``step`` from the preview toolbar's grid-step menu."""
-    acts = dlg._vertex_edit.bar._step_actions
+    ve = getattr(dlg, "_vertex_edit", None) or getattr(dlg, "_ve")
+    acts = ve.bar._step_actions
     hit = [a for a in acts if float(a.text()) == float(step)]
     if not hit:
         raise StepFailed("%s: the grid step menu has no %g (it has %s)"
@@ -1203,3 +1204,31 @@ def run_button_enabled(dlg):
         if b is not None:
             return b.isEnabled()
     return True
+
+
+def show_set(dlg, widget, size=(1400, 900), timeout=20):
+    """Show an editor dialog at a desktop size and wait until ``widget``'s own
+    preview has drawn — the Seep BC editor's previews sit in its set tabs, not on
+    the dialog."""
+    dlg.resize(*size)
+    dlg.show()
+    canvas = widget._preview.canvas
+    t0 = time.time()
+    while canvas.scene_transform() is None:
+        _process()
+        time.sleep(0.01)
+        if time.time() - t0 > timeout:
+            raise StepFailed("%s: the preview did not draw" % _title(dlg))
+    for _ in range(20):
+        _process()
+        time.sleep(0.01)
+
+
+def draw_on_outline(widget, ends, offsets=((2, -2), (-2, 2))):
+    """Draw a boundary as the page says: click its two ends on the model's outline
+    (each a few pixels off, as a hand lands) and press Enter. Returns the points
+    the editor's table then holds."""
+    for (x, y), (dx, dy) in zip(ends, offsets):
+        click_preview(widget, x, y, dx, dy)
+    key_preview(widget, "Enter")
+    return [tuple(float(v) for v in r[:2]) for r in rows(editable(widget))]

@@ -14,7 +14,7 @@ import re
 
 import numpy as np
 
-from tutorial_walks.harness import (StepFailed, column, editable, field, list_rows,
+from tutorial_walks.harness import (draw_on_outline, show_set, set_grid_step, tick, StepFailed, column, editable, field, list_rows,
                                     page_rows, paste, press, seep_bc_set, select_row,
                                     set_field, set_value, show_parameters_for,
                                     type_cells, value)
@@ -92,14 +92,25 @@ def walk(w):
     head_val = p.number(r"set \*\*Head value \(m\):\*\* to `(\d+)`")[0]
 
     with w.step("Building the boundary conditions"):
+        pt = r"\((\d+), (\d+)\)"
+        two = lambda m: ((float(m.group(1)), float(m.group(2))), (float(m.group(3)), float(m.group(4))))
+        head_ends = two(p.find(r"click the heel at %s and then %s, where" % (pt, pt)))
+        exit_ends = two(p.find(r"click %s and then the downstream toe at %s, and press" % (pt, pt)))
+        grid = p.number(r"tick \*\*Grid\*\* under\s+\*\*Snap\*\* and set the step beside it to `(\d+)`")[0]
+
         def act(dlg):
             s1 = seep_bc_set(dlg, 0)
+            show_set(dlg, s1)
+            tick(s1, "Grid", True)
+            set_grid_step(s1, grid)
             press(s1, "Add boundary")
             set_field(s1, "Head value (m)", head_val)
-            paste(editable(s1), head_pts)
+            got = draw_on_outline(s1, head_ends)
+            w.require(got == [tuple(map(float, r)) for r in head_pts], "the head clicks wrote %s" % got)
             press(s1, "Add boundary")
             set_field(s1, "Type", "exit face")
-            paste(editable(s1), exit_pts)
+            got = draw_on_outline(s1, exit_ends)
+            w.require(got == [tuple(map(float, r)) for r in exit_pts], "the drain clicks wrote %s" % got)
         st.edit("Seep BC", act)
         bc = st.data["seepage_bc"]
         w.require(len(bc["specified_heads"]) == 1 and
@@ -160,13 +171,22 @@ def walk(w):
     with w.step("Entering the flux boundary conditions"):
         seen = {}
 
+        fpt = r"\((\d+), (\d+)\)"
+        fends = [((float(m.group(1)), float(m.group(2))), (float(m.group(3)), float(m.group(4))))
+                 for m in p.finditer(r"; click %s and\s+then %s:" % (fpt, fpt))]
+        w.require(len(fends) == 3, "the page gives %d flux click pairs, not three" % len(fends))
+
         def act(dlg):
             s1 = seep_bc_set(dlg, 0)
-            for v, pts in fluxes:
+            show_set(dlg, s1)
+            tick(s1, "Grid", True)
+            set_grid_step(s1, grid)
+            for (v, pts), two in zip(fluxes, fends):
                 press(s1, "Add boundary")
                 set_field(s1, "Type", "flux")
                 set_field(s1, "Flux value (m/sec)", v)
-                paste(editable(s1), pts)
+                got = draw_on_outline(s1, two)
+                w.require(got == [tuple(map(float, r)) for r in pts], "the flux clicks wrote %s" % got)
             seen["list"] = list_rows(s1.list)
         st.edit("Seep BC", act)
         lst = [re.sub(r"\s+", " ", t) for t in seen["list"]]

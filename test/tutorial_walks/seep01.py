@@ -12,7 +12,7 @@ import re
 
 import numpy as np
 
-from tutorial_walks.harness import (StepFailed, column, editable, field, page_rows,
+from tutorial_walks.harness import (draw_on_outline, show_set, StepFailed, column, editable, field, page_rows,
                                     preflight_items, press, seep_bc_set, select_row,
                                     paste, set_field, show_parameters_for, tick,
                                     type_cells, value)
@@ -79,17 +79,23 @@ def walk(w):
             val = p.find(at + r", leave \*\*Type:\*\* at `head`, set\s+\*\*Head value \(m\):\*\* to `(\d+)`").group(1)
             bcs.append((val, page_rows(p.table(at))))
 
+        num = r"(\d+(?:\.\d+)?)"
+        pt = r"\(%s, %s\)" % (num, num)
+        ends = [((float(m.group(1)), float(m.group(2))), (float(m.group(3)), float(m.group(4))))
+                for m in p.finditer(r"click %s and then %s, and press\s+`Enter`" % (pt, pt))]
+        w.require(len(ends) == len(bcs), "the page gives %d click pairs for %d heads" % (len(ends), len(bcs)))
+
         def act(dlg):
             s1 = seep_bc_set(dlg, 0)
-            for val, pts in bcs:
+            show_set(dlg, s1)
+            for (val, pts), two in zip(bcs, ends):
                 press(s1, "Add boundary")
                 w.require(value(field(s1, "Type")) == "head",
                           "a new boundary's Type is %r, not head" % value(field(s1, "Type")))
                 set_field(s1, "Head value (m)", val)
-                t = editable(s1)
-                w.require(t.table.rowCount() == 1, "a new boundary opens %d rows, not one "
-                          "blank row" % t.table.rowCount())
-                paste(t, pts)
+                got = draw_on_outline(s1, two)
+                want = [tuple(float(v) for v in r[:2]) for r in pts]
+                w.require(got == want, "the clicks wrote %s, not the page's %s" % (got, want))
         st.edit("Seep BC", act)
         heads = st.data["seepage_bc"]["specified_heads"]
         w.require(len(heads) == 2 and [float(h["head"]) for h in heads] == [13.0, 10.0],

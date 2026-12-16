@@ -162,10 +162,12 @@ instead means one of the 29.9 / 30.1 values is wrong. Click **OK**.
 ### 4. Boundary conditions
 
 Click **Seep BC**. Use **Set 1**; **Set 2** is for rapid drawdown and stays empty.
-Add the two specified heads:
+A boundary is drawn along the model's outline: click its two ends, and press
+`Enter`. Add the two specified heads:
 
 1. **Head 1, upstream.** Click **Add boundary**, leave **Type:** at `head`, set
-   **Head value (m):** to `13`, and paste its points into the blank row:
+   **Head value (m):** to `13`, click (0, 10) and then (20, 10), and press `Enter`.
+   Or paste its points into the blank row:
 
    | x (m) | y (m) |
    | :---: | :---: |
@@ -173,7 +175,8 @@ Add the two specified heads:
    | 20 | 10 |
 
 2. **Head 2, downstream.** Click **Add boundary**, leave **Type:** at `head`, set
-   **Head value (m):** to `10`, and paste its points into the blank row:
+   **Head value (m):** to `10`, click (30.1, 10) and then (50, 10), and press
+   `Enter`. Or paste its points into the blank row:
 
    | x (m) | y (m) |
    | :---: | :---: |

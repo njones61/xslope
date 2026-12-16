@@ -5,10 +5,10 @@ description: "Put a surcharge on the crest of a slope in XSLOPE — as a distrib
 
 # Tutorial LEM-2 — Loads on the Crest
 
-A stockpile is going on the crest of the embankment from
-[Tutorial LEM-1](lem01_simple_embankment.md): 750 psf over a 10 ft strip, set back
-5 ft from the top of the face. The slope, the soil and the rigid base are
-unchanged — the load is the only new input.
+This tutorial adds loads to a slope: a stockpile on the crest of the embankment from
+[Tutorial LEM-1](lem01_simple_embankment.md), 750 psf over a 10 ft strip set back 5 ft
+from the top of the face, first as a distributed load and then as a line load. It
+also finds the strength the soil would need to carry it.
 
 ![The embankment carrying the crest surcharge](images/lem02_problem_sketch.png){width=1000}
 
@@ -30,31 +30,16 @@ to sweep strength against a target factor of safety.
 
 ## The problem
 
-We start from the embankment of [Tutorial LEM-1](lem01_simple_embankment.md).
-Open your model from that tutorial in Studio, or open its completed file,
+Start from the embankment of [Tutorial LEM-1](lem01_simple_embankment.md): open your
+model from that tutorial in Studio, or open its completed file,
 [xslope_simple_embankment.xlsx](../lem/files/xslope_simple_embankment.xlsx).
-Nothing in it changes here:
+Nothing in it changes:
 
 | | |
 | --- | --- |
 | **Material** | one Mohr-Coulomb soil, γ = 125 pcf, c = 500 psf, φ = 0 |
 | **Geometry** | a 20 ft embankment, 1:1 face, level crest, rigid base at y = 0 |
 | **Failure surface** | one starting circle, center (10, 40), tangent to the base |
-
-The surcharge is a **distributed load**: an intensity in force per unit area,
-applied along a line of points on the ground surface, per unit width of slope.
-Two points define the load here, because the intensity is uniform between
-them:
-
-| X (ft) | Y (ft) | Normal (psf) |
-| :---: | :---: | :---: |
-| 25 | 20 | 750 |
-| 35 | 20 | 750 |
-
-Between x = 25 and x = 35 the ground carries 750 psf; outside that strip it
-carries nothing. **A distributed load stops where its points stop** — the
-intensity is not spread over the rest of the crest, and it is not tapered at the
-ends unless you enter a point saying so.
 
 ---
 
@@ -64,8 +49,10 @@ Click **Distributed loads** in the **Inputs** tree. The editor has two tabs. An
 ordinary analysis uses **Set 1**. **Set 2 (rapid drawdown)** is for the second
 stage of a rapid drawdown, and stays empty here.
 
-You can type or paste a load's points into the table, or click them on the
-ground in the preview. We draw this one:
+The surcharge is a **distributed load**: a pressure along a line of points on the
+ground, per unit width of slope. Two points define it here, because the pressure is
+uniform between them. A distributed load stops where its points stop: it isn't
+spread over the rest of the crest. Draw it on the grid, or paste its points:
 
 1. Under **Snap** on the preview's toolbar, tick **Grid** and set the step beside
    it to `5`.
@@ -79,8 +66,14 @@ ground in the preview. We draw this one:
    force as **Vertical**. On a slope face they differ: use **Vertical** for a
    weight such as a stockpile, and **Normal** for a pressure such as water.
 
-Here is the editor with the load drawn and its stress entered. The table matches
-the one above:
+Two points define the load here; the table should read:
+
+| X (ft) | Y (ft) | Normal (psf) |
+| :---: | :---: | :---: |
+| 25 | 20 | 750 |
+| 35 | 20 | 750 |
+
+Here is the editor with the load drawn and its stress entered:
 
 ![The distributed-loads editor holding the surcharge](images/lem02_studio_dloads.png)
 
@@ -90,8 +83,8 @@ Click **OK**. The canvas shows the load standing on the crest:
 
 ## Running the analysis
 
-Click **Run LEM…** and choose **Method** = `Spencer` and **Analysis** =
-`Auto search`, with the slice count left at 40:
+Click **Run LEM…**, choose **Method** = `Spencer` and **Analysis** =
+`Auto search`, leave the slice count at 40, and click **Run**:
 
 ![The Run LEM dialog on the loaded model](images/lem02_studio_run_lem.png)
 
@@ -156,8 +149,8 @@ below 1. The next question is what strength would raise the factor of safety
 to the value required, and a parametric sweep answers it.
 
 **Design mode** varies one input across a range, solves the model at every step,
-and reports the value where the answer crosses a target. Here we ask it what
-cohesion would hold FS = 1.5 under the surcharge.
+and reports the value where the answer crosses a target. Use it to find the
+cohesion that would hold FS = 1.5 under the surcharge.
 
 Click **Run → Parametric…**:
 
@@ -186,7 +179,7 @@ the target.
 
 A **line load** is a concentrated force per unit width, acting at one point on
 the ground surface: a footing, or the weight of a wall facing. The surcharge
-above amounts to 750 psf × 10 ft = **7500 lb/ft**. Now we put all of it on the
+above amounts to 750 psf × 10 ft = **7500 lb/ft**. Put all of it on the
 single point at the middle of the strip:
 
 | Label | x (ft) | y (ft) | P (lb/ft) | Angle (deg) |
@@ -208,7 +201,8 @@ Here is the line-loads editor with the load in place:
 and the only value a dead weight ever needs. `P` is a
 magnitude and must be positive; the direction lives entirely in the angle.
 
-Click **OK** and run the Spencer search again:
+Click **OK**. Then click **Run LEM…**, choose **Method** = `Spencer` and **Analysis** =
+`Auto search`, and click **Run**:
 
 ![Spencer with the line load](images/lem02_solution_lload.png){width=1000}
 

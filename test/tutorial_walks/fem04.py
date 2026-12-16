@@ -243,7 +243,7 @@ def walk(w):
 
         def act(dlg):
             press(dlg, "Table view")
-            press(dlg, "Add row")
+            press(dlg, "Add pile")
             t = editable(dlg)
             r = t.table.rowCount() - 1
             got = dict(zip([h for h in _hdr(t)], rows(t)[r]))

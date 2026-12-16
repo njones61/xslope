@@ -124,7 +124,7 @@ def walk(w):
         for meth in ("Bishop's Simplified", "Ordinary Method of Slices", "Morgenstern-Price"):
             st.run_lem(_lem(meth))
             bb = _bundle(st)
-            w.expect("%s FS" % meth, bb["results"]["FS"], r"all three return \*\*(0\.\d+) on the same")
+            w.expect("%s FS" % meth, bb["results"]["FS"], r"[Aa]ll three return \*\*(0\.\d+) on the same")
             c = _crit(bb)
             w.check(abs(c["Xo"] - xo["Xo"]) < 1e-6 and abs(c["Yo"] - xo["Yo"]) < 1e-6,
                     "%s is not on Spencer's circle" % meth)

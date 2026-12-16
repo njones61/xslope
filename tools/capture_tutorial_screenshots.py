@@ -364,9 +364,6 @@ def lem01_materials():
 
 #: LEM-1's ground surface, the points the Studio step clicks.
 LEM01_POINTS = [(0.0, 0.0), (20.0, 20.0), (60.0, 20.0)]
-#: Wheel notches, with the pointer at the origin, that take the empty preview from
-#: 200 ft wide to about 100 ft (1.25 per notch: 200 / 1.25**3 = 102).
-LEM01_ZOOM_NOTCHES = 3
 
 
 def _grid_on(dlg, step):
@@ -395,8 +392,8 @@ def _preview_wheel(dlg, x, y, notches):
 
 def lem01_profile():
     """The profile-lines editor midway through LEM-1's Studio step, on a model
-    with no geometry yet: Max depth 0, the empty view zoomed to about 100 ft with
-    the pointer at the origin, Grid on at step 10, **Add line** pressed, the toe
+    with no geometry yet: Max depth 0, the view set with View… to x -10 to 70 from
+    y -10, Grid on at step 10, **Add line** pressed, the toe
     and the crest break clicked (each a few pixels off, as a hand lands), and the
     pointer resting near the back of the crest with the rubber band to it."""
     from PySide6.QtWidgets import QPushButton
@@ -415,7 +412,8 @@ def lem01_profile():
         if dlg._preview.canvas.scene_transform() is not None:
             break
     _settle(20)
-    _preview_wheel(dlg, 0.0, 0.0, LEM01_ZOOM_NOTCHES)
+    dlg._preview.set_view_range(-10.0, 70.0, -10.0)
+    _settle(20)
     ve = dlg._vertex_edit
     ve.bar.snap_grid.setChecked(True)
     next(a for a in ve.bar._step_actions if float(a.text()) == 10.0).trigger()

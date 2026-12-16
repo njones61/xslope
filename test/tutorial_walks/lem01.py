@@ -9,8 +9,9 @@ the one the page's tags run).
 """
 from tutorial_walks.harness import (StepFailed, click_preview, editable, field,
                                     key_preview, press, preview_range, rows,
-                                    scroll_preview, set_field, set_grid_step,
-                                    show_parameters_for, show_preview, tick, value)
+                                    set_field, set_grid_step,
+                                    show_parameters_for, show_preview, tick, value,
+                                    view_range)
 
 PAGE = "lem01_simple_embankment.md"
 TIMEOUT = 1800
@@ -80,37 +81,25 @@ def walk(w):
     with w.step("C3: Profile lines, the ground surface drawn on the grid"):
         at = p.find(r"### 3\. Profile lines").start()
         pts = [tuple(float(v) for v in r[:2])
-               for r in p.table(r"\*\*Geometry\*\* — Profile Line 1")[1:]]
+               for r in p.table(r"The table fills as you click\. It should read:")[1:]]
         said = [tuple(float(p.number(r"%s at\s+\((-?\d+), (-?\d+)\)" % what,
                                      group=g, start=at)[0]) for g in (1, 2))
                 for what in ("the toe", "the crest break", r"the back of the\s+crest")]
         w.require(said == pts, "the points the page clicks %s are not the geometry "
                   "table %s" % (said, pts))
         step = p.number(r"set the step beside\s+it to `(\d+)`", start=at)[0]
-        wide = float(p.number(r"The empty preview is (\d+) ft wide", start=at)[0])
-        target = float(p.number(r"until the view is about\s+(\d+) ft wide", start=at)[0])
-        aim = tuple(float(p.number(r"Keep the pointer near \((-?\d+), (-?\d+)\)",
-                                   group=g, start=at)[0]) for g in (1, 2))
+        view = [float(p.number(r"\*\*%s\*\* to `(-?\d+)`" % k, start=at)[0])
+                for k in ("x min", "x max", "y min")]
         # A hand never lands on the exact pixel: each click is a few pixels off.
         offsets = [(3, -2), (-3, 2), (2, 3)]
 
         def prof(dlg):
             show_preview(dlg)
             set_field(dlg, "Max depth (bottom boundary elevation)", "0")
-            # The axis runs over the page's width; the plot's margins add a little.
-            (x0, x1), _ = preview_range(dlg)
-            w.check(x0 <= 0.0 and x1 >= wide and x1 - x0 < 1.15 * wide,
-                    "the empty preview shows x %.0f..%.0f, not 0 to %g" % (x0, x1, wide))
-            # Scrolled a notch at a time with the pointer where the page says,
-            # as a reader watches the axis.
-            n = 0
-            while x1 - x0 > 1.15 * target and n < 10:
-                scroll_preview(dlg, aim[0], aim[1], 1)
-                (x0, x1), _ = preview_range(dlg)
-                n += 1
-            w.check(abs((x1 - x0) - target) < 0.15 * target and x0 <= 0.0 <= x1,
-                    "scrolling at (0, 0) gives x %.1f..%.1f, not about %g ft wide from "
-                    "the origin" % (x0, x1, target))
+            view_range(dlg, *view)
+            (x0, x1), (y0, _y1) = preview_range(dlg)
+            w.require((x0, x1, y0) == tuple(view), "View… shows x %.1f to %.1f from "
+                      "y %.1f, not the page's %s" % (x0, x1, y0, view))
             tick(dlg, "Grid", True)
             set_grid_step(dlg, step)
             press(dlg, "Add line")

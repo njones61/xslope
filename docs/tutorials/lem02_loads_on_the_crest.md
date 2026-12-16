@@ -133,9 +133,14 @@ than the unloaded critical surface while carrying 7500 lb/ft more force.
 The uncracked embankment in LEM-1 could not be solved cleanly: Spencer and Bishop
 disagreed (1.282 against 1.215) because the crest slices were being asked to
 carry tension, and 49 of Spencer's 173 trial circles admitted no solution at
-all. Now we run the loaded model with Bishop, the Ordinary Method of Slices (OMS)
-and Morgenstern-Price: all three return **0.919 on the same
-circle** as Spencer.
+all. Now run the loaded model with Bishop, the Ordinary Method of Slices (OMS)
+and Morgenstern-Price. For each:
+
+1. Click **Run → Run LEM…**.
+2. Set **Method** and leave **Analysis** on `Auto search`.
+3. Click **Run**.
+
+All three return **0.919 on the same circle** as Spencer.
 
 The surcharge presses down on the crest, against that tension, and the change
 shows up in the forces between the slices. On the critical surface in LEM-1

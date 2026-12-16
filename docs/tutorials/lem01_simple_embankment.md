@@ -5,9 +5,11 @@ description: "Build a single-material embankment in XSLOPE from scratch — with
 
 # Tutorial LEM-1 — Simple Embankment
 
-The section below is a 20 ft embankment on a rigid foundation, one soil throughout,
-with a 1:1 face and a level crest. Its strength is a cohesion of 500 psf and no
-friction angle — a **total-stress undrained** strength.
+This tutorial builds and runs a simple slope stability model: a 20 ft embankment of
+one soil, with a 1:1 face and a level crest, on a rigid base. It builds the model
+three ways (with the AI assistant, in the Excel template, or in Studio), finds the
+critical circle with Spencer's method, and shows how to read the warnings that come
+with the result.
 
 ![The embankment: 20 ft high on a rigid base with a 1:1 face, one soil](images/lem01_problem_sketch.png){width=1000}
 
@@ -31,28 +33,9 @@ first model gets wrong.
 
 ## The problem
 
-The problem features the following geometry and material properties:
-
-**Material** — one material, Mohr-Coulomb (`mc`), at 125 pcf with c = 500 psf and
-φ = 0. The columns are the `mat` worksheet's own, in its order, so the row goes in
-as one block; the row order is the Mat ID. There are no pore pressures — `u`
-stays `none` — so the table ends at φ:
-
-| name | γ | γsat | option | c | φ |
-| --- | :---: | :---: | --- | :---: | :---: |
-| `soil` | 125 |  | `mc` | 500 | 0 |
-
-**Geometry** — Profile Line 1, on material 1 (`soil`), one vertex per row:
-
-| x (ft) | y (ft) |
-| :---: | :---: |
-| 0 | 0 |
-| 20 | 20 |
-| 60 | 20 |
-
-The three vertices are the toe, the crest break — 20 ft up over 20 ft across, a
-1:1 face — and the back of the crest. Maximum depth = `0`, the elevation of the
-rigid base.
+The embankment is 20 ft high with a 1:1 face and a 40 ft crest, on a rigid base at
+the toe. It is one soil at 125 pcf, with an undrained strength c = 500 psf, φ = 0,
+and no pore pressure.
 
 ---
 
@@ -84,8 +67,7 @@ and credentials. That setup is a one-time job, described in
 
 ### Give it the problem
 
-The drawing at the top of this page has what the assistant needs — height, face
-inclination, unit weight, strength.
+The drawing at the top of this page has everything the assistant needs.
 
 1. Right-click the problem figure at the top of this page and choose **Copy image**.
 2. Click in the assistant's chat box and press Ctrl/Cmd+V to attach it.
@@ -93,16 +75,12 @@ inclination, unit weight, strength.
 
 ![The assistant reading the drawing and building the model](images/lem01_assistant.png){width=1500}
 
-The assistant works by running short pieces of Python code, each shown in the
-dock under **Ran code**, and after every one that changes the model it gets back
-the input checks Studio runs before an analysis. In the figure, the checks after
-the first snippet find one problem: that code worked out a starting circle and
-printed it but did not store it, so the model has no failure surface yet. A later
-step stores that circle and a second one through the toe — the two dashed
-circles on the canvas.
+The assistant works by running short pieces of Python, each shown under **Ran
+code**, and checks the model after each change. In the figure, the first check finds
+no failure surface yet; a later step adds two starting circles, the dashed circles
+on the canvas.
 
-A geometry this simple is faster to describe than to paste, and a sentence works with
-a model that has no vision. Use this instead if you prefer:
+If your model can't read images, describe the slope instead:
 
 <div class="prompt-block" markdown>
 ```text
@@ -110,9 +88,8 @@ Build a model for a simple slope on a rigid foundation. The slope is 20 ft high 
 ```
 </div>
 
-The assistant builds into the open project, not into a file: its work appears on the
-canvas immediately, and each change it makes goes on the undo stack as its own
-labeled step. Nothing is saved until you use **Save As**.
+The assistant builds into the open project, and each change is a step you can undo.
+Nothing is saved until you use **Save As**.
 
 ### Check its work
 
@@ -124,205 +101,186 @@ labeled step. Nothing is saved until you use **Save As**.
   lower than the maximum depth.
 - Units Imperial.
 
-If anything differs, tell the assistant what to change. Then open the [completed model](../lem/files/xslope_simple_embankment.xlsx) beside
-yours and compare. Continue at [Running the analysis](#running-the-analysis).
+If anything differs, tell the assistant what to change, or compare with the
+[completed model](../lem/files/xslope_simple_embankment.xlsx). Continue at
+[Running the analysis](#running-the-analysis).
 
 ---
 
 ## B — Building the Excel file {#b-building-the-excel-file}
 
-Start from [input_template.xlsx](../inputs/input_template.xlsx) and save a copy under
-a name of your own.
-
-We fill the worksheets in the order the model depends on them: `main` first, since
-the unit system it declares is what every number after it means; then materials;
-then geometry; then the failure surface.
+Open [input_template.xlsx](../inputs/input_template.xlsx) and save a copy under a
+name of your own. Then fill the worksheets in this order.
 
 ### 1. The `main` worksheet
 
 Most of this sheet is already right:
 
-1. Confirm `main!D8` **Units** is `Imperial`. Choosing a unit system fills
-   `main!D10` **Unit weight of water** with that system's value, `62.4` pcf here.
-   XSLOPE never converts between systems — the declaration states what the numbers
-   you type already mean, and drives the unit labels on the plots.
-2. Leave **Tension crack depth**, **Depth of water in crack** and the two seismic
-   coefficients, **kh** and **kv**, at `0`.
-3. Leave `main!D25` **Water loads** at `auto`, which derives the weight of standing
-   water from the water table rather than from a load you type. There is no water
-   here, so it changes nothing — but it is the setting to leave alone.
-4. Leave **LEM method** and **Number of slices** blank. A blank run option means
-   *unspecified — use the default*, which is not the same as zero; you choose the
-   method and the slice count at run time.
+1. Confirm `main!D8` **Units** is `Imperial`. `main!D10` **Unit weight of water**
+   fills in as `62.4` pcf. XSLOPE never converts units: **Units** says what your
+   numbers mean.
+2. Leave **Tension crack depth**, **Depth of water in crack**, **kh** and **kv** at
+   `0`.
+3. Leave `main!D25` **Water loads** at `auto`.
+4. Leave **LEM method** and **Number of slices** blank. You choose both when you run.
+
+The worksheet then looks like this:
 
 ![The finished main worksheet](images/lem01_sheet_main.png)
 
 ### 2. The `mat` worksheet
 
-In the `mat` worksheet, we name each of the materials in the model and enter their
-properties, including unit weight and strength parameters. This problem has one
-material, on the first row of the table. Enter (or copy-paste) the material
-properties from the table above, as shown below:
+Enter the material on the first row. There are no pore pressures, so the table ends
+at φ:
+
+| name | γ | γsat | option | c | φ |
+| --- | :---: | :---: | --- | :---: | :---: |
+| `soil` | 125 |  | `mc` | 500 | 0 |
+
+The row number is the material's ID, which the geometry refers to. **option** =
+`mc` with c = 500 and φ = 0 is an undrained strength, the same at every depth. Leave
+the other columns blank. The worksheet then looks like this:
 
 ![The finished mat worksheet](images/lem01_sheet_mat.png)
-
-The ID is what the geometry will reference and the name is what the legends
-show. **option** = `mc` is the traditional Mohr-Coulomb envelope, and c = 500
-with φ = 0 is the undrained strength: the envelope is flat, so the strength is
-500 psf at every depth. **u** = `none` means there is no pore pressure to
-compute. The remaining columns belong to the other strength models and to the
-finite element analysis, and none of them applies here: a blank cell and the `0`
-the figure shows both reach the solver as zero.
 
 ### 3. The `profile` worksheet
 
 A profile line is the *top* of a material layer: everything below it, down to the
-next profile line or the maximum depth, is that layer's material. Geometry can be
-entered as profile lines or as polygons — one closed region per material — but
-profile lines are the faster input for simple layered geometry, and they are what
-this model uses. That is why
-entering the ground surface here defines the whole body of the embankment — one line
-on material 1, with the rigid base closing it from below.
+next line or the maximum depth, is that material. This model needs one line, the
+ground surface.
 
-1. `profile!B2` **Max Depth** = `0`. This is an *elevation*, not a thickness: it
-   places a horizontal rigid base at the toe of the slope.
-2. Profile Line #1 — set its **Mat ID** to `1`, the ID you gave the material
-   above, and enter (or copy-paste) the three ground-surface points from the
-   table above into the `x` / `y` columns beneath, left to right.
+1. Set `profile!B2` **Max Depth** to `0`. This is an *elevation*: it puts the rigid
+   base at the toe.
+2. For Profile Line #1, set **Mat ID** to `1` and enter its three points in the
+   `x` / `y` columns, left to right: the toe, the crest break, and the back of the
+   crest.
+
+   | x (ft) | y (ft) |
+   | :---: | :---: |
+   | 0 | 0 |
+   | 20 | 20 |
+   | 60 | 20 |
+
+The worksheet then looks like this:
 
 ![The finished profile worksheet](images/lem01_sheet_profile.png)
 
-The sheet has table blocks for many profile lines; this model uses only the
-first, and the rest stay empty.
-
 ### 4. The `circles` worksheet
 
-Next, we enter a starting circle for the search. A starting circle is a *guess* at
-the critical surface, and the search will refine it. A good strategy: put the
-center's x-coordinate above the middle of the slope face, put its y-coordinate at
-twice the slope's height, and size the circle so it just touches the rigid base —
-here, a center at (10, 40). Enter the circle as shown below, with **Option** =
-`Depth`. **Depth** is the *elevation of the circle's lowest point*, not a distance
-below ground — so `0` sets the circle tangent to the rigid base, and the loader
-forms the radius as R = Yo − Depth = 40.
+A starting circle is a guess at the critical surface, which the search refines. A
+good guess has its center above the middle of the face at twice the slope height,
+and just touches the rigid base. Enter one circle:
+
+| Xo | Yo | Option | Depth |
+| :---: | :---: | --- | :---: |
+| 10 | 40 | Depth | 0 |
+
+**Depth** is the elevation of the circle's lowest point, so `0` makes it touch the
+rigid base, with a radius of 40. The worksheet then looks like this:
 
 ![The finished circles worksheet](images/lem01_sheet_circles.png)
 
-Save the file, and continue at [Running the analysis](#running-the-analysis) —
-open the file in Studio and run it there.
+Save the file, open it in Studio with **File → Open…**, and continue at
+[Running the analysis](#running-the-analysis).
 
 ---
 
 ## C — Building the problem in Studio {#c-building-the-problem-in-studio}
 
-We start with **File → New**, an empty project, and work down the **Inputs** tree
-in the order the model depends on: settings, then the material, then the geometry,
-then the starting circle.
+Click **File → New**, and work down the **Inputs** tree.
 
 ### 1. Global parameters
 
-Click **Global parameters** and set **Units** to `Imperial`. Units tells XSLOPE
-what your numbers mean and labels the plots. It never converts them. The unit
-weight of water fills in as `62.4`. Leave the other fields as they are:
+Click **Global parameters** and set **Units** to `Imperial`. The unit weight of
+water fills in as `62.4`. Leave the other fields as they are:
 
 ![The global parameters form](images/lem01_studio_global.png)
 
-Click **OK**.
+Click **OK**. **Units** says what your numbers mean and labels the plots; XSLOPE
+never converts them.
 
 ### 2. Materials
 
-Here we name the material and enter its unit weight and strength. The geometry
-refers to the material by its ID, so the material comes first. Click
-**Materials**. Under **Show parameters for:**, tick **LEM** and untick the others.
-Click **List view**, which shows one material at a time, and then
-**Add material**:
+Click **Materials**, tick **LEM** alone under **Show parameters for:**, click
+**List view**, and click **Add material**. Then:
 
 1. **Name** = `soil`.
 2. **γ** = `125`.
 3. **Model (option)** = `mc`, **c** = `500`, **φ** = `0`.
 4. **Model (u)** = `none`. There is no pore pressure to compute.
 
-The strength plot shows the envelope you entered. With c = 500 and φ = 0 it is a
-flat line at τ = 500: an undrained strength, the same at every normal stress.
+The strength plot shows a flat line at τ = 500: an undrained strength, the same at
+every normal stress.
 
 ![The materials editor on this problem's one material](images/lem01_studio_materials.png)
+
+Click **OK**.
 
 ### 3. Profile lines
 
 A profile line is the *top* of a material layer: everything below it, down to the
-next profile line or the maximum depth, is that layer's material. This model
-needs one line, the ground surface, on the material you just created. The rigid
-base closes it from below.
+next line or the maximum depth, is that material. This model needs one line, the
+ground surface. Every point of it is on a 10 ft grid, so draw it:
 
-Click **Profile lines** and set **Max depth (bottom boundary elevation):** to
-`0`. This is an *elevation*, not a thickness: it places the rigid base at the toe
-of the slope.
-
-You can type or paste a line's points into the table, or click them on the
-preview. Both fill the same table. We draw this line, since every point of it is
-on a 10 ft grid:
-
-1. The empty preview is 200 ft wide. Scroll to zoom in until the view is about
-   100 ft wide. Keep the pointer near (0, 0), since the view closes in on the
-   pointer.
-2. Under **Snap** on the preview's toolbar, tick **Grid** and set the step beside
-   it to `10`.
-3. Click **Add line**. **Material:** reads `1: soil`.
-4. Click the toe at (0, 0), the crest break at (20, 20), and the back of the
+1. Click **Profile lines** and set **Max depth (bottom boundary elevation):** to
+   `0`. This is an *elevation*: it puts the rigid base at the toe.
+2. Click **View…** on the preview's toolbar, and set **x min** to `-10`,
+   **x max** to `70` and **y min** to `-10`.
+3. Under **Snap**, tick **Grid** and set the step beside it to `10`.
+4. Click **Add line**. Its **Material:** is already `1: soil`.
+5. Click the toe at (0, 0), the crest break at (20, 20), and the back of the
    crest at (60, 20).
-5. Press `Enter` to finish the line.
+6. Press `Enter` to finish the line.
 
 Here the toe and the crest break are placed, and the pointer is at the back of
 the crest:
 
 ![Drawing the ground surface: two points placed, the pointer at the back of the crest](images/lem01_studio_profile.png)
 
-The table fills as you click. Check it against the geometry table at the top of
-this page. To fix a point, drag it on the preview or type over it in the table
-(see [Editing geometry in the preview](../studio/editing.md#editing-geometry-in-the-preview)).
+The table fills as you click. It should read:
+
+| x (ft) | y (ft) |
+| :---: | :---: |
+| 0 | 0 |
+| 20 | 20 |
+| 60 | 20 |
+
+To fix a point, drag it on the preview or type over it in the table
+([Editing geometry in the preview](../studio/editing.md#editing-geometry-in-the-preview)).
 Click **OK**. The canvas shows the ground surface and the rigid base:
 
 ![The canvas after the profile line](images/lem01_studio_canvas.png)
 
 ### 4. The starting circle
 
-A starting circle is a *guess* at the critical surface, and the search refines
-it. A good guess puts the center above the middle of the slope face, at twice the
-slope's height, with the circle just touching the rigid base.
-
 Click **Circles**, then click **Generate starting circles…**. It makes a circle
 centered at (10, 40) with R = 40, touching the rigid base:
 
 ![The circles editor on the generated circle](images/lem01_studio_circles.png)
 
+A starting circle is a guess at the critical surface, which the search refines.
 Click **OK**.
 
-Continue below.
+---
 
 ## Running the analysis
 
-However you built it, the model is now the same. Before running anything, open
-Studio's Inputs view and compare it against this — a geometry error is far cheaper
+First compare the model on the Inputs view with this; a geometry error is cheaper
 to find here than in a factor of safety:
 
 ![The finished model](images/lem01_inputs_geometry.png){width=1000}
 
-The circle's center is at (10, 40), above the top of the frame; the red arrow is its
-radius, drawn from the center down to the arc.
+The circle's center, at (10, 40), is above the frame; the red arrow is its radius.
 
-Click **Run LEM…**. Choose:
+Click **Run LEM…**:
 
 ![The Run LEM dialog](images/lem01_studio_run_lem.png)
 
-1. **Method** = `Spencer`, which the dialog opens on — the method that
-   satisfies both force and moment equilibrium, and the one to reach for by
-   default.
-2. **Analysis** = `Auto search`. The search starts from your circle and refines
-   toward the critical one. **Surface** below it is a fixed label reading
-   `Circular`, not a choice: this model defines circles and no non-circular
-   surface, so there is only one family to run.
-3. Leave the slice count at its default of 40.
-4. Click **Run**.
+1. Leave **Method** on `Spencer`, which satisfies both force and moment
+   equilibrium.
+2. Set **Analysis** to `Auto search`. The search starts from your circle and moves
+   toward the critical one.
+3. Leave the slice count at 40, and click **Run**.
 
 ---
 
@@ -330,46 +288,37 @@ Click **Run LEM…**. Choose:
 
 ### The search result and its warnings {#the-search-result-and-the-warnings-that-come-with-it}
 
-When the search completes, the search-results plot shows every circle it tried in
-gray and the critical circle it settled on in red. A green arrow traces the path
-the circle's center followed; on this model the center never leaves (10, 40), so
-the starting circle is Spencer's critical circle and the arrow is only a green tip
-at that point:
+The search-results plot shows every circle tried in gray and the critical one in
+red. Here the center never left (10, 40), so the starting circle is the critical
+one:
 
 ![The circular search](images/lem01_search.png){width=660}
 
-Spencer's answer on that circle:
+Spencer's solution on that circle:
 
 ![Spencer's critical surface](images/lem01_solution_search.png){width=1000}
 
-**FS = 1.282**. In Studio, the solution view also has an amber strip across the top
-listing *admissibility warnings*: interslice tension, a line of thrust outside the
-slices on about half the boundaries, and tension on the base of 4 slices near
-the crest. These warnings mean the solution requires the soil near the crest to
-carry tension, which soil cannot do.
+**FS = 1.282**. In Studio, an amber strip across the top lists *admissibility
+warnings*: interslice tension, a line of thrust outside the slices on about half
+the boundaries, and tension on the base of 4 slices near the crest. The solution
+needs the soil near the crest to carry tension, which soil can't do.
 
 ### Comparing with Bishop's method {#reading-the-anomaly}
 
-Now we run the same search with **Method** = `Bishop's Simplified`. Bishop satisfies
-moment equilibrium only, and for a φ = 0 soil that has a useful consequence: on any
-one circle, every moment-equilibrium method — Bishop, Spencer, Morgenstern-Price —
-computes exactly the same factor of safety. This is true only when φ = 0. With
-friction, the methods give different values on the same circle. So here, any
-difference between their searches comes from which circles each method was able
-to solve.
+Click **Run LEM…**, set **Method** to `Bishop's Simplified`, leave **Analysis** on
+`Auto search`, and click **Run**:
 
 ![Bishop's critical surface](images/lem01_solution_bishop.png){width=1000}
 
 Bishop finds **FS = 1.215** on a smaller, shallower circle — radius 33.4 against
-Spencer's 40.0, breaking out of the crest at x = 36 rather than x = 45 — and that
-is a *lower* answer than Spencer's on the same model. Look at the crest end of
-the surface: the last few slices' base-stress bars are drawn in red, meaning the
-computed normal stress on the base is negative. The solution needs the top of the
-slope to hold itself together in tension.
+Spencer's 40.0, breaking out of the crest at x = 36 rather than x = 45. The red
+base-stress bars at the crest end mean a negative normal stress: the top of the
+slope is held together in tension.
 
-Because φ = 0 here, Spencer would also give 1.215 on Bishop's circle. It reports
-1.282 because it could not solve that circle. The last lines of the Spencer run in
-Studio's **Log** pane show this:
+With φ = 0, every moment-equilibrium method (Bishop, Spencer, Morgenstern-Price)
+gives the same factor of safety on the same circle. So Spencer would also give
+1.215 on Bishop's circle; it reports 1.282 because it couldn't solve that circle.
+The last lines of the Spencer run in Studio's **Log** pane show this:
 
 ```text
 [! unsolved trials] Spencer could not solve 49 of 173 trial surfaces (on 49, no interslice force inclination satisfies both force and moment equilibrium)
@@ -378,110 +327,74 @@ Critical FS = 1.282
 Sliding mass = 60,984.2 lb/ft over 50.94 ft of failure surface
 ```
 
-Spencer's method could not solve 49 of the 173 circles. Spencer has to satisfy both
-force and moment equilibrium, and on those circles the tension near the crest is so
-large that no solution satisfies both. The second line of the output gives the remedy:
-a tension crack.
-
-Neither Spencer's 1.282 nor Bishop's 1.215 is right. Both solutions put the clay
-near the crest in tension: the top of the sliding mass hangs on the soil behind
-it. Real soil cannot carry tension. It cracks. So both factors of safety count on
-strength that is not there. The warnings, the red bars and the unsolved circles
-all come from that tension.
+On 49 of the 173 circles, the tension near the crest is too large for Spencer to
+satisfy both force and moment equilibrium. The second line gives the remedy: a
+tension crack. Neither 1.282 nor 1.215 is right, because both count on tension near
+the crest that real soil can't carry: it cracks.
 
 ### Adding a tension crack {#the-fix-is-in-the-ground-not-the-settings}
 
-The remedy is to put the crack in the model, so that the solution no longer relies
-on tension near the crest. For a soil with cohesion and no friction, the
-theoretical depth of the tension crack is
+A tension crack cuts off every trial surface at the depth where the soil would have
+torn open. For a soil with cohesion and no friction, its theoretical depth is
 
 $$ z_c = \frac{2c}{\gamma} = \frac{2 \times 500}{125} = 8 \text{ ft} $$
 
-To add the crack, click **Global parameters** and set **Tension crack depth** to
-`8`. Leave **Water in crack** at `0`: the crack is dry.
-
-The crack truncates every trial surface where it reaches 8 ft below the crest — the
-model stops counting shear strength along the stretch the soil would have cracked
-away from.
-
-We run the Spencer search again:
+1. Click **Global parameters**, set **Tension crack depth** to `8`, leave **Water in
+   crack** at `0` for a dry crack, and click **OK**.
+2. Click **Run LEM…**, set **Method** to `Spencer` and **Analysis** to
+   `Auto search`, and click **Run**.
 
 ![Spencer on the cracked model](images/lem01_solution_cracked.png){width=1000}
 
 **FS = 1.084**, and this time the solution is clean: no amber strip, no red bars,
 and the line of thrust (the dashed red curve) stays inside the sliding mass. The
-Log still reports 2 of the 398 trial circles unsolved, against 49 of 173 before. Run
-Bishop or Morgenstern-Price on the cracked model and they land on the *same* circle
-and the *same* factor of safety: with no tension in the model, the methods agree.
+Log still reports 2 of the 398 trial circles unsolved, against 49 of 173 before.
+Bishop and Morgenstern-Price land on the *same* circle and the *same* factor of
+safety: with no tension in the model, the methods agree.
 
 <!-- test: file=../lem/files/xslope_simple_embankment.xlsx, type=circular_search, num_slices=40, tcrack_depth=8, tcrack_water=0, fs_spencer=1.084, fs_bishop=1.084, fs_mprice=1.084, tolerance=0.005 -->
 
-The cracked answer is lower. 1.282 → 1.084 is a 15% drop: the uncracked model was
-counting cohesion along a stretch of surface that the soil would in reality have
-already torn open, so its answer was too high. The amber strip, the red bars and
-the disagreement between methods on the uncracked run all pointed to the missing
-crack.
+The cracked answer is 15% lower: the uncracked model counted cohesion along a
+stretch of surface that the soil would have torn open.
 
 ### Filling the crack with water
 
-A tension crack open at the crest can fill with water after rain. The water pushes
-horizontally on the face of the crack, toward the slope, and adds to the forces
-driving the slide. Assuming the crack is full of water is therefore more
-conservative than assuming it is dry: it gives a lower factor of safety. To fill
-the 8 ft crack to the top, click **Global parameters** and set **Water in crack**
-to `8`.
+A crack can fill with water after rain. The water pushes on the crack face toward
+the slope, so a full crack is the conservative case. To fill the 8 ft crack:
 
-The water pressure rises from zero at the crest to 62.4 × 8 = 499 psf at the bottom
-of the crack, so the force on the crack face is the area of that triangle:
-
-$$ P_w = \tfrac{1}{2}\gamma_w d_w^2 = \tfrac{1}{2} \times 62.4 \times 8^2 = 1{,}997 \text{ lb/ft} $$
-
-where γw is the unit weight of water and dw the depth of water in the crack.
-$P_w$ is the resultant of the triangular water-pressure distribution that
-the figure below draws on the crack face. XSLOPE applies this resultant to the
-slice against the crack, horizontally, at one third of the water depth (2.67 ft)
-above the bottom of the crack.
-
-We run the Spencer search again:
+1. Click **Global parameters**, set **Water in crack** to `8`, and click **OK**.
+2. Click **Run LEM…**, set **Method** to `Spencer` and **Analysis** to
+   `Auto search`, and click **Run**.
 
 ![Spencer on the cracked model with the crack full of water](images/lem01_solution_crack_water.png){width=1000}
 
-**FS = 1.013**, 6.5% below the dry-crack 1.084. The blue triangle at the crack is the
-water pressure, with its arrows pointing into the sliding mass. Bishop and
-Morgenstern-Price land on the same circle and the same 1.013. One base-stress bar is
-red: the slice against the crack, where Spencer's solution puts about −645 psf of
-tension on the base. With φ = 0 the strength along the base does not depend on the
-normal stress, so the tension on that one slice does not change the factor of
-safety. The line of thrust stays inside the sliding mass.
+**FS = 1.013**, 6.5% below the dry-crack 1.084. The blue triangle at the crack is
+the water pressure, rising from zero at the crest to 62.4 × 8 = 499 psf at the
+bottom. The force on the crack face is the area of that triangle:
+
+$$ P_w = \tfrac{1}{2}\gamma_w d_w^2 = \tfrac{1}{2} \times 62.4 \times 8^2 = 1{,}997 \text{ lb/ft} $$
+
+where γw is the unit weight of water and dw the depth of water in the crack. XSLOPE
+applies it horizontally to the slice against the crack, one third of the way up
+the water (2.67 ft). Bishop and Morgenstern-Price give the same 1.013. One
+base-stress bar is red: the slice against the crack, where Spencer's solution puts
+about −645 psf of tension on the base. With φ = 0 the base strength doesn't depend
+on the normal stress, so that doesn't change the factor of safety.
 
 <!-- test: file=../lem/files/xslope_simple_embankment.xlsx, type=circular_search, num_slices=40, tcrack_depth=8, tcrack_water=8, fs_spencer=1.013, fs_bishop=1.013, fs_mprice=1.013, tolerance=0.005 -->
 
-Set **Water in crack** back to `0` before going on; the rest of this page uses the
-dry crack.
+Set **Water in crack** back to `0` in **Global parameters** before going on.
 
 ### Finding the minimum crack depth {#how-deep-does-the-crack-really-need-to-be}
 
-The theoretical depth $z_c = 2c/\gamma$ is a hand-calculation estimate, and it
-usually overshoots: it is derived for a level ground surface at active failure, and
-the tension zone behind a real slope crest is shallower. A crack just deep enough
-to eliminate the tension is the smallest change that fixes the model — anything
-deeper removes strength the soil actually has.
-
-We can find that depth with the search itself: re-run it at a few trial depths and
-watch for the shallowest clean solution. The tension decreases gradually as the
-crack deepens. On this slope 23% of the interior boundaries are in tension at a 4 ft
-crack, 10% at 6 ft, 5% at 7 ft and still 3% at 7.4 ft, and the last of it goes at
-about **7½ ft**, a little short of the theoretical 8. The factor of safety at 7½ ft
-is **1.084**, which is the 8-ft answer to three decimals.
-
-Which to use is a matter of judgment, and on this slope the impact is minor — the
-two depths are 0.01% apart in factor of safety. The 7½ ft depth is the closer
-model of the soil; the theoretical 8 ft depth is the more conservative choice.
-The uncracked model is not a reasonable choice: both cracked answers are well
-below its 1.282.
-
-The completed file linked at the top of this page is the uncracked model; keep the
-cracked one with **Save As**.
+The theoretical depth usually overshoots, because it assumes level ground. To find
+the smallest crack that removes the tension, set **Tension crack depth** in
+**Global parameters** to a few trial depths, and for each click **Run LEM…** with
+Spencer and Auto search and read the warning strip. On this slope 23% of the
+interior boundaries are in tension at a 4 ft crack, 10% at 6 ft, 5% at 7 ft and
+still 3% at 7.4 ft, and the last of it goes at about **7½ ft**. The factor of safety
+at 7½ ft is **1.084**, the same as at 8 ft to three decimals. Either depth is
+reasonable; the uncracked 1.282 is not.
 
 ---
 
@@ -490,8 +403,7 @@ cracked one with **Save As**.
 This tutorial covered:
 
 - Building the smallest complete model — one material, one profile line, a
-  maximum depth, and a starting circle — three different ways, all producing
-  the same file.
+  maximum depth, and a starting circle — three different ways.
 - A starting circle as a guess the automated search refines to the critical
   surface.
 - Spencer's method as the default, with admissibility warnings that flag a

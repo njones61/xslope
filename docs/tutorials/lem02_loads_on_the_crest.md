@@ -75,9 +75,9 @@ ground in the preview. We draw this one:
 4. Press `Enter` to finish the load.
 5. A new load's points start at a stress of 0. Type `750` in the **Normal**
    column for both points.
-6. Leave **Direction:** at **Normal (perpendicular to the line)**. On the level
-   crest the perpendicular *is* straight down, so the two options describe the
-   same force. The choice matters on the face, further down this page.
+6. Leave **Direction** at **Normal**. On the level crest it gives the same
+   force as **Vertical**. On a slope face they differ: use **Vertical** for a
+   weight such as a stockpile, and **Normal** for a pressure such as water.
 
 Here is the editor with the load drawn and its stress entered. The table matches
 the one above:
@@ -144,6 +144,39 @@ compression of 5671 — 58% of it. Under the surcharge it is −836 lb/ft agains
 6222, or 13%. The interslice tension warning therefore remains, smaller: the
 crest of a φ = 0 slope is prone to tension.
 
+### Finding the cohesion for a target factor of safety {#what-strength-would-carry-it}
+
+The model with the surcharge is not supportable: its factor of safety, 0.919, is
+below 1. The next question is what strength would raise the factor of safety
+to the value required, and a parametric sweep answers it.
+
+**Design mode** varies one input across a range, solves the model at every step,
+and reports the value where the answer crosses a target. Here we ask it what
+cohesion would hold FS = 1.5 under the surcharge.
+
+Click **Run → Parametric…**:
+
+![The Parametric dialog set up for the design sweep](images/lem02_studio_parametric.png)
+
+1. **Mode** = `Design (FS target)`.
+2. Under **Parameter**, **Material** = `soil` and **Property** = `c`. The
+   **Sweeping** line echoes back what that resolves to, `mat:soil:c`.
+3. **From** `500`, **To** `1200`, **Steps** `8`, **Target FS** `1.5`.
+4. Leave **Re-search the critical surface at each step** ticked, so each step
+   finds its own critical circle.
+5. **Run**.
+
+![The design sweep](images/lem02_design.png){width=700}
+
+**c = 816.5 psf.** The soil would need 63% more cohesion to carry this stockpile
+at a factor of safety of 1.5. The line is straight because, with φ = 0, the same
+circle is critical at every step, so the factor of safety rises in proportion
+to c.
+
+The same sweep works on any other input, such as the unit weight. Flattening
+the face or moving the stockpile back from the crest are other ways to reach
+the target.
+
 ### The same force as a line load
 
 A **line load** is a concentrated force per unit width, acting at one point on
@@ -183,96 +216,6 @@ the resistance is c times the arc length: 19,564 lb/ft against 21,419. The two l
 have the same resultant, and the concentrated one lets the slope fail on a
 shorter surface.
 
-### Direction of a distributed load {#which-way-the-load-pushes}
-
-Every distributed load has a **Direction**, and it has two settings:
-
-- **`normal`** — the load acts perpendicular to its own line. This is a pressure
-  on a surface, and it is what water does. It is what a blank cell means.
-- **`vertical`** — the same intensity acts straight down. This is what a dead
-  weight does: a stockpile presses down under gravity whatever the ground beneath
-  it is doing.
-
-On the level crest the two are the same force, which is why nothing above turned
-on the choice. Move the stockpile onto the 1:1 face — the same 750 psf, between
-elevations 5 and 15 — and they are not:
-
-![750 psf on the face, read as normal](images/lem02_face_normal.png){width=1000}
-
-**FS = 1.643** with **Direction** = `normal`. The arrows in that figure point
-into the hill at 45°, because perpendicular to a 1:1 face is 45° from vertical:
-the reading gives the load a horizontal component equal to its own magnitude,
-pushing the slope horizontally into the hill. The answer comes out *above* the unloaded
-1.282 — the surcharge is holding the slope up.
-
-![750 psf on the face, read as vertical](images/lem02_face_vertical.png){width=1000}
-
-**FS = 1.282** with **Direction** = `vertical`. The same stockpile, the same
-total force, pointed the way gravity points: the unloaded answer to three
-decimals, on the unloaded critical circle, which is what a weight added to the
-middle of a face does — it drives and resists in almost equal measure.
-
-The two settings differ by 28% here, and `normal` is wrong for a stockpile: a
-pile of gravel does not push horizontally into a hillside. Choose `normal` for a
-pressure — ponded water, a reservoir, anything acting *on* a surface — and
-`vertical` for anything whose load is its own weight. On level ground the two
-settings give the same answer; on a face they do not.
-
-### Finding the cohesion for a target factor of safety {#what-strength-would-carry-it}
-
-This section uses the model with the distributed load. Click **Edit → Undo**
-twice to put it back: the line load goes and the distributed load returns.
-
-The model with the surcharge is not supportable: its factor of safety, 0.919, is
-below 1. The next question is what strength would raise the factor of safety
-to the value required, and a parametric sweep answers it.
-
-**Design mode** varies one input across a range, solves the model at every step,
-and reports the value where the answer crosses a target. Here we ask it what
-cohesion would hold FS = 1.5 under the surcharge.
-
-Click **Run → Parametric…**:
-
-![The Parametric dialog set up for the design sweep](images/lem02_studio_parametric.png)
-
-1. **Mode** = `Design (FS target)`.
-2. Under **Parameter**, **Material** = `soil` and **Property** = `c`. The
-   **Sweeping** line echoes back what that resolves to, `mat:soil:c`.
-3. **From** `500`, **To** `1200`, **Steps** `8`, **Target FS** `1.5`.
-4. Leave **Re-search the critical surface at each step** ticked. On this model it
-   changes nothing: one uniform φ = 0 soil, so raising c raises the resistance
-   along every surface at once and every step comes back on the same circle.
-   This model is an exception: with layers or a friction angle, the critical
-   surface moves as the parameter changes, and a sweep that re-solves one fixed
-   surface would then report the factor of safety of a surface that is no longer
-   critical.
-5. **Run**.
-
-![The design sweep](images/lem02_design.png){width=1000}
-
-**c = 816.5 psf.** The soil would have to be 63% stronger than the 500 psf it has
-to carry this stockpile at a factor of safety of 1.5.
-
-In the design sweep plot:
-
-- **The curve is a straight line.** With φ = 0 the strength along the surface is c ×
-  length and the driving side does not involve c at all; the search returns the
-  same circle at every step, so that length is the same one throughout and the
-  factor of safety is exactly proportional to cohesion. A sweep on a φ > 0 soil,
-  or one whose critical surface moves, bends.
-- **The target is bracketed.** The sweep crossed 1.5 inside the range it was
-  given, so 816.5 psf is interpolated between two solved points rather than
-  extrapolated past the last one. A target that never crosses is reported as
-  such, with the direction to widen the range — a design sweep does not report a
-  value outside the range it solved.
-
-Cohesion is only the parameter that was asked about. The same sweep runs on the
-unit weight, on the seismic coefficient, or — through **Back-Analysis**, the same
-dialog with the target fixed at FS = 1.0 — backwards out of a slope that has
-already failed. Flattening the face, shrinking the stockpile or moving it further
-back from the crest are other ways to reach the target, and each can be modeled
-with the inputs used on this page.
-
 ---
 
 ## Conclusion
@@ -281,15 +224,12 @@ This tutorial covered:
 
 - Distributed loads along the ground surface and line loads at a point, each
   with a direction.
-- The difference direction makes — a normal pressure against a vertical dead
-  weight — and the slopes where it matters.
+- Loads reshape the critical surface, so every load case gets its own search.
 - Design mode: sweeping one input to find the value that meets a target factor
   of safety, re-searching the surface at every step.
-- Loads reshape the critical surface, so every load case gets its own search.
 
 **Where to go next:** [Tutorial LEM-3](lem03_layered_slope.md) gives the ground
-under the slope a second material — the case flagged in the design sweep above,
-where the critical surface migrates as the parameter moves.
+under the slope a second material.
 [Design Mode](../parametric/design.md) and
 [Back-Analysis](../parametric/back_analysis.md) carry the sweep above further —
 every parameter it can vary, and what a sweep that never reaches its target

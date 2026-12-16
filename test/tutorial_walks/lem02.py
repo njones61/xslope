@@ -4,11 +4,9 @@ completed model, then the page's runs.
 Walked: the distributed load drawn on the crest on the grid,
 its stress typed, and Direction left at Normal — the Spencer search and the loaded-against-
 unloaded table, the other three moment methods on the same circle, the
-interslice forces the warning strip quotes, the load replaced by a line load
-(Remove load, then a click on the crest in Line loads) and its run, the two face loads of "Direction of a
-distributed load" (through the engine: the page gives their result, not the
-clicks that enter them), Edit → Undo twice back to the distributed load, and the
-Parametric design sweep on c. Not walked: the factor-of-safety-by-method table
+interslice forces the warning strip quotes, the Parametric design sweep on c,
+and the load replaced by a line load (Remove load, then a click on the crest in
+Line loads) and its run. Not walked: the factor-of-safety-by-method table
 (tags, on ../lem/files/xslope_crest_surcharge.xlsx).
 """
 import re
@@ -139,6 +137,28 @@ def walk(w):
         w.expect("loaded largest compression", c2, r"lb/ft against (\d+), or")
         w.expect("loaded tension share (%)", 100 * abs(t2) / c2, r"against \d+, or (\d+)%")
 
+    with w.step("Finding the cohesion for a target factor of safety: the design sweep"):
+        vals = {k: p.number(r"\*\*%s\*\* `([\d.]+)`" % re.escape(k))[0]
+                for k in ("From", "To", "Steps", "Target FS")}
+        seen = {}
+
+        def act(dlg):
+            set_field(dlg, "Mode", "Design (FS target)")
+            set_field(dlg, "Material", "soil")
+            set_field(dlg, "Property", "c")
+            seen["echo"] = value(field(dlg, "Sweeping"))
+            for k, v in vals.items():
+                set_field(dlg, k, v)
+            seen["research"] = button(dlg, "Re-search the critical surface at each step").isChecked()
+        st.run_parametric(act)
+        w.check("mat:soil:c" in str(seen["echo"]), "Sweeping reads %r, not mat:soil:c" % seen["echo"])
+        w.check(seen["research"], "Re-search the critical surface at each step is not ticked")
+        d = st.results.get("design") or {}
+        w.require(d.get("bracketed"), "the sweep did not bracket the target: %s" % d.get("message"))
+        w.expect("cohesion for FS 1.5", d["crossing"], r"\*\*c = ([\d.]+) psf\.\*\*")
+        w.expect("more cohesion than 500 psf (%)", 100 * (d["crossing"] / 500.0 - 1),
+                 r"The soil would need (\d+)% more cohesion")
+
     with w.step("The same force as a line load"):
         def rm(dlg):
             from PySide6.QtWidgets import QTabWidget
@@ -187,47 +207,3 @@ def walk(w):
         w.expect("shorter arc", arc0 - arc, r"That is (\d+\.\d) ft less arc")
         w.expect("c × arc, line load", 500.0 * arc, r"c times the arc length: ([\d,]+) lb/ft against")
         w.expect("c × arc, strip load", 500.0 * arc0, r"lb/ft against ([\d,]+)\. The two loads")
-
-    with w.step("Direction of a distributed load (engine)"):
-        base = dict(st.data, line_loads=[])
-        face = [{"X": 5.0, "Y": 5.0, "Normal": 750.0}, {"X": 15.0, "Y": 15.0, "Normal": 750.0}]
-        bn = w.lem(dict(base, dloads=[face], dload_dirs=["normal"]), "spencer")
-        w.expect("face load, normal", bn["results"]["FS"], r"\*\*FS = (1\.\d+)\*\* with \*\*Direction\*\* = `normal`")
-        bv = w.lem(dict(base, dloads=[face], dload_dirs=["vertical"]), "spencer")
-        w.expect("face load, vertical", bv["results"]["FS"], r"\*\*FS = (1\.\d+)\*\* with \*\*Direction\*\* = `vertical`")
-        cv = _crit(bv)
-        w.check((round(cv["Xo"], 6), round(cv["Yo"], 6)) == (10.0, 40.0),
-                "the vertical face load's circle is not the unloaded (10, 40)")
-        w.expect("normal against vertical (%)", 100 * (bn["results"]["FS"] / bv["results"]["FS"] - 1),
-                 r"The two settings differ by (\d+)% here")
-
-    with w.step("Finding the cohesion for a target factor of safety: Edit → Undo twice"):
-        w.require(p.says("Click **Edit → Undo** twice to put it back"),
-                  "the page no longer undoes twice back to the distributed load")
-        st.trigger("Edit", "Undo")
-        st.trigger("Edit", "Undo")
-        w.require(len(st.data.get("dloads") or []) == 1 and not st.data.get("line_loads"),
-                  "two Undos leave dloads %s and line loads %s" % (st.data.get("dloads"),
-                                                                    st.data.get("line_loads")))
-
-    with w.step("Finding the cohesion for a target factor of safety: the design sweep"):
-        vals = {k: p.number(r"\*\*%s\*\* `([\d.]+)`" % re.escape(k))[0]
-                for k in ("From", "To", "Steps", "Target FS")}
-        seen = {}
-
-        def act(dlg):
-            set_field(dlg, "Mode", "Design (FS target)")
-            set_field(dlg, "Material", "soil")
-            set_field(dlg, "Property", "c")
-            seen["echo"] = value(field(dlg, "Sweeping"))
-            for k, v in vals.items():
-                set_field(dlg, k, v)
-            seen["research"] = button(dlg, "Re-search the critical surface at each step").isChecked()
-        st.run_parametric(act)
-        w.check("mat:soil:c" in str(seen["echo"]), "Sweeping reads %r, not mat:soil:c" % seen["echo"])
-        w.check(seen["research"], "Re-search the critical surface at each step is not ticked")
-        d = st.results.get("design") or {}
-        w.require(d.get("bracketed"), "the sweep did not bracket the target: %s" % d.get("message"))
-        w.expect("cohesion for FS 1.5", d["crossing"], r"\*\*c = ([\d.]+) psf\.\*\*")
-        w.expect("stronger than 500 psf (%)", 100 * (d["crossing"] / 500.0 - 1),
-                 r"The soil would have to be (\d+)% stronger")

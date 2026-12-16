@@ -410,14 +410,6 @@ def t0_template():
 LEM02 = os.path.join(REPO_ROOT, "docs/lem/files/xslope_crest_surcharge.xlsx")
 LEM02_SLICES = 40
 
-#: The 750 psf stockpile moved off the level crest and onto the 1:1 face, between
-#: elevations 5 and 15. Direction is the whole subject there: perpendicular to a
-#: 45° face carries a horizontal component equal to the load itself, while the
-#: same stockpile's weight acts straight down. On the crest the two words describe
-#: the same force, which is why the comparison cannot be made on the built model.
-FACE_LOAD = [[{"X": 5.0, "Y": 5.0, "Normal": 750.0},
-              {"X": 15.0, "Y": 15.0, "Normal": 750.0}]]
-
 #: The same total force as the crest surcharge — 750 psf × 10 ft = 7500 lb/ft —
 #: gathered onto the single point at the middle of the strip.
 LINE_LOAD = [{"x": 30.0, "y": 20.0, "P": 7500.0, "angle": -90.0,
@@ -484,18 +476,6 @@ def lem02_plots():
     capture("lem02_solution_lload.png", plot_solution, ll, crit_ll["slices"],
             crit_ll["failure_surface"], crit_ll["solver_result"], frame="content")
 
-    # Direction, where it bites: the same load on the 1:1 face, read both ways.
-    face = {}
-    for word in ("normal", "vertical"):
-        fd = copy.deepcopy(sd)
-        fd["dloads"] = copy.deepcopy(FACE_LOAD)
-        fd["dload_dirs"] = [word]
-        fs_f, _, _ = _lem02_search(fd)
-        face[word] = fs_f[0]
-        capture("lem02_face_%s.png" % word, plot_solution, fd, face[word]["slices"],
-                face[word]["failure_surface"], face[word]["solver_result"],
-                frame="content")
-
     # The design sweep: the cohesion that would hold the target under the load.
     # Drawn from the same run the page quotes, so the crossing on the figure is
     # the number in the sentence beside it — and drawn the way Studio's Design
@@ -517,10 +497,8 @@ def lem02_plots():
 
     capture("lem02_design.png", _design_figure, res)
 
-    print("   surcharge %.4f · line load %.4f · face normal %.4f · face vertical "
-          "%.4f · c(FS %.1f) = %.1f"
-          % (crit["FS"], crit_ll["FS"], face["normal"]["FS"], face["vertical"]["FS"],
-             LEM02_TARGET_FS, res["crossing"]))
+    print("   surcharge %.4f · line load %.4f · c(FS %.1f) = %.1f"
+          % (crit["FS"], crit_ll["FS"], LEM02_TARGET_FS, res["crossing"]))
 
 
 # --------------------------------------------------------------------------- #

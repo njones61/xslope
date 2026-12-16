@@ -6,8 +6,7 @@ line pasted into its blank row, the circle pasted after Add circle — the searc
 and the Log line that gives its circle, the circle held and solved alone, the
 slice-base pore pressures, u set to none and the dry run with the strength the
 water removes, both rows of the methods table (each a single-surface run in
-Studio), the dry auto search, and the γsat values cleared and put back with
-Edit → Undo. Not walked: the "around 1.37 or higher" of circles kept above
+Studio), the dry auto search, and the γsat values cleared. Not walked: the "around 1.37 or higher" of circles kept above
 soil 3 (the page gives no run for it), the r_u section (prose only), and the
 factor-of-safety-by-method tables (tags).
 """
@@ -230,6 +229,4 @@ def walk(w):
         w.expect("FS higher without γsat (%)",
                  100 * (b["results"]["FS"] / wet["results"]["FS"] - 1),
                  r"the factor of safety (\d\.\d)%\s+higher")
-        st.trigger("Edit", "Undo")
-        w.require([float(m.get("gamma_sat") or 0) for m in st.data["materials"]] ==
-                  [float(r[2]) for r in mats[1:]], "Undo did not put the γsat cells back")
+

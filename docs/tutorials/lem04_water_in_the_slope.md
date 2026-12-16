@@ -291,8 +291,6 @@ the soil weighs.
 counts the water twice: the slices weigh too little, and the pore pressure is
 still subtracted.
 
-Click **Edit → Undo** to put them back before going on.
-
 ### r_u — a pore pressure without a line {#r_u-a-pore-pressure-without-a-line}
 
 The **u** column has two more settings. `seep` reads pore pressures from a

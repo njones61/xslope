@@ -417,12 +417,8 @@ theoretical depth of the tension crack is
 
 $$ z_c = \frac{2c}{\gamma} = \frac{2 \times 500}{125} = 8 \text{ ft} $$
 
-We add the crack to the model:
-
-- **Studio** — open **Global parameters** and set **Tension crack depth** = `8`
-  (leave **Water in crack** at `0`; the crack is dry).
-- **Excel** — `main!D11` **Tension crack depth** = `8`, `main!D12` = `0`.
-- **Assistant** — say: *"Add a dry tension crack 8 ft deep."*
+To add the crack, click **Global parameters** and set **Tension crack depth** to
+`8`. Leave **Water in crack** at `0`: the crack is dry.
 
 The crack truncates every trial surface where it reaches 8 ft below the crest — the
 model stops counting shear strength along the stretch the soil would have cracked
@@ -451,12 +447,9 @@ crack.
 A tension crack open at the crest can fill with water after rain. The water pushes
 horizontally on the face of the crack, toward the slope, and adds to the forces
 driving the slide. Assuming the crack is full of water is therefore more
-conservative than assuming it is dry: it gives a lower factor of safety. We fill
-the 8 ft crack to the top and run the search again:
-
-- **Studio** — open **Global parameters** and set **Water in crack** = `8`.
-- **Excel** — `main!D12` **Depth of water in crack** = `8`.
-- **Assistant** — say: *"Fill the tension crack with water to its full 8 ft depth."*
+conservative than assuming it is dry: it gives a lower factor of safety. To fill
+the 8 ft crack to the top, click **Global parameters** and set **Water in crack**
+to `8`.
 
 The water pressure rises from zero at the crest to 62.4 × 8 = 499 psf at the bottom
 of the crack, so the force on the crack face is the area of that triangle:
@@ -468,6 +461,8 @@ $P_w$ is the resultant of the triangular water-pressure distribution that
 the figure below draws on the crack face. XSLOPE applies this resultant to the
 slice against the crack, horizontally, at one third of the water depth (2.67 ft)
 above the bottom of the crack.
+
+We run the Spencer search again:
 
 ![Spencer on the cracked model with the crack full of water](images/lem01_solution_crack_water.png){width=1000}
 

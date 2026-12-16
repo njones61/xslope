@@ -183,7 +183,7 @@ def walk(w):
         w.expect("Bishop's exit x", max(xs), r"crest at x = (\d+) rather")
 
     with w.step("Adding a tension crack (dry, 8 ft)"):
-        depth = p.number(r"set \*\*Tension crack depth\*\* = `(\d+)`")[0]
+        depth = p.number(r"set \*\*Tension crack depth\*\* to\s+`(\d+)`")[0]
 
         def crack(dlg):
             set_field(dlg, "Tension crack depth", depth)
@@ -203,7 +203,7 @@ def walk(w):
             w.expect("cracked %s FS" % meth, fs2, r"\*\*FS = (1\.\d+)\*\*, and this time the solution is clean")
 
     with w.step("Filling the crack with water"):
-        wd = p.number(r"set \*\*Water in crack\*\* = `(\d+)`")[0]
+        wd = p.number(r"set \*\*Water in crack\*\*\s+to `(\d+)`")[0]
         st.edit("Global parameters", lambda dlg: set_field(dlg, "Water in crack", wd))
         st.run_lem(_lem("Spencer"))
         fs, b = _fs(st)

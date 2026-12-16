@@ -5,7 +5,8 @@ description: "Build a slope whose bedrock dips across the section in XSLOPE — 
 
 # Tutorial LEM-6 — Polygon Geometry
 
-A 20 ft embankment on a foundation whose bedrock is not level: the base of the
+This tutorial features a 20 ft embankment on a foundation whose bedrock is not
+level: the base of the
 section falls from elevation −5 at the right-hand edge to −15 at the left. A
 profile-line model cannot represent that. Its bottom boundary is one number, a
 single horizontal elevation — so the geometry is entered as closed polygons

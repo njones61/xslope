@@ -5,7 +5,8 @@ description: "A 10 m rock cut whose strength comes from four field observations 
 
 # Tutorial LEM-13 — A Rock Slope (Hoek-Brown)
 
-One rock slope, with no cohesion and no friction angle to enter. Part A is a 10 m
+This tutorial features a rock slope with no cohesion and no friction angle to
+enter. Part A is a 10 m
 cut at 45° in a mass so heavily jointed that its strength is a small fraction of
 the intact rock's, taken through Spencer's method and then through finite element
 strength reduction on the same file. In Part B we sweep the two inputs that are

@@ -5,8 +5,8 @@ description: "Build a sand slope over a 2 ft seam of soft clay in XSLOPE, enter 
 
 # Tutorial LEM-5 — A Weak Layer, Non-Circular
 
-A 10 ft sand embankment on a 3:1 face, built over a layered foundation with a
-water table 2 ft down. Four feet below the toe there is a 2 ft seam of soft clay:
+This tutorial features a 10 ft sand embankment on a 3:1 face, built over a
+layered foundation with a water table 2 ft down. Four feet below the toe there is a 2 ft seam of soft clay:
 S<sub>u</sub> = 200 psf, against friction angles φ′ of 33° and 37° in the sands
 above and below it. The failure mechanism follows the seam, and a circle cannot
 run flat along a seam, so the failure surface is entered as a list of points.

@@ -5,8 +5,8 @@ description: "Build a three-layer slope with a piezometric line in XSLOPE, searc
 
 # Tutorial LEM-4 — Water in the Slope
 
-A 44 ft slope in three soil layers, with a piezometric line falling from
-elevation 80 behind the crest to the toe. Every strength here is an **effective
+This tutorial features a 44 ft slope in three soil layers, with a piezometric
+line falling from elevation 80 behind the crest to the toe. Every strength here is an **effective
 stress** strength — a c′ and a φ′ — so each one depends on the pore pressure on
 the failure surface: on the critical circle the factor of safety is **1.671 with
 the pore pressures switched off and 1.305 with them on.**

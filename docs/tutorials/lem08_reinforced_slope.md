@@ -5,8 +5,8 @@ description: "Build a 24 ft sand fill held up by six layers of geogrid in XSLOPE
 
 # Tutorial LEM-8 — A Reinforced Slope (Geogrids)
 
-A 24 ft embankment of clean sand — c = 0, φ = 37° — standing at 1.25:1 under a
-240 psf surcharge. Sand alone cannot stand that steep at those numbers; six
+This tutorial features a 24 ft embankment of clean sand — c = 0, φ = 37° —
+standing at 1.25:1 under a 240 psf surcharge. Sand alone cannot stand that steep at those numbers; six
 layers of geogrid do, each 20 ft long, 4 ft apart vertically, developing 800
 lb/ft of tension. The face is wrapped in a 2 ft band of cohesive fill, and the
 bottom of the model is 10 ft below the toe. This is Example 5 from the

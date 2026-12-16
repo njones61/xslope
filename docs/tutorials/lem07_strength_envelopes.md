@@ -5,7 +5,7 @@ description: "Two slopes whose strength is not a straight line in XSLOPE: Baker'
 
 # Tutorial LEM-7 — Strength Options Beyond Mohr-Coulomb
 
-Two slopes whose soil strength is not a pair of numbers. Part A is a 6 m
+This tutorial features slopes whose soil strength is not a pair of numbers. Part A is a 6 m
 compacted-clay slope where the same triaxial data set is fitted twice — once as
 a curved power envelope, once as the straight Mohr-Coulomb line — and the two
 fits give opposite results on whether the slope stands. Part B is a layered undrained

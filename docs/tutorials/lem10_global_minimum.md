@@ -5,8 +5,8 @@ description: "Two slopes with competing failure mechanisms in XSLOPE: an embankm
 
 # Tutorial LEM-10 — Finding the Global Minimum
 
-Two slopes that each have more than one failure mechanism, and searches that
-return whichever one their starting circles sit nearest. Part A is a 15 ft
+This tutorial features two slopes that each have more than one failure mechanism,
+and searches that return whichever one their starting circles sit nearest. Part A is a 15 ft
 cohesionless embankment on 20 ft of soft clay — a shallow slide in the sand
 face against a deep failure through the foundation. Part B is the same problem
 at full scale on a real section, the James Bay dike, where a search from a single

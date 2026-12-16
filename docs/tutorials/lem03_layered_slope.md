@@ -5,9 +5,9 @@ description: "Build a two-layer slope in XSLOPE — a weak embankment on a stron
 
 # Tutorial LEM-3 — A Layered Slope
 
-A 20 ft embankment with a 2:1 face, built on a 10 ft foundation layer over rigid
-rock. Two soils, both undrained, and the fill is the weaker of them: c = 400 psf
-against the foundation's 800. The geometry does not show how deep the failure
+This tutorial features a 20 ft embankment with a 2:1 face, built on a 10 ft
+foundation layer over rigid rock. Both soils are undrained, and the fill is the
+weaker of them: c = 400 psf against the foundation's 800. The geometry does not show how deep the failure
 surface will go: the contact between the two layers controls that, and the model
 needs a starting circle at the base of each layer so the search tries both.
 

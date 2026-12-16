@@ -174,7 +174,7 @@ def walk(w):
         vals = dict(zip(("Xo", "Yo", "Option", "Xi", "Yi"), m.groups()))
 
         def circ(dlg):
-            press(dlg, "Add row")
+            press(dlg, "Add circle")
             t = editable(dlg)
             r = t.table.rowCount() - 1
             for k, v in vals.items():

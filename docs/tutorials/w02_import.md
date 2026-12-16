@@ -246,10 +246,10 @@ single surface, and the search itself does not translate. Its slope limits come
 across as a search window, which keeps both ends of a surface between x = 20 and
 70 m. Slide2 was set to run Spencer, so the import sets XSLOPE's method to
 Spencer too, and the comparison stays like-for-like. And the model is metric.
-With no surface, a starting circle has to be added before anything can solve. We
-open the circles editor and add a row: **Xo** = 40, **Yo** = 45, **Option** =
-`Intercept`, **Xi** = 30, **Yi** = 25 — the center two slope heights above the
-toe, on a circle through it, the placement
+With no surface, a starting circle has to be added before anything can solve.
+Click **Circles**, click **Add circle**, and enter **Xo** = 40, **Yo** = 45,
+**Option** = `Intercept`, **Xi** = 30, **Yi** = 25 — the center two slope heights
+above the toe, on a circle through it, the placement
 [LEM-3](lem03_layered_slope.md) explains.
 
 ![Studio after the Slide2 import, with the starting circle added: three soil layers over a horizontal base](images/w02_slide2_window.png){width=1000}

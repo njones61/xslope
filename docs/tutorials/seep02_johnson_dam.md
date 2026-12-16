@@ -142,8 +142,14 @@ Every vertex is on the drawing:
 ![The section with every vertex labeled](images/seep02_problem_coords.png){width=1000}
 
 Click **Profile lines**, and set **Max depth (bottom boundary elevation):** to `0`,
-the impervious rock. Then, for each zone, click **Add line**, set its
-**Material**, and paste its vertex table into the blank row.
+the impervious rock. Every point is on a 5 ft grid, so you can draw the lines or
+paste them:
+
+1. Click **View…** on the preview's toolbar, and set **x min** to `-20`,
+   **x max** to `770` and **y min** to `-20`.
+2. Under **Snap**, tick **Grid** and set the step beside it to `5`.
+3. For each zone, click **Add line** and set its **Material**. Then click its points
+   below, left to right, and press `Enter`, or paste its table into the blank row.
 
 **Line 1 — `shell`** is the embankment surface, toe to toe:
 
@@ -189,11 +195,14 @@ Click **OK**.
 
 ### 4. Boundary conditions
 
-Click **Seep BC**. The set needs three boundaries; for each, click
-**Add boundary** and paste its points into the blank row.
+Click **Seep BC**. Each boundary is drawn along the model's outline: click its two
+ends, and the outline's corners between them are added. Press `Enter` to finish.
+To paste instead, paste its points into the blank row.
 
 **Head 1 — the reservoir.** Click **Add boundary**, leave **Type:** at `head`, set
-**Head value (ft):** to `160`, and paste the points:
+**Head value (ft):** to `160`, click (0, 100) and then (320, 160), and press
+`Enter`. It runs along the upstream ground, taking in the toe at (200, 100), and
+up the face to elevation 160, all under water. Its points:
 
 | x | y |
 | :---: | :---: |
@@ -201,20 +210,19 @@ Click **Seep BC**. The set needs three boundaries; for each, click
 | 200 | 100 |
 | 320 | 160 |
 
-It runs along the upstream ground and up the face to elevation 160, all under
-water.
 
 **Head 2 — the tailwater.** Click **Add boundary** again, with **Type:** `head`
-and **Head value (ft):** = `100`, applied along the downstream foundation surface
-from the toe of the dam out to the end of the section:
+and **Head value (ft):** = `100`, applied along the downstream foundation surface:
+click (550, 100) and then (750, 100), and press `Enter`. Its points:
 
 | x | y |
 | :---: | :---: |
 | 550 | 100 |
 | 750 | 100 |
 
-**Exit face.** Click **Add boundary**, set **Type:** to `exit face`, and paste its
-two points:
+**Exit face.** Click **Add boundary**, set **Type:** to `exit face`, click the
+crest corner at (380, 180) and then the toe at (550, 100), and press `Enter`. Its
+points:
 
 | x | y |
 | :---: | :---: |

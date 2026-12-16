@@ -19,7 +19,8 @@ import numpy as np
 from tutorial_walks.harness import (column, editable, field, page_rows, paste,
                                     preflight_items, press, seep_bc_set, select_row,
                                     set_field, set_value, show_parameters_for, tick,
-                                    type_cells, value)
+                                    type_cells, value, click_preview, key_preview,
+                                    rows, show_preview)
 
 PAGE = "seep02_johnson_dam.md"
 TIMEOUT = 3600
@@ -124,15 +125,38 @@ def walk(w):
               page_rows(p.table(r"\*\*Head 2 — the tailwater\.\*\*")))
         ex = page_rows(p.table(r"\*\*Exit face\.\*\* Click \*\*Add boundary\*\*, set \*\*Type:\*\* to `exit face`"))
 
+        pt = r"\((\d+), (\d+)\)"
+        ends = [tuple(tuple(float(v) for v in m.groups()[i:i + 2]) for i in (0, 2))
+                for m in p.finditer(r"click (?:the\s+crest corner at |)%s and then (?:the toe at |)%s,? and press\s+`Enter`" % (pt, pt))]
+        w.require(len(ends) == 3, "the page gives %d click pairs, not three" % len(ends))
+
         def act(dlg):
             s1 = seep_bc_set(dlg, 0)
-            for val, pts in (h1, h2):
+            tgt = s1
+            dlg.resize(1400, 900)
+            dlg.show()
+            import time
+            from PySide6.QtWidgets import QApplication
+            t0 = time.time()
+            while s1._preview.canvas.scene_transform() is None and time.time() - t0 < 20:
+                QApplication.processEvents()
+                time.sleep(0.01)
+            w.require(s1._preview.canvas.scene_transform() is not None, "the Set 1 preview did not draw")
+            for _ in range(20):
+                QApplication.processEvents()
+                time.sleep(0.01)
+            for i, (val, pts) in enumerate(((h1[0], h1[1]), (h2[0], h2[1]), (None, ex))):
                 press(s1, "Add boundary")
-                set_field(s1, "Head value (ft)", val)
-                paste(editable(s1), pts)
-            press(s1, "Add boundary")
-            set_field(s1, "Type", "exit face")
-            paste(editable(s1), ex)
+                if val is None:
+                    set_field(s1, "Type", "exit face")
+                else:
+                    set_field(s1, "Head value (ft)", val)
+                for (x, y), (dx, dy) in zip(ends[i], ((2, -2), (-2, 2))):
+                    click_preview(tgt, x, y, dx, dy)
+                key_preview(tgt, "Enter")
+                got = [tuple(float(v) for v in r[:2]) for r in rows(editable(s1))]
+                want = [tuple(float(v) for v in r[:2]) for r in pts]
+                w.require(got == want, "the clicks wrote %s, not the page's %s" % (got, want))
         st.edit("Seep BC", act)
         done = w.load(w.copy_model(w.page_link("xslope_johnson_res.xlsx"), "done"))
         for k in ("seepage_bc", "profile_lines", "max_depth"):

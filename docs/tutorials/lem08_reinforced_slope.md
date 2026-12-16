@@ -70,8 +70,14 @@ Click **OK**.
 ### 2. Profile lines
 
 Click **Profile lines** and set **Max depth (bottom boundary elevation):** to
-`-10`. For each line in turn, click **Add line**, set its **Material:**, and paste
-its points into the blank row:
+`-10`. Every point is on a 2 ft grid, so you can draw the lines or paste them:
+
+1. Click **View…** on the preview's toolbar, and set **x min** to `-40`,
+   **x max** to `110` and **y min** to `-15`.
+2. Under **Snap**, tick **Grid** and set the step beside it to `2`.
+3. For each line in turn, click **Add line** and set its **Material:**. Then click
+   its points below, left to right, and press `Enter`, or paste its table into the
+   blank row.
 
 **Profile Line 1 — material 1 (`shell`):**
 

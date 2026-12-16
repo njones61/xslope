@@ -126,12 +126,6 @@ and the
 — which solve the method of slices on this one circle in a spreadsheet, with
 material properties different from the ones above.
 
-Every number the model needs is in the tables above, and each table is laid out
-exactly as its destination — the template's worksheets and Studio's editors,
-same columns in the same order. Select a table's block of values, copy, and
-paste it straight into the sheet or editor rather than retyping it — the
-eight-point piezometric line especially.
-
 ---
 
 ## Choose how you want to build it

@@ -117,11 +117,6 @@ bedrock beneath the center is at −10.88. The second is tangent to the contact 
 touches it at a single point rather than running along it — which is what the
 [last section](#circles-that-will-not-fit) of this page is about.
 
-Every number the model needs is in the tables above, and each is laid out exactly
-as its destination — the template's worksheets and Studio's editors, same
-columns in the same order. Select a table's block of values, copy, and paste it
-straight into the sheet or editor rather than retyping it.
-
 ---
 
 ## Choose how you want to build it

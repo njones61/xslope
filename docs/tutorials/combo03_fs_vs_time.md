@@ -477,66 +477,42 @@ reported, which is why **Re-search the critical surface at each step** matters.
 
 #### The critical time step
 
+On day 35, near the end of the drawdown, the critical surface is on the upstream
+slope:
+
 ![Spencer on day 35, near the end of the drawdown](images/combo03_solution_min.png){width=1000}
 
-The failure surface is on the other slope from the full-pool figure. The
-reservoir load has fallen from **176.6 kPa** at the heel to **61.5 kPa** and
-reaches only to elevation 6.3 instead of 18. The contours are still crowded over
-the core, which holds head the pool no longer balances. The surface runs from the
-heel at (0.79, 0.34) to the crest edge at (51.95, 22.00), tangent to the rock.
+The reservoir load has fallen from **176.6 kPa** at the heel to **61.5 kPa**, while the
+core still holds head the pool no longer balances. The surface runs from the heel at
+(0.79, 0.34) to the crest edge at (51.95, 22.00), tangent to the rock.
 
 ### Reading the curve
 
-Two things happen to the upstream slope when the pool is lowered, at different
-speeds.
-
-**The stabilizing load leaves immediately.** The reservoir's pressure on the face
-resists the slide directly and tracks the pool exactly — 176.6 kPa at the heel on
-day 0, 61.5 on day 35, and 19.6 from day 47 on — because a load is a boundary
-condition, not something the soil has to release.
-
-**The pore pressure inside leaves slowly.** The shell can follow the pool, its
-vertical conductivity over drainable porosity being 0.5 / 0.22 = 2.3 m/day
-against the pool's 0.36 m/day; the core cannot, at 0.005 / 0.03 = 0.17 m/day, and
-still holds 8.6 m of head on day 47, as we measured
-[in SEEP-3](seep03_reservoir_drawdown.md#reading-the-frames).
-
-The factor of safety falls while the load is ahead of the drainage and rises once
-the drainage catches up, so day 35 marks that crossover rather than the end of
-the drawdown. Over the next 12 days the pool gives up its last 4.3 m while the
-shell keeps draining, and the strength recovers faster than the load falls —
-1.3405 by day 40, 1.3776 by day 47, 1.5169 by day 80.
+Lowering the pool removes the reservoir's stabilizing load at once, but the pore
+pressure inside only as fast as the soil drains. The shell keeps up with the pool;
+the core doesn't, and still holds 8.6 m of head on day 47
+([SEEP-3](seep03_reservoir_drawdown.md#reading-the-frames)). The factor of safety falls
+while the load leaves faster than the water, and rises once drainage catches up, so
+the minimum is on day 35, before the drawdown ends: 1.3405 by day 40, 1.3776 by day
+47, 1.5169 by day 80.
 
 ---
 
 ## Part 2 — Rapid drawdown analysis at each time step
 
-Every point on the Part 1 curve is a drained analysis: the strength at each time
-step is the effective-stress strength of the shell and the core, with the pore
-pressures from the seepage solution at that step. That is right when the soil
-drains as fast as the pool drops. Over a short drawdown period, a low-permeability
-zone does not, and undrained strengths govern instead. For that case the drawdown
-should be analyzed as a rapid drawdown, with the three-stage Duncan, Wright and
-Wong procedure of [COMBO-2](combo02_rapid_drawdown.md). The Part 1 model has
-no $d$ / $\psi$ pair, so it cannot be used for that.
-
-The Johnson Reservoir dam from COMBO-2 can. Its core has a $K_c = 1$
-envelope, and in COMBO-2 we ran the three-stage procedure on it three times, once
-per statement of where the water is, reading 1.196, 1.210, and 1.037 — the last
-from a transient run, stage 1 at t = 0 and stage 2 at t = 50. Here we will run it
-at **every** saved instant, and then run Part 1's kind of curve on the same
-twenty-one frames for comparison.
+Every point in Part 1 uses drained strengths. A low-permeability zone that can't drain
+during the drawdown needs the three-stage rapid drawdown procedure of
+[COMBO-2](combo02_rapid_drawdown.md), which needs a $d$ / $\psi$ pair the Part 1
+model lacks. COMBO-2's dam has one. There we ran the procedure once per water source;
+here we run it at **every** saved instant, then compare Part 1's kind of curve on the
+same frames.
 
 ### The dam
 
-![The Johnson Reservoir dam](images/seep02_problem_sketch.png){width=1000}
+The dam is [SEEP-2](seep02_johnson_dam.md)'s, with COMBO-2's boundary sets, pool
+schedule, and stage times: the pool falls 50 ft, from 160 to 110.
 
-The section is 750 ft long, a 100 ft foundation on rock at elevation 0 with an
-80 ft embankment on it, a sand **shell** on both faces and a compacted-clay
-**core** carried 40 ft into the foundation as a cutoff key. The reservoir stands
-at elevation 160 and the tailwater at 100, and the drawdown lowers the pool 50 ft
-to 110. That geometry is [SEEP-2](seep02_johnson_dam.md)'s, and in COMBO-2 we put
-the seepage boundary sets, the pool schedule, and the stage times on it.
+![The Johnson Reservoir dam](images/seep02_problem_sketch.png){width=1000}
 
 ### Opening the model
 

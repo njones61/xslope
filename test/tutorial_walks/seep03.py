@@ -76,9 +76,9 @@ def walk(w):
     with w.step("Building the boundary conditions"):
         h1 = (p.number(r"\*\*Head 1 — the reservoir\.\*\* Leave \*\*Type:\*\* at `head` and set \*\*Head value \(m\):\*\* to `(\d+)`")[0],
               page_rows(p.table(r"\*\*Head 1 — the reservoir\.\*\*")))
-        h2 = (p.number(r"\*\*Head 2 — the tailwater\.\*\* Press \*\*Add boundary\*\* again, leave \*\*Type:\*\* at `head`, set \*\*Head value \(m\):\*\* to `(\d+)`")[0],
+        h2 = (p.number(r"\*\*Head 2 — the tailwater\.\*\* Click \*\*Add boundary\*\* again, leave \*\*Type:\*\* at `head`, set \*\*Head value \(m\):\*\* to `(\d+)`")[0],
               page_rows(p.table(r"\*\*Head 2 — the tailwater\.\*\*")))
-        ex = page_rows(p.table(r"\*\*Exit face\.\*\* An exit face is the boundary"))
+        ex = page_rows(p.table(r"\*\*Exit face\.\*\* Click \*\*Add boundary\*\*, set \*\*Type:\*\* to `exit face`"))
 
         def act(dlg):
             s1 = seep_bc_set(dlg, 0)
@@ -143,7 +143,7 @@ def walk(w):
         sched = p.table(r"\*\*The breakpoints\.\*\* Fill the first three rows")
         dur = p.number(r"\*\*Duration \(day\)\.\*\* Set it to `(\d+)`")[0]
         save = p.number(r"\*\*Save interval \(day\)\.\*\* Set it to `(\d+)`")[0]
-        extra = re.findall(r"`(\d+)`", p.find(r"Press \*\*Add\*\* under the list and enter (.+?)\. These are").group(1))
+        extra = re.findall(r"`(\d+)`", p.find(r"Click \*\*Add\*\* under the list and enter (.+?)\. These are").group(1))
 
         def act(dlg):
             from PySide6.QtWidgets import QTableWidgetItem

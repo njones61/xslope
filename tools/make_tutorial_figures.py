@@ -582,27 +582,6 @@ def _lem05_solve(model, non_circ, method="spencer"):
     return slice_df, surface, result
 
 
-def lem05_sheets():
-    """The four worksheets LEM-5's Excel path fills.
-
-    ``non-circ`` is the one this page is about, and its window runs to column F
-    rather than stopping at the three columns the reader types: E2:F5 is the
-    sheet's own legend for the Movement column — *Free / Horiz / Fixed* against
-    what each one does — which is the vocabulary the step beside the figure
-    teaches.
-
-    ``mat`` takes LEM-3's frame (row 10 down, through the ``u`` column) with one
-    column more, because this model's fourth material fills ``ru``'s neighbour
-    and a window that stopped at O would cut the pore-pressure pair in half.
-    ``profile`` runs to L: four lines at three columns each, the fourth ending
-    there.
-    """
-    render("lem05_sheet_mat.png", LEM05, "mat", rows=(10, 15), cols="A:P")
-    render("lem05_sheet_profile.png", LEM05, "profile", rows=(1, 12), cols="A:L")
-    render("lem05_sheet_piezo.png", LEM05, "piezo", rows=(1, 7), cols="A:E")
-    render("lem05_sheet_noncirc.png", LEM05, "non-circ", rows=(1, 8), cols="A:F")
-
-
 def lem05_plots():
     """LEM-5's arc: the search first, then the comparisons it frames.
 
@@ -7635,7 +7614,6 @@ GROUPS = {
     "lem01_placeholders": lem01_placeholders,
     "lem02_plots": lem02_plots,
     "lem03_plots": lem03_plots,
-    "lem05_sheets": lem05_sheets,
     "lem05_plots": lem05_plots,
     "lem04_plots": lem04_plots,
     "lem06_sheets": lem06_sheets,

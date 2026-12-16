@@ -778,21 +778,6 @@ SHOTS["lem03_circles"] = lem03_circles
 LEM05 = os.path.join(REPO_ROOT, "docs/lem/files/xslope_noncircular.xlsx")
 
 
-def lem05_noncirc():
-    """The non-circular editor holding the four points, as the step leaves it.
-
-    The model arrives with the surface already in it, because this is the state
-    the Studio path's step ends in: the vertex table, the Movement column, and the
-    preview drawing the polyline across the section so the reader can see the
-    track lying inside the clay seam before anything is run.
-    """
-    from studio.editors import NonCircEditor
-
-    dlg = NonCircEditor().build(_load(LEM05), None)
-    dlg.resize(1100, 640)
-    return _grab(dlg, "lem05_studio_noncirc.png")
-
-
 def lem05_generate():
     """The same editor just after **Generate from the weak zone…** is pressed.
 
@@ -836,7 +821,6 @@ def lem05_run_lem():
     return _grab(dlg, "lem05_studio_run_lem.png")
 
 
-SHOTS["lem05_noncirc"] = lem05_noncirc
 SHOTS["lem05_generate"] = lem05_generate
 SHOTS["lem05_run_lem"] = lem05_run_lem
 
@@ -1347,17 +1331,56 @@ def lem05_materials():
                  "lem05_studio_materials.png")
 
 
-def lem05_profile():
-    """The profile-lines editor on LEM-5's four lines, the clay seam selected.
+#: LEM-5's four profile lines as the page draws them, top down.
+LEM05_LINES = [[(0.0, 0.0), (30.0, 10.0), (50.0, 10.0)], [(-20.0, 0.0), (50.0, 0.0)],
+               [(-20.0, -4.0), (50.0, -4.0)], [(-20.0, -6.0), (50.0, -6.0)]]
 
-    Line 3 is the top of the soft clay — the layer the whole page is about — so it
-    is the one selected: its two vertices are in the table, and the preview draws
-    the seam inside the section with the other three lines behind it.
-    """
+
+def lem05_profile():
+    """The profile-lines editor just after LEM-5's four lines are drawn, the way
+    the page's steps draw them: View… on the empty preview (x -30 to 60, y min
+    -15), Grid on at 2, then each line clicked and finished with Enter. The last
+    line drawn, the base of the clay seam, is the one left selected."""
+    from PySide6.QtCore import QEvent, Qt
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtWidgets import QApplication, QPushButton
+
     from studio.editors import ProfileEditor
 
-    dlg = ProfileEditor().build(_load(LEM05), None, select=2)
+    d = _load(LEM05)
+    d["profile_lines"] = []
+    d["non_circ"] = []
+    dlg = ProfileEditor().build(d, None)
+    dlg.show()
+    _settle()
     dlg.resize(1180, 720)
+    for _ in range(100):
+        _settle(2)
+        if dlg._preview.canvas.scene_transform() is not None:
+            break
+    _settle(20)
+    dlg._preview.set_view_range(-30.0, 60.0, -15.0)
+    for _ in range(20):
+        _settle(10)
+        if abs(dlg._preview.canvas.figure.axes[0].get_xlim()[0] + 30.0) < 1e-6:
+            break
+    else:
+        raise RuntimeError("lem05_profile: View… did not set x from -30")
+    _grid_on(dlg, 2.0)
+    add = next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add line")
+    vp = dlg._preview.canvas.view.viewport()
+    for pts in LEM05_LINES:
+        add.click()
+        _settle()
+        for (x, y), (dx, dy) in zip(pts, [(3, -2), (-3, 2), (2, 3)]):
+            _preview_mouse(dlg, ("move", "press", "release"), x, y, dx, dy)
+        for typ in (QEvent.KeyPress, QEvent.KeyRelease):
+            QApplication.sendEvent(vp, QKeyEvent(typ, Qt.Key_Return, Qt.NoModifier))
+        _settle(60)
+    rows = [(r["x"], r["y"]) for r in dlg.table.result_rows()]
+    if rows != LEM05_LINES[-1]:
+        raise RuntimeError("lem05_profile: the selected line holds %s" % rows)
+    _settle(30)
     return _grab(dlg, "lem05_studio_profile.png")
 
 
@@ -1373,6 +1396,7 @@ def lem05_piezo():
     dlg = PiezoEditor().build(_load(LEM05), None)
     dlg._tabs.setCurrentIndex(0)
     dlg.resize(1100, 560)
+    _grid_on(dlg, 2.0)               # the step ticks Grid at 2 to draw the line
     return _grab(dlg, "lem05_studio_piezo.png")
 
 

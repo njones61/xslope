@@ -308,7 +308,7 @@ behind it:
 ### 2. The failure surface
 
 We build it as we did in
-[LEM-5](lem05_weak_layer_noncircular.md#2-the-failure-surface):
+[LEM-5](lem05_weak_layer_noncircular.md#4-the-failure-surface):
 **Non-circular pts**, three rows from the table above, `Free` on every one. The
 preview draws the wedge running back and up from the wall toe:
 

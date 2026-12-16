@@ -1035,9 +1035,9 @@ LEM03_GENERATE_DEPTHS = (-4.72136, -10.0, 0.0)
 #: looking for the failure surface.
 LEM05_INPUT_CATEGORIES = ("Non-circular pts", "Piezometric lines")
 
-#: The non-circular editor's controls, in the order LEM-5 drives them: add the four
-#: vertices, then the generator that builds a surface from the weak zone instead.
-LEM05_NONCIRC_BUTTONS = ("Add row", "Generate from the weak zone…")
+#: The non-circular editor's control LEM-5 drives: the generator that builds the
+#: page's four points from the weak zone.
+LEM05_NONCIRC_BUTTONS = ("Generate from the weak zone…",)
 
 #: The vertex table's columns and the Movement settings the page dictates into
 #: them. Movement is pinned option by option because the page's search reading
@@ -1048,9 +1048,9 @@ LEM05_NONCIRC_BUTTONS = ("Add row", "Generate from the weak zone…")
 LEM05_NONCIRC_HEADERS = ("X", "Y", "Movement")
 LEM05_NONCIRC_MOVEMENTS = ("Free", "Horiz", "Fixed")
 
-#: What the weak-zone generator reports on LEM-5's section, quoted verbatim on the
-#: page beside a capture of the same line — the zone it seeds on, the two strengths
-#: it compared to get there, and the ramp angles it built. The point count is
+#: What the weak-zone generator reports on LEM-5's section — the zone it seeds on
+#: (the page says it picks the clay), the two strengths it compared to get there,
+#: and the ramp angles it built (the page gives 28° and 60°). The point count is
 #: pinned with it because the summary opens by announcing it. Four on this section:
 #: the seam is flat, so the track between the two end ramps is one straight
 #: horizontal segment and a vertex partway along it would be one the surface does
@@ -1073,16 +1073,13 @@ LEM05_RUN_SURFACE = "Non-circular"
 
 #: What a reader sees when a non-circular search is seeded with an end ramp
 #: steeper than the search's own ``max_base_angle``: the Run box's message (the
-#: ``AnalysisError`` Studio's LEM runner turns into a "LEM run failed" box) and the
-#: Log pane's line under it. The page quotes both verbatim in its end-ramp section,
-#: demonstrated on the crest point pulled in to x = 35 -- a 72.4 degree exit ramp,
-#: past the 65 degree limit -- so the seed is pinned with them. The starting
-#: surface is rejected before any iteration runs, which is why this pin costs a
-#: rejected slice-generation rather than a search.
+#: ``AnalysisError`` Studio's LEM runner turns into a "LEM run failed" box), which
+#: the page's end-ramp section quotes. Tried on the crest point pulled in to
+#: x = 35, a 72.4 degree exit ramp past the 65 degree limit. The starting surface
+#: is rejected before any iteration runs, so this costs a rejected
+#: slice-generation rather than a search.
 LEM05_STEEP_EXIT_X = 35.0
 LEM05_SEARCH_FAILED = "Search produced no valid surfaces."
-LEM05_SEARCH_LOG = ("the starting surface is not viable (slice generation or the "
-                    "solver failed on it)")
 
 #: The Run LEM readings LEM-4's pivot step quotes: the Single-surface analysis it
 #: chooses on a circles-only model, whose Surface row is the fixed *Circular* label
@@ -2173,10 +2170,6 @@ def _lem05_editor_labels():
             fails.append(f"a search refused for a too-steep end ramp reports "
                          f"{str(e)!r}; Tutorial LEM-5 quotes {LEM05_SEARCH_FAILED!r} "
                          f"as the message the Run box shows")
-    if LEM05_SEARCH_LOG not in log.getvalue():
-        fails.append(f"the Log pane no longer carries {LEM05_SEARCH_LOG!r} when a "
-                     f"search is seeded with a too-steep end ramp, which Tutorial "
-                     f"LEM-5 quotes. It reads {log.getvalue().strip()!r}")
     return fails
 
 

@@ -20,8 +20,7 @@ at Austin.
 <div class="tut-glance" markdown>
 <div class="tgt-row">
 <div class="tgt-tile"><span class="tg-label">Analysis</span><p>Limit equilibrium</p></div>
-<div class="tgt-tile"><span class="tg-label">Assistant</span><p>30–45 min</p></div>
-<div class="tgt-tile"><span class="tg-label">By hand</span><p>40–60 min</p></div>
+<div class="tgt-tile"><span class="tg-label">Build &amp; explore</span><p>~40 min</p></div>
 </div>
 <div class="tgm-obj" markdown>
 **Objectives** — Learn how to model failure along a weak layer: how to enter a
@@ -38,11 +37,8 @@ seam.
 ## The problem
 
 **Materials** — four Mohr-Coulomb (`mc`) soils, listed top down. Unit weights are
-pcf and cohesions psf, and the row order is the Mat ID. The columns none of the
-four use are left empty below; a blank cell and the `0` the worksheet figure
-further down shows both reach the solver as zero. The UTEXASED manual gives one
-unit weight per soil, so γsat is left blank and each soil weighs γ both above and
-below the water table:
+pcf and cohesions psf. The UTEXASED manual gives one unit weight per soil, so
+γsat is left blank:
 
 | name | γ | γsat | option | c | φ | c/p | r-elev | d | psi | t_cut | E | ν | u |
 | --- | :---: | :---: | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
@@ -51,21 +47,13 @@ below the water table:
 | `Soft Clay` | 118 |  | `mc` | 200 | 0 |  |  |  |  |  |  |  | `none` |
 | `Dense Sand` | 131 |  | `mc` | 0 | 37 |  |  |  |  |  |  |  | `piezo` |
 
-Every sand in the drawing is marked c′/φ′ —
-drained, effective-stress strengths — because sand is highly permeable: pore
-water drains as fast as the soil is loaded, any excess pressure dissipates, and
-what governs is the drained strength read against the pore pressure standing in
-the ground. That is why all three sands have `u` = `piezo`, the fill included —
-above the water table the reading is simply zero. The seam's S<sub>u</sub>
-has no prime because it is the opposite case: a clay this soft loads far
-faster than it can drain, so its strength is undrained — a total-stress
-S<sub>u</sub> that no pore pressure enters, which is why its `u` option is
-`none`.
+The sands drain freely, so their strengths are effective-stress strengths and
+they read the piezometric line (`u` = `piezo`). Above the line, the pore pressure
+is zero. The soft clay is undrained: its strength, S<sub>u</sub>, takes no pore
+pressure, so its `u` is `none`.
 
-**Geometry** — entered as profile lines, one per material and each the top of
-its layer (the faster of the two geometry inputs for layered ground; polygons
-are the other), with the maximum depth at `-10`. Each table is one vertex per
-row, in the paired `x` / `y` columns its worksheet block has.
+**Geometry** — four profile lines, one per material, each the top of its layer,
+with the maximum depth at `-10`:
 
 **Profile Line 1 — material 1 (`Sand Fill`):**
 
@@ -96,26 +84,17 @@ row, in the paired `x` / `y` columns its worksheet block has.
 | -20 | -6 |
 | 50 | -6 |
 
-Line 1 is the ground surface — the toe, the crest break at the top of the 3:1
-face, and the back of the crest — and the other three are horizontal contacts
-running the full width of the section. By the
-[top-of-a-layer rule](lem03_layered_slope.md#the-problem), line 3 at y = −4 and
-line 4 at y = −6 make the clay a 2 ft seam.
+Line 1 is the ground surface. Lines 3 and 4, at y = −4 and −6, make the clay a
+2 ft seam.
 
-**Water** — a piezometric line, level at elevation −2 across the full section,
-one point per row as the `piezo` worksheet and Studio's editor take them:
+**Water** — a level piezometric line at elevation −2:
 
 | x (ft) | y (ft) |
 | :---: | :---: |
 | -20 | -2 |
 | 50 | -2 |
 
-All three sands read it — that is what their `piezo` option means, and for the
-fill, which sits entirely above the line, the reading is zero. The clay does
-not: τ = S<sub>u</sub> whatever the pore pressure, so its `u` is `none`.
-
-**The failure surface** — four points, ordered left to right, in the three
-columns the `non-circ` worksheet and Studio's editor share:
+**The failure surface** — four points, left to right:
 
 | X (ft) | Y (ft) | Movement |
 | :---: | :---: | --- |
@@ -124,275 +103,92 @@ columns the `non-circ` worksheet and Studio's editor share:
 | 30 | -5.8 | Horiz |
 | 39.1221 | 10 | Free |
 
-The two interior points sit inside the clay, so the segment between them is 19 ft
-of base running flat along the seam at y = −5.8 — a fifth of a foot above the
-contact at −6, which is 10% of the seam's 2 ft thickness. The deeper in the seam
-a track runs the lower the factor of safety it returns — an 11% spread across the
-layer ([measured below](#where-the-track-belongs-inside-the-seam)) — so the track
-sits as low as it can while keeping clear of the contact itself. The two end
-segments are ramps: one down from the toe at x = 0, one up to the back of the
-crest. That shape — ramp down, run along the seam, ramp up — is the shape of a
-weak-layer mechanism, and no circle has it.
+The two interior points run the surface 19 ft along the seam at y = −5.8, low in
+the clay, and the end segments ramp down from the toe and up to the back of the
+crest. A circle can't follow that shape.
 
-The third column, **Movement**, is each vertex's instruction to the automated
-search: what the search may do with that point when it adjusts the surface
-looking for a lower one. `Free` lets the point move without restriction,
-`Horiz` lets it slide horizontally only, and `Fixed` pins it. The settings
-here are the weak-layer pattern: the two end points are `Free`, so a search
-can move the entry and exit along the ground, and the two seam points are
-`Horiz`, so the flat run can shift along the seam but never climb out of it.
-The column applies only when a search runs, and
-[what these settings do to one](#what-the-search-found) is the first thing we
-measure below. The surface does not have to be typed in by hand, either: these
-four points are what Studio's non-circular editor derives from the geometry when
-its **Generate from the weak zone…** button is pressed, as the
-[Studio path below](#3-generating-the-surface) shows.
+**Movement** tells the search how it may move each point: `Free` in any
+direction, `Horiz` sideways only, and `Fixed` not at all. The end points are
+`Free`, and the seam points `Horiz`, so the run can slide along the seam but not
+leave it.
 
-Three rules govern the non-circular failure surface table:
+Three rules apply to the table:
 
-- **The points are joined by straight segments, ordered left to right — and the
-  solver enforces the order itself.** Before slicing, it sorts the vertices by X
-  and clips the polyline to the ground surface, without a warning: a table typed
-  in the wrong order, or one that doubles back on itself, solves as the sorted
-  surface, not the drawn one.
-- **The first and last point sit on the ground surface, with their Y written
-  out.** Here that is (0, 0) at the toe and (39.1221, 10) on the crest. **A blank
-  Y is not set to the ground elevation** — it reaches the
-  slicer as a `TypeError`, and an empty cell that loads as a blank number gets as
-  far as *"Failed to generate surface:Expected at least 2 intersection points,
-  but got 1."* A Y typed above the ground gives no error at all: the clipping
-  moves that end to where the polyline crosses the ground, and the run returns a
-  result for a surface with a different end. A Y typed below the ground gets the
-  same *"Expected at least 2 intersection points"* error.
-- **Movement applies to the search, not to a single-surface solve.** The column
-  sets how the search may move each point and has no effect on the surface being
-  solved. A blank cell does not mean unrestricted: it means `Fixed` on an interior
-  point, and `Free` only on the first and last points.
+- The points run left to right, joined by straight segments.
+- The first and last points sit on the ground surface, with their Y given.
+- **Movement** applies only to a search. A blank cell means `Free`.
 
 ---
 
-## Choose how you want to build it
-
-Three ways to get this model into XSLOPE. They produce the same model — pick one
-and skip the other two.
-
-1. **[Build it with the AI assistant](#a-building-it-with-the-ai-assistant)** —
-   describe the seam in a sentence and audit the surface it entered.
-2. **[Build the Excel input file](#b-building-the-excel-file)** — four
-   worksheets, the last of them the vertex table.
-3. **[Build it in Studio](#c-building-it-in-studio)** — the editors, including
-   the generator that derives the surface from the geometry.
-
-Whichever you choose, rejoin at [Running the analysis](#running-the-analysis).
-
----
-
-## A — Building it with the AI assistant {#a-building-it-with-the-ai-assistant}
-
-The drawing at the top of this page has what the assistant needs — the layer
-thicknesses, the face inclination, every unit weight and every strength, and the
-water table. Paste it into the chat box and type `Build this model`, or describe
-it:
-
-<div class="prompt-block" markdown>
-```text
-Build a model for a 10 ft sand embankment with a 3:1 face over a layered foundation. The fill is 120 pcf with phi = 37, c = 0. Below the toe: 4 ft of sand at 123 pcf, phi = 33, c = 0, then a 2 ft layer of soft clay at 118 pcf with Su = 200 psf, then dense sand at 131 pcf, phi = 37, c = 0, down to elevation -10. The water table is at elevation -2; the sands are drained and take their pore pressure from it, and the clay is undrained. The crest runs 20 ft back from the top of the face and the ground continues 20 ft beyond the toe. The failure surface follows the clay layer, so use a non-circular surface through (0, 0), (10.6823, -5.8), (30, -5.8), (39.1221, 10).
-```
-</div>
-
-### Check its work
-
-- Four materials, top down.
-- The clay undrained: c = 200 psf, φ = 0, **u** = `none`.
-- Every sand with **u** = `piezo`, the fill included.
-- Four profile lines: the ground surface, y = 0, y = −4 and y = −6.
-- The failure surface at (0, 0), (10.6823, −5.8), (30, −5.8) and
-  (39.1221, 10), with a Y given at both ends.
-
-If anything differs, tell the assistant what to change. Continue at [Running the analysis](#running-the-analysis).
-
----
-
-## B — Building the Excel file {#b-building-the-excel-file}
-
-Start from [input_template.xlsx](../inputs/input_template.xlsx) and save a copy
-under a name of your own. Confirm `main!D8` **Units** is `Imperial` and leave the
-rest of that sheet alone — no tension crack, no seismic coefficient, and the run
-options blank.
-
-### 1. The `mat` worksheet
-
-One row per material, and the row number is the ID. Enter (or copy-paste) the
-material properties from the table above, as shown below:
-
-![The finished mat worksheet](images/lem05_sheet_mat.png)
-
-**`u` is per material, not per model.** The three sand rows read the
-piezometric line — drained strengths, read against the pore pressure in the
-ground, which is zero for the fill above the line — and the undrained clay's
-row reads nothing.
-
-The **E** and **nu** columns in the figure hold stiffness values, and the
-sheet's own color legend marks them *FEM only*: a limit equilibrium run never
-reads them, and they may be left empty.
-
-### 2. The `profile` worksheet
-
-1. `profile!B2` **Max Depth** = `-10`. This is an *elevation*.
-2. Profile Lines #1–#4 — set each line's **Mat ID** and enter (or copy-paste)
-   its vertices from the geometry tables above, one line per material, top
-   down.
-
-![The finished profile worksheet](images/lem05_sheet_profile.png)
-
-Lines 3 and 4 are 2 ft apart, and that gap is the seam.
-
-### 3. The `piezo` worksheet
-
-Select `piezo` for the **Type**, and enter (or copy-paste) the two coordinates
-from the table above, as shown below:
-
-![The finished piezo worksheet](images/lem05_sheet_piezo.png)
-
-A piezometric line is a water table given as its own polyline: pore pressure at a
-point on the failure surface is γ<sub>w</sub> times the vertical distance below
-it. It spans the full section because the water table does.
-
-### 4. The `non-circ` worksheet
-
-The vertex table, one point per row, left to right — enter (or copy-paste) the
-four points from the table above, as shown below:
-
-![The finished non-circ worksheet](images/lem05_sheet_noncirc.png)
-
-The sheet has its own legend for the third column, in `E2:F5` — the three
-Movement options against what each one does. **Leave the `circles` worksheet
-empty.** A model defines one failure-surface family or the other, and this one is
-non-circular.
-
-Save the file and continue at [Running the analysis](#running-the-analysis).
-
----
-
-## C — Building it in Studio {#c-building-it-in-studio}
+## Building the model
 
 We start with **File → New** and work down the **Inputs** tree.
 
-### 1. Materials, profile lines and water
+### 1. Materials
 
-Click **Materials** and set the **Show parameters for:** toggles to **LEM** and
-**FEM**. The table above includes the worksheet's empty `t_cut`, `E` and `nu`
-columns, and the editor shows those only with **FEM** ticked, so this setting
-lets the table paste as one block. In **Table view**, press **Add row** four times and
-enter (or copy-paste) the four soils in the order the table above lists them —
-the row order fixes the Mat IDs. Check the seam's row: `Soft Clay` is the only one with cohesion, and the only one whose `u` is `none`:
+Click **Materials**. Under **Show parameters for:**, tick **LEM** and **FEM**. The
+table above includes the empty `t_cut`, `E` and `ν` columns, which the editor
+shows only with **FEM** ticked, so the table pastes as one block. Click
+**Add material** four times and paste the four soils, starting at the first
+`name` cell:
 
 ![The materials editor on this problem's four soils](images/lem05_studio_materials.png){width=1195}
 
-Then **Profile lines**: set **Max depth (bottom boundary elevation):** to `-10`,
-and press **Add line** four times, each line taking its **Material:** and its
-vertices from the geometry tables above. The mechanics are the same as in
-[LEM-3](lem03_layered_slope.md#building-the-model), with two more lines. Selecting
-line 3 puts the top of the clay in the table, and the preview draws the seam
-inside the section:
+Click **OK**.
 
-![The profile lines editor on the top of the clay seam](images/lem05_studio_profile.png)
+### 2. Profile lines
 
-Click **Piezometric lines** and, on the **Line 1** tab, enter `-20, -2` in the
-blank row the empty line opens with, and **Add row** once for `50, -2`. **Line 2 (rapid drawdown)** stays empty:
+Click **Profile lines** and set **Max depth (bottom boundary elevation):** to
+`-10`. Every point is on a 2 ft grid, so we draw the lines:
+
+1. Click **View…** on the preview's toolbar, and set **x min** to `-30`,
+   **x max** to `60` and **y min** to `-15`.
+2. Under **Snap**, tick **Grid** and set the step beside it to `2`.
+3. For each line in turn, click **Add line**, click its points from its table
+   above, left to right, and press `Enter`. **Material:** reads the next soil each
+   time.
+
+Here is the editor with the four lines drawn:
+
+![The profile lines editor with the four lines](images/lem05_studio_profile.png)
+
+Click **OK**.
+
+### 3. Water
+
+Click **Piezometric lines**. The empty **Line 1** starts drawing. Tick **Grid**
+at step `2`, click (−20, −2) and (50, −2), and press `Enter`.
+**Line 2 (rapid drawdown)** stays empty:
 
 ![The piezometric-lines editor holding the flat water table](images/lem05_studio_piezo.png)
 
-### 2. The failure surface
+Click **OK**.
 
-Click **Non-circular pts** in the **Inputs** tree. The editor is a vertex table
-with the preview beside it, and its help line states the order the table takes
-and what a blank Movement means: *"Points ordered left→right. A blank Movement is
-Free for the first and last points (they slide along the ground surface) and Fixed
-for the points between; Fixed pins an end point too."*
+### 4. The failure surface
 
-Enter the first point in the blank row, press **Add row** three times, and fill
-the rest from the table above: `0, 0, Free`,
-`10.6823, -5.8, Horiz`, `30, -5.8, Horiz`, `39.1221, 10, Free` — or skip the
-typing and press the generator described in the
-[next step](#3-generating-the-surface), which builds exactly these four rows.
-
-![The non-circular editor holding the four points](images/lem05_studio_noncirc.png)
-
-The preview draws the polyline on the section, in the order the rows were
-entered, and marks each vertex with the shape of its Movement — ○ Free,
-◇ Horiz-only, □ Fixed — which is where a mistyped Y shows up: the two interior
-vertices should sit between the green and red contacts, not above or below them.
-Like the inputs plot, it draws the rows as entered, so a doubled-back table
-shows up here as a tangle — the solver sorts the vertices before slicing, so the
-results plot will not show it. Clicking a vertex selects its row, and selecting
-a row enlarges the vertex.
-
-### 3. Generating the surface
-
-The same editor has **Generate from the weak zone…**, which builds a surface
-from the geometry rather than from a drawing — and on this section it builds the
-four points the table above holds. It ranks the material zones by the
-shear strength each can mobilize *at the stress it actually carries* — the one
-quantity comparable across an undrained clay and a frictional sand — lays a track
-just above the base of the weakest, and ramps up to the ground at both ends.
+Click **Non-circular pts**, then click **Generate from the weak zone…**. It picks
+the weakest zone, the clay, and builds the four points in the table above: a run
+along the seam 10% of its thickness above its base, with a ramp to the ground at
+each end:
 
 ![The editor after the weak-zone generator has run](images/lem05_studio_generate.png)
 
-On an empty table it fills it without asking, and reports what it did under the
-button:
-
-> Generated 4 points: seeding on 'Soft Clay' -- mobilizable strength 200 against
-> 570 for the next weakest ('Sand Fill'); a 4-point surface tracking 10% of the
-> zone's thickness above its base from x = 0 to 39.1221, with a 28 degree ramp to
-> the ground at the toe; a 60 degree ramp to the ground at the crest.
-
-Each part of that line can be checked: the zone it chose and the margin it chose
-it by, [where in the seam the track runs](#where-the-track-belongs-inside-the-seam),
-how far it reaches, and the angle of each end ramp. The rows land in the
-table, so they can be edited before **OK**, and **Cancel** discards them.
-
-The shape needs only four points: two on the ground and two where the end ramps
-meet the track. The seam here is flat, so a vertex partway along the track would
-sit on a straight horizontal run — it would not bend the surface, and the search
-could not use it either, since an interior vertex may only slide horizontally and
-that slide would leave it on the same line. On a seam that dips, the same track
-keeps its intermediate vertices, because there sliding one does change the shape.
-
-The rows it enters are the model we run below: the same four points, the same
-Movement settings. Press **OK** and continue below — but a generated surface is a
-*starting* shape rather than an answer, which is what the
-[search](#what-the-search-found) and the reading
-[at the end of this page](#the-generated-surface-as-a-starting-point) are about.
+Click **OK**.
 
 ## Running the analysis
 
-However you built it, the model is now the same:
+The canvas shows the finished model:
 
 ![The finished model](images/lem05_inputs.png){width=1000}
 
-The four profile lines are drawn in their materials' colors, the piezometric line
-is the heavy blue one at elevation −2, and the red dashed polyline is the failure
-surface — dropping from the toe, running 19 ft along the bottom of the clay, and
-climbing to the back of the crest.
+The red dashed polyline is the failure surface: down from the toe, 19 ft along the
+bottom of the clay, and up to the back of the crest.
 
 Click **Run LEM…** and choose **Method** = `Spencer` and **Analysis** =
-`Auto search`, with the slice count left at 40:
+`Auto search`, with the slice count left at 40. **Surface** reads
+`Non-circular`, because the model has a non-circular surface and no circles:
 
 ![Run LEM on the non-circular model](images/lem05_studio_run_lem.png)
-
-**Surface** is not a choice on this model: it reads `Non-circular` as a fixed
-label, because the model defines a non-circular surface and no circles. Three
-controls are dimmed for the same reason — composite surfaces, grid seeding and
-the geometric refinement tolerance are circular-search settings with no
-non-circular counterpart.
-
-The dialog's own note says what the two analyses do — *"Single surface analyzes
-the first circle / the non-circular surface as entered. Auto-search refines from
-there to the critical surface."* Auto search is the normal way to run a model,
-and we run it first: the four points entered are where the search begins, not
-its result. `Single surface` solves them exactly as typed, and we use it further
-down — stated each time — wherever a comparison needs the surface fixed.
 
 ---
 
@@ -405,10 +201,7 @@ and the critical one in red:
 
 ![The Spencer search on the four points](images/lem05_search.png){width=1000}
 
-**FS = 1.656.** Gray is every surface the search tried; red is the one it kept.
-It starts from the four points in the model and moves them, keeping any move that
-lowers the factor of safety; the **Movement** column sets how each point may
-move:
+**FS = 1.656.** The search moved each point as its **Movement** allows:
 
 | Point | As entered | Where the search left it | Movement |
 | --- | :---: | :---: | --- |
@@ -417,48 +210,21 @@ move:
 | seam | (30.00, −5.80) | (27.23, −5.80) | `Horiz` |
 | crest end | (39.12, 10.00) | (40.85, 10.00) | `Free` |
 
-Both seam points slid along the seam toward the toe — 6.6 ft and 2.8 ft — and
-neither left y = −5.8. This is the effect of `Horiz`: the flat run stretched from
-19.3 ft to 23.1 ft without either end climbing out of the clay. The two end
-points traveled 7.6 ft and 1.7 ft and stayed on the ground surface, at y = 0 and
-y = 10, which is what an entry or exit point does under `Free` or `Horiz`;
-`Fixed` would have pinned it. The entry point moved out past the toe onto the flat
-ground, which lengthens the sliding mass.
-
-With other Movement settings the search returns different results, and here
-`Horiz` is the setting that finds the lowest surface. With all four `Free` the interior points
-leave the track — one drops to the base of the seam at y = −6.00, the other
-climbs to −4.30 near its top contact — and the tilted run they leave behind
-returns **1.727**. With the interior pair `Fixed` they cannot move at all, the ends
-still slide, and the best the search reaches is **1.763**. A blank cell on an
-interior point is `Fixed`.
+Both seam points slid toward the toe along y = −5.8, stretching the run from
+19.3 ft to 23.1 ft, and the end points slid along the ground. With all four points
+`Free`, the search reaches only **1.727**, and with the seam points `Fixed`,
+**1.763**.
 
 ![Spencer on the surface the search found](images/lem05_solution.png){width=1000}
 
-The critical surface carries 48,064 lb/ft of soil on a 57.0 ft base, split
-**29.6 ft in the clay**, 14.3 ft in the sand and 13.2 ft in the fill — over half
-the base in a layer 2 ft thick, which is typical of a weak-layer mechanism. Spencer
-returns no admissibility warnings on it: no interslice tension, no base tension,
-no line of thrust outside a slice. The results plot draws the surface that was
-*solved*, and after a search that is not the surface that was entered — check
-the black line against the intended shape before using the number on it.
+**29.6 ft of the 57.0 ft base is in the clay**: over half the base, in a layer
+2 ft thick.
 
 ### Which methods support non-circular surfaces {#which-methods-support-non-circular-surfaces}
 
-In the **Method** list of **Run LEM…**, the Ordinary Method of Slices (OMS) and
-Bishop's Simplified are dimmed on a non-circular surface and cannot be chosen.
-Hold the pointer over the OMS entry to read why:
-
-> A non-circular search cannot be run with the Ordinary Method of Slices: it takes
-> moments about a circle center, which a non-circular surface does not have, so
-> every trial surface would be rejected. Methods valid for a non-circular surface:
-> Janbu Method, Corps of Engineers Method, Lowe & Karafiath Method, Spencer's
-> Method, Morgenstern-Price Method.
-
-**OMS and Bishop are circle methods.** Both satisfy moment equilibrium by summing
-moments about the center a circle has and a polyline does not, so they are
-undefined on a non-circular surface, and the table below has no column for them.
-The five that remain, each one run as its own search:
+In **Run LEM…**, the Ordinary Method of Slices (OMS) and Bishop's Simplified are
+dimmed. Both take moments about a circle's center, which a non-circular surface
+doesn't have. The other five, each run as its own search:
 
 | Janbu | Corps | Lowe | Spencer | M-P |
 | :---: | :---: | :---: | :---: | :---: |
@@ -466,127 +232,55 @@ The five that remain, each one run as its own search:
 
 <!-- test: file=../lem/files/xslope_noncircular.xlsx, type=noncircular_search, num_slices=40, fs_janbu=1.575, fs_corps=1.523, fs_lowe=1.357, fs_spencer=1.656, fs_mprice=1.634 -->
 
-Every entry is a separate search that found its own critical surface, which is the
-only sound way to compare methods: a method's factor of safety on another method's
-surface is not that method's answer. **Spencer satisfies both force and moment
-equilibrium and is the one to report.**
-
-They spread 22% low to high — much wider than five methods differing on one shared
-surface, because here the surfaces differ too. Lowe & Karafiath's 1.357 is the
-outlier, and its surface shows why: its search drove the entry ramp to 62.2°, close
-to the limit below, where the other four enter the seam between 26.4° and 36.1°.
+Spencer satisfies both force and moment equilibrium and is the one to report.
 
 ### Limit on the end-ramp angle {#the-end-ramps-a-search-will-start-from}
 
-A non-circular surface is steepest where it breaks out at the ground, and the
-search limits the steepness of those two end ramps. We pull the crest point in
-from x = 39.1 to x = 35 — which steepens the exit ramp from 60° to 72.4° — leave
-everything else alone, and press **Run**. What comes back is
-a box titled **LEM run failed**:
-
-> Search produced no valid surfaces.
-
-and the Log pane shows the reason:
-
-> [✗ noncircular_search] the starting surface is not viable (slice generation or
-> the solver failed on it) — adjust the non_circ starting points.
-
-Nothing was searched at all. The search rejects any trial surface with a base
-segment steeper than **65°**, and the first surface it tests is the one entered,
-so a seed over that limit never yields a first factor of safety to improve on.
-The limit is exact: an exit ramp of 64.9° searches normally and reaches the same
-1.656, and 65.1° is refused. It is geometric rather than a property of Spencer —
-all five methods refuse the 72.4° seed.
-
-The methods differ in what happens when such a shape is solved anyway.
-**Analysis** = `Single surface` solves the points as entered whatever their
-ramps, so we solve three fixed shapes — the surface as delivered, the 72.4° one,
-and one pulled in further to x = 32.11, an 82.4° exit:
-
-| Exit ramp | 60.0° | 72.4° | 82.4° |
-| --- | :---: | :---: | :---: |
-| Janbu | 1.789 | 2.014 | no solution |
-| Corps of Engineers | 2.650 | 3.713 | no solution |
-| Lowe & Karafiath | 2.442 | no solution | no solution |
-| Spencer | 2.022 | 2.597 | 5.425 |
-| Morgenstern-Price | 1.977 | 2.356 | 3.485 |
-
-Steepening the ramp raises every factor of safety that can still be computed —
-Spencer's nearly triples across the row — and leaves the three force-equilibrium
-procedures without a solution one at a time. Lowe & Karafiath and the Corps method are refused for want of an
-admissible force-closure root, the only root available falling an order of
-magnitude below the moment answer on the same slices; Janbu, at the steepest
-shape, is left with no net horizontal driving force to divide at all. Those are
-the answers the 65° cap exists to keep a search from reporting as critical
-surfaces.
-
-Sixty-five degrees is the active-wedge inclination 45° + φ/2 for a φ of about 40°,
-the steep end of real soils. The generator keeps its ramps under it — its upper
-limit is 60°, below the search's limit — and on this section it builds 28° at the
-toe and 60° at the crest, so the surface run here is one a search can start
-from.
+The search rejects any surface with a segment steeper than 65°, and the first
+surface it tests is the one entered. A starting surface with a steeper end ramp
+therefore stops the run at once, with **Search produced no valid surfaces.** The
+weak-zone generator keeps its ramps at 60° or less, here 28° at the toe and 60° at
+the crest.
 
 ### Where the track belongs inside the seam {#where-the-track-belongs-inside-the-seam}
 
-**This comparison uses a fixed surface.** Every row below is a `Single surface`
-run on the four points as typed, with only the two interior Y values changed. No
-search anywhere: a search would move the ends and the track together and each row
-would be an answer about a different shape, where the question here is what the
-depth alone changes.
+These runs hold the surface fixed (**Analysis** = `Single surface`) and change
+only the elevation of the two seam points:
 
 | Track elevation | −4.2 | −4.5 | −5.0 | −5.5 | **−5.8** | −6.0 |
 | --- | :---: | :---: | :---: | :---: | :---: | :---: |
 | Factor of safety (Spencer) | 2.237 | 2.180 | 2.105 | 2.048 | **2.022** | 2.006 |
 
-The lower in the seam the track runs, the lower the factor of safety, across
-the full 2 ft: 2.237 a couple of inches under the top contact, 2.006 at the base,
-11% apart. The difference is not between clay and sand — every one of these
-tracks is in the clay, at the same S<sub>u</sub> = 200 psf. What changes is
-everything *around* the base: a deeper track has more soil above it and shortens
-both end ramps, and the frictional sands provide their resistance along the
-ramps. This explains the generator's *"tracking 10% of the zone's thickness above
-its base"*: 10% above a base at −6 is y = −5.8, the bolded
-column, low in the seam and still clear of the contact itself.
+The deeper the track, the lower the factor of safety: from 2.237 just under the
+top of the seam to 2.006 at its base. Every track is in the same clay, so the difference
+comes from the soil around it: a deeper track carries more soil, and its ramps
+through the frictional sands are shorter. That is why the generator runs the track
+10% of the seam's thickness above its base, at y = −5.8.
 
 ### Comparison with a circular search {#what-a-circle-gets-on-the-same-section}
 
-The non-circular surface was drawn for the seam. For comparison, we add starting
-circles derived from the geometry and run the ordinary circular search with the
-same method, so that each result comes from its own search:
+Click **Circles**, then click **Generate starting circles…**. Run the search again
+with **Surface** = `Circular`:
 
 ![Spencer's critical circle on the same section](images/lem05_solution_circle.png){width=1000}
 
-**FS = 1.770**, on a circle centered at (11.47, 18.54) with a radius of 24.54,
-whose lowest point is at elevation **−6.000** — tangent to the base of the clay.
-The generated set is six circles: one through the toe, one tangent to the base of
-each layer and to the maximum depth (elevations 0, −4, −6 and −10), and one
-skimming the sandy face down to −19.6. The search settles on the one that reaches
-the bottom of the seam, and 20.0 ft of its 47.4 ft base lies inside the weak
-layer.
-
-That is 6.8% above the 1.656 the non-circular search found. A circle is not
-necessarily far off a weak-layer mechanism, and here it is close: the
-seam is shallow and only 2 ft thick, so an arc can be made nearly tangent to its
-base and pick up most of the same weak ground. What the circle cannot do is
-*stay* in the seam — it touches the bottom at one point and curves away on both
-sides, where the polyline runs 23.1 ft along it.
+**FS = 1.770**, 6.8% above the non-circular 1.656. The critical circle is tangent
+to the base of the clay at elevation **−6.000**, and 20.0 ft of its 47.4 ft base
+lies in the seam. It touches the bottom of the seam at one point, where the
+polyline runs 23.1 ft along it.
 
 ### The generated surface as a starting point {#the-generated-surface-as-a-starting-point}
 
-The four points used throughout this page are the weak-zone generator's own
-output. We solve them as generated, with **Analysis** = `Single surface`:
+Run **Analysis** = `Single surface` with **Surface** = `Non-circular`, which
+solves the generated points as they are:
 
 ![Spencer on the generated surface](images/lem05_solution_generated.png){width=1000}
 
 <!-- test: file=../lem/files/xslope_noncircular.xlsx, type=single_noncirc, num_slices=40, fs_janbu=1.789, fs_corps=2.650, fs_lowe=2.442, fs_spencer=2.022, fs_mprice=1.977, tolerance=0.005 -->
 
-**FS = 2.022** on the fixed surface, against the **1.656** the search reached
-from it — 18% lower, on a surface whose track never left −5.8 and whose entry
-point moved 7.6 ft out past the toe. A generated surface is a valid starting
-shape, not the critical surface: it puts the track where a weak-layer mechanism
-runs and keeps the end ramps inside the angles a search will accept, and the
-search finds the critical surface from there. Run a search from it; for an
-important section, you may wish to run it from more than one starting shape.
+**FS = 2.022** on the generated surface, against the **1.656** the search reached
+from it. A generated surface is a starting shape, not the critical surface: run a
+search from it.
 
 ---
 
@@ -594,17 +288,13 @@ important section, you may wish to run it from more than one starting shape.
 
 This tutorial covered:
 
-- A failure surface entered as a table of vertices, with explicit
-  ground-surface elevations at its ends.
-- The **Movement** column shaping the search: `Horiz` sliding points along the
-  seam, `Free` moving the ends along the ground, blank holding an interior point
-  fixed.
-- OMS and Bishop declining a non-circular surface — they take moments about a
-  circle center — and each remaining method searching its own surface.
-- Comparisons made deliberately on a fixed surface: where the track sits inside
-  the seam matters, and a generated starting surface still needs the search.
-- The best circle on the same section coming close on a shallow seam; the
-  polyline's advantage is the length it runs *inside* the clay.
+- A failure surface entered as a table of points, with Y given at both ends.
+- The **Movement** column: `Horiz` slides points along the seam, and `Free`
+  moves the ends along the ground.
+- Which methods support a non-circular surface, and the 65° limit on end ramps.
+- How deep in the seam the track belongs, and why a generated surface still needs
+  the search.
+- A circle on the same section: close on a shallow seam, but it can't stay in it.
 
 **Where to go next:** [Tutorial LEM-6](lem06_polygon_geometry.md) changes how the
 section itself is entered — closed material-zone polygons instead of profile

@@ -126,7 +126,7 @@ A three-layer slope on a soft foundation clay, searched for its critical circle 
 <span class="tut-num">5</span>
 </div>
 <div class="tut-body" markdown>
-<p class="tut-kicker">LEM-5 · Limit equilibrium · 30–60 min</p>
+<p class="tut-kicker">LEM-5 · Limit equilibrium · ~40 min</p>
 
 ### [A Weak Layer, Non-Circular](lem05_weak_layer_noncircular.md)
 

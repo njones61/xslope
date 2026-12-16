@@ -70,13 +70,18 @@ Click **OK**.
 
 ### 2. Polygons
 
-Click **Polygons**. There is no **Max depth** field: in a polygon model, the
-bottom of the zones is the base of the model. We paste the foundation, then draw
-the embankment on it, so the embankment's corners can snap to the foundation:
+Click **Polygons**. There is no **Max depth** field: in a polygon model, the bottom
+of the zones is the base of the model. Every corner is on a 5 ft grid, so draw the
+foundation and then the embankment on it, so the embankment's corners snap to the
+foundation's:
 
-1. Click **Add polygon**, set **Material:** to `2: foundation`, and paste the
-   foundation's corners below into the blank row. Each ring closes itself: list
-   each corner once.
+1. Click **View…** on the preview's toolbar, and set **x min** to `-60`,
+   **x max** to `130` and **y min** to `-20`.
+2. Under **Snap**, tick **Grid** and set the step beside it to `5`.
+3. Click **Add polygon** and set **Material:** to `2: foundation`. Click its
+   corners at (−50, 0), (120, 0), (120, −5) and (−50, −15), then click (−50, 0)
+   again to close the ring. Or paste its corners into the blank row; a ring closes
+   itself, so list each corner once:
 
    **Polygon 2 — material 2 (`foundation`):**
 
@@ -87,13 +92,11 @@ the embankment on it, so the embankment's corners can snap to the foundation:
    | 120 | -5 |
    | -50 | -15 |
 
-2. Under **Snap** on the preview's toolbar, tick **Grid** and set the step beside
-   it to `5`.
-3. Click **Add polygon** again and set **Material:** to `1: embankment`.
-4. Click the toe at (0, 0), the crest break at (40, 20), the back of the crest at
+4. Click **Add polygon** again and set **Material:** to `1: embankment`.
+5. Click the toe at (0, 0), the crest break at (40, 20), the back of the crest at
    (120, 20), and the right-hand corner at (120, 0). The last corner snaps to the
    foundation's corner, marked by a square.
-5. Click the toe again to close the ring.
+6. Click the toe again to close the ring.
 
 Here three of the embankment's corners are placed, and the pointer is at the
 foundation's corner:

@@ -11,7 +11,8 @@ composite search, and the weak foundation with and without composite surfaces.
 from tutorial_walks.harness import (StepFailed, click_preview, column, editable, field,
                                     page_rows, paste, press, rows, set_field,
                                     set_grid_step, show_parameters_for, show_preview,
-                                    tick, type_cells)
+                                    tick, type_cells,
+                                    view_range)
 
 PAGE = "lem06_polygon_geometry.md"
 TIMEOUT = 1800
@@ -69,18 +70,32 @@ def walk(w):
         # A hand never lands on the exact pixel: each click is a few pixels off.
         offsets = [(3, -2), (-3, 2), (2, 3), (-2, -3), (2, -2)]
 
+        view = [float(p.number(r"\*\*%s\*\* to `(-?\d+)`" % k, start=at)[0])
+                for k in ("x min", "x max", "y min")]
+        pt = r"\((−?\d+), (−?\d+)\)"
+        m = p.find(r"Click its\s+corners at %s, %s, %s and %s, then click %s\s+again" % ((pt,) * 5))
+        nums = [float(g.replace("−", "-")) for g in m.groups()]
+        found = [tuple(nums[i:i + 2]) for i in range(0, 10, 2)]
+        w.require(found[:4] == [tuple(float(v) for v in r) for r in ring2] and found[4] == found[0],
+                  "the foundation clicks %s are not its table %s" % (found, ring2))
+
         def act(dlg):
+            show_preview(dlg)
+            view_range(dlg, *view)
+            tick(dlg, "Grid", True)
+            set_grid_step(dlg, step)
             press(dlg, "Add polygon")
             t = editable(dlg)
             w.require(t.table.rowCount() == 1 and rows(t)[0][0] in ("", None),
                       "a new polygon starts with %d row(s), not one blank row"
                       % t.table.rowCount())
             set_field(dlg, "Material", "2: foundation")
-            paste(t, ring2)
+            for (x, y), (dx, dy) in zip(found, offsets):
+                click_preview(dlg, x, y, dx, dy)
+            got2 = [tuple(float(v) for v in r[:2]) for r in rows(editable(dlg))]
+            w.require(got2 == found[:4], "the foundation clicks wrote %s" % got2)
+            w.require(not dlg._vertex_edit.drawing, "the click on the first corner did not close the ring")
             w.check(field(dlg, "Type").currentText() == "material", "Type does not read material")
-            show_preview(dlg)
-            tick(dlg, "Grid", True)
-            set_grid_step(dlg, step)
             press(dlg, "Add polygon")
             w.require(editable(dlg).table.rowCount() == 1,
                       "the second polygon starts with %d rows, not one blank row"

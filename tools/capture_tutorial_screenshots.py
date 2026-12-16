@@ -880,7 +880,7 @@ def _preview_mouse(dlg, kinds, x, y, dx=0, dy=0):
 
 def lem06_polygons():
     """The polygons editor midway through LEM-6's Studio step: the foundation
-    pasted, Grid on at step 5, and the embankment (Material 1) being drawn by
+    drawn, Grid on at step 5, and the embankment (Material 1) being drawn by
     clicks. Three
     corners are placed, each click a few pixels off its corner as a hand lands,
     and the pointer rests near the foundation's corner (120, 0), its square

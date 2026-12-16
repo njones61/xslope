@@ -68,8 +68,8 @@ def walk(w):
         w.check(str(st.data.get("unit_system")).lower() == "si", "the starter is not metric")
         w.check(not st.data.get("joint_lines"), "the joints worksheet is not empty")
         say = r"enter the seven rows below, or paste them straight into the (?:worksheet|table)\."
-        rows = page_rows(p.table(r"(?:E|press \*\*Table view\*\*, and e)" + say[1:]))
-        table_view = bool(p.finditer(r"press \*\*Table view\*\*, and " + say))
+        rows = page_rows(p.table(r"(?:E|(?:press|click) \*\*Table view\*\*, and e)" + say[1:]))
+        table_view = bool(p.finditer(r"(?:press|click) \*\*Table view\*\*, and " + say))
 
         def act(dlg):
             if table_view:
@@ -115,7 +115,7 @@ def walk(w):
             show_parameters_for(dlg, {"FEM"})
             t = editable(dlg)
             for _ in geo:
-                press(dlg, "Add row")
+                press(dlg, "Add line")
             paste(t, geo, 0, column(t, "Label"))
             hdr = props[0]
             first = {"Adhesion": "Adhesion (kPa)", "E": "E (kPa)"}.get(hdr[0], hdr[0])

@@ -147,16 +147,7 @@ above its base, with a ramp to the ground at each end:
 
 ![The editor after the weak-zone generator has run](images/lem05_studio_generate.png)
 
-**The failure surface** — four points, left to right:
-
-| X (ft) | Y (ft) | Movement |
-| :---: | :---: | --- |
-| 0 | 0 | Free |
-| 10.6823 | -5.8 | Horiz |
-| 30 | -5.8 | Horiz |
-| 39.1221 | 10 | Free |
-
-The two interior points run the surface 19 ft along the seam at y = −5.8, low in
+Its two interior points run the surface 19 ft along the seam at y = −5.8, low in
 the clay.
 
 **Movement** tells the search how it may move each point: `Free` in any
@@ -164,7 +155,7 @@ direction, `Horiz` sideways only, and `Fixed` not at all. The end points are
 `Free`, and the seam points `Horiz`, so the run can slide along the seam but not
 leave it.
 
-Three rules apply to the table:
+Three rules apply to the points:
 
 - The points run left to right, joined by straight segments.
 - The first and last points sit on the ground surface, with their Y given.

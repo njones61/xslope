@@ -59,7 +59,6 @@ def walk(w):
     st = w.studio()
     mats = p.table(r"γsat is left blank:")
     lines = [page_rows(p.table(r"\*\*Profile Line %d — material %d" % (i, i))) for i in (1, 2, 3, 4)]
-    surf = page_rows(p.table(r"\*\*The failure surface\*\* — four points"))
     names = [r[0] for r in mats[1:]]
 
     with w.step("File → New"):
@@ -145,9 +144,11 @@ def walk(w):
                                        if l.text().startswith("Generated"))
         st.edit("Non-circular pts", act)
         nc = st.data.get("non_circ") or []
-        w.require([(round(q["X"], 4), round(q["Y"], 4), q["Movement"]) for q in nc] ==
-                  [(round(_num(r[0]), 4), round(_num(r[1]), 4), r[2]) for r in surf],
-                  "the generated rows are %s, not the page's table" % nc)
+        surf = [(str(q["X"]), str(q["Y"]), q["Movement"]) for q in nc]
+        done = w.load(w.copy_model(w.page_link("xslope_noncircular.xlsx"), "done"))
+        key = lambda pts: [(round(float(q["X"]), 4), round(float(q["Y"]), 4), q["Movement"]) for q in pts]
+        w.require(key(nc) == key(done["non_circ"]),
+                  "the generated rows are %s, not the completed file's %s" % (nc, done["non_circ"]))
         w.check("seeding on 'Soft Clay'" in seen["summary"],
                 "the generator did not pick the clay: %r" % seen["summary"])
         toe, crest = (p.number(r"here (\d+)° at the toe and (\d+)° at\s+the crest", group=g)[0]

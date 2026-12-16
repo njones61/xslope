@@ -1,17 +1,15 @@
 """LEM-2, Loads on the Crest: the surcharge added in Studio to a copy of LEM-1's
 completed model, then the page's runs.
 
-Walked: path C (Studio) — the distributed load drawn on the crest on the grid,
+Walked: the distributed load drawn on the crest on the grid,
 its stress typed, and Direction left at Normal — the Spencer search and the loaded-against-
 unloaded table, the other three moment methods on the same circle, the
 interslice forces the warning strip quotes, the load replaced by a line load
 (Remove load, then a click on the crest in Line loads) and its run, the two face loads of "Direction of a
 distributed load" (through the engine: the page gives their result, not the
 clicks that enter them), Edit → Undo twice back to the distributed load, and the
-Parametric design sweep on c. Not walked: path A (the assistant), path B (the
-dloads sheet cell by cell, then the file opened in Studio; its workbook is
-../lem/files/xslope_crest_surcharge.xlsx, which the page's tags run), and the
-factor-of-safety-by-method table (tags).
+Parametric design sweep on c. Not walked: the factor-of-safety-by-method table
+(tags, on ../lem/files/xslope_crest_surcharge.xlsx).
 """
 import re
 
@@ -64,8 +62,8 @@ def walk(w):
         st.open(w.copy_model(w.page_link("xslope_simple_embankment.xlsx")))
         unloaded = w.lem(dict(st.data), "spencer")
 
-    with w.step("C: the distributed load, drawn on the crest"):
-        at = p.find(r"## C — Adding the load in Studio").start()
+    with w.step("Adding the load: drawn on the crest"):
+        at = p.find(r"## Adding the load").start()
         step = p.number(r"set the step beside\s+it to `(\d+)`", start=at)[0]
         xs = [float(p.number(r"Click the crest at x = (\d+) and again at x = (\d+)",
                              group=g, start=at)[0]) for g in (1, 2)]

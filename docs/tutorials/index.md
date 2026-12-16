@@ -75,7 +75,7 @@ The smallest complete model — one material, one profile line, a rigid base —
 <span class="tut-num">2</span>
 </div>
 <div class="tut-body" markdown>
-<p class="tut-kicker">LEM-2 · Limit equilibrium · 10–25 min</p>
+<p class="tut-kicker">LEM-2 · Limit equilibrium · ~25 min</p>
 
 ### [Loads on the Crest](lem02_loads_on_the_crest.md)
 

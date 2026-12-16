@@ -15,8 +15,7 @@ unchanged — the load is the only new input.
 <div class="tut-glance" markdown>
 <div class="tgt-row">
 <div class="tgt-tile"><span class="tg-label">Analysis</span><p>Limit equilibrium</p></div>
-<div class="tgt-tile"><span class="tg-label">Assistant</span><p>~10 min</p></div>
-<div class="tgt-tile"><span class="tg-label">By hand</span><p>35–45 min</p></div>
+<div class="tgt-tile"><span class="tg-label">Build &amp; explore</span><p>~25 min</p></div>
 </div>
 <div class="tgm-obj" markdown>
 **Objectives** — Learn how to apply loads to a slope model: how to enter
@@ -31,10 +30,10 @@ to sweep strength against a target factor of safety.
 
 ## The problem
 
-We start from a model that already exists. Build it in
-[LEM-1](lem01_simple_embankment.md), or open that page's completed file
-directly — [xslope_simple_embankment.xlsx](../lem/files/xslope_simple_embankment.xlsx)
-— and save a copy under a name of your own. Nothing in it changes here:
+We start from the embankment of [Tutorial LEM-1](lem01_simple_embankment.md).
+Open your model from that tutorial in Studio, or open its completed file,
+[xslope_simple_embankment.xlsx](../lem/files/xslope_simple_embankment.xlsx).
+Nothing in it changes here:
 
 | | |
 | --- | --- |
@@ -47,7 +46,7 @@ applied along a line of points on the ground surface, per unit width of slope.
 Two points define the load here, because the intensity is uniform between
 them:
 
-| X (ft) | Y (ft) | N (psf) |
+| X (ft) | Y (ft) | Normal (psf) |
 | :---: | :---: | :---: |
 | 25 | 20 | 750 |
 | 35 | 20 | 750 |
@@ -57,94 +56,13 @@ carries nothing. **A distributed load stops where its points stop** — the
 intensity is not spread over the rest of the crest, and it is not tapered at the
 ends unless you enter a point saying so.
 
-The table above has the three columns of the `dloads` worksheet, one point per
-row. Studio's loads editor has the same three columns, with the third labeled
-**Normal** instead of **N**. Select the two rows of values, copy, and paste them
-straight into the sheet or editor rather than retyping them.
-
 ---
 
-## Choose how you want to build it
+## Adding the load
 
-Three ways to add the load to the model you opened. They give the same model.
-Pick one and skip the other two.
-
-1. **[Add it with the AI assistant](#a-adding-the-load-with-the-ai-assistant)** —
-   describe the surcharge in a sentence and check what it entered.
-2. **[Add it in the Excel file](#b-adding-the-load-in-the-excel-file)** — one
-   worksheet, four cells.
-3. **[Add it in Studio](#c-adding-the-load-in-studio)** — the loads editor, with
-   the section redrawing beside it.
-
-Whichever you choose, rejoin at [Running the analysis](#running-the-analysis).
-
----
-
-## A — Adding the load with the AI assistant {#a-adding-the-load-with-the-ai-assistant}
-
-Open your copy of the embankment in Studio and say what is going on the crest:
-
-<div class="prompt-block" markdown>
-```text
-Add a distributed load of 750 psf to the crest, from x = 25 to x = 35.
-```
-</div>
-
-The assistant edits the open project, so the load appears on the canvas
-immediately and lands on the undo stack as its own labeled step. Nothing is
-written to disk until you use **Save As**.
-
-### Check its work
-
-- **The strip is 10 ft wide**, from x = 25 to x = 35 — not the whole crest. Two
-  points, both at y = 20, both at 750 psf.
-- **The intensity is a pressure**, 750 psf, not a total force. If it entered
-  7500, say: *"750 psf is the intensity along the strip, not the total. Set both
-  points' Normal to 750."*
-- **The points sit on the ground surface**, at the crest elevation y = 20. A load
-  line floating above the ground is applied where you drew it, not where the
-  ground is.
-- **The points run left to right**, x = 25 first and x = 35 second. The
-  intensity between two points is interpolated along the line, so the order
-  decides which end carries which value on a load that is not uniform. If they
-  came back reversed, say: *"List the load points in increasing x."*
-- **Nothing else moved.** The material, the profile line, the maximum depth and
-  the starting circle are unchanged from LEM-1.
-
-Continue at [Running the analysis](#running-the-analysis).
-
----
-
-## B — Adding the load in the Excel file {#b-adding-the-load-in-the-excel-file}
-
-Open your copy of the embankment workbook and go to the **dloads** worksheet.
-Everything else in the file is already right.
-
-The sheet has six load blocks side by side, four columns apart — **X**,
-**Y**, **N**, then a gap. This model uses the first, and the rest stay empty.
-Enter (or copy-paste) the two load points from the table above, and leave
-`dloads!D5` **Direction** blank. A blank cell means `normal` — the load acts
-perpendicular to its own line — and on a level crest that is straight down
-anyway. The word starts to matter on the [face load](#which-way-the-load-pushes)
-further down this page.
-
-![The finished dloads worksheet](images/lem02_sheet_dloads.png)
-
-**Points run left to right.** The loader re-orients a line entered the other way
-round, but the intensity between two points is interpolated along the line, so
-the order decides which end carries which value on a load that is not uniform.
-
-Save the file, open it in Studio, and continue at
-[Running the analysis](#running-the-analysis).
-
----
-
-## C — Adding the load in Studio {#c-adding-the-load-in-studio}
-
-Open your copy of the embankment and click **Distributed loads** in the
-**Inputs** tree. The editor has two tabs. An ordinary analysis uses **Set 1**.
-**Set 2 (rapid drawdown)** is for the second stage of a rapid drawdown, and stays
-empty here.
+Click **Distributed loads** in the **Inputs** tree. The editor has two tabs. An
+ordinary analysis uses **Set 1**. **Set 2 (rapid drawdown)** is for the second
+stage of a rapid drawdown, and stays empty here.
 
 You can type or paste a load's points into the table, or click them on the
 ground in the preview. We draw this one:
@@ -162,19 +80,15 @@ ground in the preview. We draw this one:
    same force. The choice matters on the face, further down this page.
 
 Here is the editor with the load drawn and its stress entered. The table matches
-the one at the top of this page:
+the one above:
 
 ![The distributed-loads editor holding the surcharge](images/lem02_studio_dloads.png)
 
-Click **OK**.
-
-Continue below.
-
-## Running the analysis
-
-However you added it, the model is now the same:
+Click **OK**. The canvas shows the load standing on the crest:
 
 ![The finished model](images/lem02_inputs.png){width=1000}
+
+## Running the analysis
 
 Click **Run LEM…** and choose **Method** = `Spencer` and **Analysis** =
 `Auto search`, with the slice count left at 40:
@@ -303,14 +217,6 @@ pile of gravel does not push horizontally into a hillside. Choose `normal` for a
 pressure — ponded water, a reservoir, anything acting *on* a surface — and
 `vertical` for anything whose load is its own weight. On level ground the two
 settings give the same answer; on a face they do not.
-
-### Earthquake loads {#a-second-kind-of-demand}
-
-An earthquake is another load on a slope. **xslope** represents it with a seismic
-coefficient, a horizontal force on every slice in proportion to its weight.
-[Tutorial LEM-14](lem14_pseudostatic.md) covers the pseudostatic analysis, and
-[Tutorial LEM-15](lem15_yield_newmark.md) the yield coefficient and the Newmark
-displacement.
 
 ### Finding the cohesion for a target factor of safety {#what-strength-would-carry-it}
 

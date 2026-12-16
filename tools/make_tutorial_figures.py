@@ -451,29 +451,6 @@ def _lem02_search(model, method="spencer"):
     return fs_cache, path, circles
 
 
-def lem02_sheets():
-    """The one worksheet LEM-2's Excel path fills.
-
-    Only ``dloads``: LEM-2 starts from the file LEM-1 finished, so ``main``,
-    ``mat``, ``profile`` and ``circles`` are already right and already
-    photographed on that page.
-
-    The window runs to column H — the empty gap column and the whole of the
-    still-blank Distributed Load #2 beside the filled #1, which is the sheet's
-    four-columns-per-load shape a reader adding a second load has to see. It is
-    also the narrowest window the renderer will take: #2's header is merged
-    F4:H4, and a frame ending at F sends the renderer looking for a merge anchor
-    outside it, which is a KeyError rather than a quiet crop (the same constraint
-    LEM-1's ``mat`` window documents).
-
-    Rows start at 4, the block header. Above it the sheet carries one merged
-    formula cell whose text appears only when the workbook's water loads are
-    automatic, and a freshly written file has no cached result for it — so rows
-    1-3 render as three empty bands rather than as the note they hold in Excel.
-    """
-    render("lem02_sheet_dloads.png", LEM02, "dloads", rows=(4, 10), cols="A:H")
-
-
 def lem02_plots():
     """The states the page compares against, each run with the method it quotes.
 
@@ -7721,7 +7698,6 @@ GROUPS = {
     "lem01_plots": lem01_plots,
     "lem01_crack_water": lem01_crack_water,
     "lem01_placeholders": lem01_placeholders,
-    "lem02_sheets": lem02_sheets,
     "lem02_plots": lem02_plots,
     "lem03_sheets": lem03_sheets,
     "lem03_plots": lem03_plots,

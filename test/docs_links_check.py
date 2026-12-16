@@ -976,9 +976,6 @@ LEM02_DLOAD_DIRECTION = "Normal (perpendicular to the line)"
 LEM02_DLOAD_TABS = ("Set 1", "Set 2 (rapid drawdown)")
 LEM02_DLOAD_DIRECTION_LABEL = "Direction:"
 
-#: The Global-parameters row LEM-2's seismic section sends the reader to.
-LEM02_GLOBAL_ROW = "Horizontal seismic coefficient k_h"
-
 #: The line-loads table's column headers, in the order the page dictates values
 #: into them (**Label** `footing`, **x** `30`, **y** `20`, **P** `7500`,
 #: **Angle** `-90`).
@@ -2790,7 +2787,7 @@ def _lem02_editor_labels(mw):
     from xslope.fileio import load_slope_data
 
     from studio.dialogs import SensitivityDialog
-    from studio.editors import DloadsEditor, GlobalEditor, LineLoadsEditor
+    from studio.editors import DloadsEditor, LineLoadsEditor
 
     fails = []
     data = _quiet(load_slope_data, LEM02_FILE)
@@ -2821,14 +2818,6 @@ def _lem02_editor_labels(mw):
                      f"something other than {LEM02_DLOAD_DIRECTION_LABEL!r}, which "
                      f"Tutorial LEM-2 tells the reader to leave alone")
     dlg.deleteLater()
-
-    glob = GlobalEditor().build(data, None)
-    rows = {lab.text() for lab in glob.findChildren(QLabel)}
-    if LEM02_GLOBAL_ROW not in rows:
-        fails.append(f"Global parameters has no {LEM02_GLOBAL_ROW!r} row; Tutorial "
-                     f"LEM-2 tells the reader to set it. Its rows read "
-                     f"{sorted(r for r in rows if r)}")
-    glob.deleteLater()
 
     # The line-loads editor is built on the model with its distributed load
     # replaced by the page's line load — the state the step it photographs ends in.

@@ -522,8 +522,8 @@ This tutorial covered:
   factor of safety it costs.
 
 **Where to go next:** [Tutorial LEM-2](lem02_loads_on_the_crest.md) adds loads to
-this same section — a surcharge on the crest, the same force as a line load, an
-earthquake, and the strength it would take to carry them.
+this same section — a surcharge on the crest, the same force as a line load, and
+the strength it would take to carry them.
 
 ---
 

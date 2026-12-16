@@ -4168,8 +4168,7 @@
         {
           "anchor": "tutorial-lem-3-a-layered-slope",
           "checks": [
-            "circular_search",
-            "single_circle"
+            "circular_search"
           ],
           "level": 1,
           "page": "tutorials/lem03_layered_slope/",
@@ -4442,17 +4441,17 @@
       "model": "docs/seep/files/xslope_clay_blanket.xlsx",
       "references": [
         {
-          "anchor": "check-its-work",
+          "anchor": "tutorial-seep-1-confined-seepage-under-a-sheetpile",
           "checks": [
             "seep",
             "seep_elements"
           ],
-          "level": 3,
+          "level": 1,
           "page": "tutorials/seep01_sheetpile/",
           "resolution": "input-link",
           "source_md": "docs/tutorials/seep01_sheetpile.md",
-          "title": "Check its work",
-          "url": "https://xslope.org/en/latest/tutorials/seep01_sheetpile/#check-its-work"
+          "title": "Tutorial SEEP-1 — Confined Seepage Under a Sheetpile",
+          "url": "https://xslope.org/en/latest/tutorials/seep01_sheetpile/#tutorial-seep-1-confined-seepage-under-a-sheetpile"
         }
       ],
       "topics": [
@@ -30383,7 +30382,7 @@
       "verification/ssrm/",
       "videos/"
     ],
-    "tags": 784,
+    "tags": 782,
     "topics": {
       "anchors-tiebacks": 5,
       "cutoff-walls": 3,

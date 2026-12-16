@@ -99,7 +99,7 @@ def walk(w):
                 tabs.setCurrentIndex(i)
                 t = editable(dlg)
                 t.table.selectAll()
-                press(dlg, "Remove selected")
+                press(dlg, "Remove point")
         st.edit("Piezometric lines", act)
         w.check(st.tree_count("Piezometric lines") == "0",
                 "the Piezometric lines row reads %s, not 0" % st.tree_count("Piezometric lines"))

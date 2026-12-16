@@ -59,127 +59,62 @@ to skip the construction and start at [Part 2](#part-2-two-steady-state-seepage-
 
 ## What rapid drawdown is
 
-A reservoir standing against an upstream slope does two things at once. Its
-weight presses on the face, and that pressure is a stabilizing load. And it
-holds a head inside the embankment, which raises the pore pressure and lowers
-the effective stress the strength is computed from. Drawing the pool down
-removes the first immediately and the second only as fast as the soil can drain.
+A reservoir against an upstream slope presses on the face, which helps, and raises
+the pore pressure inside, which hurts. Drawing the pool down removes the first at
+once and the second only as fast as the soil drains. A material whose time factor
+$T = c_v t / D^2$ is below about 3 can't drain as fast as the pool falls, and has to be
+carried through at an undrained strength
+([Rapid drawdown analysis](../lem/rapid.md#when-does-rapid-drawdown-apply)).
 
-How fast that is comes from the dimensionless time factor
-$T = c_v t / D^2$, where $c_v$ is the coefficient of consolidation, $t$ the time
-over which the pool falls and $D$ the longest path pore water has to travel to
-get out. [Rapid drawdown analysis](../lem/rapid.md#when-does-rapid-drawdown-apply)
-gives the rubric and the $c_v$ table: above $T = 3$ the material drains as fast
-as the pool falls and the drawdown is not rapid for it; below 3 it does not, and
-the material has to be carried through the drawdown at an undrained strength.
-
-The test is applied per material, not per dam, so the zones of an embankment
-can give different results. On this dam the sand shell and the silty-sand
-foundation are treated as free-draining over a 45-day drawdown, and they keep
-their drained strength through it. The compacted-clay core does not drain, so it
-is the one zone given an undrained strength. The rubric decides which strength a
-zone takes. It says nothing about how much water the zone still holds when the
-pool reaches its residual level, and here the core and the foundation under the
-upstream slope are both still draining at that point.
-[Part 3](#the-third-answer) shows that the water still in the drained zones,
-mostly in the foundation, separates the transient answer from the steady ones,
-and that the core's water does not.
+The test is per material. Here the sand shell and silty-sand foundation drain over the
+45-day drawdown and keep their drained strength; the clay core doesn't, so it alone
+gets an undrained strength. [Part 3](#the-third-answer) shows that water still in the
+foundation, not the core, is what separates the transient answer from the steady
+ones.
 
 ### The three-stage procedure
 
-XSLOPE uses the three-stage procedure of Duncan, Wright and Wong (1990),
-documented in full on the [rapid drawdown](../lem/rapid.md) page. In outline:
+XSLOPE uses the three-stage procedure of Duncan, Wright and Wong (1990)
+([rapid drawdown](../lem/rapid.md)):
 
-**Stage 1 — full pool, drained.** An ordinary effective-stress analysis of the
-slope before the drawdown, with the reservoir load on the face and the
-pre-drawdown pore pressures inside. Its factor of safety is not the answer. What
-it produces is the effective normal stress $\sigma'_{fc}$ and the mobilized shear
-stress $\tau_{fc}$ on the base of every slice — the consolidation stress state
-the soil arrives at the drawdown in. The slope has to be stable here: at
-$FS < 1$ the mobilized stress lies above the failure envelope, there is no
-equilibrium consolidation state to read, and the run is
-[refused](../lem/rapid.md#the-stage-1-slope-must-be-stable) rather than answered.
+1. **Stage 1, full pool, drained.** An ordinary analysis before the drawdown. Its
+   factor of safety isn't the answer; it gives the stresses each slice base
+   consolidated under. It must be stable, or the run is
+   [refused](../lem/rapid.md#the-stage-1-slope-must-be-stable).
+2. **Stage 2, drawn down, undrained.** The drawn-down water, with an undrained
+   strength from those stresses in every material with a $K_c = 1$ envelope, entered
+   as an intercept $d$ and a slope $\psi$.
+3. **Stage 3, drawn down, drained.** Where the drained strength is lower than the
+   undrained one, it is used instead. The answer is the lower of stages 2 and 3.
 
-**Stage 2 — drawn down, undrained.** The same surface with the drawn-down water
-— the reservoir load gone and the post-drawdown pore pressures inside — and, in
-every material carrying a $K_c = 1$ envelope, an undrained shear strength
-$\tau_{ff}$ computed from that material's stage-1 stresses. The envelope is
-entered as two numbers, an intercept $d$ and a slope $\psi$, and the strength
-actually used is interpolated between it and the drained envelope according to
-the stress ratio $K_1$ the slice consolidated at. Materials with no $d$ / $\psi$
-keep their drained $c'$ and $\phi'$ through this stage.
-
-**Stage 3 — drawn down, drained.** The same drawn-down section again, with the
-drained strength substituted on every slice where the drained strength turns out
-to be *lower* than the undrained one stage 2 used. Because stage 3 only ever
-lowers a strength, its factor of safety can never exceed stage 2's, and the
-reported answer is the lower of the two. If no slice qualifies, stage 3 is not
-run and stage 2 is the answer.
-
-Which of the two governs is part of the result. When stage 2 governs, the
-undrained strengths control: on every slice crossing the core the undrained
-strength is the lower of the two, and the drawdown is a strength problem. When
-stage 3 governs, the opposite holds — on at least some of those slices
-the undrained strength assigned in stage 2 came out *higher* than the drained
-strength at the same stresses, so what limits the slope is the ordinary drained
-strength at the drawn-down pore pressures. The
-[sweep](#the-governing-stage-flip) at the end of the page moves this dam from one
-to the other and reports what it takes. Duncan, Wright, and Brandon (2014, Table 9.2)
-work the procedure by hand on a 3H:1V infinite slope, submerged under 100 ft of water
-and then drawn down completely. The soil has a saturated unit weight of 125 pcf,
-$c' = 0$, $\phi' = 40°$, $d = 2{,}000$ psf, and $\psi = 20°$. On a plane 5 ft deep, the
-drained strength after drawdown (472 psf) is below the undrained one (1,585 psf), so
-stage 3 governs, with $F = 2.52$. On a plane 30 ft deep, the undrained strength
-(2,283 psf) is the lower, so stage 2 governs, with $F = 2.03$. The stress each plane
-consolidated at decides which stage governs.
+Which stage governs is part of the result; [the sweep](#the-governing-stage-flip) at
+the end moves this dam from one to the other.
 
 ### What the procedure needs on the inputs
 
-Each of the three stages reads something an ordinary limit equilibrium model
-does not include: stage 1 needs the reservoir load on the face, stage 2 needs the
-undrained envelope for the materials that hold their consolidation stresses, and
-stages 2 and 3 both need the pore pressures of the drawn-down state. That comes
-to three additions to the input file:
+The procedure needs three things an ordinary model doesn't:
 
-**$d$ and $\psi$** on the materials table — the $K_c = 1$ envelope, on every
-material that does not drain during the drawdown. Enter both or neither: the
-run checks reject an incomplete pair; leaving both blank treats the material as free-draining.
-
-**A second water state** — Piezometric Line 2, a second seepage solution, or a
-transient frame; the pore pressures stages 2 and 3 read.
-
-**Water loads** = `auto` (`main!D25`) — the reservoir load on the face at stage
-1, and whatever is left of it at stage 2.
-
-The second and third are the same statement seen twice, which is why leaving
-**Water loads** on `auto` matters here more than anywhere else: the engine reads
-the pool from the same place at both stages, so the water pressing on the face
-and the pore pressure inside the dam can never disagree about where it stood.
+- **$d$ and $\psi$** on every material that doesn't drain. Enter both or neither;
+  both blank means free-draining.
+- **A second water state**: Piezometric Line 2, a second seepage solution, or a
+  transient frame. This page tries all three.
+- **Water loads** = `auto` (`main!D25`), so the reservoir load on the face and the
+  pore pressure inside always agree on where the pool stands.
 
 ---
 
 ## The dam
 
-The section is 750 ft long: a 100 ft foundation on rock at elevation 0, and an
-80 ft embankment on it with a crest at elevation 180. A sand shell rises 2:1
-upstream and falls at about 2.1:1 downstream, with a compacted-clay core through
-the middle carried 40 ft into the foundation as a cutoff key. The reservoir
-stands at elevation 160 and the tailwater at 100. The drawdown this page runs
-lowers the pool 50 ft, to a residual reservoir 10 ft deep at elevation 110. The
-model is built in [SEEP-2](seep02_johnson_dam.md), where the geometry is covered
-in full.
+This is the zoned dam of [SEEP-2](seep02_johnson_dam.md): a sand shell, a clay core
+with a cutoff key, and a foundation, with the reservoir at elevation 160 and the
+tailwater at 100. The drawdown lowers the pool 50 ft, to elevation 110.
 
-We start by downloading
-[xslope_johnson_rapid_start.xlsx](files/xslope_johnson_rapid_start.xlsx)
-and opening it with **File → Open…**. The toolbar's mode strip reads
-LEM | Seepage | FEM; leave it on **LEM** for now.
+Download [xslope_johnson_rapid_start.xlsx](files/xslope_johnson_rapid_start.xlsx)
+and open it with **File → Open…**, in **LEM** mode.
 
 ### The materials, and the one undrained zone
 
-The first of the three additions is the undrained envelope. To see which material
-has it, click **Materials** in the Inputs tree and set the **Show parameters
-for:** toggles to **LEM** alone, which narrows the table to the columns the
-drawdown run reads:
+Click **Materials** and tick **LEM** alone, which narrows the table to the columns the drawdown run reads:
 
 ![The three zones, with d and psi on the core alone](images/combo02_studio_materials.png)
 
@@ -189,24 +124,10 @@ drawdown run reads:
 | 2 | `core` | 125 | 130 | 400 | 18 | 250 | 14 | `piezo` |
 | 3 | `foundation` | 127 | 132 | 100 | 27 | 0 | 0 | `piezo` |
 
-The **d** and **psi** columns make this a drawdown model, and only the
-core has them. Its $K_c = 1$ envelope is $d = 250$ psf and $\psi = 14°$, well
-under its drained envelope of $c' = 400$ psf and $\phi' = 18°$. Over most of the
-core that makes the undrained strength the lower of the two and stage 2 governs,
-but the margin is thin: on the transient route below, three core slices come out
-stronger undrained than drained, and stage 3 governs. In
-[the sweep](#the-governing-stage-flip) at the end of the page we find the value of
-$d$ that separates the two. The shell and the foundation have 0 on both
-columns, which declares them free-draining: they keep 100 psf and 35°, and
-100 psf and 27°, through every stage.
-
-The model checks report this. Every run on this page shows one warning —
-*"2 of 3 Mohr-Coulomb (option = mc) material(s) a failure surface can cross carry
-no d / psi and are treated as free-draining through the drawdown, keeping their
-drained strength"* — so a
-blank left by mistake is easy to catch. A material with **d** and no
-**psi**, or the reverse, is an error rather than a warning: the checks refuse the
-run rather than let a half-entered envelope pass.
+Only the core has **d** and **psi**: $d = 250$ psf and $\psi = 14°$, below its drained
+envelope, so stage 2 mostly governs, but narrowly. The shell and foundation have 0,
+free-draining. Every run shows one warning that two materials carry no d / psi, so
+a blank left by mistake is easy to catch; a half-entered pair is an error.
 
 ---
 
@@ -375,26 +296,15 @@ of them.
 
 ## Part 2 — Two steady-state seepage solutions
 
-A piezometric line gives the water table. A seepage solution gives the head
-everywhere, which is a more complete statement: it accounts for the flow
-through the core, the anisotropy of the zones, and the seepage face on the
-downstream slope, none of which a line drawn between piezometers accounts for.
-Rapid drawdown can be given two of them — one at full pool and one at the
-drawn-down pool — and that is what we build next.
+A seepage solution gives the head everywhere, accounting for the core, the
+anisotropy, and the seepage face, which a piezometric line can't. Here we give the
+drawdown two of them, at full pool and drawn down.
 
 ### Clearing the piezometric lines
 
-The seepage solutions replace both uses of the two lines. Where a seepage
-analysis is defined, its head boundaries outrank the piezometric line for the
-water loads, and the `u` column set to `seep` outranks it for pore pressure — a
-line is used only by a model that has neither. Left on the file, the pair would
-not be used, so delete it before building the
-boundary sets.
-
-Click **Piezometric lines**. On **Line 1**, select every row and click **Remove
-selected**; do the same on **Line 2 (rapid drawdown)**. Click **OK**. The
-**Piezometric lines** row in the Inputs dock falls to 0, and the section redraws
-without either line.
+Seepage outranks the piezometric lines, so delete them first. Click **Piezometric
+lines**. On **Line 1**, select every row and click **Remove point**; do the same on
+**Line 2 (rapid drawdown)**. Click **OK**. The **Piezometric lines** row falls to 0.
 
 ### The second boundary set
 
@@ -403,8 +313,8 @@ boundary conditions. Switch the mode strip to **Seepage** (`Ctrl+2`) and click
 **Seep BC** in the Inputs dock. The editor has two tabs.
 
 **Set 1** is the ordinary boundary set: it describes the dam under the full
-reservoir. Press **Add boundary** three times: two heads, then an exit face (set
-its **Type:** to `exit face`).
+reservoir. Click **Add boundary** three times: two heads, then an exit face (set
+its **Type:** to `exit face`), pasting each one's points into its blank row.
 
 *Head 1 — the reservoir*, at **Head value (ft)** `160`, along the upstream
 foreshore and up the submerged part of the face:
@@ -435,7 +345,7 @@ The three boundary types and the no-flow default are worked through in
 **Set 2 (rapid drawdown)** is a second, independent boundary set on the same
 section. Its job is to describe the dam under the drawn-down pool, so that a
 second steady solve can be made from it. It is the same three entries Set 1
-has, with the reservoir 50 ft lower. Press **Add boundary** three times: two
+has, with the reservoir 50 ft lower. Click **Add boundary** three times: two
 heads, then an exit face:
 
 ![Set 2, the drawn-down boundary set](images/combo02_studio_seep_bc2.png)

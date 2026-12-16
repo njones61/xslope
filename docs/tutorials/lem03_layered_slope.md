@@ -16,8 +16,7 @@ needs a starting circle at the base of each layer so the search tries both.
 <div class="tut-glance" markdown>
 <div class="tgt-row">
 <div class="tgt-tile"><span class="tg-label">Analysis</span><p>Limit equilibrium</p></div>
-<div class="tgt-tile"><span class="tg-label">Assistant</span><p>~10 min</p></div>
-<div class="tgt-tile"><span class="tg-label">By hand</span><p>~30 min</p></div>
+<div class="tgt-tile"><span class="tg-label">Build &amp; explore</span><p>~30 min</p></div>
 </div>
 <div class="tgm-obj" markdown>
 **Objectives** — Learn how to model a layered slope: how to carve a section into
@@ -48,7 +47,7 @@ two-layer section takes two lines and the second is the boundary between the
 layers. Geometry can be entered as profile lines or as polygons — one closed
 region per material — but profile lines are the faster input for simple layered
 sections like this one. One line per material, listed top down, each table one
-vertex per row in the paired `x` / `y` columns its worksheet block has.
+vertex per row.
 
 **Profile Line 1 — material 1 (`embankment`):**
 
@@ -89,99 +88,7 @@ twice the slope height, one tangent to the base of each layer:
 
 ---
 
-## Choose how you want to build it
-
-Three ways to get this model into XSLOPE. They produce the same model — pick one
-and skip the other two.
-
-1. **[Build it with the AI assistant](#a-building-it-with-the-ai-assistant)** —
-   describe both layers in a sentence and audit what it entered.
-2. **[Build the Excel input file](#b-building-the-excel-file)** — three
-   worksheets, a second row in each.
-3. **[Build it in Studio](#c-building-it-in-studio)** — the editors, with the
-   section redrawing beside them.
-
-Whichever you choose, rejoin at [Running the analysis](#running-the-analysis).
-
----
-
-## A — Building it with the AI assistant {#a-building-it-with-the-ai-assistant}
-
-The drawing at the top of this page has what the assistant needs — layer
-thicknesses, the face inclination, both unit weights, both strengths. Paste it
-into the chat box and type `Build this model`, or describe it:
-
-<div class="prompt-block" markdown>
-```text
-Build a model for a 20 ft embankment with a 2:1 face, toe at (0, 0) and crest break at (40, 20), on a 10 ft foundation layer over rigid rock. The embankment is 130 pcf with c = 400 psf, phi = 0; the foundation is 135 pcf with c = 800 psf, phi = 0. The crest runs 50 ft back from the top of the face, and the ground continues 30 ft beyond the toe. Add starting circles for a critical-surface search.
-```
-</div>
-
-### Check its work
-
-- Two materials, the fill first, both with φ = 0.
-- Two profile lines: the ground surface on material 1, and the contact at y = 0
-  on material 2, from x = −30 to 90.
-- Maximum depth `-10`.
-- A starting circle at the base of each layer, centered above the middle of the
-  face.
-
-If anything differs, tell the assistant what to change. Continue at [Running the analysis](#running-the-analysis).
-
----
-
-## B — Building the Excel file {#b-building-the-excel-file}
-
-Start from [input_template.xlsx](../inputs/input_template.xlsx) and save a copy
-under a name of your own. Confirm `main!D8` **Units** is `Imperial` and leave the
-rest of that sheet alone — no tension crack, no seismic coefficient, and the run
-options blank.
-
-### 1. The `mat` worksheet
-
-One row per material, and the row number is the ID. Enter (or copy-paste) the
-material properties from the table above, as shown below:
-
-![The finished mat worksheet](images/lem03_sheet_mat.png)
-
-**Rows are ordered top down.** The first row is the material at the surface and
-the second the one beneath it, which is the order the profile lines below
-assume.
-
-### 2. The `profile` worksheet
-
-1. `profile!B2` **Max Depth** = `-10`. This is an *elevation*: it puts the rigid
-   base 10 ft below the toe.
-2. Profile Lines #1 and #2 — set each line's **Mat ID** and enter (or
-   copy-paste) its vertices from the geometry tables above, one line per
-   material, top down.
-
-![The finished profile worksheet](images/lem03_sheet_profile.png)
-
-The second line needs only its two endpoints because it is straight, and it is
-the one input that turns a single-material section into a layered one:
-everything between it and the maximum depth is now the foundation.
-
-### 3. The `circles` worksheet
-
-Two starting circles, sharing a center above the middle of the face at twice the
-slope height — x = 20, y = 40 — and differing only in how deep they reach. Enter
-(or copy-paste) the two circles from the table above, as shown below:
-
-![The finished circles worksheet](images/lem03_sheet_circles.png)
-
-**Depth is the elevation of the circle's lowest point**, so `0` is a circle
-tangent to the top of the foundation and `-10` one tangent to the rock. On
-layered ground, put one circle at the base of each layer: each circle starts the
-search on the mechanism along that layer's base, and the search reports whichever
-has the lower factor of safety.
-
-Save the file, open it in Studio with **File → Open…**, and continue at
-[Running the analysis](#running-the-analysis).
-
----
-
-## C — Building it in Studio {#c-building-it-in-studio}
+## Building the model
 
 We start with **File → New** and work down the **Inputs** tree.
 
@@ -235,10 +142,8 @@ Read the **Depth** column, which is the elevation each one reaches:
 | 3 | 0 | tangent to the top of the foundation, the base of the embankment |
 
 The generator also adds a circle through the toe (row 1), so you have three
-circles where the file has two. The search still finds FS = 1.245, on a circle
+circles where the completed file has two. The search still finds FS = 1.245, on a circle
 within a fraction of a foot of the one in the figures below. Click **OK**.
-
-Continue below.
 
 ## Running the analysis
 

@@ -292,7 +292,7 @@ the row order fixes the Mat IDs. Check the seam's row: `Soft Clay` is the only o
 Then **Profile lines**: set **Max depth (bottom boundary elevation):** to `-10`,
 and press **Add line** four times, each line taking its **Material:** and its
 vertices from the geometry tables above. The mechanics are the same as in
-[LEM-3](lem03_layered_slope.md#c-building-it-in-studio), with two more lines. Selecting
+[LEM-3](lem03_layered_slope.md#building-the-model), with two more lines. Selecting
 line 3 puts the top of the clay in the table, and the preview draws the seam
 inside the section:
 

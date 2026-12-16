@@ -1304,11 +1304,11 @@ def lem04_materials():
 
 
 def lem04_profile():
-    """The profile-lines editor on LEM-4's three lines, the first selected — the
-    ground surface, whose vertices carry the crest, the face and the toe."""
+    """The profile-lines editor on LEM-4's three lines, the third selected: the
+    state the page's steps leave, each line pasted in turn."""
     from studio.editors import ProfileEditor
 
-    dlg = ProfileEditor().build(_load(LEM04), None, select=0)
+    dlg = ProfileEditor().build(_load(LEM04), None, select=2)
     dlg.resize(1180, 720)
     return _grab(dlg, "lem04_studio_profile.png")
 

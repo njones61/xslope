@@ -1,15 +1,12 @@
 """LEM-3, A Layered Slope: built in Studio, then the page's runs on the file.
 
-Walked: path C (Studio) from File → New — the two materials pasted from the
+Walked: the Studio build from File → New — the two materials pasted from the
 page's table after Add material, the two profile lines drawn on the grid
-(the second after one Zoom out), and the generated circles — and the Studio
-search from those three circles, against the page's note on them. Then the
-page's runs on the completed file's two circles: the search and its warnings,
-the tension crack, the starts that all agree, the weak foundation and the
-three force-equilibrium radii. Not walked: path A (the assistant), path B
-(the template cell by cell; its workbook is the completed file), and the
-far-out starting circle of "Guarding against local minima", whose
-coordinates the page gives only roughly.
+(after one Zoom out), and the generated circles — and the Studio search from
+those three circles, against the page's note on them. Then the page's runs on
+the completed file's two circles: the search and its warnings, the tension
+crack, the starts that all agree, the weak foundation and the three
+force-equilibrium radii.
 """
 import re
 

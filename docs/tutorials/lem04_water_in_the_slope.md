@@ -16,8 +16,7 @@ the pore pressures switched off and 1.305 with them on.**
 <div class="tut-glance" markdown>
 <div class="tgt-row">
 <div class="tgt-tile"><span class="tg-label">Analysis</span><p>Limit equilibrium</p></div>
-<div class="tgt-tile"><span class="tg-label">Assistant</span><p>~10 min</p></div>
-<div class="tgt-tile"><span class="tg-label">By hand</span><p>~35 min</p></div>
+<div class="tgt-tile"><span class="tg-label">Build &amp; explore</span><p>~35 min</p></div>
 </div>
 <div class="tgm-obj" markdown>
 **Objectives** — Learn how to put water in a slope model: how to define a
@@ -38,9 +37,7 @@ weights: γ, what the soil weighs above the water table, and γ_sat, what it
 weighs below it.
 
 Unit weights are pcf, cohesions psf and φ′ degrees, and the row order is the Mat
-ID. The columns none of the three soils use are left empty below; a blank cell
-and the `0` the worksheet figure further down shows both reach the solver as
-zero:
+ID. The columns none of the three soils use are left empty:
 
 | name | γ | γsat | option | c | φ | c/p | r-elev | d | psi | t_cut | E | ν | u |
 | --- | :---: | :---: | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
@@ -48,9 +45,8 @@ zero:
 | `soil 2` | 122 | 127 | `mc` | 600 | 28 |  |  |  |  |  |  |  | `piezo` |
 | `soil 3` | 115 | 118 | `mc` | 900 | 12 |  |  |  |  |  |  |  | `piezo` |
 
-`c` and `f` hold the effective-stress strengths c′ and φ′ — the sheet names the
-columns for the Mohr-Coulomb pair, and `u` says which stresses they are measured
-against.
+**c** and **φ** are the effective-stress strengths c′ and φ′, because **u** reads
+the piezometric line.
 
 The third soil — the drawing's **soil 3 (foundation)** — is the one to watch: a soft
 clay, φ′ = 12°, carrying almost all of its strength as cohesion. It is weaker
@@ -59,8 +55,7 @@ than the two layers above it, and it is where the critical surface goes.
 **Geometry** — entered as profile lines, one per material and each the top of
 its layer (the faster of the two geometry inputs for layered ground; polygons
 are the other), with the maximum depth at `0`, the elevation of the rigid base.
-Each table is one vertex per row, in the paired `x` / `y` columns its worksheet
-block has.
+Each table is one vertex per row.
 
 **Profile Line 1 — material 1 (`soil 1`):**
 
@@ -92,8 +87,7 @@ the [top-of-a-layer rule](lem03_layered_slope.md#the-problem), lines 2 and 3
 are the contacts — soil 1 is 20 ft thick, soil 2 is 24 ft, and soil 3 runs 40
 ft down to the base.
 
-**Water** — a piezometric line of eight points, spanning the full section, one
-point per row as the `piezo` worksheet and Studio's editor take them:
+**Water** — a piezometric line of eight points, spanning the full section:
 
 | x (ft) | y (ft) |
 | :---: | :---: |
@@ -128,167 +122,61 @@ material properties different from the ones above.
 
 ---
 
-## Choose how you want to build it
+## Building the model
 
-Three ways to get this model into XSLOPE. They produce the same model — pick
-one and skip the other two.
+We start with **File → New** and work down the **Inputs** tree. None of this
+model's points sit on a grid, so each table is pasted rather than drawn.
 
-1. **[Build it with the AI assistant](#a-building-it-with-the-ai-assistant)** —
-   describe the layers and the water line in a sentence and audit what it
-   entered.
-2. **[Build the Excel input file](#b-building-the-excel-file)** — four
-   worksheets, one of them the piezometric line.
-3. **[Build it in Studio](#c-building-it-in-studio)** — the editors, with the
-   line drawing itself across the section as you type.
+### 1. Materials
 
-Whichever you choose, rejoin at [Running the analysis](#running-the-analysis).
-
----
-
-## A — Building it with the AI assistant {#a-building-it-with-the-ai-assistant}
-
-The problem drawing above shows the layers, the strengths, the water line and
-the dimensions, but not the coordinates the profile lines take. Paste it into the
-chat box with the numbers, or describe the whole model:
-
-<div class="prompt-block" markdown>
-```text
-Build a model with three horizontal soil layers over a rigid base at elevation 0. Layer 1: top at elevation 84, moist unit weight 125 pcf, saturated unit weight 130 pcf, c = 400 psf, phi = 30. Layer 2: top at 64, 122 pcf moist, 127 pcf saturated, c = 600 psf, phi = 28. Layer 3: top at 40, 115 pcf moist, 118 pcf saturated, c = 900 psf, phi = 12. The ground surface runs level at 84 from x = 0 to 150, drops through (174.7, 64) to a toe at (204.3, 40), then runs level at 40 out to x = 320. All three soils take their pore pressure from a piezometric line through (0, 80), (75, 79), (112, 76), (140, 70), (170, 61), (189.5, 52), (204.3, 40), (320, 40). Add one starting circle centered at (195, 150) with the bottom of the circle at elevation 18.1.
-```
-</div>
-
-### Check its work
-
-- Three materials, top down, each with **u** = `piezo`.
-- Both unit weights filled, with γsat the larger in every row.
-- One piezometric line of eight points, from x = 0 to 320.
-- Maximum depth `0`.
-- One circle at (195, 150) with **Depth** `18.1`.
-- Units Imperial.
-
-If anything differs, tell the assistant what to change. Continue at [Running the analysis](#running-the-analysis).
-
----
-
-## B — Building the Excel file {#b-building-the-excel-file}
-
-Start from [input_template.xlsx](../inputs/input_template.xlsx) and save a copy
-under a name of your own. Confirm `main!D8` **Units** is `Imperial`, confirm
-`main!D25` **Water loads** is `auto`, and leave the rest of that sheet alone.
-
-### 1. The `mat` worksheet
-
-One row per material, and the row number is the ID. Enter (or copy-paste) the
-material properties from the table above, as shown below:
-
-![The finished mat worksheet](images/lem04_sheet_mat.png)
-
-**`u` is where each material's pore pressure comes from** — `piezo` reads the
-piezometric line, `none` reads nothing, and the
-[other two options](#r_u-a-pore-pressure-without-a-line) appear later. The pair
-**C:D** are the unit-weight columns: **γ** is what the soil weighs above the
-water table, **gsat** what it weighs below it, and filling both lets the engine
-[split each slice's weight](#the-two-unit-weight-columns) at the line. Leaving
-**gsat** blank is legal and means *γ throughout*.
-
-### 2. The `profile` worksheet
-
-1. `profile!B2` **Max Depth** = `0`. This is an *elevation*.
-2. Profile Lines #1–#3 — set each line's **Mat ID** and enter (or copy-paste)
-   its vertices from the geometry tables above, one line per material, top
-   down.
-
-![The finished profile worksheet](images/lem04_sheet_profile.png)
-
-Lines 1 and 2 each include a stretch of the face, which is why they take three
-points; line 3 is the flat top of the bottom layer, and two points draw it.
-
-### 3. The `piezo` worksheet
-
-Select `piezo` for the **Type**, and enter (or copy-paste) the eight
-coordinates from the table above, as shown below:
-
-![The finished piezo worksheet](images/lem04_sheet_piezo.png)
-
-A piezometric line is the model's water table, given as its own polyline: the
-pore pressure at a point on the failure surface is γ<sub>w</sub> times the
-vertical distance below the line, and zero above it. The sheet's own legend
-(columns G) lists the two **Type** settings: `piezo` is that static-head
-reading, and `phreatic` reduces the head under an inclined stretch of line by
-cos² of its local slope — the correction for steady seepage flowing parallel
-to the line. This problem's source states heads, so `piezo` is the right
-reading. **Piezometric Line 2 stays empty**; it is the second stage of a rapid
-drawdown analysis, which this model is not.
-
-### 4. The `circles` worksheet
-
-One circle, as the problem specifies it — enter (or copy-paste) it from the
-table above, as shown below. Its **Depth**, `18.1`, is the elevation of the
-circle's lowest point, 18.1 ft above the rigid base and 21.9 ft below the toe.
-
-![The finished circles worksheet](images/lem04_sheet_circles.png)
-
-Save the file and continue at [Running the analysis](#running-the-analysis).
-
----
-
-## C — Building it in Studio {#c-building-it-in-studio}
-
-We start with **File → New** and work down the **Inputs** tree.
-
-### 1. Materials and profile lines
-
-Click **Materials** and set the **Show parameters for:** toggles to **LEM** and
-**FEM**. The table above includes the worksheet's empty `t_cut`, `E` and `nu`
-columns, and the editor shows those only with **FEM** ticked, so this setting
-lets the table paste as one block. In **Table view**, press **Add row** three times and
-enter (or copy-paste) the three soils in the order the table above lists them —
-the row order fixes the Mat IDs. Both unit-weight columns are filled here and
-every row's **u** is `piezo`:
+Click **Materials**. Under **Show parameters for:**, tick **LEM** and **FEM**. The
+table above includes the empty `t_cut`, `E` and `ν` columns, which the editor
+shows only with **FEM** ticked, so the table pastes as one block. Click
+**Add material** three times and paste the three soils, starting at the first
+`name` cell:
 
 ![The materials editor on this problem's three soils](images/lem04_studio_materials.png){width=1195}
 
-Then **Profile lines**: set **Max depth (bottom boundary elevation):** to `0`,
-and press **Add line** three times, each line taking its **Material:** and its
-vertices from the geometry tables above. The mechanics are the same as in
-[LEM-3](lem03_layered_slope.md#c-building-it-in-studio), one line more. With
-the ground surface selected, the editor holds its vertices and the preview draws
-the three lines stacked down the section:
+Click **OK**.
 
-![The profile lines editor on the ground surface](images/lem04_studio_profile.png)
+### 2. Profile lines
 
-### 2. The piezometric line
+Click **Profile lines** and set **Max depth (bottom boundary elevation):** to
+`0`. Then, for each of the three lines in turn:
 
-Click **Piezometric lines**. The editor holds the two lines on tabs — the
-water table on **Line 1**, and **Line 2 (rapid drawdown)**, which stays empty
-here. Leave **Type**, above the table, at *piezo*: the pore pressure under the
-line is then the full static head, γw times the depth below the line. Enter the
-points from the table above, left to right: the first in the blank row the empty
-line opens with, then **Add row** seven times for the rest.
+1. Click **Add line**. **Material:** reads the next soil.
+2. Paste the line's points from its table above into the blank row.
+
+The preview draws the three lines stacked down the section:
+
+![The profile lines editor with the three lines](images/lem04_studio_profile.png)
+
+Click **OK**.
+
+### 3. The piezometric line
+
+Click **Piezometric lines**. The water table goes on **Line 1**, and
+**Line 2 (rapid drawdown)** stays empty. Leave **Type** at `piezo`: the pore
+pressure below the line is then the full static head, γw times the depth below
+the line. Paste the eight points from the table above into the blank row:
 
 ![The piezometric-lines editor holding the water table](images/lem04_studio_piezo.png)
 
-The preview draws the line on the section as you type, which is where a
-mistyped elevation shows up: the points should fall smoothly from 80 at the
-left edge to 40 at the toe, not jump. The help line above the table states the
-one rule the table has — points ordered left to right. Click **OK**.
+The points should fall smoothly from 80 at the left edge to 40 at the toe. Click
+**OK**.
 
-### 3. The circle
+### 4. The starting circle
 
-Click **Circles**, press **Add row**, and enter **Xo** `195`, **Yo** `150`,
-**Option** `Depth`, **Depth** `18.1`. The preview below the table draws it
-bottoming out 21.9 ft below the toe elevation:
+Click **Circles**, click **Add circle**, and paste the circle from the table
+above into the new row. The preview draws it bottoming out 21.9 ft below the toe:
 
 ![The circles editor on this problem's one starting circle](images/lem04_studio_circles.png)
 
-One circle is enough here: it is the seed the search starts from, and the search
-moves it. Click **OK**.
-
-Continue below.
+Click **OK**.
 
 ## Running the analysis
 
-However you built it, the model is now the same:
+The canvas shows the finished model:
 
 ![The finished model](images/lem04_inputs.png){width=1000}
 
@@ -329,18 +217,13 @@ The rest of this page measures how much the water lowers the factor of safety.
 To change only that one variable, we put the circle the search found into the
 model and stop searching.
 
-There is no need to read the circle off the picture: the search prints it when
-it converges, in Studio's **Log** pane, as
-`at (x=182.37, y=90.37, depth=27.04)`. Those are the three numbers to enter:
+The search prints the circle it found in the **Log** pane, as
+`at (x=182.37, y=90.37, depth=27.04)`:
 
-- **Studio** — open **Circles**, and set the one row to **Xo** `182.37`,
-  **Yo** `90.37`, **Option** `Depth`, **Depth** `27.04`. Then **Run LEM…** with
-  **Analysis** = `Single surface`, which solves the first circle exactly as
-  entered.
-- **Excel** — `circles!B3` = `182.37`, `circles!C3` = `90.37`, `circles!E3` =
-  `27.04`.
-- **Assistant** — say: *"Replace the circle with the critical one: Xo 182.37,
-  Yo 90.37, Depth 27.04, and run a single-surface analysis."*
+1. Click **Circles** and set the row to **Xo** `182.37`, **Yo** `90.37` and
+   **Depth** `27.04`. Click **OK**.
+2. Click **Run LEM…** with **Analysis** = `Single surface`, which solves the
+   circle as entered:
 
 ![Spencer on the held circle, wet](images/lem04_solution_wet.png){width=1000}
 
@@ -354,14 +237,11 @@ the line, which runs at about elevation 74 there.
 
 ### Effect of the pore pressure {#what-the-water-costs}
 
-Now we take the water out of the strength calculation. Set every material's pore
-pressure option to `none` and leave everything else exactly as it is:
+Now we take the water out of the strength calculation, and leave everything else
+as it is:
 
-- **Studio** — open **Materials** and set each row's **u** to `none`.
-- **Excel** — `mat!O11`, `mat!O12`, `mat!O13` = `none`.
-- **Assistant** — say: *"Set every material's pore pressure option to none."*
-
-We run the same single surface again:
+1. Click **Materials** and set each row's **u** to `none`. Click **OK**.
+2. Run the single surface again:
 
 ![Spencer on the held circle, dry](images/lem04_solution_dry.png){width=1000}
 
@@ -404,32 +284,31 @@ that approximation removes too much normal force. This is a known conservative
 error of the method, and it is largest in conditions like these.
 
 A held surface also cannot show that the water changes *which* mechanism is
-critical, not just how strong it is. Set the three `u` cells to `none` and run
+critical, not just how strong it is. With every **u** still `none`, run
 **Auto search** rather than the single surface, and the dry slope's own
 critical circle is a shorter, shallower one that never reaches as far into the
 foundation — 1.658. Isolating a variable and
 finding the critical surface are two different runs, and they answer two
 different questions.
 
-Put the water back — the three cells, returned to `piezo` — before going on.
+Set each **u** back to `piezo` before going on.
 
 ### The two unit-weight columns {#the-two-unit-weight-columns}
 
-The `mat` sheet has two unit weights per material and this model fills
-both. **γ** is the total unit weight of the soil as it sits above the water
-table — solids plus whatever moisture it holds. **gsat** is the total unit
+Each material has two unit weights, and this model fills both. **γ** is the total unit weight of the soil as it sits above the water
+table — solids plus whatever moisture it holds. **γsat** is the total unit
 weight when the voids are full, which is what the soil below the water table
 actually weighs; a saturated soil is typically a few pcf heavier. Given both,
 the engine splits each slice's column at the water table — γ above, γ_sat
-below, with the piezometric line serving as the water table. With **gsat**
+below, with the piezometric line serving as the water table. With **γsat**
 blank it uses **γ** for the whole column instead.
 
 That split is already in every number on this page. To measure it, we clear the
-three **gsat** cells and run the held circle again:
+three **γsat** values in **Materials** and run the held circle again:
 
 | | ΣW (lb/ft) | FS (Spencer) |
 | --- | :---: | :---: |
-| γ only (gsat blank) | 346,387 | 1.315 |
+| γ only (γsat blank) | 346,387 | 1.315 |
 | γ above the line, γ_sat below | 355,845 | 1.305 |
 
 The sliding mass gains 2.7% of its weight, all of it below the water table,
@@ -451,7 +330,7 @@ and u is still subtracted from a normal stress that no longer contains the
 water it removes. Any cancellation between the two effects belongs in the
 analysis, not in the input file.
 
-Restore the three **gsat** cells (or undo) before going on.
+Click **Edit → Undo** to put them back before going on.
 
 ### r_u — a pore pressure without a line {#r_u-a-pore-pressure-without-a-line}
 
@@ -461,7 +340,7 @@ finite element seepage solution — the subject of the
 flow field matters. `ru` needs no piezometric line or seepage solution: it computes
 u = r<sub>u</sub> × σ<sub>v</sub> on each slice base, where σ<sub>v</sub> is
 the vertical stress of the soil column above it and r<sub>u</sub> is a
-per-material ratio entered in the column beside `u` (`mat!P`). It is the
+per-material ratio entered in the **ru** column beside **u**. It is the
 classic chart parameter — Bishop and Morgenstern's stability coefficients are
 tabulated against it — and it survives as a quick global estimate
 ("pore pressures run about a third of overburden") where no line has been
@@ -469,9 +348,6 @@ drawn. An r<sub>u</sub> pore pressure *scales with the soil weight*, while a
 piezometric line's u depends only on geometry — the two models respond
 differently to a change in weight, which is one reason the line, when you have
 one, is the better input.
-
-Before saving, confirm the three `u` cells read `piezo` and put back whichever
-circle you want the file to contain.
 
 ---
 
@@ -484,7 +360,7 @@ This tutorial covered:
 - The search finding the deep mechanism a wet foundation really has.
 - Effective stress: pore pressure lowers the factor of safety through friction
   alone — by about a fifth here.
-- The two unit-weight columns, γ above the water table and gsat below — both
+- The two unit-weight columns, γ above the water table and γsat below — both
   *total* unit weights, never buoyant.
 - r<sub>u</sub> as the chart-era alternative: pore pressure from vertical
   stress, no line required.

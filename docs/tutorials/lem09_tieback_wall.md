@@ -291,7 +291,7 @@ Save the file and continue at [Running the analysis](#running-the-analysis).
 ### 1. Materials and profile lines
 
 We build them as we did in
-[LEM-3](lem03_layered_slope.md#c-building-it-in-studio). In
+[LEM-3](lem03_layered_slope.md#building-the-model). In
 **Materials**, set the **Show parameters for:** toggles to **LEM** alone. Two rows
 take the table above, both unit-weight columns filled at the same value because
 there is no water in this model:

@@ -522,28 +522,6 @@ def _lem03_search(model, method="spencer"):
     return fs_cache, path, circles
 
 
-def lem03_sheets():
-    """The three worksheets LEM-3's Excel path fills.
-
-    ``profile`` and ``circles`` take LEM-1's windows on the same sheets — through
-    the empty Line #3 beside the two filled lines, and through the empty rows under
-    the two circles — so a reader comparing the two pages sees the same frame
-    twice.
-
-    ``mat`` does not, and the reason is legibility at the page's width. LEM-1's
-    window starts at row 9, which forces the frame out to column Z: row 9 carries
-    the sheet's *Shear Strength/Stiffness* band header merged C9:Z9, and a frame
-    that ends inside a merge is a KeyError in the renderer rather than a quiet
-    crop. Starting at row 10 — the column-name row — drops that merge and lets the
-    frame stop at O, the ``u`` column, which is the last one this problem fills.
-    The result is 15 named columns across the figure's width instead of 26, and
-    the two material rows are readable at the size the page renders them.
-    """
-    render("lem03_sheet_mat.png", LEM03, "mat", rows=(10, 13), cols="A:O")
-    render("lem03_sheet_profile.png", LEM03, "profile", rows=(1, 12), cols="A:H")
-    render("lem03_sheet_circles.png", LEM03, "circles", rows=(1, 6), cols="A:H")
-
-
 def lem03_plots():
     """The states LEM-3 compares against, each from the run whose numbers it quotes.
 
@@ -731,27 +709,6 @@ def _lem04_solve(model, method="spencer", circle=None):
     if not isinstance(result, dict):
         raise SystemExit("LEM-4: %s failed — %s" % (method, result))
     return slice_df, surface, result
-
-
-def lem04_sheets():
-    """The four worksheets LEM-4's Excel path fills.
-
-    ``piezo`` is the one this page is about, and its window runs to G rather than
-    stopping at the two columns the reader types: G4:G6 is the sheet's own legend
-    for the Type cell — *piezo / phreatic* — which is the choice the step beside
-    the figure explains. The rows run to 12 because the line takes eight points.
-
-    ``mat`` takes LEM-5's frame (row 10 down, through column P) for the same
-    reason LEM-5 chose it: the u / ru pair in O:P is half the subject, and this
-    page also needs both unit-weight columns — C (**g**) and D (**gsat**), both
-    filled here — because the weight split is one of the things the page reads.
-    ``profile`` runs to I: three lines at three columns each, the third ending
-    at H with its spacer.
-    """
-    render("lem04_sheet_mat.png", LEM04, "mat", rows=(10, 13), cols="A:P")
-    render("lem04_sheet_profile.png", LEM04, "profile", rows=(1, 12), cols="A:I")
-    render("lem04_sheet_piezo.png", LEM04, "piezo", rows=(1, 12), cols="A:G")
-    render("lem04_sheet_circles.png", LEM04, "circles", rows=(1, 6), cols="A:H")
 
 
 def lem04_plots():
@@ -7677,11 +7634,9 @@ GROUPS = {
     "lem01_crack_water": lem01_crack_water,
     "lem01_placeholders": lem01_placeholders,
     "lem02_plots": lem02_plots,
-    "lem03_sheets": lem03_sheets,
     "lem03_plots": lem03_plots,
     "lem05_sheets": lem05_sheets,
     "lem05_plots": lem05_plots,
-    "lem04_sheets": lem04_sheets,
     "lem04_plots": lem04_plots,
     "lem06_sheets": lem06_sheets,
     "lem06_plots": lem06_plots,

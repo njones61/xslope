@@ -9,8 +9,9 @@ An XSLOPE model is an Excel workbook. Three things write that workbook — you, 
 spreadsheet; XSLOPE Studio's editors; and Studio's AI assistant — and they produce
 the same model, so a file one of them starts, another can finish.
 
-Every tutorial in this suite is therefore written three times, once per path. The
-sections below describe what all three share.
+[Tutorial LEM-1](lem01_simple_embankment.md) builds its model all three ways, and
+the other tutorials build in Studio. The sections below describe what the three
+ways share.
 
 <div class="tut-glance" markdown>
 <div class="tgt-row">

@@ -1091,10 +1091,14 @@ LEM04_RUN_ANALYSIS = "Single surface"
 LEM04_RUN_SURFACE = "Circular"
 
 #: The piezometric-lines editor as LEM-4's Studio path drives it: the tab the
-#: water table goes on, the rapid-drawdown tab the page says stays empty, and the
-#: button pressed eight times to enter the points.
+#: water table goes on and the rapid-drawdown tab the page says stays empty.
 LEM04_PIEZO_TABS = ("Line 1", "Line 2 (rapid drawdown)")
-LEM04_PIEZO_ADD = "Add row"
+
+#: The buttons LEM-4's build presses before each paste: one per material, one per
+#: profile line, and the one that gives the starting circle its row.
+LEM04_MATERIALS_ADD = "Add material"
+LEM04_PROFILE_ADD = "Add line"
+LEM04_CIRCLE_ADD = "Add circle"
 
 #: The circles-editor columns LEM-4's pin step types the found circle into, and
 #: the dock the page tells the reader to read the search's own statement of that
@@ -2228,12 +2232,19 @@ def _lem04_editor_labels(mw):
         if name not in tabs:
             fails.append(f"the piezometric-lines editor has no {name!r} tab; "
                          f"Tutorial LEM-4 names it. Its tabs read {tabs}")
-    buttons = {b.text() for b in piezo.findChildren(QPushButton)}
-    if LEM04_PIEZO_ADD not in buttons:
-        fails.append(f"the piezometric-lines editor has no {LEM04_PIEZO_ADD!r} "
-                     f"button; Tutorial LEM-4 tells the reader to press it eight "
-                     f"times. Its buttons read {sorted(buttons)}")
     piezo.deleteLater()
+
+    from studio.editors import MaterialsEditor, ProfileEditor
+    for editor, label in ((MaterialsEditor, LEM04_MATERIALS_ADD),
+                          (ProfileEditor, LEM04_PROFILE_ADD),
+                          (CirclesEditor, LEM04_CIRCLE_ADD)):
+        dlg = editor().build(data, None)
+        buttons = {b.text() for b in dlg.findChildren(QPushButton)}
+        if label not in buttons:
+            fails.append(f"the {editor.label} editor has no {label!r} button; "
+                         f"Tutorial LEM-4 tells the reader to click it. Its buttons "
+                         f"read {sorted(buttons)}")
+        dlg.deleteLater()
 
     run = RunLemDialog(defaults={}, slope_data=data)
     analyses = {run.analysis.itemText(i) for i in range(run.analysis.count())}

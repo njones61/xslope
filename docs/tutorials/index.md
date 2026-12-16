@@ -1,6 +1,6 @@
 ---
 title: "XSLOPE Tutorials"
-description: "Guided, self-contained slope stability problems built from scratch in XSLOPE — each one three ways: the Excel template, Studio's editors, and the AI assistant."
+description: "Guided, self-contained slope stability problems built from scratch in XSLOPE Studio."
 ---
 
 # Tutorials
@@ -9,10 +9,10 @@ Each tutorial here is one problem, built from scratch and solved. Each is
 self-contained: it states its own geometry and materials, and
 it ends with the completed model as a file you can open beside your own.
 
-Every tutorial is written three times over — build it with the **AI assistant**,
-build the **Excel input file**, or build it in **Studio's editors** — and the three
-paths join at the run. Pick whichever suits you and skip the other two; all three
-produce the same file.
+The tutorials build their models in **Studio's editors**.
+[Tutorial LEM-1](lem01_simple_embankment.md) also builds its model with the
+**AI assistant** and as an **Excel input file**, the two other ways to make the
+same file.
 
 If you have not used XSLOPE before, read
 [Building Models Three Ways](building_models.md) first. It covers what every
@@ -92,7 +92,7 @@ A surcharge added to LEM-1's embankment — spread over the crest, gathered onto
 <span class="tut-num">3</span>
 </div>
 <div class="tut-body" markdown>
-<p class="tut-kicker">LEM-3 · Limit equilibrium · 10–20 min</p>
+<p class="tut-kicker">LEM-3 · Limit equilibrium · ~30 min</p>
 
 ### [A Layered Slope](lem03_layered_slope.md)
 
@@ -109,7 +109,7 @@ An embankment on a foundation layer over rigid rock — a profile line at the ma
 <span class="tut-num">4</span>
 </div>
 <div class="tut-body" markdown>
-<p class="tut-kicker">LEM-4 · Limit equilibrium · 10–25 min</p>
+<p class="tut-kicker">LEM-4 · Limit equilibrium · ~35 min</p>
 
 ### [Water in the Slope](lem04_water_in_the_slope.md)
 

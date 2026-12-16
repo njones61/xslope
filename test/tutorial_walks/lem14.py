@@ -4,7 +4,7 @@ Walked, on copies of the linked workbooks: k_h typed into Global parameters;
 the material read against the page's row; the one-stage search; the page's
 two-stage row pasted into Materials and the two-stage runs (K_c = 1 envelope,
 interpolated, strength factor 0.8) with the Log lines the page quotes; the water
-table pasted into Piezometric lines after the page's Add row count; u set to
+table pasted into the empty line's blank row in Piezometric lines; u set to
 piezo and the wet runs; the R-envelope row pasted back and the wet one-stage
 search; the strength reduction on the completed wet model (mesh and run at the
 file's declared settings, the k_h direction note). Not walked: the comparison
@@ -101,15 +101,12 @@ def walk(w):
         check_block(log, "Critical FS = 0.855", "strength factor %s" % f)
 
     with w.step("Entering the water table"):
-        n = p.count(r"The empty line opens with one blank row: add (\d+) more rows")
-        pts = page_rows(p.table(r"add \d+ more rows, and enter \(or paste\) the points"))
+        pts = page_rows(p.table(r"The empty line opens with one blank row:\s+paste the points below into it:"))
 
         def act(dlg):
-            for _ in range(n):
-                press(dlg, "Add row")
             t = editable(dlg)
-            w.require(t.table.rowCount() == len(pts), "the blank row and %d Add row clicks "
-                      "give %d rows for %d points" % (n, t.table.rowCount(), len(pts)))
+            w.require(t.table.rowCount() == 1, "the empty line opens with %d rows, not one "
+                      "blank row" % t.table.rowCount())
             paste(t, pts)
         st.edit("Piezometric lines", act)
         got = [tuple(map(float, xy)) for xy in st.data.get("piezo_line") or []]

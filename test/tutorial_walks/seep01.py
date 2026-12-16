@@ -73,20 +73,23 @@ def walk(w):
         w.require(got == [tuple(map(float, r)) for r in verts], "the line saved as %s" % got)
 
     with w.step("C4: Boundary conditions"):
-        bcs = p.table(r"The \*\*Boundary conditions\*\* are two specified heads:")
+        bcs = []
+        for name in ("Head 1, upstream", "Head 2, downstream"):
+            at = r"\*\*%s\.\*\* Click \*\*Add boundary\*\*" % re.escape(name)
+            val = p.find(at + r", leave \*\*Type:\*\* at `head`, set\s+\*\*Head value \(m\):\*\* to `(\d+)`").group(1)
+            bcs.append((val, page_rows(p.table(at))))
 
         def act(dlg):
             s1 = seep_bc_set(dlg, 0)
-            for r in bcs[1:]:
+            for val, pts in bcs:
                 press(s1, "Add boundary")
                 w.require(value(field(s1, "Type")) == "head",
                           "a new boundary's Type is %r, not head" % value(field(s1, "Type")))
-                set_field(s1, "Head value (m)", r[2])
+                set_field(s1, "Head value (m)", val)
                 t = editable(s1)
                 w.require(t.table.rowCount() == 1, "a new boundary opens %d rows, not one "
                           "blank row" % t.table.rowCount())
-                pts = [r[3].strip("()").split(","), r[4].strip("()").split(",")]
-                paste(t, [[a.strip() for a in pt] for pt in pts])
+                paste(t, pts)
         st.edit("Seep BC", act)
         heads = st.data["seepage_bc"]["specified_heads"]
         w.require(len(heads) == 2 and [float(h["head"]) for h in heads] == [13.0, 10.0],

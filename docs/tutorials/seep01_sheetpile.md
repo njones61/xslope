@@ -161,17 +161,26 @@ instead means one of the 29.9 / 30.1 values is wrong. Click **OK**.
 
 ### 4. Boundary conditions
 
-Click **Seep BC**. **Set 1** is the one we use; **Set 2** is for rapid drawdown
-and stays empty. The **Boundary conditions** are two specified heads:
+Click **Seep BC**. Use **Set 1**; **Set 2** is for rapid drawdown and stays empty.
+Add the two specified heads:
 
-| Block | Type | Value (m) | From | To |
-| --- | --- | :---: | :---: | :---: |
-| Seep BC #1 | `head` | 13 | (0, 10) | (20, 10) |
-| Seep BC #2 | `head` | 10 | (30.1, 10) | (50, 10) |
+1. **Head 1, upstream.** Click **Add boundary**, leave **Type:** at `head`, set
+   **Head value (m):** to `13`, and paste its points into the blank row:
 
-For each, click **Add boundary**, leave **Type:** at `head`, set **Head value (m):**,
-and paste its two points into the blank row. The editor then shows the upstream
-head:
+   | x (m) | y (m) |
+   | :---: | :---: |
+   | 0 | 10 |
+   | 20 | 10 |
+
+2. **Head 2, downstream.** Click **Add boundary**, leave **Type:** at `head`, set
+   **Head value (m):** to `10`, and paste its points into the blank row:
+
+   | x (m) | y (m) |
+   | :---: | :---: |
+   | 30.1 | 10 |
+   | 50 | 10 |
+
+The editor then shows the upstream head:
 
 ![The seepage boundary conditions on the upstream head](images/seep01_studio_seep_bc.png)
 

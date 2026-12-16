@@ -1,13 +1,12 @@
 """SEEP-1, Confined Seepage Under a Sheetpile: built in Studio from File → New.
 
-Walked: path C (Studio) — the units and time unit, the material row, the
-profile line with the page's Add row count, the two head blocks with theirs —
-the mesh and its Log lines, the run and its Log lines, the discharge and the
-head and pore-pressure ranges, the mesh study at five sizes, the five element
-types at 1 m, the refinement at the sheetpile toe, and the Parametric design
-sweep on k1. Not walked: path A (the assistant), path B (the template cell by
-cell; its workbook is the completed file the page's tags run), the flow-net
-counts and the gradient readings of the two reading sections.
+Walked: the Studio build — the units and time unit, the material row after Add
+material, the profile line pasted into its blank row, the two head blocks
+pasted into theirs — the mesh and its Log lines, the run and its Log lines, the
+discharge and the head and pore-pressure ranges, the mesh study at five sizes,
+the five element types at 1 m, the refinement at the sheetpile toe, and the
+Parametric design sweep on k1. Not walked: the flow-net counts and the gradient
+readings of the two reading sections.
 """
 import re
 
@@ -15,8 +14,8 @@ import numpy as np
 
 from tutorial_walks.harness import (StepFailed, column, editable, field, page_rows,
                                     preflight_items, press, seep_bc_set, select_row,
-                                    set_field, show_parameters_for, tick, type_cells,
-                                    value)
+                                    paste, set_field, show_parameters_for, tick,
+                                    type_cells, value)
 
 PAGE = "seep01_sheetpile.md"
 TIMEOUT = 3600
@@ -49,7 +48,7 @@ def walk(w):
     with w.step("C2: Materials"):
         def act(dlg):
             show_parameters_for(dlg, {"Seepage"})
-            press(dlg, "Add row")
+            press(dlg, "Add material")
             t = editable(dlg)
             for h, v in zip(mat[0][:4], mat[1][:4]):
                 hh = {"k1": "k1 (m/yr)", "k2": "k2 (m/yr)"}.get(h, h)
@@ -61,27 +60,20 @@ def walk(w):
         w.check(str(m.get("unsat") or "lf") == mat[1][4], "unsat reads %r" % m.get("unsat"))
 
     with w.step("C3: Profile lines"):
-        n = p.count(r"or type them, pressing \*\*Add row\*\* (\w+) times for the rows after "
-                    r"the first")
-
         def act(dlg):
-            press(dlg, "Add line")
             set_field(dlg, "Max depth (bottom boundary elevation)", "0")
+            press(dlg, "Add line")
             set_field(dlg, "Material", "1: soil")
-            for _ in range(n):
-                press(dlg, "Add row")
             t = editable(dlg)
-            w.require(t.table.rowCount() == len(verts), "the blank row and Add row %d "
-                      "times give %d rows for %d vertices"
-                      % (n, t.table.rowCount(), len(verts)))
-            type_cells(t, verts)
+            w.require(t.table.rowCount() == 1, "Add line opens %d rows, not one blank row"
+                      % t.table.rowCount())
+            paste(t, verts)
         st.edit("Profile lines", act)
         got = [tuple(map(float, xy)) for xy in st.data["profile_lines"][0]["coords"]]
         w.require(got == [tuple(map(float, r)) for r in verts], "the line saved as %s" % got)
 
     with w.step("C4: Boundary conditions"):
         bcs = p.table(r"\*\*Boundary conditions\*\* — two specified-head blocks")
-        n = p.count(r"then \*\*Add row\*\* (\w+) and enter `20, 10`")
 
         def act(dlg):
             s1 = seep_bc_set(dlg, 0)
@@ -90,13 +82,11 @@ def walk(w):
                 w.require(value(field(s1, "Type")) == "head",
                           "a new boundary's Type is %r, not head" % value(field(s1, "Type")))
                 set_field(s1, "Head value (m)", r[2])
-                for _ in range(n):
-                    press(s1, "Add row")
                 t = editable(s1)
-                w.require(t.table.rowCount() == 2, "the blank row and Add row %d time(s) "
-                          "on a new head give %d rows" % (n, t.table.rowCount()))
+                w.require(t.table.rowCount() == 1, "a new boundary opens %d rows, not one "
+                          "blank row" % t.table.rowCount())
                 pts = [r[3].strip("()").split(","), r[4].strip("()").split(",")]
-                type_cells(t, [[a.strip() for a in pt] for pt in pts])
+                paste(t, [[a.strip() for a in pt] for pt in pts])
         st.edit("Seep BC", act)
         heads = st.data["seepage_bc"]["specified_heads"]
         w.require(len(heads) == 2 and [float(h["head"]) for h in heads] == [13.0, 10.0],

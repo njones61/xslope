@@ -321,7 +321,7 @@ The yield coefficient of LEM-14's fill slope, found on the static critical circl
 <span class="tut-num">1</span>
 </div>
 <div class="tut-body" markdown>
-<p class="tut-kicker">SEEP-1 · Seepage · 10–30 min</p>
+<p class="tut-kicker">SEEP-1 · Seepage · ~45 min</p>
 
 ### [Confined Seepage Under a Sheetpile](seep01_sheetpile.md)
 

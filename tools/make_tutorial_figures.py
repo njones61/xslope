@@ -2056,52 +2056,6 @@ SEEP01_TIP = (30.0, 7.0)
 SEEP01_BLANKET_EDGE = (20.0, 10.0)
 
 
-def seep01_sheets():
-    """The four worksheets SEEP-1's Excel path fills.
-
-    ``main`` and ``profile`` take LEM-1's own windows on those sheets, so a reader
-    coming from that page sees the same frame twice — through the Surface-family row
-    on one, and through the empty Profile Line #2 beside the filled #1 on the other.
-
-    ``mat`` cannot: this problem fills the seepage band at columns AG–AQ and nothing
-    in the strength band at all, and a window wide enough to hold both would be forty
-    columns across. It is rendered as the split view the input-template manifest uses
-    for the same band — the seepage columns, with the mat ID and name re-shown at the
-    left so the row is identifiable. Row 10 rather than 9 starts the window under the
-    sheet's merged *Seepage* band header, which a frame ending inside would raise on.
-
-    ``profile`` renders from a copy whose name row reads as Excel shows it (see
-    ``_profile_names_shown``): the shipped file holds the name as a lookup with no
-    cached result.
-
-    ``seep bc`` is filled on the blank template, as ``main`` is, with the page's two
-    head tables (Seep BC #1 and #2), the cells the shipped model holds: the figure is
-    the sheet the reader builds. It runs through the
-    empty Seep BC #3 beside them, for the reason LEM-1's profile window does: the
-    empty neighbor is what the sheet looks like, and cropping it makes the capture
-    read as a table rather than a worksheet.
-    """
-    # main from the blank template with the page's three edits, for the reason
-    # lem01_sheets gives: the cells the page leaves alone must read as the
-    # reader's copy of today's template does.
-    render("seep01_sheet_main.png",
-           _filled_template("seep01_main.xlsx", {
-               "main!D8": "SI", "main!D9": "yr", "main!D10": 9.81}),
-           "main", rows=(1, 26), cols="A:D")
-    render("seep01_sheet_mat.png", SEEP01, "mat", rows=(10, 12), cols="AG:AQ",
-           identity_cols="A:B")
-    render("seep01_sheet_profile.png",
-           _profile_names_shown(SEEP01, "seep01_profile.xlsx"), "profile",
-           rows=(1, 15), cols="A:H")
-    render("seep01_sheet_seep_bc.png",
-           _filled_template("seep01_seep_bc.xlsx", {
-               "seep bc!B3": "head", "seep bc!C3": 13,
-               "seep bc!B5": 0, "seep bc!C5": 10, "seep bc!B6": 20, "seep bc!C6": 10,
-               "seep bc!E3": "head", "seep bc!F3": 10,
-               "seep bc!E5": 30.1, "seep bc!F5": 10, "seep bc!E6": 50, "seep bc!F6": 10}),
-           "seep bc", rows=(1, 8), cols="A:I")
-
-
 def _seep01_mesh(model, size=SEEP01_SIZE, element_type=SEEP01_ELEMENT, **kwargs):
     """One mesh of the model's material polygons, quiet."""
     from xslope.mesh import (build_mesh_from_polygons, extract_size_regions,
@@ -7563,7 +7517,6 @@ GROUPS = {
     "lem14_plots": lem14_plots,
     "lem14_ssrm": lem14_ssrm,
     "lem15_plots": lem15_plots,
-    "seep01_sheets": seep01_sheets,
     "seep01_plots": seep01_plots,
     "seep02_plots": seep02_plots,
     "seep03_plots": seep03_plots,

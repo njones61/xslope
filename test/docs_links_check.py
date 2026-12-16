@@ -1285,7 +1285,7 @@ SEEP01_RUN_BUTTON = "Run"
 #: button that adds a boundary, the four types the page names, the two sets, and the
 #: value field — whose label carries the declared length unit, which is how the page
 #: tells the reader their Time and Units declarations took.
-SEEP01_BC_BUTTONS = ("Add boundary", "Add row")
+SEEP01_BC_BUTTONS = ("Add boundary",)
 SEEP01_BC_TYPES = ("head", "flux", "reservoir", "exit face")
 SEEP01_BC_TABS = ("Set 1", "Set 2 (rapid drawdown)")
 SEEP01_BC_VALUE_LABEL = "Head value (m):"

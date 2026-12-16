@@ -2013,6 +2013,62 @@ class PreviewPane(QWidget):
         self._timer.stop()
         self._render()
 
+    #: The editor's start view (``studio.editors._StartView``) when it has one, a
+    #: profile or polygon editor: while that preview has no point, its range is
+    #: the start view's box.
+    start_view = None
+
+    def shown_range(self):
+        """The part of the section on screen, ``(x0, x1, y0, y1)`` in model units:
+        the plot's limits cut to the viewport. None before the first render."""
+        c = self.canvas
+        ax = c._main_axes()
+        if ax is None or c._pixitem is None:
+            return None
+        (ax0, ax1), (ay0, ay1) = ax.get_xlim(), ax.get_ylim()
+        vp = c.view.viewport().rect()
+        a = c._viewport_to_data(QPoint(0, vp.height()), clip=False)
+        b = c._viewport_to_data(QPoint(vp.width(), 0), clip=False)
+        if a is None or b is None:
+            return ax0, ax1, ay0, ay1
+        return max(ax0, a[0]), min(ax1, b[0]), max(ay0, a[1]), min(ay1, b[1])
+
+    def set_view_range(self, x0, x1, y0):
+        """Show x from ``x0`` to ``x1`` with ``y0`` at the bottom (the toolbar's
+        View…, Norm 1105a). The scale is the same in x and y, so the top follows
+        from the plot's shape. An empty profile or polygon preview takes it as its
+        range and draws its axes there, so a point anywhere in it can be clicked;
+        any other preview zooms to it, as a zoom box does. False when there is
+        nothing drawn yet or the range is empty."""
+        c = self.canvas
+        ax = c._main_axes()
+        if ax is None or c._pixitem is None or not x1 > x0:
+            return False
+        sv = self.start_view
+        if sv is not None and sv.empty:
+            bb = ax.get_window_extent()
+            r = bb.height / bb.width if bb.width > 0 else 0.5
+            sv.box = ((x0, x1), (y0, y0 + (x1 - x0) * r))
+            sv.exact = True
+            sv._anchor = None
+            c.fit()
+            self.schedule()
+            return True
+        m = c.scene_transform()
+        vp = c.view.viewport().rect()
+        if m is None or vp.width() <= 0:
+            return False
+        y1 = y0 + (x1 - x0) * vp.height() / vp.width()
+        A, b, _rect = m
+
+        def scene(x, y):
+            return QPointF(float(A[0, 0] * x + A[0, 1] * y + b[0]),
+                           float(A[1, 0] * x + A[1, 1] * y + b[1]))
+        c.view.fitInView(QRectF(scene(x0, y0), scene(x1, y1)).normalized(),
+                         Qt.KeepAspectRatio)
+        c._schedule_refine()
+        return True
+
     def set_length_unit(self, unit):
         """The model's length unit for the axis labels ("x (ft)", "y (ft)"), or
         None for a model that declares no unit system (plain "x" and "y")."""

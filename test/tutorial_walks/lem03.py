@@ -2,7 +2,7 @@
 
 Walked: the Studio build from File → New — the two materials pasted from the
 page's table after Add material, the two profile lines drawn on the grid
-(after one Zoom out), and the generated circles — and the Studio search from
+(after View…), and the generated circles — and the Studio search from
 those three circles, against the page's note on them. Then the page's runs on
 the completed file's two circles: the search and its warnings, the tension
 crack, the starts that all agree, the weak foundation and the three
@@ -13,7 +13,8 @@ import re
 from tutorial_walks.harness import (StepFailed, button, click_preview, column, editable,
                                     field, key_preview, page_rows, paste, press,
                                     preview_range, rows, set_field, set_grid_step,
-                                    show_parameters_for, show_preview, tick, value)
+                                    show_parameters_for, show_preview, tick, value,
+                                    view_range)
 
 PAGE = "lem03_layered_slope.md"
 TIMEOUT = 1800
@@ -70,8 +71,8 @@ def walk(w):
         want = [[tuple(float(v) for v in r) for r in page_rows(t)] for t in (line1, line2)]
         w.require([said1, said2] == want, "the points the page clicks %s are not the "
                   "geometry tables %s" % ([said1, said2], want))
-        w.require(p.says("1. Click **Zoom out** on the preview's toolbar once"),
-                  "the page no longer zooms out before drawing")
+        view = [float(p.number(r"\*\*%s\*\* to `(-?\d+)`" % k, start=at)[0])
+                for k in ("x min", "x max", "y min")]
         offsets = [(3, -2), (-3, 2), (2, 3)]
 
         def act(dlg):
@@ -80,12 +81,11 @@ def walk(w):
             far = said2[0][0]
             (x0, _x1), _ = preview_range(dlg)
             w.check(x0 > far, "x = %g is already in view" % far)
-            dlg._vertex_edit.bar._canvas_tools["zoom_out"].click()
-            for _ in range(30):
-                st.settle(1)
-            (x0, _x1), _ = preview_range(dlg)
-            w.require(x0 < far, "one Zoom out leaves x from %.1f, so x = %g is not in "
-                      "view" % (x0, far))
+            view_range(dlg, *view)
+            (x0, x1), (y0, _y1) = preview_range(dlg)
+            w.require((x0, x1, y0) == tuple(view), "View… shows x %.1f to %.1f from "
+                      "y %.1f, not the page's %s" % (x0, x1, y0, view))
+            w.require(x0 < far, "x = %g is not in view" % far)
             tick(dlg, "Grid", True)
             set_grid_step(dlg, step)
             for n, (mat, pts) in enumerate((("1: embankment", said1), ("2: foundation", said2))):

@@ -976,6 +976,38 @@ def scroll_preview(dlg, x, y, notches):
             time.sleep(0.01)
 
 
+def view_range(dlg, x0, x1, y0, timeout=10):
+    """Click **View…** on the editor's preview toolbar and type the range into its
+    form (x min, x max, y min), as a reader does, then wait for the preview to
+    redraw there. Returns what the form opened with."""
+    from PySide6.QtWidgets import QDialog, QDialogButtonBox
+    from studio import vertex_edit as V
+    seen = {}
+    real = V.ViewRangeDialog.exec
+
+    def typed(self):
+        seen["prefill"] = [e.text() for e in self.fields]
+        for e, v in zip(self.fields, (x0, x1, y0)):
+            e.setText(f"{float(v):g}")
+        seen["ok"] = self.buttons.button(QDialogButtonBox.Ok).isEnabled()
+        return QDialog.Accepted if seen["ok"] else QDialog.Rejected
+    V.ViewRangeDialog.exec = typed
+    try:
+        dlg._vertex_edit.bar.btn_view.click()
+    finally:
+        V.ViewRangeDialog.exec = real
+    if not seen.get("ok"):
+        raise StepFailed("%s: View… refused x %g to %g" % (_title(dlg), x0, x1))
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        _process(2)
+        time.sleep(0.02)
+        (a0, a1), _ = preview_range(dlg)
+        if abs(a0 - float(x0)) < 1e-6 and abs(a1 - float(x1)) < 1e-6:
+            break
+    return seen["prefill"]
+
+
 def preview_range(dlg):
     """The model range the editor's preview shows: ((x0, x1), (y0, y1))."""
     ax = dlg._preview.canvas.figure.axes[0]

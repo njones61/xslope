@@ -436,12 +436,17 @@ set, and a load snaps to where a piezometric line meets the ground.
 ### The preview toolbar
 
 The toolbar above the preview has **Undo** and **Redo**, the snaps, and the view
-tools: **Fit**, zoom in, zoom out, zoom to box, and **Pan** (the hand).
+tools: **Fit**, **View…**, zoom in, zoom out, zoom to box, and **Pan** (the hand).
 
-![The toolbar over an editor's preview](images/editing_preview_toolbar.png){width="567"}
+![The toolbar over an editor's preview](images/editing_preview_toolbar.png){width="607"}
 
 Dragging on the preview edits. To pan, drag with the middle button, hold `Space` and
 drag, or click **Pan**. The scroll wheel zooms.
+
+In the **Profile lines** and **Polygons** editors, **View…** shows a range you
+type: **x min**, **x max**, and **y min**. The scale is the same in x and y, so the
+top of the view follows from the window's shape. In an empty model, this sets where
+you start drawing.
 
 ### Undo, redo, and Cancel
 

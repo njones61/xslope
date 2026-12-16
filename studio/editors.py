@@ -1758,6 +1758,9 @@ class _StartView:
         self.default = default
         self.box = box
         self.empty = box is not None     # no item has a point (set by each draw)
+        # The box was typed (View…, Norm 1105a): drawn exactly, with no margin,
+        # while every point drawn is inside it.
+        self.exact = False
         self._last = None                # the extent of the points last drawn
         self._anchor = None              # a scroll burst's pointer, in data
 
@@ -1803,6 +1806,7 @@ class _StartView:
         tick's point: the picture they would map through is not drawn yet."""
         if not self.empty or self.box is None or not factor > 0:
             return False
+        self.exact = False
         if self._anchor is None:
             p = canvas._viewport_to_data(vp_point, clip=False)
             if p is None:
@@ -1852,14 +1856,29 @@ def _finish_preview_axes(ax, start_view=None):
     ``start_view`` (a :class:`_StartView`) keeps its box inside the frame."""
     if start_view is not None:
         start_view.framed(ax)
+    exact = False
     if start_view is not None and start_view.box is not None:
         (x0, x1), (y0, y1) = start_view.box
-        ax.update_datalim([(x0, y0), (x1, y1)])
-        ax.autoscale_view()
+        if start_view.exact:
+            (dx0, dy0), (dx1, dy1) = ax.dataLim.get_points()
+            exact = start_view.empty or (x0 <= dx0 and dx1 <= x1
+                                         and y0 <= dy0 and dy1 <= y1)
+        if exact:
+            # A typed range (View…) is shown as typed, and stays put while the
+            # points drawn stay inside it: x as typed, y from its bottom, the top
+            # from the plot's shape as drawn now (the same scale in x and y).
+            bb = ax.get_window_extent()
+            if bb.width > 0 and bb.height > 0:
+                y1 = y0 + (x1 - x0) * bb.height / bb.width
+            ax.set_xlim(x0, x1)
+            ax.set_ylim(y0, y1)
+        else:
+            ax.update_datalim([(x0, y0), (x1, y1)])
+            ax.autoscale_view()
     ax.set_aspect("equal", adjustable="datalim")
     ax.grid(False)
     y0, y1 = ax.get_ylim()
-    if y1 > y0:
+    if y1 > y0 and not exact:
         pad = 0.05 * (y1 - y0)
         ax.set_ybound(y0, y1 + pad)     # as plot_inputs: a bound, not a fixed limit
 
@@ -10032,6 +10051,7 @@ class MatGeometryDialog(QDialog):
                 # A model with no geometry yet: the wheel sets the range until the
                 # first point goes in (Norm 1072a).
                 pane = self._preview
+                pane.start_view = start_view          # the range View… sets
                 pane.canvas.range_zoom = (
                     lambda factor, vp: start_view.zoom(pane.canvas, factor, vp,
                                                        pane.schedule))

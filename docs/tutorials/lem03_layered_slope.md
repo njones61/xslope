@@ -110,7 +110,8 @@ Click **Profile lines** and set **Max depth (bottom boundary elevation):** to
 
 Every point of both lines is on a 10 ft grid, so we draw them:
 
-1. Click **Zoom out** on the preview's toolbar once, so that x = −30 is in view.
+1. Click **View…** on the preview's toolbar, and set **x min** to `-40`,
+   **x max** to `100` and **y min** to `-20`.
 2. Under **Snap**, tick **Grid** and set the step beside it to `10`.
 3. Click **Add line**. **Material:** reads `1: embankment`.
 4. Click the toe at (0, 0), the crest break at (40, 20), and the back of the

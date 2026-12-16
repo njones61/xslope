@@ -1222,14 +1222,14 @@ def lem02_run_lem():
 
 
 #: LEM-3's two profile lines as the page draws them: the ground surface, then the
-#: contact, which starts at x = -30, which is why the page zooms out once first.
+#: contact, which starts at x = -30, left of the empty preview's opening view.
 LEM03_LINES = [[(0.0, 0.0), (40.0, 20.0), (90.0, 20.0)], [(-30.0, 0.0), (90.0, 0.0)]]
 
 
 def lem03_profile():
     """The profile-lines editor just after LEM-3's two lines are drawn, the way the
-    page's steps draw them: one Zoom out on the empty preview so x = -30 is in
-    view, Grid on at 10, the ground surface clicked and finished with Enter, then
+    page's steps draw them: View… on the empty preview (x -40 to 100, y min -20),
+    Grid on at 10, the ground surface clicked and finished with Enter, then
     the contact clicked and finished. The contact is the line left selected, which is the one
     the paragraph beside the figure is about.
     """
@@ -1253,16 +1253,15 @@ def lem03_profile():
             break
     _settle(20)
     ve = dlg._vertex_edit
-    # One Zoom out on the empty preview, so x = -30 is in view; the zoom redraws
-    # the plot at its new limits on a timer.
-    ve.bar._canvas_tools["zoom_out"].click()
+    # View… on the empty preview, as the page's first step sets it: x from -40 to
+    # 100, y min -20 (Norm 1105a).
+    dlg._preview.set_view_range(-40.0, 100.0, -20.0)
     for _ in range(20):
         _settle(10)
-        if dlg._preview.canvas.figure.axes[0].get_xlim()[0] < -30.0:
+        if abs(dlg._preview.canvas.figure.axes[0].get_xlim()[0] + 40.0) < 1e-6:
             break
     else:
-        raise RuntimeError("lem03_profile: one Zoom out leaves x from %.1f"
-                           % dlg._preview.canvas.figure.axes[0].get_xlim()[0])
+        raise RuntimeError("lem03_profile: View… did not set x from -40")
     ve.bar.snap_grid.setChecked(True)
     next(a for a in ve.bar._step_actions if float(a.text()) == 10.0).trigger()
     _settle()

@@ -236,6 +236,13 @@ Cancel, on the model itself. What is guarded:
      center then its size, a line's one end then the other, where a load acts, a
      boundary's start then along the outline, a polygon's first point then the
      next — and is gone once the drawing ends.
+  AW. VIEW… (Norm 1105a). The Profile lines and Polygons editors' rows have View…
+     right after Fit; the editors that always open on their geometry do not.
+     It asks for x min, x max and y min, prefilled with what is on screen, and
+     refuses an x max not above x min. On an empty profile editor it sets the
+     range exactly: x as typed, y min at the bottom, the top from the plot's shape
+     at the same scale; a point clicked anywhere in it lands, and drawing inside it
+     leaves the range alone. With data it zooms to the range, and Fit re-frames.
   S. ZOOM ICONS. The zoom in / out / box tools are magnifier icons (no "+" or "−"
      text) with their tooltips, Fit stays the word, in an editor preview and in the
      main window's Inputs view.
@@ -4659,6 +4666,122 @@ def _type_cell(table, row, key, text):
     table.table.item(row, j).setText(text)
 
 
+def check_view_range(tmp):
+    """AW. View… (Norm 1105a): see the module docstring."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QDialog, QDialogButtonBox, QPushButton
+    from studio import vertex_edit as V
+    from studio.document import new_slope_data
+    from studio.editors import ProfileEditor
+
+    for name, build in _four_editors(tmp):
+        dlg = _open(build())
+        try:
+            bar = dlg._vertex_edit.bar
+            row = bar.layout()
+            fit = bar._canvas_tools.get("fit")
+            if name in ("Polygons", "Profile lines"):
+                check(f"AW ({name}): View… is in the row, right after Fit",
+                      bar.btn_view.isVisible() and bar.btn_view.text() == "View…"
+                      and fit is not None
+                      and row.indexOf(bar.btn_view) == row.indexOf(fit) + 1,
+                      f"View at {row.indexOf(bar.btn_view)}, Fit at {row.indexOf(fit)}")
+            else:
+                check(f"AW ({name}): no View… (the editor opens on its geometry)",
+                      not bar.btn_view.isVisible())
+        finally:
+            dlg.reject()
+            dlg.deleteLater()
+
+    d = V.ViewRangeDialog((0.0, 10.0, -5.0, 5.0))
+    ok = d.buttons.button(QDialogButtonBox.Ok)
+    pre = [e.text() for e in d.fields]
+    d.fields[1].setText("-1")
+    refused = not ok.isEnabled()
+    d.fields[1].setText("20")
+    check("AW: the form is prefilled and refuses an x max not above x min",
+          pre == ["0", "10", "-5"] and refused and ok.isEnabled(), f"{pre}")
+    d.deleteLater()
+
+    typed = {}
+    real = V.ViewRangeDialog.exec
+
+    def fake(self):
+        typed["prefill"] = [float(e.text()) for e in self.fields]
+        for e, v in zip(self.fields, typed["want"]):
+            e.setText(str(v))
+        return QDialog.Accepted
+    V.ViewRangeDialog.exec = fake
+    try:
+        sd = new_slope_data()
+        sd["unit_system"] = "imperial"
+        dlg = _open(ProfileEditor().build(sd, None))
+        try:
+            canvas = dlg._preview.canvas
+            ax = lambda: canvas.figure.axes[0]
+            shown = dlg._preview.shown_range()
+            typed["want"] = (-40, 100, -20)
+            dlg._vertex_edit.bar.btn_view.click()
+            _rerender(dlg)
+            check("AW (empty profile): the form opens on what is on screen",
+                  # Four significant figures, as the fields show them.
+                  all(abs(a - b) <= 5e-4 * max(1.0, abs(b))
+                      for a, b in zip(typed["prefill"], shown[:3])),
+                  f"{typed['prefill']} vs {shown[:3]}")
+            (x0, x1), (y0, y1) = ax().get_xlim(), ax().get_ylim()
+            bb = ax().get_window_extent()
+            scale_x, scale_y = bb.width / (x1 - x0), bb.height / (y1 - y0)
+            check("AW (empty profile): x as typed, y min at the bottom, the same "
+                  "scale in x and y",
+                  abs(x0 + 40) < 1e-6 and abs(x1 - 100) < 1e-6 and abs(y0 + 20) < 1e-6
+                  and abs(scale_x / scale_y - 1) < 0.01,
+                  f"x {x0:.2f}..{x1:.2f}, y {y0:.2f}..{y1:.2f}")
+            dlg._vertex_edit.bar.snap_grid.setChecked(True)
+            next(a for a in dlg._vertex_edit.bar._step_actions
+                 if float(a.text()) == 10.0).trigger()
+            next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add line").click()
+            _settle()
+            for pt in ((-30.0, 0.0), (90.0, 0.0)):
+                _click(dlg, _vp(dlg, *pt, 2, -2))
+            _key(dlg, Qt.Key_Return)
+            _rerender(dlg)
+            check("AW (empty profile): a line drawn at x = -30 lands, and the range "
+                  "stays as typed",
+                  _rows(dlg) == [(-30.0, 0.0), (90.0, 0.0)]
+                  and ax().get_xlim() == (x0, x1) and ax().get_ylim()[0] == y0,
+                  f"rows {_rows(dlg)}, x {ax().get_xlim()}")
+        finally:
+            dlg.reject()
+            dlg.deleteLater()
+
+        prof = _load(PROFILE_FILE, tmp)
+        dlg = _open(ProfileEditor().build(prof, None))
+        try:
+            canvas = dlg._preview.canvas
+            (fx0, fx1), (fy0, _fy1) = (canvas.figure.axes[0].get_xlim(),
+                                       canvas.figure.axes[0].get_ylim())
+            want = (fx0 + 0.25 * (fx1 - fx0), fx0 + 0.5 * (fx1 - fx0), fy0 + 1.0)
+            typed["want"] = want
+            dlg._vertex_edit.bar.btn_view.click()
+            _rerender(dlg)
+            got = dlg._preview.shown_range()
+            span = want[1] - want[0]
+            check("AW (profile with data): View… zooms to the range",
+                  not canvas._at_fit()
+                  and abs(got[0] - want[0]) < 0.02 * span
+                  and abs(got[1] - want[1]) < 0.02 * span
+                  and abs(got[2] - want[2]) < 0.02 * span,
+                  f"asked {want}, shows {got}")
+            dlg._vertex_edit.bar._canvas_tools["fit"].click()
+            _rerender(dlg)
+            check("AW (profile with data): Fit re-frames", canvas._at_fit())
+        finally:
+            dlg.reject()
+            dlg.deleteLater()
+    finally:
+        V.ViewRangeDialog.exec = real
+
+
 def check_empty_view(tmp):
     """AV. A model with no geometry (Norm 1072a): the profile and polygon editors
     open on 0-200 by 0-100 ft (0-60 by 0-30 m), not matplotlib's 0-1; with no
@@ -5615,6 +5738,7 @@ def run():
                        check_seep_bc, check_dloads, check_delete_whole,
                        check_new_item_blank_row, check_undo_whole_drawing,
                        check_circles, check_drawing_tips, check_empty_view,
+                       check_view_range,
                        check_take_back,
                        check_click_distance, check_hand,
                        check_blank_rows_all_tables, check_cursor_states,

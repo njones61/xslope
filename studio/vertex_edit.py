@@ -88,8 +88,8 @@ from PySide6.QtCore import (QEvent, QObject, QPoint, QPointF, QRectF, QSize, Qt,
 from PySide6.QtGui import (QAction, QActionGroup, QBrush, QColor, QFont, QFontMetrics,
                            QPainter, QPen, QPolygonF)
 from PySide6.QtWidgets import (
-    QButtonGroup, QCheckBox, QGraphicsItem, QHBoxLayout, QLabel, QMenu, QToolButton,
-    QWidget,
+    QButtonGroup, QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QGraphicsItem,
+    QHBoxLayout, QLabel, QLineEdit, QMenu, QToolButton, QWidget,
 )
 
 from .canvas import is_click
@@ -1334,6 +1334,49 @@ def _key_text(std):
     return QKeySequence(std).toString(QKeySequence.NativeText)
 
 
+def _nice(v):
+    """A range end as a field shows it: at most four significant figures."""
+    return f"{float(v):.4g}"
+
+
+class ViewRangeDialog(QDialog):
+    """The range View… shows: x min, x max and y min. Only three numbers, because
+    the scale is the same in x and y: the top follows from the window's shape."""
+
+    def __init__(self, shown, unit=None, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("View")
+        form = QFormLayout(self)
+        u = f" ({unit})" if unit else ""
+        self.fields = []
+        for label, val in (("x min", shown[0]), ("x max", shown[1]), ("y min", shown[2])):
+            edit = QLineEdit(_nice(val))
+            edit.textChanged.connect(self._check)
+            form.addRow(label + u, edit)
+            self.fields.append(edit)
+        note = QLabel("The scale is the same in x and y, so the top of the view "
+                      "follows from the window's shape.")
+        note.setWordWrap(True)
+        form.addRow(note)
+        self.buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        self.buttons.accepted.connect(self.accept)
+        self.buttons.rejected.connect(self.reject)
+        form.addRow(self.buttons)
+        self._check()
+
+    def values(self):
+        """(x min, x max, y min), or None while a field is not a number."""
+        try:
+            return tuple(float(e.text()) for e in self.fields)
+        except ValueError:
+            return None
+
+    def _check(self):
+        v = self.values()
+        ok = v is not None and all(math.isfinite(x) for x in v) and v[1] > v[0]
+        self.buttons.button(QDialogButtonBox.Ok).setEnabled(ok)
+
+
 class VertexEditBar(QWidget):
     """The one row of tools over an editor's preview, in three groups:
 
@@ -1358,6 +1401,8 @@ class VertexEditBar(QWidget):
     be made as narrow as it could before the row was there."""
 
     stepChanged = Signal(float)
+    #: View… was pressed: the controller asks for the range to show.
+    viewRequested = Signal()
 
     def __init__(self, item_label="item", undo=False, grid_step=1.0, canvas=None,
                  parent=None):
@@ -1461,12 +1506,21 @@ class VertexEditBar(QWidget):
 
         # --- view group: the canvas's own tools -----------------------------
         self._canvas_tools = canvas.take_tool_buttons() if canvas is not None else {}
+        # View…: a typed range, beside Fit (Norm 1105a).
+        self.btn_view = self._button(
+            "View…", "Show a chosen part of the section: x from min to max, with y "
+            "min at the bottom. The scale is the same in x and y, so the top "
+            "follows from the window's shape.")
+        self.btn_view.clicked.connect(self.viewRequested)
         for key in ("fit", "zoom_in", "zoom_out", "zoom_box", "hand"):
             b = self._canvas_tools.get(key)
             if b is None:
                 continue
             if key == "fit":
                 b.setFixedHeight(H)
+                row.addWidget(b)
+                row.addWidget(self.btn_view)
+                continue
             else:
                 # The canvas's magnifiers and hand, redrawn in this row's colors
                 # (white on the selection fill while the zoom box or hand is on).
@@ -1482,8 +1536,10 @@ class VertexEditBar(QWidget):
             row.addWidget(b)
         row.addStretch(1)
 
+        if "fit" not in self._canvas_tools:
+            row.insertWidget(row.count() - 1, self.btn_view)
         for b in (self.btn_undo, self.btn_redo, self.grid_step,
-                  self._snap_menu_btn):
+                  self._snap_menu_btn, self.btn_view):
             if b is not None:
                 b.setFixedHeight(H)
                 b.setIconSize(QSize(icon_px, icon_px))
@@ -1763,6 +1819,12 @@ class VertexEditController(QObject):
             cb.toggled.connect(lambda _on: self._rehover())
         self.bar.snap_grid.toggled.connect(self._on_grid_toggled)
         self.bar.stepChanged.connect(self._on_grid_step)
+        self.bar.viewRequested.connect(self.choose_view)
+        # View… only where a preview can open with nothing in it: the Profile
+        # lines and Polygons editors (Norm). Every other editor opens on its
+        # geometry.
+        if getattr(preview, "start_view", None) is None:
+            self.bar.btn_view.hide()
         if history is not None:
             self.bar.btn_undo.clicked.connect(history.undo)
             self.bar.btn_redo.clicked.connect(history.redo)
@@ -3605,6 +3667,17 @@ class VertexEditController(QObject):
         self._hover(vp, mods)
 
     # --- grid ----------------------------------------------------------------
+    def choose_view(self):
+        """View…: ask for x min, x max and y min, prefilled with what is on screen,
+        and show that range (``PreviewPane.set_view_range``)."""
+        shown = self.preview.shown_range()
+        if shown is None:
+            return
+        dlg = ViewRangeDialog(shown, getattr(self.preview, "_length_unit", None),
+                              self.canvas.window())
+        if dlg.exec() == QDialog.Accepted:
+            self.preview.set_view_range(*dlg.values())
+
     def _on_grid_toggled(self, on):
         self.grid.setVisible(bool(on))
         self._rehover()

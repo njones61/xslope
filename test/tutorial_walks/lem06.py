@@ -1,14 +1,12 @@
 """LEM-6, Polygon Geometry: built in Studio from File → New, then the page's runs.
 
-Walked: path C (Studio) — the materials pasted, the foundation ring pasted from
+Walked: the Studio build — the materials pasted after Add material, the foundation ring pasted from
 the page's table and the embankment drawn by clicks in the preview a few pixels
 off each corner (Grid on at the page's step; the saved ring must equal the page's
 table exactly), the generated circles and the deep seed typed in — the
 Studio search, the solution's slices and weight, the deep circle alone, the
 circle that will not fit (refused, then truncated as a composite surface), the
 composite search, and the weak foundation with and without composite surfaces.
-Not walked: path A (the assistant) and path B (the template cell by cell, whose
-workbook is the completed file the page's tags run).
 """
 from tutorial_walks.harness import (StepFailed, click_preview, column, editable, field,
                                     page_rows, paste, press, rows, set_field,
@@ -23,6 +21,16 @@ def _radius(c):
     return c["R"] if c.get("R") is not None else c["Yo"] - c["Depth"]
 
 
+def set_option(t, row, word):
+    """Choose ``word`` in a circle row's Option dropdown, as a reader does."""
+    from PySide6.QtWidgets import QComboBox
+    w_ = t.table.cellWidget(row, column(t, "Option"))
+    if isinstance(w_, QComboBox):
+        w_.setCurrentText(word)
+    else:
+        type_cells(t, [[word]], row, column(t, "Option"))
+
+
 def walk(w):
     p = w.page
     st = w.studio()
@@ -35,14 +43,14 @@ def walk(w):
         st.trigger("File", "New")
 
     with w.step("C1: Materials"):
-        n = p.count(r"press \*\*Add row\*\* (\w+) and enter \(or copy-paste\) the two materials")
+        n = p.count(r"Click\s+\*\*Add material\*\* (\w+) and paste the two materials")
 
         def act(dlg):
             show_parameters_for(dlg, {"LEM"})
             t = editable(dlg)
             for _ in range(n):
-                press(dlg, "Add row")
-            w.require(t.table.rowCount() == len(mats) - 1, "Add row %d time(s) gives %d rows"
+                press(dlg, "Add material")
+            w.require(t.table.rowCount() == len(mats) - 1, "Add material %d time(s) gives %d rows"
                       % (n, t.table.rowCount()))
             paste(t, page_rows(mats), 0, column(t, "name"))
         st.edit("Materials", act)
@@ -51,9 +59,9 @@ def walk(w):
                   "the materials saved as %s" % got)
 
     with w.step("C2: Polygons"):
-        step = p.number(r"set the grid step beside it to `(\d+)`")[0]
+        step = p.number(r"set the step beside\s+it to `(\d+)`")[0]
         corners = [(float(x), float(y)) for x, y in ring1]
-        at = p.find(r"## C — Building it in Studio").start()
+        at = p.find(r"## Building the model").start()
         said = [float(p.number(r"%s at\s+\((-?\d+), (-?\d+)\)" % what, group=g,
                                start=at)[0])
                 for what in ("the toe", "the crest break", "the back of the crest",
@@ -100,7 +108,7 @@ def walk(w):
         w.check(not st.data.get("profile_lines"), "the model has profile lines")
 
     with w.step("C3: Starting circles"):
-        deep = p.number(r"change the toe circle's \*\*Depth\*\* to `(-?[\d.]+)`")[0]
+        deep = p.number(r"the first circle's \*\*Option\*\* to `Depth` and its \*\*Depth\*\* to\s+`(-?[\d.]+)`")[0]
 
         def act(dlg):
             press(dlg, "Generate starting circles")
@@ -108,6 +116,7 @@ def walk(w):
             t = editable(dlg)
             got = rows(t)
             w.require(len(got) == 2, "the generator proposes %d circles, not two" % len(got))
+            set_option(t, 0, "Depth")
             type_cells(t, [[deep]], 0, column(t, "Depth"))
         st.edit("Circles", act)
         c = st.data["circles"]
@@ -123,7 +132,7 @@ def walk(w):
         w.expect("FS", b["results"]["FS"], r"\*\*FS = (1\.\d+)\*\*, on a circle centered")
         w.expect("center x", crit["Xo"], r"centered at \((\d+\.\d+), \d+\.\d+\) with a radius")
         w.expect("center y", crit["Yo"], r"centered at \(\d+\.\d+, (\d+\.\d+)\) with a radius")
-        w.expect("radius", _radius(crit), r"with a radius of (\d+\.\d+)\. Notice")
+        w.expect("radius", _radius(crit), r"with a radius of (\d+\.\d+)\. The")
         w.expect("lowest point", crit["Depth"], r"Its lowest point is at elevation (\d\.\d+)")
         df = b["slice_df"]
         w.check(len(df) == 40 and all(abs(float(v) - 400) < 1e-9 for v in df["c"]),
@@ -135,11 +144,11 @@ def walk(w):
         w.expect("deep circle weight", float(one["slice_df"]["w"].sum()), r"carrying ([\d,]+) lb/ft against")
 
     with w.step("Circles that will not fit"):
-        new_d = p.number(r"\*\*Depth\*\* `(-?\d+)` in place of")[0]
+        new_d = p.number(r"change the first circle's \*\*Depth\*\* to `(-?\d+)`, 1\.2 ft")[0]
         st.edit("Circles", lambda dlg: type_cells(editable(dlg), [[new_d]], 0, column(editable(dlg), "Depth")))
         mark = st.mark()
         st.run_lem(lambda dlg: set_field(dlg, "Analysis", "Single surface"))
-        quoted = p.find(r"> \*\*LEM run failed\*\* — (.+?) The run is refused").group(1).strip()
+        quoted = " ".join(p.find(r"The run fails with \*(.+?)\*:").group(1).split())
         said = st.log_since(mark) + " ".join(t for _k, _ti, t in st.dialogs.boxes) + st.status()
         w.check(quoted in " ".join(said.split()), "the refusal does not read %r" % quoted)
         st.run_lem(lambda dlg: (set_field(dlg, "Analysis", "Single surface"),
@@ -149,13 +158,13 @@ def walk(w):
         w.expect("composite FS", b["results"]["FS"], r"\*\*FS = (1\.\d+)\.\*\* The surface follows")
         df = b["slice_df"]
         on_base = [i for i in range(len(df)) if abs(abs(float(df["alpha"].iloc[i])) - 3.366) < 0.05]
-        w.expect("slices on the base", len(on_base), r"— (\d+) of its \d+ slice bases sitting")
-        w.expect("slices", len(df), r"— \d+ of its (\d+) slice bases sitting")
+        w.expect("slices on the base", len(on_base), r"(\d+) of its \d+ slice\s+bases lie on the bedrock")
+        w.expect("slices", len(df), r"\d+ of its (\d+) slice\s+bases lie on the bedrock")
         if on_base:
             x0 = float(df["x_l"].iloc[on_base[0]]) if "x_l" in df else None
             x1 = float(df["x_r"].iloc[on_base[-1]]) if "x_r" in df else None
             if x0 is not None:
-                w.expect("composite meets the bedrock", x0, r"meets the bedrock at x = (\d+\.\d+)")
+                w.expect("composite meets the bedrock", x0, r"down to the bedrock at x = (\d+\.\d+)")
                 w.expect("composite leaves the bedrock", x1, r"for [\d.]+ ft to x = (\d+\.\d+)")
         st.run_lem(lambda dlg: (set_field(dlg, "Analysis", "Auto search"),
                                 tick(dlg, "Composite surfaces (truncate circles at the base)", True)))
@@ -163,7 +172,7 @@ def walk(w):
                  r"box ticked returns \*\*(1\.\d+)\*\*")
 
     with w.step("A weak foundation"):
-        c_weak = p.number(r"give the foundation c = (\d+) psf")[0]
+        c_weak = p.number(r"change the foundation's \*\*c\*\* to `(\d+)`")[0]
 
         def mats_act(dlg):
             show_parameters_for(dlg, {"LEM"})
@@ -181,4 +190,4 @@ def walk(w):
         st.run_lem(lambda dlg: (set_field(dlg, "Analysis", "Auto search"),
                                 tick(dlg, "Composite surfaces (truncate circles at the base)", True)))
         w.expect("weak composite FS", st.results["lem_solution"]["results"]["FS"],
-                 r"composite surfaces on: it returns (0\.\d+)")
+                 r"ticked, the search returns (0\.\d+)")

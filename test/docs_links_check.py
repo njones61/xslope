@@ -1103,19 +1103,10 @@ LEM04_CIRCLE_ADD = "Add circle"
 LEM04_CIRCLE_COLUMNS = ("Xo", "Yo", "Option", "Depth")
 LEM04_LOG_DOCK = "Log"
 
-#: The polygons editor as LEM-6's Studio step drives it: the two buttons that
-#: build a zone, and the three fields the step names beside them. **Type:** is
-#: pinned because the step tells the reader to leave it where it is, which is an
-#: instruction about a control that has to exist.
-LEM06_POLYGON_BUTTONS = ("Add polygon", "Add row")
-LEM06_POLYGON_LABELS = ("Type:", "Material:", "Size:")
-
-#: The zone list's own wording, quoted on the page as the item the reader clicks,
-#: and the closed-region rule quoted from the editor's help line. Both are the
-#: dialog's text rather than the page's paraphrase of it.
-LEM06_POLYGON_ITEM = "Polygon 2  (mat 2: foundation)"
-LEM06_POLYGON_HELP = ("Each polygon is a closed region (the ring closes "
-                      "automatically, so list each vertex once)")
+#: The polygons editor as LEM-6's Studio step drives it: the button that starts
+#: each zone, and the field the step sets for each.
+LEM06_POLYGON_BUTTONS = ("Add polygon",)
+LEM06_POLYGON_LABELS = ("Material:",)
 
 #: The profile-lines field that must be ABSENT from the polygons editor. The page
 #: makes a teaching point of it — a polygon model's bottom boundary is drawn, not
@@ -2314,9 +2305,6 @@ def _lem06_editor_labels(mw):
     if category != "polygons":
         fails.append("the Polygons row does not open an editor on LEM-6's own "
                      "model; its Studio path is written on the model being open")
-    if count != "2":
-        fails.append(f"the Polygons row reads {count!r} on LEM-6's model; the page "
-                     f"says it reads '2' once the model is open")
 
     data = _quiet(load_slope_data, LEM06_FILE)
     if len(data.get("polygons") or []) != 2 or data.get("profile_lines"):
@@ -2342,16 +2330,6 @@ def _lem06_editor_labels(mw):
                      f"{LEM06_POLYGON_NO_MAX_DEPTH!r}; Tutorial LEM-6 tells the "
                      f"reader it is absent, because a polygon model's bottom "
                      f"boundary is drawn rather than typed")
-    help_text = " ".join(lab.text() for lab in poly.findChildren(QLabel))
-    if LEM06_POLYGON_HELP not in help_text:
-        fails.append(f"the polygons editor no longer states "
-                     f"{LEM06_POLYGON_HELP!r}, which Tutorial LEM-6 quotes as the "
-                     f"closed-region rule")
-    items = [poly.list.item(i).text() for i in range(poly.list.count())]
-    if LEM06_POLYGON_ITEM not in items:
-        fails.append(f"the polygons editor's zone list has no "
-                     f"{LEM06_POLYGON_ITEM!r} entry, which Tutorial LEM-6 tells "
-                     f"the reader to click. It reads {items}")
     poly.deleteLater()
 
     run = RunLemDialog(defaults={}, slope_data=data)

@@ -430,7 +430,7 @@ Click **Profile lines**, then **Add line**:
 There are two ways to enter a line: type or paste its points into the table, or
 click them in the preview. Both fill the same table, and you can mix them. This
 tutorial pastes them from the table above.
-[LEM-6](lem06_polygon_geometry.md#c-building-it-in-studio) draws a zone by
+[LEM-6](lem06_polygon_geometry.md#2-polygons) draws a zone by
 clicking, with each corner snapping to a grid.
 
 ![The profile lines editor](images/seep01_studio_profile.png)

@@ -143,7 +143,7 @@ A sand slope over a 2 ft seam of soft clay, with the failure surface entered as 
 <span class="tut-num">6</span>
 </div>
 <div class="tut-body" markdown>
-<p class="tut-kicker">LEM-6 · Limit equilibrium · 10–20 min</p>
+<p class="tut-kicker">LEM-6 · Limit equilibrium · ~30 min</p>
 
 ### [Polygon Geometry](lem06_polygon_geometry.md)
 

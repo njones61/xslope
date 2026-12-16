@@ -1411,7 +1411,8 @@ def lem06_materials():
 
 def lem06_circles():
     """The circles editor as LEM-6's step leaves it: the generator's pair with the
-    toe circle's Depth typed over.
+    toe circle turned into a Depth circle (its Option set to Depth, its Depth
+    typed over).
 
     The generator cannot propose the deep seed on a dipping base — there is no
     single base elevation to target — so the step presses it and then edits one

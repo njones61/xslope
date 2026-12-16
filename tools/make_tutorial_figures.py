@@ -792,29 +792,6 @@ def _lem06_solve(model, circle, composite=False, method="spencer"):
     return (slice_df, surface, result), None
 
 
-def lem06_sheets():
-    """The three worksheets LEM-6's Excel path fills.
-
-    ``polygon`` is the one this page is about. Its window runs to H — three
-    polygon blocks at three columns each — so the two filled zones are shown
-    beside an empty third, the frame LEM-3 and LEM-4 use on the profile sheet.
-    Rows run to 14 so the last vertex row sits above a blank one rather than on
-    the frame's edge, which is what tells a reader the block is not full.
-
-    The window starts at row 3 rather than row 1: A2 carries the sheet's
-    instruction line, which is text long enough to force the frame out to column
-    AB, and 28 columns of empty grid leave the eight the reader fills unreadable
-    at the page's width. What A2 says is short enough to quote in the prose.
-
-    ``mat`` and ``circles`` take LEM-3's frames; this section carries the same
-    two soils, and its circles sheet fills the same four columns.
-    """
-    render("lem06_sheet_mat.png", LEM06, "mat", rows=(10, 13), cols="A:O")
-    render("lem06_sheet_polygon.png", LEM06, "polygon", rows=(3, 14), cols="A:H")
-    render("lem06_sheet_circles.png", LEM06, "circles", rows=(1, 6), cols="A:H")
-
-
-
 def lem06_plots():
     """The states LEM-6 reads, in the order the page walks them.
 
@@ -7616,7 +7593,6 @@ GROUPS = {
     "lem03_plots": lem03_plots,
     "lem05_plots": lem05_plots,
     "lem04_plots": lem04_plots,
-    "lem06_sheets": lem06_sheets,
     "lem06_plots": lem06_plots,
     "lem07_plots": lem07_plots,
     "lem08_sheets": lem08_sheets,

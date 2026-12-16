@@ -194,7 +194,7 @@ A 24 ft sand fill held at 1.25:1 by six geogrid layers — lines carrying a tens
 <span class="tut-num">9</span>
 </div>
 <div class="tut-body" markdown>
-<p class="tut-kicker">LEM-9 · Limit equilibrium · 10–25 min</p>
+<p class="tut-kicker">LEM-9 · Limit equilibrium · ~40 min</p>
 
 ### [A Tieback Wall](lem09_tieback_wall.md)
 

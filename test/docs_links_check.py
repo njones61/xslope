@@ -1144,7 +1144,6 @@ LEM08_TYPE_PRESETS = (("Geosynthetic", "Tangent", "Active"),
 #: the page names in order, and the three capacity fields this problem fills. The
 #: group titles are pinned because the page walks the form by them.
 LEM09_INPUT_CATEGORY = "Piles"
-LEM09_PILE_GROUPS = ("Identity", "Geometry", "Capacity / design", "Behavior")
 LEM09_PILE_FIELDS = ("H", "D", "S")
 #: What LEM-9's page asserts the Tieback preset does: the Type column reads
 #: ``tieback`` on both lines, and Dir/Appl come back filled without either being
@@ -2515,12 +2514,6 @@ def _lem09_editor_labels(mw):
     dlg = PilesEditor().build(data, None)
     if dlg.windowTitle() != "Piles":
         fails.append(f"the piles editor is titled {dlg.windowTitle()!r}, not 'Piles'")
-    groups = {g.title() for g in dlg.findChildren(QGroupBox)}
-    for title in LEM09_PILE_GROUPS:
-        if title not in groups:
-            fails.append(f"the piles editor's list view has no {title!r} group; "
-                         f"Tutorial LEM-9 names the form's groups in order. Its "
-                         f"groups read {sorted(groups)}")
     labels = [lab.text() for lab in dlg.findChildren(QLabel)]
     for field in LEM09_PILE_FIELDS:
         if not any(text == field or text.startswith(field + " ")

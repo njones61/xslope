@@ -81,9 +81,9 @@ Click **Profile lines** and set **Max depth (bottom boundary elevation):** to
 1. Click **View…** on the preview's toolbar, and set **x min** to `-30`,
    **x max** to `60` and **y min** to `-15`.
 2. Under **Snap**, tick **Grid** and set the step beside it to `2`.
-3. For each line in turn, click **Add line**, click its points below, left to
-   right, and press `Enter`. Each new line comes with the next soil already set as
-   its **Material:**, so leave it.
+3. For each line in turn, click **Add line**, then click its points below, left to
+   right, and press `Enter`, or paste its table into the blank row. Each new line
+   comes with the next soil already set as its **Material:**, so leave it.
 
 **Profile Line 1 — material 1 (`Sand Fill`):**
 
@@ -125,7 +125,14 @@ Click **OK**.
 ### 3. Water
 
 Click **Piezometric lines**. The empty **Line 1** starts drawing. Tick **Grid**
-at step `2`, click (−20, −2) and (50, −2), and press `Enter`.
+at step `2`, click (−20, −2) and (50, −2), and press `Enter`, or paste the two
+points into the blank row:
+
+| x (ft) | y (ft) |
+| :---: | :---: |
+| -20 | -2 |
+| 50 | -2 |
+
 **Line 2 (rapid drawdown)** stays empty:
 
 ![The piezometric-lines editor holding the flat water table](images/lem05_studio_piezo.png)

@@ -82,7 +82,8 @@ Click **Profile lines** and set **Max depth (bottom boundary elevation):** to
    **x max** to `60` and **y min** to `-15`.
 2. Under **Snap**, tick **Grid** and set the step beside it to `2`.
 3. For each line in turn, click **Add line**, click its points below, left to
-   right, and press `Enter`. **Material:** reads the next soil each time.
+   right, and press `Enter`. Each new line comes with the next soil already set as
+   its **Material:**, so leave it.
 
 **Profile Line 1 — material 1 (`Sand Fill`):**
 

@@ -83,7 +83,8 @@ Click **OK**.
 Click **Profile lines** and set **Max depth (bottom boundary elevation):** to
 `0`. Then, for each of the three lines in turn:
 
-1. Click **Add line**. **Material:** reads the next soil.
+1. Click **Add line**. Each new line comes with the next soil already set as its
+   **Material:**, so leave it.
 2. Paste the line's points into the blank row.
 
 **Profile Line 1 — material 1 (`soil 1`):**

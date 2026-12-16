@@ -1875,7 +1875,12 @@ def _finish_preview_axes(ax, start_view=None):
         else:
             ax.update_datalim([(x0, y0), (x1, y1)])
             ax.autoscale_view()
-    ax.set_aspect("equal", adjustable="datalim")
+    if exact:
+        # The limits already draw x and y at one scale; asking for it again
+        # makes matplotlib adjust them (and say so).
+        ax.set_aspect("auto")
+    else:
+        ax.set_aspect("equal", adjustable="datalim")
     ax.grid(False)
     y0, y1 = ax.get_ylim()
     if y1 > y0 and not exact:

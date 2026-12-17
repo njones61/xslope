@@ -162,6 +162,17 @@ and the outline's corners between them are added.
 
 It becomes a `reservoir` boundary when the drawdown is added.
 
+**Exit face**
+
+1. Click **Add boundary** and set **Type:** to `exit face`.
+2. Click the crest corner at (59, 22), then (105, 2), and press `Enter`. Or copy
+   and paste these coordinates into the table:
+
+   | x (m) | y (m) |
+   | :---: | :---: |
+   | 59 | 22 |
+   | 105 | 2 |
+
 **Head 2, the tailwater**
 
 1. Click **Add boundary**, leave **Type:** at `head`, and set **Head value (m):**
@@ -173,17 +184,6 @@ It becomes a `reservoir` boundary when the drawdown is added.
    | :---: | :---: |
    | 105 | 2 |
    | 110 | 0 |
-
-**Exit face**
-
-1. Click **Add boundary** and set **Type:** to `exit face`.
-2. Click the crest corner at (59, 22), then (105, 2), and press `Enter`. Or copy
-   and paste these coordinates into the table:
-
-   | x (m) | y (m) |
-   | :---: | :---: |
-   | 59 | 22 |
-   | 105 | 2 |
 
 The exit face covers the whole downstream slope above the tailwater. The numbered
 dots mark the clicks, in order:

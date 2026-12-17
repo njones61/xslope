@@ -314,7 +314,8 @@ boundary conditions. Switch the mode strip to **Seepage** (`Ctrl+2`) and click
 
 **Set 1** is the ordinary boundary set: it describes the dam under the full
 reservoir. Each boundary is drawn along the model's outline: click its two ends,
-and the outline's corners between them are added. Add two heads, then an exit face.
+and the outline's corners between them are added. Add the three boundaries from
+upstream to downstream.
 
 **Head 1, the reservoir**
 
@@ -330,6 +331,17 @@ and the outline's corners between them are added. Add two heads, then an exit fa
    | 200 | 100 |
    | 320 | 160 |
 
+**Exit face**
+
+1. Click **Add boundary** and set **Type:** to `exit face`.
+2. Click the crest corner at (380, 180), then the toe at (550, 100), and press
+   `Enter`. Or copy and paste these coordinates into the table:
+
+   | x (ft) | y (ft) |
+   | :---: | :---: |
+   | 380 | 180 |
+   | 550 | 100 |
+
 **Head 2, the tailwater**
 
 1. Click **Add boundary**, leave **Type:** at `head`, and set **Head value (ft):**
@@ -341,17 +353,6 @@ and the outline's corners between them are added. Add two heads, then an exit fa
    | :---: | :---: |
    | 550 | 100 |
    | 750 | 100 |
-
-**Exit face**
-
-1. Click **Add boundary** and set **Type:** to `exit face`.
-2. Click the crest corner at (380, 180), then the toe at (550, 100), and press
-   `Enter`. Or copy and paste these coordinates into the table:
-
-   | x (ft) | y (ft) |
-   | :---: | :---: |
-   | 380 | 180 |
-   | 550 | 100 |
 
 The numbered dots mark Set 1's clicks, in order:
 
@@ -380,6 +381,17 @@ the step beside it to `10`.
    | 200 | 100 |
    | 220 | 110 |
 
+**Exit face**, unchanged
+
+1. Click **Add boundary** and set **Type:** to `exit face`.
+2. Click the crest corner at (380, 180), then the toe at (550, 100), and press
+   `Enter`. Or copy and paste these coordinates into the table:
+
+   | x (ft) | y (ft) |
+   | :---: | :---: |
+   | 380 | 180 |
+   | 550 | 100 |
+
 **Head 2, the tailwater**, unchanged
 
 1. Click **Add boundary**, leave **Type:** at `head`, and set **Head value (ft):**
@@ -391,17 +403,6 @@ the step beside it to `10`.
    | :---: | :---: |
    | 550 | 100 |
    | 750 | 100 |
-
-**Exit face**, unchanged
-
-1. Click **Add boundary** and set **Type:** to `exit face`.
-2. Click the crest corner at (380, 180), then the toe at (550, 100), and press
-   `Enter`. Or copy and paste these coordinates into the table:
-
-   | x (ft) | y (ft) |
-   | :---: | :---: |
-   | 380 | 180 |
-   | 550 | 100 |
 
 The numbered dots mark Set 2's clicks, in order:
 

@@ -154,7 +154,11 @@ def walk(w):
         h2 = (p.number(at["Head 2, the tailwater"] + head)[0], page_rows(p.table(at["Head 2, the tailwater"])))
         p.find(at["Exit face"] + r" and set \*\*Type:\*\* to `exit face`")
         ex = page_rows(p.table(at["Exit face"]))
-        ends = [said_clicks(p, a) for a in at.values()]
+        order = sorted(at, key=lambda k: p.find(at[k]).start())
+        # Drawn upstream to downstream, so the clicks run left to right (Norm 1121a).
+        w.require(order == ["Head 1, the reservoir", "Exit face", "Head 2, the tailwater"],
+                  "the boundaries come in the order %s" % order)
+        ends = [said_clicks(p, at[k]) for k in order]
         w.require(all(len(e) == 2 for e in ends), "the page gives click lists %s, not three pairs" % ends)
 
         def act(dlg):
@@ -172,7 +176,7 @@ def walk(w):
             for _ in range(20):
                 QApplication.processEvents()
                 time.sleep(0.01)
-            for i, (val, pts) in enumerate(((h1[0], h1[1]), (h2[0], h2[1]), (None, ex))):
+            for i, (val, pts) in enumerate(((h1[0], h1[1]), (None, ex), (h2[0], h2[1]))):
                 press(s1, "Add boundary")
                 if val is None:
                     set_field(s1, "Type", "exit face")

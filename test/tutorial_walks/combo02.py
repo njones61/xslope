@@ -104,41 +104,40 @@ def walk(w):
         w.check(st.tree_count("Piezometric lines") == "0",
                 "the Piezometric lines row reads %s, not 0" % st.tree_count("Piezometric lines"))
 
-    def bc_set(s, heads, exit_pts, ends):
-        for (val, pts), two in zip(list(heads) + [(None, exit_pts)], ends):
+    def bc_set(s, blocks):
+        for b in blocks:
             press(s, "Add boundary")
-            if val is None:
+            if b["type"] == "exit face":
                 set_field(s, "Type", "exit face")
             else:
-                set_field(s, "Head value (ft)", val)
-            got = draw_on_outline(s, two)
-            w.require(got == [tuple(map(float, r)) for r in pts], "the clicks wrote %s, not %s" % (got, pts))
+                set_field(s, "Head value (ft)", b["value"])
+            got = draw_on_outline(s, b["clicks"])
+            w.require(got == b["rows"], "the clicks wrote %s, not %s" % (got, b["rows"]))
 
     with w.step("The second boundary set"):
         at2 = p.find(r"\*\*Set 2 \(rapid drawdown\)\*\* is a second").start()
         sec = p.find(r"### The second boundary set").start()
         names = ("Head 1, the reservoir", "Head 2, the tailwater", "Exit face")
-        set1 = [bc_block(p, n, start=sec) for n in names]
-        set2 = [bc_block(p, n, start=at2) for n in ("Head 1, the residual pool",) + names[1:]]
+        set1 = sorted((bc_block(p, n, start=sec) for n in names), key=lambda b: b["pos"])
+        set2 = sorted((bc_block(p, n, start=at2) for n in ("Head 1, the residual pool",) + names[1:]),
+                      key=lambda b: b["pos"])
         for b in set1 + set2:
             w.require(b["clicks"] == [b["rows"][0], b["rows"][-1]],
                       "the clicks %s are not the ends of the table %s" % (b["clicks"], b["rows"]))
-        w.require([b["type"] for b in set1 + set2] == ["head", "head", "exit face"] * 2,
-                  "the boundaries' types read %s" % [b["type"] for b in set1 + set2])
-        h1, h2, ex = (set1[0]["value"], set1[0]["rows"]), (set1[1]["value"], set1[1]["rows"]), set1[2]["rows"]
-        r1, r2, ex2 = (set2[0]["value"], set2[0]["rows"]), (set2[1]["value"], set2[1]["rows"]), set2[2]["rows"]
-        ends = [b["clicks"] for b in set1 + set2]
+        # Each set drawn upstream to downstream, so the clicks run left to right (Norm 1121a).
+        w.require([b["type"] for b in set1 + set2] == ["head", "exit face", "head"] * 2,
+                  "the boundaries come in the order %s" % [b["type"] for b in set1 + set2])
         grid = p.number(r"tick \*\*Grid\*\* under \*\*Snap\*\* and set\s+the step beside it to `(\d+)`", start=sec)[0]
 
         def act(dlg):
             s1 = seep_bc_set(dlg, 0)
             show_set(dlg, s1)
-            bc_set(s1, [h1, h2], ex, ends[:3])
+            bc_set(s1, set1)
             s2 = seep_bc_set(dlg, 1)
             show_set(dlg, s2)
             tick(s2, "Grid", True)
             set_grid_step(s2, grid)
-            bc_set(s2, [r1, r2], ex2, ends[3:])
+            bc_set(s2, set2)
         st.edit("Seep BC", act)
         sb, sb2 = st.data["seepage_bc"], st.data.get("seepage_bc2") or {}
         w.require(len(sb.get("specified_heads") or []) == 2 and len(sb2.get("specified_heads") or []) == 2,
@@ -214,7 +213,7 @@ def walk(w):
                                                  "Studio keeps it")
             pt = p.find(r"Set 2's residual pool ended at \((\d+), (\d+)\)")
             want = tuple(float(x) for x in pt.groups())
-            w.check(want == tuple(map(float, r1[1][-1])),
+            w.check(want == tuple(set2[0]["rows"][-1]),
                     "the page's (%g, %g) is not where Set 2's head ended" % want)
         if st.data.get("mesh") is None:
             st.set_mode("Seepage")

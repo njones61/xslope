@@ -1243,7 +1243,8 @@ def bc_block(page, name, start=0):
     one = page.find(at + r"(.*?)\d\. Click [^*]", nth=0, start=start).group(1)
     typ = re.search(r"\*\*Type:\*\* (?:at|to) `([^`]+)`", one)
     val = re.search(r"value \([^)]*\):\*\*\s+to `([^`]+)`", one)
-    return {"type": typ.group(1) if typ else None, "value": val.group(1) if val else None,
+    return {"pos": page.find(at, nth=0, start=start).start(),
+            "type": typ.group(1) if typ else None, "value": val.group(1) if val else None,
             "rows": [tuple(float(v) for v in r[:2]) for r in page_rows(page.table(at, nth=0, start=start))],
             "clicks": said_clicks(page, at, start)}
 

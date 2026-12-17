@@ -233,6 +233,17 @@ ends, and the outline's corners between them are added.
    | 200 | 100 |
    | 320 | 160 |
 
+**Exit face**
+
+1. Click **Add boundary** and set **Type:** to `exit face`.
+2. Click the crest corner at (380, 180), then the toe at (550, 100), and press
+   `Enter`. Or copy and paste these coordinates into the table:
+
+   | x (ft) | y (ft) |
+   | :---: | :---: |
+   | 380 | 180 |
+   | 550 | 100 |
+
 **Head 2, the tailwater**
 
 1. Click **Add boundary**, leave **Type:** at `head`, and set **Head value (ft):**
@@ -244,17 +255,6 @@ ends, and the outline's corners between them are added.
    | :---: | :---: |
    | 550 | 100 |
    | 750 | 100 |
-
-**Exit face**
-
-1. Click **Add boundary** and set **Type:** to `exit face`.
-2. Click the crest corner at (380, 180), then the toe at (550, 100), and press
-   `Enter`. Or copy and paste these coordinates into the table:
-
-   | x (ft) | y (ft) |
-   | :---: | :---: |
-   | 380 | 180 |
-   | 550 | 100 |
 
 The numbered dots mark the clicks, in order:
 

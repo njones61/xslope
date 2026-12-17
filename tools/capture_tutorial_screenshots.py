@@ -2161,8 +2161,8 @@ SHOTS.update({
 SEEP02 = os.path.join(REPO_ROOT, "docs/seep/files/xslope_johnson_res.xlsx")
 #: SEEP-2's (and COMBO-2's Set 1) boundary clicks, as the page gives them.
 SEEP02_BC_CLICKS = [("Head 1", (0.0, 100.0), (320.0, 160.0)),
-                    ("Head 2", (550.0, 100.0), (750.0, 100.0)),
-                    ("Exit face", (380.0, 180.0), (550.0, 100.0))]
+                    ("Exit face", (380.0, 180.0), (550.0, 100.0)),
+                    ("Head 2", (550.0, 100.0), (750.0, 100.0))]
 #: The mesh the page builds, in the Build mesh dialog's own controls: tri3,
 #: auto-sized at 120 divisions across the 750 ft section — the 6.25 ft target the
 #: sample page's discharge and its SEEP2D cross-check were both computed on.
@@ -2303,8 +2303,8 @@ def seep03_seep_bc():
     head["head"] = float(data["tseep"]["series"]["pool"][0])
     dlg = SeepBcEditor().build(data, None, select=(0, 0))
     return _grab_bc_clicks(dlg, 0, [("Head 1", (0.0, 0.0), (42.0, 18.0)),
-                                    ("Head 2", (105.0, 2.0), (110.0, 0.0)),
-                                    ("Exit face", (59.0, 22.0), (105.0, 2.0))],
+                                    ("Exit face", (59.0, 22.0), (105.0, 2.0)),
+                                    ("Head 2", (105.0, 2.0), (110.0, 0.0))],
                            "seep03_studio_seep_bc.png")
 
 
@@ -3705,8 +3705,8 @@ def combo02_seep_bc2():
 
     dlg = SeepBcEditor().build(_load(COMBO02), None, select=(1, 0))
     return _grab_bc_clicks(dlg, 1, [("Head 1", (0.0, 100.0), (220.0, 110.0)),
-                                    ("Head 2", (550.0, 100.0), (750.0, 100.0)),
-                                    ("Exit face", (380.0, 180.0), (550.0, 100.0))],
+                                    ("Exit face", (380.0, 180.0), (550.0, 100.0)),
+                                    ("Head 2", (550.0, 100.0), (750.0, 100.0))],
                            "combo02_studio_seep_bc2.png")
 
 

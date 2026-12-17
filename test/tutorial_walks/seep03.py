@@ -17,7 +17,7 @@ import re
 
 import numpy as np
 
-from tutorial_walks.harness import (draw_on_outline, show_set, StepFailed, editable, field, page_rows, paste,
+from tutorial_walks.harness import (draw_on_outline, bc_block, show_set, StepFailed, editable, field, page_rows, paste,
                                     preflight_items, press, rows, seep_bc_set,
                                     select_row, set_field, set_value,
                                     show_parameters_for, tick, value)
@@ -74,16 +74,16 @@ def walk(w):
                     "a material row reads %s, not the page's %s" % (b, a))
 
     with w.step("Building the boundary conditions"):
-        h1 = (p.number(r"\*\*Head 1 — the reservoir\.\*\* Click \*\*Add boundary\*\*, leave \*\*Type:\*\* at `head`, set \*\*Head value \(m\):\*\* to `(\d+)`")[0],
-              page_rows(p.table(r"\*\*Head 1 — the reservoir\.\*\*")))
-        h2 = (p.number(r"\*\*Head 2 — the tailwater\.\*\* Click \*\*Add boundary\*\* again, leave \*\*Type:\*\* at `head`, set \*\*Head value \(m\):\*\* to `(\d+)`")[0],
-              page_rows(p.table(r"\*\*Head 2 — the tailwater\.\*\*")))
-        ex = page_rows(p.table(r"\*\*Exit face\.\*\* Click \*\*Add boundary\*\*, set \*\*Type:\*\* to `exit face`"))
-
-        pt = r"\((\d+), (\d+)\)"
-        ends = [((float(m.group(1)), float(m.group(2))), (float(m.group(3)), float(m.group(4))))
-                for m in p.finditer(r"click (?:the heel at |the crest corner at |)%s and then (?:the downstream toe at\s+|)%s,(?: where the pool meets the upstream face,)? and\s+press\s+`Enter`" % (pt, pt))]
-        w.require(len(ends) == 3, "the page gives %d click pairs, not three" % len(ends))
+        blocks = [bc_block(p, n) for n in ("Head 1, the reservoir", "Head 2, the tailwater", "Exit face")]
+        w.require([b["type"] for b in blocks] == ["head", "head", "exit face"],
+                  "the boundaries' types read %s" % [b["type"] for b in blocks])
+        for b in blocks:
+            w.require(b["clicks"] == [b["rows"][0], b["rows"][-1]],
+                      "the clicks %s are not the ends of the table %s" % (b["clicks"], b["rows"]))
+        h1 = (blocks[0]["value"], blocks[0]["rows"])
+        h2 = (blocks[1]["value"], blocks[1]["rows"])
+        ex = blocks[2]["rows"]
+        ends = [b["clicks"] for b in blocks]
 
         def act(dlg):
             s1 = seep_bc_set(dlg, 0)

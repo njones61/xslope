@@ -135,8 +135,8 @@ Click **OK**.
 ### 3. Profile lines
 
 Click **Profile lines** and set **Max depth (bottom boundary elevation):** to
-`0`. Click **Add line**, set **Material:** to `1: soil`, and paste the line's points
-into the blank row. The drawing shows them: the ground at elevation 10, the wall
+`0`. Click **Add line**, set **Material:** to `1: soil`, and copy and paste the
+coordinates below into the table. The drawing shows them: the ground at elevation 10, the wall
 down to elevation 7, and the two base corners the maximum depth supplies:
 
 ![The profile line's vertices](../seep/images/clay_blanket_geometry.png){width=650}
@@ -163,20 +163,27 @@ instead means one of the 29.9 / 30.1 values is wrong. Click **OK**.
 
 Click **Seep BC**. Use **Set 1**; **Set 2** is for rapid drawdown and stays empty.
 A boundary is drawn along the model's outline: click its two ends, and press
-`Enter`. Add the two specified heads:
+`Enter`. Add the two specified heads.
 
-1. **Head 1, upstream.** Click **Add boundary**, leave **Type:** at `head`, set
-   **Head value (m):** to `13`, click (0, 10) and then (20, 10), and press `Enter`.
-   Or paste its points into the blank row:
+**Head 1, upstream**
+
+1. Click **Add boundary**, leave **Type:** at `head`, and set **Head value (m):**
+   to `13`.
+2. Click (0, 10), then (20, 10), and press `Enter`. Or copy and paste these
+   coordinates into the table:
 
    | x (m) | y (m) |
    | :---: | :---: |
    | 0 | 10 |
    | 20 | 10 |
 
-2. **Head 2, downstream.** Click **Add boundary**, leave **Type:** at `head`, set
-   **Head value (m):** to `10`, click (30.1, 10) and then (50, 10), and press
-   `Enter`. Or paste its points into the blank row:
+**Head 2, downstream**
+
+1. Click **Add boundary**, leave **Type:** at `head`, and set **Head value (m):**
+   to `10`.
+2. Click (30.1, 10), the top of the sheetpile slot's right-hand side, then
+   (50, 10), and press `Enter`. A click just right of the slot snaps to that
+   corner. Or copy and paste these coordinates into the table:
 
    | x (m) | y (m) |
    | :---: | :---: |
@@ -186,6 +193,11 @@ A boundary is drawn along the model's outline: click its two ends, and press
 The numbered dots mark the clicks, in order:
 
 ![The two head boundaries, with their clicks numbered](images/seep01_studio_seep_bc.png)
+
+At this scale the slot is 3 pixels wide. The close-up shows click 3 on its
+right-hand side, where Head 2 starts:
+
+![Close-up of the sheetpile slot: click 3 on its right-hand side](images/seep01_studio_seep_bc_slot.png)
 
 Don't add an exit face, and leave the ground from x = 20 to 29.9 out of both
 boundaries: that is the blanket. Click **OK**.

@@ -36,7 +36,8 @@ def walk(w):
     p = w.page
     st = w.studio()
     mats = p.table(r"so the table ends at φ:")
-    ring2 = page_rows(p.table(r"\*\*Polygon 2 — material 2"))
+    ring2 = page_rows(p.table(r"\*\*Polygon 2, material 2"))
+    ring1_table = page_rows(p.table(r"\*\*Polygon 1, material 1"))
     circles = p.table(r"The two \*\*Starting circles\*\* are then:")
 
     with w.step("C: File → New"):
@@ -67,13 +68,18 @@ def walk(w):
                              r"the\s+right-hand corner") for g in (1, 2)]
         corners = [tuple(said[i:i + 2]) for i in range(0, 8, 2)]
         ring1 = corners
+        w.require(corners == [tuple(float(v) for v in r) for r in ring1_table],
+                  "the embankment clicks %s are not its table %s" % (corners, ring1_table))
+        shut = p.find(r"right-hand corner at\s+\(\d+, \d+\), then click \((−?\d+), (−?\d+)\) again")
+        w.require(tuple(float(g.replace("−", "-")) for g in shut.groups()) == corners[0],
+                  "the embankment closes on %s, not its first corner" % (shut.groups(),))
         # A hand never lands on the exact pixel: each click is a few pixels off.
         offsets = [(3, -2), (-3, 2), (2, 3), (-2, -3), (2, -2)]
 
         view = [float(p.number(r"\*\*%s\*\* to `(-?\d+)`" % k, start=at)[0])
                 for k in ("x min", "x max", "y min")]
         pt = r"\((−?\d+), (−?\d+)\)"
-        m = p.find(r"Click its\s+corners at %s, %s, %s and %s, then click %s\s+again" % ((pt,) * 5))
+        m = p.find(r"Click %s, %s, %s and %s, then click %s\s+again" % ((pt,) * 5))
         nums = [float(g.replace("−", "-")) for g in m.groups()]
         found = [tuple(nums[i:i + 2]) for i in range(0, 10, 2)]
         w.require(found[:4] == [tuple(float(v) for v in r) for r in ring2] and found[4] == found[0],

@@ -15,7 +15,7 @@ import re
 
 import numpy as np
 
-from tutorial_walks.harness import (draw_on_outline, show_set, set_grid_step, StepFailed, button, column, editable, field,
+from tutorial_walks.harness import (draw_on_outline, bc_block, show_set, set_grid_step, StepFailed, button, column, editable, field,
                                     list_rows, page_rows, paste, press, rows,
                                     seep_bc_set, select_row, set_field, set_value,
                                     show_parameters_for, tick, type_cells, value)
@@ -116,21 +116,18 @@ def walk(w):
 
     with w.step("The second boundary set"):
         at2 = p.find(r"\*\*Set 2 \(rapid drawdown\)\*\* is a second").start()
-        h1 = (p.number(r"\*Head 1 — the reservoir\*, at \*\*Head value \(ft\)\*\* `(\d+)`")[0],
-              page_rows(p.table(r"\*Head 1 — the reservoir\*")))
-        h2 = (p.number(r"\*Head 2 — the tailwater\*, at `(\d+)`", nth=0)[0],
-              page_rows(p.table(r"\*Head 2 — the tailwater\*, at")))
-        ex = page_rows(p.table(r"\*Exit face 1\*, over the whole downstream slope, from"))
-        r1 = (p.number(r"\*Head 1 — the residual pool\*, at \*\*Head value \(ft\)\*\* `(\d+)`")[0],
-              page_rows(p.table(r"\*Head 1 — the residual pool\*")))
-        r2 = (h2[0], page_rows(p.table(r"\*Head 2 — the tailwater\*, at `\d+`, unchanged")))
-        ex2 = page_rows(p.table(r"\*Exit face 1\*, over the whole downstream slope, unchanged"))
-
         sec = p.find(r"### The second boundary set").start()
-        pt = r"\((\d+), (\d+)\)"
-        ends = [((float(m.group(1)), float(m.group(2))), (float(m.group(3)), float(m.group(4))))
-                for m in p.finditer(r"click %s and\s+then %s\." % (pt, pt)) if m.start() > sec][:6]
-        w.require(len(ends) == 6, "the page gives %d click pairs, not six" % len(ends))
+        names = ("Head 1, the reservoir", "Head 2, the tailwater", "Exit face")
+        set1 = [bc_block(p, n, start=sec) for n in names]
+        set2 = [bc_block(p, n, start=at2) for n in ("Head 1, the residual pool",) + names[1:]]
+        for b in set1 + set2:
+            w.require(b["clicks"] == [b["rows"][0], b["rows"][-1]],
+                      "the clicks %s are not the ends of the table %s" % (b["clicks"], b["rows"]))
+        w.require([b["type"] for b in set1 + set2] == ["head", "head", "exit face"] * 2,
+                  "the boundaries' types read %s" % [b["type"] for b in set1 + set2])
+        h1, h2, ex = (set1[0]["value"], set1[0]["rows"]), (set1[1]["value"], set1[1]["rows"]), set1[2]["rows"]
+        r1, r2, ex2 = (set2[0]["value"], set2[0]["rows"]), (set2[1]["value"], set2[1]["rows"]), set2[2]["rows"]
+        ends = [b["clicks"] for b in set1 + set2]
         grid = p.number(r"tick \*\*Grid\*\* under \*\*Snap\*\* and set\s+the step beside it to `(\d+)`", start=sec)[0]
 
         def act(dlg):

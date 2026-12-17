@@ -14,7 +14,7 @@ import re
 
 import numpy as np
 
-from tutorial_walks.harness import (draw_on_outline, show_set, set_grid_step, tick, StepFailed, column, editable, field, list_rows,
+from tutorial_walks.harness import (bc_block, draw_on_outline, show_set, set_grid_step, tick, StepFailed, column, editable, field, list_rows,
                                     page_rows, paste, press, seep_bc_set, select_row,
                                     set_field, set_value, show_parameters_for,
                                     type_cells, value)
@@ -87,15 +87,16 @@ def walk(w):
             same = (have == v) or (_num(have) is not None and _num(have) == _num(v))
             w.check(same, "Materials: %s reads %r, the page says %r" % (h, have, v))
 
-    head_pts = page_rows(p.table(r"\*\*Head 1 — the reservoir\.\*\*"))
-    exit_pts = page_rows(p.table(r"\*\*Exit face — the toe drain\.\*\*"))
-    head_val = p.number(r"set \*\*Head value \(m\):\*\* to `(\d+)`")[0]
+    hb, eb = bc_block(p, "Head 1, the reservoir"), bc_block(p, "Exit face, the toe drain")
+    w.require((hb["type"], eb["type"]) == ("head", "exit face"),
+              "the dry boundaries' types read %s, %s" % (hb["type"], eb["type"]))
+    head_pts, exit_pts, head_val = hb["rows"], eb["rows"], hb["value"]
 
     with w.step("Building the boundary conditions"):
-        pt = r"\((\d+), (\d+)\)"
-        two = lambda m: ((float(m.group(1)), float(m.group(2))), (float(m.group(3)), float(m.group(4))))
-        head_ends = two(p.find(r"click the heel at %s and then %s, where" % (pt, pt)))
-        exit_ends = two(p.find(r"click %s and then the downstream toe at %s, and press" % (pt, pt)))
+        head_ends, exit_ends = hb["clicks"], eb["clicks"]
+        for b in (hb, eb):
+            w.require(b["clicks"] == [b["rows"][0], b["rows"][-1]],
+                      "the clicks %s are not the ends of the table %s" % (b["clicks"], b["rows"]))
         grid = p.number(r"tick \*\*Grid\*\* under\s+\*\*Snap\*\* and set the step beside it to `(\d+)`")[0]
 
         def act(dlg):
@@ -164,24 +165,24 @@ def walk(w):
     fluxes = []
     for i, name in ((1, "the upstream face above the waterline"), (2, "the crest"),
                     (3, "the downstream face")):
-        v = p.find(r"\*\*Flux %d — %s\.\*\* Flux value `([^`]+)`" % (i, re.escape(name))).group(1)
-        pts = page_rows(p.table(r"\*\*Flux %d — %s\.\*\*" % (i, re.escape(name))))
-        fluxes.append((v, pts))
+        b = bc_block(p, "Flux %d, %s" % (i, name))
+        w.require(b["type"] == "flux", "Flux %d's type reads %r" % (i, b["type"]))
+        w.require(b["clicks"] == [b["rows"][0], b["rows"][-1]],
+                  "Flux %d: the clicks %s are not the ends of the table %s" % (i, b["clicks"], b["rows"]))
+        fluxes.append((b["value"], b["rows"], b["clicks"]))
 
     with w.step("Entering the flux boundary conditions"):
         seen = {}
 
-        fpt = r"\((\d+), (\d+)\)"
-        fends = [((float(m.group(1)), float(m.group(2))), (float(m.group(3)), float(m.group(4))))
-                 for m in p.finditer(r"; click %s and\s+then %s:" % (fpt, fpt))]
-        w.require(len(fends) == 3, "the page gives %d flux click pairs, not three" % len(fends))
+        fends = [f[2] for f in fluxes]
+        fgrid = p.number(r"Click \*\*Seep BC\*\* again\. Under \*\*Snap\*\*, tick \*\*Grid\*\* and set the step beside it to\s+`(\d+)`")[0]
 
         def act(dlg):
             s1 = seep_bc_set(dlg, 0)
             show_set(dlg, s1)
             tick(s1, "Grid", True)
-            set_grid_step(s1, grid)
-            for (v, pts), two in zip(fluxes, fends):
+            set_grid_step(s1, fgrid)
+            for (v, pts, _c), two in zip(fluxes, fends):
                 press(s1, "Add boundary")
                 set_field(s1, "Type", "flux")
                 set_field(s1, "Flux value (m/sec)", v)
@@ -197,14 +198,14 @@ def walk(w):
                     "reopens; the list shows the rates as typed: %s" % lst)
         quoted = p.find(r"The list now (?:reads|holds) `(Head 1 \(h = \d+\))`").group(1)
         w.check(lst and lst[0] == quoted, "the list's first row reads %r, not %r" % (lst[:1], quoted))
-        for i, (v, _pts) in enumerate(fluxes, 1):
+        for i, (v, _pts, _c) in enumerate(fluxes, 1):
             row = next((t for t in lst if t.startswith("Flux %d" % i)), None)
             w.check(row is not None and _num(re.sub(r".*q = ([^)]+)\).*", r"\1", row)) is not None
                     and abs(_num(re.sub(r".*q = ([^)]+)\).*", r"\1", row)) - float(v)) <= 1e-6 * float(v),
                     "the list does not show Flux %d's rate as typed: %r" % (i, row))
         w.check(lst and lst[-1] == "Exit face 1", "the list does not end with 'Exit face 1': %s" % lst)
         got = [str(f["flux"]) for f in st.data["seepage_bc"]["specified_fluxes"]]
-        w.require([_num(g) for g in got] == [float(v) for v, _ in fluxes],
+        w.require([_num(g) for g in got] == [float(v) for v, _, _c in fluxes],
                   "the fluxes saved as %s" % got)
 
     with w.step("Running it again"):
@@ -281,9 +282,9 @@ def walk(w):
                          nth=0, start=at)
             a, n = _exit_active(log)
             w.check(a == n == 13, "at q/k = %s %s/%s drain nodes drain" % (qk, a, n))
-        st.edit("Seep BC", rates([v for v, _ in fluxes]))
+        st.edit("Seep BC", rates([v for v, _, _c in fluxes]))
         w.require([float(f["flux"]) for f in st.data["seepage_bc"]["specified_fluxes"]] ==
-                  [float(v) for v, _ in fluxes], "the three rates did not go back")
+                  [float(v) for v, _, _c in fluxes], "the three rates did not go back")
 
     with w.step("Storage properties"):
         tbl = p.table(r"fill the two columns at the right of the row")

@@ -17,7 +17,9 @@ import re
 
 from tutorial_walks.harness import (StepFailed, column, editable, field, page_rows,
                                     paste, press, set_field, set_value,
-                                    show_parameters_for, value)
+                                    show_parameters_for, value, said_clicks, show_preview,
+                                    view_range, tick, set_grid_step, click_preview,
+                                    key_preview, rows)
 
 PAGE = "lem08_reinforced_slope.md"
 TIMEOUT = 3600
@@ -68,9 +70,9 @@ def walk(w):
     p = w.page
     st = w.studio()
     mats = p.table(r"so the table ends at φ:")
-    line1 = page_rows(p.table(r"\*\*Profile Line 1 — material 1"))
-    line2 = page_rows(p.table(r"\*\*Profile Line 2 — material 2"))
-    load = page_rows(p.table(r"paste these two points into\s+the blank row"))
+    line_at = (r"\*\*Line 1, material 1 \(`shell`\)\*\*", r"\*\*Line 2, material 2 \(`base`\)\*\*")
+    line1, line2 = (page_rows(p.table(a)) for a in line_at)
+    load = page_rows(p.table(r"copy and paste these two points\s+into the table"))
     ends = page_rows(p.table(r"Each line here starts on the face and runs 20 ft back"))
     caps = page_rows(p.table(r"the same eight values on every line:"))
     circles = page_rows(p.table(r"paste these two circles into the first cell"))
@@ -98,12 +100,35 @@ def walk(w):
     with w.step("C2: Profile lines"):
         depth = p.number(r"set \*\*Max depth \(bottom boundary\s+elevation\):\*\* to\s+`(-?\d+)`")[0]
 
+        at = p.find(r"### 2\. Profile lines").start()
+        view = [float(p.number(r"\*\*%s\*\* to\s+`(-?\d+)`" % k, start=at, nth=0)[0])
+                for k in ("x min", "x max", "y min")]
+        step = p.number(r"set the step beside it to `(\d+)`", nth=0, start=at)[0]
+        want = [[tuple(float(v) for v in r[:2]) for r in pts] for pts in (line1, line2)]
+        for i, a in enumerate(line_at):
+            said = said_clicks(p, a)
+            w.require(said == want[i], "line %d: the clicks %s are not its table %s" % (i + 1, said, want[i]))
+        offsets = [(3, -2), (-3, 2), (2, 3), (-2, -3)]
+
         def act(dlg):
+            show_preview(dlg)
             set_field(dlg, "Max depth (bottom boundary elevation)", depth)
-            for pts, mat in ((line1, "1: shell"), (line2, "2: base")):
+            view_range(dlg, *view)
+            w.require(p.says("untick **Points** and **Lines**, tick **Grid**"),
+                      "the page no longer unticks Points and Lines")
+            tick(dlg, "Points", False)
+            tick(dlg, "Lines", False)
+            tick(dlg, "Grid", True)
+            set_grid_step(dlg, step)
+            for pts, mat in zip(want, ("1: shell", "2: base")):
                 press(dlg, "Add line")
-                set_field(dlg, "Material", mat)
-                paste(editable(dlg), pts)
+                w.check(value(field(dlg, "Material")) == mat,
+                        "a new line's Material reads %r, not %r" % (value(field(dlg, "Material")), mat))
+                for (x, y), (dx, dy) in zip(pts, offsets):
+                    click_preview(dlg, x, y, dx, dy)
+                key_preview(dlg, "Enter")
+                got = [tuple(float(v) for v in r[:2]) for r in rows(editable(dlg))]
+                w.require(got == pts, "the clicks wrote %s, not %s" % (got, pts))
         st.edit("Profile lines", act)
         got = [[tuple(map(float, xy)) for xy in l["coords"]] for l in st.data["profile_lines"]]
         w.require(got == [[tuple(map(float, r)) for r in pts] for pts in (line1, line2)],

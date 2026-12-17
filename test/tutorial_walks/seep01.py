@@ -12,7 +12,7 @@ import re
 
 import numpy as np
 
-from tutorial_walks.harness import (draw_on_outline, show_set, StepFailed, column, editable, field, page_rows,
+from tutorial_walks.harness import (draw_on_outline, said_clicks, show_set, StepFailed, column, editable, field, page_rows,
                                     preflight_items, press, seep_bc_set, select_row,
                                     paste, set_field, show_parameters_for, tick,
                                     type_cells, value)
@@ -75,15 +75,14 @@ def walk(w):
     with w.step("C4: Boundary conditions"):
         bcs = []
         for name in ("Head 1, upstream", "Head 2, downstream"):
-            at = r"\*\*%s\.\*\* Click \*\*Add boundary\*\*" % re.escape(name)
-            val = p.find(at + r", leave \*\*Type:\*\* at `head`, set\s+\*\*Head value \(m\):\*\* to `(\d+)`").group(1)
+            at = r"\*\*%s\*\* 1\. Click \*\*Add boundary\*\*" % re.escape(name)
+            val = p.find(at + r", leave \*\*Type:\*\* at `head`, and set\s+\*\*Head value \(m\):\*\*\s+to `(\d+)`").group(1)
             bcs.append((val, page_rows(p.table(at))))
-
-        num = r"(\d+(?:\.\d+)?)"
-        pt = r"\(%s, %s\)" % (num, num)
-        ends = [((float(m.group(1)), float(m.group(2))), (float(m.group(3)), float(m.group(4))))
-                for m in p.finditer(r"click %s and then %s, and press\s+`Enter`" % (pt, pt))]
-        w.require(len(ends) == len(bcs), "the page gives %d click pairs for %d heads" % (len(ends), len(bcs)))
+        ends = [said_clicks(p, r"\*\*%s\*\* 1\." % re.escape(name))
+                for name in ("Head 1, upstream", "Head 2, downstream")]
+        for (val, pts), two in zip(bcs, ends):
+            w.require(two == [tuple(float(v) for v in r[:2]) for r in pts],
+                      "the clicks %s are not the table %s" % (two, pts))
 
         def act(dlg):
             s1 = seep_bc_set(dlg, 0)

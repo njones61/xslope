@@ -1968,13 +1968,15 @@ def seep01_profile():
 BC_CLICK_SIZE = (1400, 640)
 
 
-def _grab_bc_clicks(dlg, set_index, marks, name):
+def _grab_bc_clicks(dlg, set_index, marks, name, view=None, crop=False):
     """Grab the Seep BC editor with each boundary's clicks marked (Norm 1118a): a
     numbered dot where the page says to click, in the order the page gives them,
     and the boundary's name beside its first click. Two clicks on one point share
     a dot ("2, 3"). ``marks`` is ``[(label, (x1, y1), (x2, y2)), ...]`` in model
     coordinates, mapped through the set's own preview, so the dots sit where a
-    reader's clicks land on this very drawing."""
+    reader's clicks land on this very drawing. ``view`` (x min, x max, y min)
+    zooms the preview first, as **View…** does, and ``crop`` keeps only the
+    preview: a close-up of one place on the outline."""
     from PySide6.QtCore import QPoint, QRect, Qt
     from PySide6.QtGui import QColor, QFont, QPainter, QPen
     from PySide6.QtWidgets import QTabWidget
@@ -1993,6 +1995,10 @@ def _grab_bc_clicks(dlg, set_index, marks, name):
         _settle(2)
     widget._preview.refresh_now()
     _settle(20)
+    if view is not None:
+        widget._preview.set_view_range(*view)
+        widget._preview.refresh_now()
+        _settle(20)
     vp = canvas.view.viewport()
     to_dlg = lambda x, y: vp.mapTo(dlg, canvas.data_to_viewport(x, y))
     pix = dlg.grab()
@@ -2035,6 +2041,10 @@ def _grab_bc_clicks(dlg, set_index, marks, name):
         paint.setPen(QColor("#1f3b73"))
         paint.drawText(r, Qt.AlignCenter, label)
     paint.end()
+    if crop:
+        r = QRect(vp.mapTo(dlg, QPoint(0, 0)), vp.size())
+        pix = pix.copy(QRect(int(r.x() * dpr), int(r.y() * dpr),
+                             int(r.width() * dpr), int(r.height() * dpr)))
     out = os.path.join(OUT_DIR, name)
     pix.save(out)
     dlg.close()
@@ -2051,6 +2061,19 @@ def seep01_seep_bc():
     return _grab_bc_clicks(dlg, 0, [("Head 1", (0.0, 10.0), (20.0, 10.0)),
                                     ("Head 2", (30.1, 10.0), (50.0, 10.0))],
                            "seep01_studio_seep_bc.png")
+
+
+def seep01_seep_bc_slot():
+    """A close-up of the sheetpile slot with the same click marks: click 3, Head 2's
+    first end, sits on the slot's right-hand corner at (30.1, 10), which the whole
+    section's view draws 3 pixels from the left-hand one (Norm, 2026-12-16)."""
+    from studio.editors import SeepBcEditor
+
+    dlg = SeepBcEditor().build(_load(SEEP01), None, select=(0, 0))
+    return _grab_bc_clicks(dlg, 0, [("Head 1", (0.0, 10.0), (20.0, 10.0)),
+                                    ("Head 2", (30.1, 10.0), (50.0, 10.0))],
+                           "seep01_studio_seep_bc_slot.png", view=(27.0, 33.0, 8.5),
+                           crop=True)
 
 
 def _seep01_build_mesh(name, **over):
@@ -2113,6 +2136,7 @@ SHOTS.update({
     "seep01_materials": seep01_materials,
     "seep01_profile": seep01_profile,
     "seep01_seep_bc": seep01_seep_bc,
+    "seep01_seep_bc_slot": seep01_seep_bc_slot,
     "seep01_build_mesh": seep01_build_mesh,
     "seep01_build_mesh_refine": seep01_build_mesh_refine,
     "seep01_run_seep": seep01_run_seep,

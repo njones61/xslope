@@ -76,43 +76,59 @@ Click **OK**.
 ### 2. Profile lines
 
 Click **Profile lines** and set **Max depth (bottom boundary elevation):** to
-`-10`. Every point is on a 2 ft grid, so we draw the lines:
+`-10`. Every point is on a 2 ft grid, so set up the preview to draw on it:
 
 1. Click **View…** on the preview's toolbar, and set **x min** to `-30`,
    **x max** to `60` and **y min** to `-15`.
 2. Under **Snap**, tick **Grid** and set the step beside it to `2`.
-3. For each line in turn, click **Add line**, then click its points below, left to
-   right, and press `Enter`, or paste its table into the blank row. Each new line
-   comes with the next soil already set as its **Material:**, so leave it.
 
-**Profile Line 1 — material 1 (`Sand Fill`):**
+Then add the four lines, top to bottom. Each new line comes with the next soil
+already set as its **Material:**, so leave it.
 
-| x (ft) | y (ft) |
-| :---: | :---: |
-| 0 | 0 |
-| 30 | 10 |
-| 50 | 10 |
+**Line 1, material 1 (`Sand Fill`)**
 
-**Profile Line 2 — material 2 (`Sand`):**
+1. Click **Add line**.
+2. Click (0, 0), (30, 10) and (50, 10), and press `Enter`. Or copy and paste
+   these coordinates into the table:
 
-| x (ft) | y (ft) |
-| :---: | :---: |
-| -20 | 0 |
-| 50 | 0 |
+   | x (ft) | y (ft) |
+   | :---: | :---: |
+   | 0 | 0 |
+   | 30 | 10 |
+   | 50 | 10 |
 
-**Profile Line 3 — material 3 (`Soft Clay`):**
+**Line 2, material 2 (`Sand`)**
 
-| x (ft) | y (ft) |
-| :---: | :---: |
-| -20 | -4 |
-| 50 | -4 |
+1. Click **Add line**.
+2. Click (−20, 0) and (50, 0), and press `Enter`. Or copy and paste these
+   coordinates into the table:
 
-**Profile Line 4 — material 4 (`Dense Sand`):**
+   | x (ft) | y (ft) |
+   | :---: | :---: |
+   | -20 | 0 |
+   | 50 | 0 |
 
-| x (ft) | y (ft) |
-| :---: | :---: |
-| -20 | -6 |
-| 50 | -6 |
+**Line 3, material 3 (`Soft Clay`)**
+
+1. Click **Add line**.
+2. Click (−20, −4) and (50, −4), and press `Enter`. Or copy and paste these
+   coordinates into the table:
+
+   | x (ft) | y (ft) |
+   | :---: | :---: |
+   | -20 | -4 |
+   | 50 | -4 |
+
+**Line 4, material 4 (`Dense Sand`)**
+
+1. Click **Add line**.
+2. Click (−20, −6) and (50, −6), and press `Enter`. Or copy and paste these
+   coordinates into the table:
+
+   | x (ft) | y (ft) |
+   | :---: | :---: |
+   | -20 | -6 |
+   | 50 | -6 |
 
 Line 1 is the ground surface. Lines 3 and 4 make the clay a 2 ft seam.
 
@@ -124,14 +140,16 @@ Click **OK**.
 
 ### 3. Water
 
-Click **Piezometric lines**. The empty **Line 1** starts drawing. Tick **Grid**
-at step `2`, click (−20, −2) and (50, −2), and press `Enter`, or paste the two
-points into the blank row:
+Click **Piezometric lines**. The empty **Line 1** starts drawing.
 
-| x (ft) | y (ft) |
-| :---: | :---: |
-| -20 | -2 |
-| 50 | -2 |
+1. Under **Snap**, tick **Grid** and set the step beside it to `2`.
+2. Click (−20, −2) and (50, −2), and press `Enter`. Or copy and paste these
+   coordinates into the table:
+
+   | x (ft) | y (ft) |
+   | :---: | :---: |
+   | -20 | -2 |
+   | 50 | -2 |
 
 **Line 2 (rapid drawdown)** stays empty:
 

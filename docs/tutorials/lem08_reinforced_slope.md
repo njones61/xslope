@@ -70,31 +70,41 @@ Click **OK**.
 ### 2. Profile lines
 
 Click **Profile lines** and set **Max depth (bottom boundary elevation):** to
-`-10`. Every point is on a 2 ft grid, so you can draw the lines or paste them:
+`-10`. Every point is on a 2 ft grid, so set up the preview to snap to the grid
+alone. Otherwise the point (2, 0) snaps onto Line 1's toe or face, 2 ft away:
 
 1. Click **View…** on the preview's toolbar, and set **x min** to `-40`,
    **x max** to `110` and **y min** to `-15`.
-2. Under **Snap**, tick **Grid** and set the step beside it to `2`.
-3. For each line in turn, click **Add line** and set its **Material:**. Then click
-   its points below, left to right, and press `Enter`, or paste its table into the
-   blank row.
+2. Under **Snap**, untick **Points** and **Lines**, tick **Grid**, and set the step
+   beside it to `2`.
 
-**Profile Line 1 — material 1 (`shell`):**
+Then add the two lines. Each new line comes with the next soil already set as its
+**Material:**, so leave it.
 
-| x (ft) | y (ft) |
-| :---: | :---: |
-| 0 | 0 |
-| 30 | 24 |
-| 32 | 24 |
+**Line 1, material 1 (`shell`)**
 
-**Profile Line 2 — material 2 (`base`):**
+1. Click **Add line**.
+2. Click (0, 0), (30, 24) and (32, 24), and press `Enter`. Or copy and paste these
+   coordinates into the table:
 
-| x (ft) | y (ft) |
-| :---: | :---: |
-| -30 | 0 |
-| 2 | 0 |
-| 32 | 24 |
-| 100 | 24 |
+   | x (ft) | y (ft) |
+   | :---: | :---: |
+   | 0 | 0 |
+   | 30 | 24 |
+   | 32 | 24 |
+
+**Line 2, material 2 (`base`)**
+
+1. Click **Add line**.
+2. Click (−30, 0), (2, 0), (32, 24) and (100, 24), and press `Enter`. Or copy and
+   paste these coordinates into the table:
+
+   | x (ft) | y (ft) |
+   | :---: | :---: |
+   | -30 | 0 |
+   | 2 | 0 |
+   | 32 | 24 |
+   | 100 | 24 |
 
 Line 1 is the toe, the face, and 2 ft of crest. Line 2 runs 30 ft in front of the
 toe, climbs the face 2 ft behind line 1, and continues along the crest. Here the
@@ -106,8 +116,8 @@ Click **OK**.
 
 ### 3. The surcharge
 
-Click **Distributed loads**, click **Add load**, and paste these two points into
-the blank row, 240 psf from the crest break to the right-hand edge:
+Click **Distributed loads**, click **Add load**, and copy and paste these two points
+into the table, 240 psf from the crest break to the right-hand edge:
 
 | X | Y | N |
 | :---: | :---: | :---: |

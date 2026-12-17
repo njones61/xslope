@@ -72,19 +72,21 @@ Click **OK**.
 ### 2. Polygons
 
 Click **Polygons**. There is no **Max depth** field: in a polygon model, the bottom
-of the zones is the base of the model. Every corner is on a 5 ft grid, so draw the
-foundation and then the embankment on it, so the embankment's corners snap to the
-foundation's:
+of the zones is the base of the model. Every corner is on a 5 ft grid, so set up
+the preview to draw on it:
 
 1. Click **View…** on the preview's toolbar, and set **x min** to `-60`,
    **x max** to `130` and **y min** to `-20`.
 2. Under **Snap**, tick **Grid** and set the step beside it to `5`.
-3. Click **Add polygon** and set **Material:** to `2: foundation`. Click its
-   corners at (−50, 0), (120, 0), (120, −5) and (−50, −15), then click (−50, 0)
-   again to close the ring. Or paste its corners into the blank row; a ring closes
-   itself, so list each corner once:
 
-   **Polygon 2 — material 2 (`foundation`):**
+Then add the two polygons, the foundation first, so the embankment's corners snap
+to the foundation's.
+
+**Polygon 2, material 2 (`foundation`)**
+
+1. Click **Add polygon** and set **Material:** to `2: foundation`.
+2. Click (−50, 0), (120, 0), (120, −5) and (−50, −15), then click (−50, 0) again
+   to close the polygon. Or copy and paste these coordinates into the table:
 
    | x (ft) | y (ft) |
    | :---: | :---: |
@@ -93,14 +95,22 @@ foundation's:
    | 120 | -5 |
    | -50 | -15 |
 
-4. Click **Add polygon** again and set **Material:** to `1: embankment`.
-5. Click the toe at (0, 0), the crest break at (40, 20), the back of the crest at
-   (120, 20), and the right-hand corner at (120, 0). The last corner snaps to the
-   foundation's corner, marked by a square.
-6. Click the toe again to close the ring.
+**Polygon 1, material 1 (`embankment`)**
 
-Here three of the embankment's corners are placed, and the pointer is at the
-foundation's corner:
+1. Click **Add polygon** and set **Material:** to `1: embankment`.
+2. Click the toe at (0, 0), the crest break at (40, 20), the back of the crest at
+   (120, 20) and the right-hand corner at (120, 0), then click (0, 0) again to
+   close the polygon. Or copy and paste these coordinates into the table:
+
+   | x (ft) | y (ft) |
+   | :---: | :---: |
+   | 0 | 0 |
+   | 40 | 20 |
+   | 120 | 20 |
+   | 120 | 0 |
+
+The corner at (120, 0) snaps to the foundation's corner, marked by a square. Here
+three of the embankment's corners are placed, and the pointer is at that corner:
 
 ![Drawing the embankment: three corners placed on the grid, the pointer at the foundation's corner](images/lem06_studio_polygons.png)
 

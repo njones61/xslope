@@ -1224,6 +1224,30 @@ def show_set(dlg, widget, size=(1400, 900), timeout=20):
         time.sleep(0.01)
 
 
+def said_clicks(page, after, start=0):
+    """The points a drawing step tells the reader to click, in order: every
+    (x, y) in the first numbered step after ``after`` that clicks on the preview
+    (not on a button) and ends "press `Enter`" (Norm 1120a)."""
+    a = page.find(after, nth=0, start=start).end()
+    m = page.find(r"\d\. Click ([^*].*?)press\s+`Enter`", nth=0, start=a)
+    num = r"(−?-?\d+(?:\.\d+)?)"
+    return [(float(x.replace("−", "-")), float(y.replace("−", "-")))
+            for x, y in re.findall(r"\(%s, %s\)" % (num, num), m.group(1))]
+
+
+def bc_block(page, name, start=0):
+    """One seepage boundary as a page gives it (Norm 1120a): its bold name, then
+    "1. Click **Add boundary**" with its Type and value, then the step that
+    draws it and its table. Returns {type, value, rows, clicks}."""
+    at = r"\*\*%s\*\*(?:,? [^*.]*)? 1\. Click \*\*Add boundary\*\*" % re.escape(name)
+    one = page.find(at + r"(.*?)\d\. Click [^*]", nth=0, start=start).group(1)
+    typ = re.search(r"\*\*Type:\*\* (?:at|to) `([^`]+)`", one)
+    val = re.search(r"value \([^)]*\):\*\*\s+to `([^`]+)`", one)
+    return {"type": typ.group(1) if typ else None, "value": val.group(1) if val else None,
+            "rows": [tuple(float(v) for v in r[:2]) for r in page_rows(page.table(at, nth=0, start=start))],
+            "clicks": said_clicks(page, at, start)}
+
+
 def draw_on_outline(widget, ends, offsets=((2, -2), (-2, 2))):
     """Draw a boundary as the page says: click its two ends on the model's outline
     (each a few pixels off, as a hand lands) and press Enter. Returns the points

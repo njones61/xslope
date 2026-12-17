@@ -142,51 +142,72 @@ Every vertex is on the drawing:
 ![The section with every vertex labeled](images/seep02_problem_coords.png){width=1000}
 
 Click **Profile lines**, and set **Max depth (bottom boundary elevation):** to `0`,
-the impervious rock. Every point is on a 5 ft grid, so you can draw the lines or
-paste them:
+the impervious rock. Every point is on a 5 ft grid, so set up the preview to draw
+on it, zoomed in on the dam:
 
-1. Click **View…** on the preview's toolbar, and set **x min** to `-20`,
-   **x max** to `770` and **y min** to `-20`.
+1. Click **View…** on the preview's toolbar, and set **x min** to `180`,
+   **x max** to `570` and **y min** to `50`.
 2. Under **Snap**, tick **Grid** and set the step beside it to `5`.
-3. For each zone, click **Add line** and set its **Material**. Then click its points
-   below, left to right, and press `Enter`, or paste its table into the blank row.
 
-**Line 1 — `shell`** is the embankment surface, toe to toe:
+Then add the three lines. Each new line comes with the next material already set
+as its **Material:**, so leave it.
 
-| x | y |
-| :---: | :---: |
-| 200 | 100 |
-| 320 | 160 |
-| 360 | 180 |
-| 380 | 180 |
-| 550 | 100 |
+**Line 1, material 1 (`shell`)**
 
-The vertex at (320, 160) is where the reservoir meets the slope, so the mesh puts
-a node there for the head boundary to end at.
+1. Click **Add line**.
+2. Click (200, 100), (320, 160), (360, 180), (380, 180) and (550, 100), and press
+   `Enter`. Or copy and paste these coordinates into the table:
 
-**Line 2 — `core`** is the top of the clay:
+   | x (ft) | y (ft) |
+   | :---: | :---: |
+   | 200 | 100 |
+   | 320 | 160 |
+   | 360 | 180 |
+   | 380 | 180 |
+   | 550 | 100 |
 
-| x | y |
-| :---: | :---: |
-| 320 | 100 |
-| 360 | 165 |
-| 380 | 165 |
-| 420 | 100 |
+Line 1 is the embankment surface, toe to toe. The vertex at (320, 160) is where the
+reservoir meets the slope, so the mesh puts a node there for the head boundary to
+end at.
 
-**Line 3 — `foundation`** is the ground surface outside the embankment — and
-under the core it dives around the key:
+**Line 2, material 2 (`core`)**
 
-| x | y |
-| :---: | :---: |
-| 0 | 100 |
-| 320 | 100 |
-| 360 | 60 |
-| 380 | 60 |
-| 420 | 100 |
-| 750 | 100 |
+1. Click **Add line**.
+2. Click (320, 100), (360, 165), (380, 165) and (420, 100), and press `Enter`. Or
+   copy and paste these coordinates into the table:
 
-The dive down to elevation 60 and back cuts the clay key out of the foundation. Its
-rim vertices, (320, 100) and (420, 100), are shared with the core's line, so the two
+   | x (ft) | y (ft) |
+   | :---: | :---: |
+   | 320 | 100 |
+   | 360 | 165 |
+   | 380 | 165 |
+   | 420 | 100 |
+
+Line 2 is the top of the clay.
+
+**Line 3, material 3 (`foundation`)**
+
+Line 3 runs the full width, so zoom out first. Its points are all on a 10 ft grid,
+which is easier to hit at this scale.
+
+1. Click **View…**, and set **x min** to `-20`, **x max** to `770` and **y min** to
+   `-20`. Set the grid step to `10`.
+2. Click **Add line**.
+3. Click (0, 100), (320, 100), (360, 60), (380, 60), (420, 100) and (750, 100), and
+   press `Enter`. Or copy and paste these coordinates into the table:
+
+   | x (ft) | y (ft) |
+   | :---: | :---: |
+   | 0 | 100 |
+   | 320 | 100 |
+   | 360 | 60 |
+   | 380 | 60 |
+   | 420 | 100 |
+   | 750 | 100 |
+
+Line 3 is the ground surface outside the embankment. Under the core it dives down
+to elevation 60 and back, which cuts the clay key out of the foundation. Its rim
+vertices, (320, 100) and (420, 100), are shared with the core's line, so the two
 zones meet without a gap:
 
 ![The profile lines editor on the foundation line](images/seep02_studio_profile.png)
@@ -196,38 +217,44 @@ Click **OK**.
 ### 4. Boundary conditions
 
 Click **Seep BC**. Each boundary is drawn along the model's outline: click its two
-ends, and the outline's corners between them are added. Press `Enter` to finish.
-To paste instead, paste its points into the blank row.
+ends, and the outline's corners between them are added.
 
-**Head 1 — the reservoir.** Click **Add boundary**, leave **Type:** at `head`, set
-**Head value (ft):** to `160`, click (0, 100) and then (320, 160), and press
-`Enter`. It runs along the upstream ground, taking in the toe at (200, 100), and
-up the face to elevation 160, all under water. Its points:
+**Head 1, the reservoir**
 
-| x | y |
-| :---: | :---: |
-| 0 | 100 |
-| 200 | 100 |
-| 320 | 160 |
+1. Click **Add boundary**, leave **Type:** at `head`, and set **Head value (ft):**
+   to `160`.
+2. Click (0, 100), then (320, 160), where the reservoir meets the upstream face,
+   and press `Enter`. The boundary takes in the toe at (200, 100) on the way. Or
+   copy and paste these coordinates into the table:
 
+   | x (ft) | y (ft) |
+   | :---: | :---: |
+   | 0 | 100 |
+   | 200 | 100 |
+   | 320 | 160 |
 
-**Head 2 — the tailwater.** Click **Add boundary** again, with **Type:** `head`
-and **Head value (ft):** = `100`, applied along the downstream foundation surface:
-click (550, 100) and then (750, 100), and press `Enter`. Its points:
+**Head 2, the tailwater**
 
-| x | y |
-| :---: | :---: |
-| 550 | 100 |
-| 750 | 100 |
+1. Click **Add boundary**, leave **Type:** at `head`, and set **Head value (ft):**
+   to `100`.
+2. Click the downstream toe at (550, 100), then (750, 100), and press `Enter`. Or
+   copy and paste these coordinates into the table:
 
-**Exit face.** Click **Add boundary**, set **Type:** to `exit face`, click the
-crest corner at (380, 180) and then the toe at (550, 100), and press `Enter`. Its
-points:
+   | x (ft) | y (ft) |
+   | :---: | :---: |
+   | 550 | 100 |
+   | 750 | 100 |
 
-| x | y |
-| :---: | :---: |
-| 380 | 180 |
-| 550 | 100 |
+**Exit face**
+
+1. Click **Add boundary** and set **Type:** to `exit face`.
+2. Click the crest corner at (380, 180), then the toe at (550, 100), and press
+   `Enter`. Or copy and paste these coordinates into the table:
+
+   | x (ft) | y (ft) |
+   | :---: | :---: |
+   | 380 | 180 |
+   | 550 | 100 |
 
 The numbered dots mark the clicks, in order:
 

@@ -146,40 +146,47 @@ Click **OK**.
 
 We first build and solve a **steady** model at full pool, then make it transient.
 Click **Seep BC**. A boundary is drawn along the model's outline: click its two ends,
-and the outline's corners between them are added; press `Enter` to finish. Or paste
-its points into the blank row
-([SEEP-2](seep02_johnson_dam.md#4-boundary-conditions) explains each type).
+and the outline's corners between them are added.
 
-**Head 1 — the reservoir.** Click **Add boundary**, leave **Type:** at `head`, set
-**Head value (m):** to `18`, click the heel at (0, 0) and then (42, 18), where the
-pool meets the upstream face, and press `Enter`. Its points:
+**Head 1, the reservoir**
 
-| x | y |
-| :---: | :---: |
-| 0 | 0 |
-| 42 | 18 |
+1. Click **Add boundary**, leave **Type:** at `head`, and set **Head value (m):**
+   to `18`.
+2. Click the heel at (0, 0), then (42, 18), where the pool meets the upstream
+   face, and press `Enter`. Or copy and paste these coordinates into the table:
+
+   | x (m) | y (m) |
+   | :---: | :---: |
+   | 0 | 0 |
+   | 42 | 18 |
 
 It becomes a `reservoir` boundary when the drawdown is added.
 
-**Head 2 — the tailwater.** Click **Add boundary** again, leave **Type:** at
-`head`, set **Head value (m):** to `2`, click (105, 2) and then the downstream toe at
-(110, 0), and press `Enter`. Its points:
+**Head 2, the tailwater**
 
-| x | y |
-| :---: | :---: |
-| 105 | 2 |
-| 110 | 0 |
+1. Click **Add boundary**, leave **Type:** at `head`, and set **Head value (m):**
+   to `2`.
+2. Click (105, 2), then the downstream toe at (110, 0), and press `Enter`. Or copy
+   and paste these coordinates into the table:
 
-**Exit face.** Click **Add boundary**, set **Type:** to `exit face`, and draw it over
-the whole downstream slope: click the crest corner at (59, 22) and then (105, 2), and
-press `Enter`. Its points:
+   | x (m) | y (m) |
+   | :---: | :---: |
+   | 105 | 2 |
+   | 110 | 0 |
 
-| x | y |
-| :---: | :---: |
-| 59 | 22 |
-| 105 | 2 |
+**Exit face**
 
-The numbered dots mark the clicks, in order:
+1. Click **Add boundary** and set **Type:** to `exit face`.
+2. Click the crest corner at (59, 22), then (105, 2), and press `Enter`. Or copy
+   and paste these coordinates into the table:
+
+   | x (m) | y (m) |
+   | :---: | :---: |
+   | 59 | 22 |
+   | 105 | 2 |
+
+The exit face covers the whole downstream slope above the tailwater. The numbered
+dots mark the clicks, in order:
 
 ![The three boundaries on Set 1, with their clicks numbered](images/seep03_studio_seep_bc.png)
 

@@ -112,29 +112,35 @@ Click **OK**.
 ## Building the boundary conditions
 
 Before the rain, the dam takes two boundaries. Click **Seep BC**. A boundary is drawn
-along the model's outline: click its two ends and press `Enter`, or paste its points
-into the blank row. Some ends sit partway along an edge, so first tick **Grid** under
-**Snap** and set the step beside it to `2`.
+along the model's outline: click its two ends, and press `Enter`. Some ends sit
+partway along an edge, so first tick **Grid** under **Snap** and set the step beside
+it to `2`.
 
-**Head 1 — the reservoir.** Click **Add boundary**, leave **Type:** at `head`,
-set **Head value (m):** to `10`, click the heel at (0, 0) and then (20, 10), where
-the pool meets the face, and press `Enter`. Its points:
+**Head 1, the reservoir**
 
-| x | y |
-| :---: | :---: |
-| 0 | 0 |
-| 20 | 10 |
+1. Click **Add boundary**, leave **Type:** at `head`, and set **Head value (m):**
+   to `10`.
+2. Click the heel at (0, 0), then (20, 10), where the pool meets the face, and
+   press `Enter`. Or copy and paste these coordinates into the table:
 
-**Exit face — the toe drain.** Click **Add boundary**, set **Type:** to
-`exit face`, click (40, 0) and then the downstream toe at (52, 0), and press
-`Enter`. That is the base under the drain. Its points:
+   | x (m) | y (m) |
+   | :---: | :---: |
+   | 0 | 0 |
+   | 20 | 10 |
 
-| x | y |
-| :---: | :---: |
-| 40 | 0 |
-| 52 | 0 |
+**Exit face, the toe drain**
 
-The numbered dots mark the clicks, in order:
+1. Click **Add boundary** and set **Type:** to `exit face`.
+2. Click (40, 0), then the downstream toe at (52, 0), and press `Enter`. Or copy and
+   paste these coordinates into the table:
+
+   | x (m) | y (m) |
+   | :---: | :---: |
+   | 40 | 0 |
+   | 52 | 0 |
+
+The exit face is the base under the drain. The numbered dots mark the clicks, in
+order:
 
 ![The reservoir head and the toe drain, with their clicks numbered](images/seep04_studio_seep_bc_dry.png)
 
@@ -230,32 +236,44 @@ lower; here we keep the full rate, as the source problem does.
 
 ### Entering the flux boundary conditions
 
-In **Seep BC**, with **Grid** still on at step `2`, enter each block the same way:
-click **Add boundary**, set **Type:** to `flux` and **Flux value (m/sec):**, click
-the block's two ends, and press `Enter`. Or paste its points.
+Click **Seep BC** again. Under **Snap**, tick **Grid** and set the step beside it to
+`2`. Add the three blocks.
 
-**Flux 1 — the upstream face above the waterline.** Flux value
-`8.94427191e-09`; click (20, 10) and then (24, 12):
+**Flux 1, the upstream face above the waterline**
 
-| x | y |
-| :---: | :---: |
-| 20 | 10 |
-| 24 | 12 |
+1. Click **Add boundary**, set **Type:** to `flux`, and set **Flux value (m/sec):**
+   to `8.94427191e-09`.
+2. Click (20, 10), then (24, 12), and press `Enter`. Or copy and paste these
+   coordinates into the table:
 
-**Flux 2 — the crest.** Flux value `1e-08`; click (24, 12) and then (28, 12):
+   | x (m) | y (m) |
+   | :---: | :---: |
+   | 20 | 10 |
+   | 24 | 12 |
 
-| x | y |
-| :---: | :---: |
-| 24 | 12 |
-| 28 | 12 |
+**Flux 2, the crest**
 
-**Flux 3 — the downstream face.** Flux value `8.94427191e-09`; click (28, 12) and
-then (52, 0):
+1. Click **Add boundary**, set **Type:** to `flux`, and set **Flux value (m/sec):**
+   to `1e-08`.
+2. Click (24, 12), then (28, 12), and press `Enter`. Or copy and paste these
+   coordinates into the table:
 
-| x | y |
-| :---: | :---: |
-| 28 | 12 |
-| 52 | 0 |
+   | x (m) | y (m) |
+   | :---: | :---: |
+   | 24 | 12 |
+   | 28 | 12 |
+
+**Flux 3, the downstream face**
+
+1. Click **Add boundary**, set **Type:** to `flux`, and set **Flux value (m/sec):**
+   to `8.94427191e-09`.
+2. Click (28, 12), then (52, 0), and press `Enter`. Or copy and paste these
+   coordinates into the table:
+
+   | x (m) | y (m) |
+   | :---: | :---: |
+   | 28 | 12 |
+   | 52 | 0 |
 
 The numbered dots mark the clicks, in order; the blocks share their corners:
 

@@ -57,7 +57,7 @@ def walk(w):
     p = w.page
     st = w.studio()
     mats = p.table(r"γsat is left blank:")
-    lines = [page_rows(p.table(r"\*\*Profile Line %d — material %d" % (i, i))) for i in (1, 2, 3, 4)]
+    lines = [page_rows(p.table(r"\*\*Line %d, material %d" % (i, i))) for i in (1, 2, 3, 4)]
     names = [r[0] for r in mats[1:]]
 
     with w.step("File → New"):
@@ -85,8 +85,14 @@ def walk(w):
         depth = p.number(r"set \*\*Max depth \(bottom boundary elevation\):\*\* to\s+`(-?\d+)`")[0]
         view = [float(p.number(r"\*\*%s\*\* to `(-?\d+)`" % k, start=at)[0])
                 for k in ("x min", "x max", "y min")]
-        step = p.number(r"set the step beside it to `(\d+)`", start=at)[0]
+        step = p.number(r"set the step beside it to `(\d+)`", nth=0, start=at)[0]
         want = [[(float(r[0]), float(r[1])) for r in pts] for pts in lines]
+        for i, pts in enumerate(want, 1):
+            a = p.find(r"\*\*Line %d, material %d" % (i, i)).end()
+            said = p.find(r"Click ((?:\(−?\d+, −?\d+\)(?:, | and ))+\(−?\d+, −?\d+\)), and press",
+                          nth=0, start=a).group(1)
+            said = [(_num(x), _num(y)) for x, y in re.findall(r"\((−?\d+), (−?\d+)\)", said)]
+            w.require(said == pts, "line %d: the clicks %s are not its table %s" % (i, said, pts))
         offsets = [(3, -2), (-3, 2), (2, 3)]
 
         def p_act(dlg):
@@ -115,8 +121,8 @@ def walk(w):
 
     with w.step("3. Water, drawn"):
         at = p.find(r"### 3\. Water").start()
-        step = p.number(r"Tick \*\*Grid\*\*\s+at step `(\d+)`", start=at)[0]
-        m = p.find(r"click \((−?\d+), (−?\d+)\) and \((−?\d+), (−?\d+)\), and press `Enter`")
+        step = p.number(r"set the step beside it to `(\d+)`", start=at)[0]
+        m = p.find(r"Click \((−?\d+), (−?\d+)\) and \((−?\d+), (−?\d+)\), and press `Enter`", start=at)
         pts = [(_num(m.group(1)), _num(m.group(2))), (_num(m.group(3)), _num(m.group(4)))]
 
         def z_act(dlg):

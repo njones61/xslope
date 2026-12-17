@@ -313,36 +313,45 @@ boundary conditions. Switch the mode strip to **Seepage** (`Ctrl+2`) and click
 **Seep BC** in the Inputs dock. The editor has two tabs.
 
 **Set 1** is the ordinary boundary set: it describes the dam under the full
-reservoir. Each boundary is drawn along the model's outline: click **Add boundary**,
-set its type and value, click its two ends (the outline's corners between them are
-added), and press `Enter`. Or paste its points into the blank row. Add two heads,
-then an exit face (set its **Type:** to `exit face`).
+reservoir. Each boundary is drawn along the model's outline: click its two ends,
+and the outline's corners between them are added. Add two heads, then an exit face.
 
-*Head 1 — the reservoir*, at **Head value (ft)** `160`, along the upstream
-foreshore and up the submerged part of the face: click (0, 100) and then
-(320, 160).
+**Head 1, the reservoir**
 
-| x | y |
-| :---: | :---: |
-| 0 | 100 |
-| 200 | 100 |
-| 320 | 160 |
+1. Click **Add boundary**, leave **Type:** at `head`, and set **Head value (ft):**
+   to `160`.
+2. Click (0, 100), then (320, 160), and press `Enter`. The boundary runs along the
+   upstream foreshore and up the submerged part of the face. Or copy and paste
+   these coordinates into the table:
 
-*Head 2 — the tailwater*, at `100`, along the downstream foreshore: click
-(550, 100) and then (750, 100).
+   | x (ft) | y (ft) |
+   | :---: | :---: |
+   | 0 | 100 |
+   | 200 | 100 |
+   | 320 | 160 |
 
-| x | y |
-| :---: | :---: |
-| 550 | 100 |
-| 750 | 100 |
+**Head 2, the tailwater**
 
-*Exit face 1*, over the whole downstream slope, from the crest to the tailwater:
-click (380, 180) and then (550, 100).
+1. Click **Add boundary**, leave **Type:** at `head`, and set **Head value (ft):**
+   to `100`.
+2. Click (550, 100), then (750, 100), and press `Enter`. Or copy and paste these
+   coordinates into the table:
 
-| x | y |
-| :---: | :---: |
-| 380 | 180 |
-| 550 | 100 |
+   | x (ft) | y (ft) |
+   | :---: | :---: |
+   | 550 | 100 |
+   | 750 | 100 |
+
+**Exit face**
+
+1. Click **Add boundary** and set **Type:** to `exit face`.
+2. Click the crest corner at (380, 180), then the toe at (550, 100), and press
+   `Enter`. Or copy and paste these coordinates into the table:
+
+   | x (ft) | y (ft) |
+   | :---: | :---: |
+   | 380 | 180 |
+   | 550 | 100 |
 
 The numbered dots mark Set 1's clicks, in order:
 
@@ -356,36 +365,47 @@ section. Its job is to describe the dam under the drawn-down pool, so that a
 second steady solve can be made from it. It is the same three entries Set 1
 has, with the reservoir 50 ft lower. Click the **Set 2 (rapid drawdown)** tab. The
 residual pool ends partway up the face, so first tick **Grid** under **Snap** and set
-the step beside it to `10`. Then add two heads and an exit face the same way. The
-numbered dots mark the clicks:
+the step beside it to `10`.
+
+**Head 1, the residual pool**
+
+1. Click **Add boundary**, leave **Type:** at `head`, and set **Head value (ft):**
+   to `110`.
+2. Click (0, 100), then (220, 110), where the lowered pool meets the face, and
+   press `Enter`. Or copy and paste these coordinates into the table:
+
+   | x (ft) | y (ft) |
+   | :---: | :---: |
+   | 0 | 100 |
+   | 200 | 100 |
+   | 220 | 110 |
+
+**Head 2, the tailwater**, unchanged
+
+1. Click **Add boundary**, leave **Type:** at `head`, and set **Head value (ft):**
+   to `100`.
+2. Click (550, 100), then (750, 100), and press `Enter`. Or copy and paste these
+   coordinates into the table:
+
+   | x (ft) | y (ft) |
+   | :---: | :---: |
+   | 550 | 100 |
+   | 750 | 100 |
+
+**Exit face**, unchanged
+
+1. Click **Add boundary** and set **Type:** to `exit face`.
+2. Click the crest corner at (380, 180), then the toe at (550, 100), and press
+   `Enter`. Or copy and paste these coordinates into the table:
+
+   | x (ft) | y (ft) |
+   | :---: | :---: |
+   | 380 | 180 |
+   | 550 | 100 |
+
+The numbered dots mark Set 2's clicks, in order:
 
 ![Set 2, the drawn-down boundaries, with their clicks numbered](images/combo02_studio_seep_bc2.png)
-
-*Head 1 — the residual pool*, at **Head value (ft)** `110`, along the upstream
-foreshore and up the face as far as the lowered pool wets it: click (0, 100) and
-then (220, 110).
-
-| x | y |
-| :---: | :---: |
-| 0 | 100 |
-| 200 | 100 |
-| 220 | 110 |
-
-*Head 2 — the tailwater*, at `100`, unchanged: click (550, 100) and then
-(750, 100).
-
-| x | y |
-| :---: | :---: |
-| 550 | 100 |
-| 750 | 100 |
-
-*Exit face 1*, over the whole downstream slope, unchanged: click (380, 180) and
-then (550, 100).
-
-| x | y |
-| :---: | :---: |
-| 380 | 180 |
-| 550 | 100 |
 
 Click **OK**.
 

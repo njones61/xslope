@@ -1155,6 +1155,13 @@ def type_cells(table, block, row=0, col=0):
             it = t.item(row + i, c)
             if it is None:
                 raise StepFailed("cell (%d, %d) cannot be typed into" % (row + i, c))
+            # A grayed cell takes no typing in Studio (its row's own state holds it
+            # read-only); setting its text here would let a page tell the reader to
+            # type where they cannot, and pass.
+            from PySide6.QtCore import Qt
+            if not (it.flags() & Qt.ItemIsEditable):
+                raise StepFailed("cell (%d, %d), %r, is grayed: a reader cannot type %r "
+                                 "into it" % (row + i, c, _hdr[cols.index(c)] if c in cols else c, v))
             it.setText(str(v))
     _process()
 

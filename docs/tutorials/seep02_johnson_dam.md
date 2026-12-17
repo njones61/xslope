@@ -187,7 +187,7 @@ Line 2 is the top of the clay.
 
 **Line 3, material 3 (`foundation`)**
 
-Line 3 runs the full width, so zoom out first. Its points are all on a 10 ft grid,
+Line 3 runs the full width, so zoom out first. All of its points are on a 10 ft grid,
 which is easier to hit at this scale.
 
 1. Click **View…**, and set **x min** to `-20`, **x max** to `770` and **y min** to

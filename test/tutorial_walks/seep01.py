@@ -1,22 +1,21 @@
 """SEEP-1, Confined Seepage Under a Sheetpile: built in Studio from File → New.
 
-Walked: path C (Studio) — the units and time unit, the material row, the
-profile line with the page's Add row count, the two head blocks with theirs —
-the mesh and its Log lines, the run and its Log lines, the discharge and the
-head and pore-pressure ranges, the mesh study at five sizes, the five element
-types at 1 m, the refinement at the sheetpile toe, and the Parametric design
-sweep on k1. Not walked: path A (the assistant), path B (the template cell by
-cell; its workbook is the completed file the page's tags run), the flow-net
-counts and the gradient readings of the two reading sections.
+Walked: the Studio build — the units and time unit, the material row after Add
+material, the profile line pasted into its blank row, the two head blocks
+pasted into theirs — the mesh and its Log lines, the run and its Log lines, the
+discharge and the head and pore-pressure ranges, the mesh study at five sizes,
+the five element types at 1 m, the refinement at the sheetpile toe, and the
+Parametric design sweep on k1. Not walked: the flow-net counts and the gradient
+readings of the two reading sections.
 """
 import re
 
 import numpy as np
 
-from tutorial_walks.harness import (StepFailed, column, editable, field, page_rows,
+from tutorial_walks.harness import (draw_on_outline, said_clicks, show_set, StepFailed, column, editable, field, page_rows,
                                     preflight_items, press, seep_bc_set, select_row,
-                                    set_field, show_parameters_for, tick, type_cells,
-                                    value)
+                                    paste, set_field, show_parameters_for, tick,
+                                    type_cells, value)
 
 PAGE = "seep01_sheetpile.md"
 TIMEOUT = 3600
@@ -29,7 +28,7 @@ def _q(st):
 def walk(w):
     p = w.page
     st = w.studio()
-    mat = p.table(r"\*\*Material\*\* — one soil, isotropic")
+    mat = p.table(r"Click \*\*Add material\*\*, and fill the row\.")
     verts = page_rows(p.table(r"two base corners the maximum depth supplies"))
 
     with w.step("C: File → New, Seepage mode"):
@@ -49,7 +48,7 @@ def walk(w):
     with w.step("C2: Materials"):
         def act(dlg):
             show_parameters_for(dlg, {"Seepage"})
-            press(dlg, "Add row")
+            press(dlg, "Add material")
             t = editable(dlg)
             for h, v in zip(mat[0][:4], mat[1][:4]):
                 hh = {"k1": "k1 (m/yr)", "k2": "k2 (m/yr)"}.get(h, h)
@@ -61,40 +60,41 @@ def walk(w):
         w.check(str(m.get("unsat") or "lf") == mat[1][4], "unsat reads %r" % m.get("unsat"))
 
     with w.step("C3: Profile lines"):
-        n = p.count(r"or \*\*Add row\*\* (\w+) times and type them")
-
         def act(dlg):
-            press(dlg, "Add line")
             set_field(dlg, "Max depth (bottom boundary elevation)", "0")
+            press(dlg, "Add line")
             set_field(dlg, "Material", "1: soil")
-            for _ in range(n):
-                press(dlg, "Add row")
             t = editable(dlg)
-            w.require(t.table.rowCount() == len(verts), "Add row %d times gives %d rows for %d vertices"
-                      % (n, t.table.rowCount(), len(verts)))
-            type_cells(t, verts)
+            w.require(t.table.rowCount() == 1, "Add line opens %d rows, not one blank row"
+                      % t.table.rowCount())
+            paste(t, verts)
         st.edit("Profile lines", act)
         got = [tuple(map(float, xy)) for xy in st.data["profile_lines"][0]["coords"]]
         w.require(got == [tuple(map(float, r)) for r in verts], "the line saved as %s" % got)
 
     with w.step("C4: Boundary conditions"):
-        bcs = p.table(r"\*\*Boundary conditions\*\* — two specified-head blocks")
-        n = p.count(r"3\. \*\*Add row\*\* (\w+), and enter")
+        bcs = []
+        for name in ("Head 1, upstream", "Head 2, downstream"):
+            at = r"\*\*%s\*\* 1\. Click \*\*Add boundary\*\*" % re.escape(name)
+            val = p.find(at + r", leave \*\*Type:\*\* at `head`, and set\s+\*\*Head value \(m\):\*\*\s+to `(\d+)`").group(1)
+            bcs.append((val, page_rows(p.table(at))))
+        ends = [said_clicks(p, r"\*\*%s\*\* 1\." % re.escape(name))
+                for name in ("Head 1, upstream", "Head 2, downstream")]
+        for (val, pts), two in zip(bcs, ends):
+            w.require(two == [tuple(float(v) for v in r[:2]) for r in pts],
+                      "the clicks %s are not the table %s" % (two, pts))
 
         def act(dlg):
             s1 = seep_bc_set(dlg, 0)
-            for r in bcs[1:]:
+            show_set(dlg, s1)
+            for (val, pts), two in zip(bcs, ends):
                 press(s1, "Add boundary")
                 w.require(value(field(s1, "Type")) == "head",
                           "a new boundary's Type is %r, not head" % value(field(s1, "Type")))
-                set_field(s1, "Head value (m)", r[2])
-                for _ in range(n):
-                    press(s1, "Add row")
-                t = editable(s1)
-                w.require(t.table.rowCount() == 2, "Add row %d times on a new head gives %d rows"
-                          % (n, t.table.rowCount()))
-                pts = [r[3].strip("()").split(","), r[4].strip("()").split(",")]
-                type_cells(t, [[a.strip() for a in pt] for pt in pts])
+                set_field(s1, "Head value (m)", val)
+                got = draw_on_outline(s1, two)
+                want = [tuple(float(v) for v in r[:2]) for r in pts]
+                w.require(got == want, "the clicks wrote %s, not the page's %s" % (got, want))
         st.edit("Seep BC", act)
         heads = st.data["seepage_bc"]["specified_heads"]
         w.require(len(heads) == 2 and [float(h["head"]) for h in heads] == [13.0, 10.0],
@@ -146,7 +146,7 @@ def walk(w):
         w.expect("smallest pore pressure", float(np.min(s["u"])), r"Pore pressure runs from \*\*(\d+) to")
 
     with w.step("How fine the mesh has to be"):
-        tbl = p.table(r"type each size into \*\*Target element size\*\* — and run each one:")
+        tbl = p.table(r"The results at each size:")
         for r in tbl[1:]:
             st.build_mesh(mesh(auto=False, size=r[0], refine=False))
             m = st.data["mesh"]

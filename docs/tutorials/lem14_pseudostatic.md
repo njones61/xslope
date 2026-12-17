@@ -149,7 +149,8 @@ safety of the two-stage analysis:
 
 <!-- test: file=files/xslope_pseudostatic_start.xlsx, type=circular_search, method=spencer, num_slices=40, k_seismic=0.15, mat_c=0, mat_phi=45, mat_d=64, mat_psi=24.4, seismic2=kc1, expected_fs=1.068, tolerance=0.005, benchmark=LEM-14-dry-two-stage-kc1 -->
 
-Now run it once more with **Stage 2 strength** set to `Interpolated (as in rapid drawdown)`. The Log reports:
+Click **Run → Run LEM…** again, set **Stage 2 strength** to `Interpolated (as in rapid drawdown)`, and click
+**Run**. The Log reports:
 
 ```text
 Critical FS = 1.282
@@ -163,8 +164,8 @@ Two-stage seismic stages on the critical circle: Stage 1 (static) FS = 2.2825, S
 A seismic coefficient usually comes from a screening method, a published procedure that pairs the coefficient with a
 minimum factor of safety and, in most methods, a reduction of the soil's strength, most often by 15 to 20 percent (see
 [Choosing the Seismic Coefficient](../seismic/overview.md#choosing-k)). In a two-stage analysis, the **Strength factor**
-applies that reduction: it multiplies the undrained strengths in stage 2. To see its effect, set **Stage 2 strength**
-back to `Kc = 1 envelope`, set **Strength factor** to `0.8`, a 20 percent reduction, and run again. The Log reports:
+applies that reduction: it multiplies the undrained strengths in stage 2. To see its effect, click **Run → Run LEM…** again, set **Stage 2 strength**
+back to `Kc = 1 envelope` and **Strength factor** to `0.8`, a 20 percent reduction, and click **Run**. The Log reports:
 
 ```text
 Critical FS = 0.855
@@ -201,8 +202,8 @@ so the result is judged against the minimum of the method that set the reduction
 
 ### Entering the water table
 
-Click **Piezometric lines**. On **Line 1**, leave **Type** at piezo, add 17 rows, and enter (or paste) the points
-below:
+Click **Piezometric lines**. On **Line 1**, leave **Type** at piezo. The empty line opens with one blank row:
+paste the points below into it:
 
 | x | y |
 | :---: | :---: |
@@ -335,17 +336,13 @@ The strain is largest at the toe and spreads back under the crest, farther back 
 
 This tutorial covered:
 
-- Entering a seismic coefficient, and how its sign matters to the finite element engine but not to the limit
-  equilibrium methods.
-- The one-stage analysis with the R envelope, and the two-stage analysis with c′, φ′, d, and ψ.
-- The two stage 2 strengths, the K<sub>c</sub> = 1 envelope and the interpolation, and how far apart they can be.
-- How a water table lowers every answer, and why the one-stage analysis needs the pore pressures from before the
-  earthquake.
+- Entering a seismic coefficient.
+- The one-stage and two-stage analyses, and their undrained strengths.
+- How a water table lowers every answer.
 - Strength reduction at the same seismic coefficient.
 
-**Where to go next:** in [LEM-15](lem15_yield_newmark.md) we find the yield coefficient of this slope and the
-displacement an earthquake record would cause. The [Seismic Analysis](../seismic/overview.md) pages cover choosing the
-seismic coefficient and the strengths.
+**Where to go next:** [LEM-15](lem15_yield_newmark.md) finds this slope's yield
+coefficient and its displacement in an earthquake.
 
 ## References
 

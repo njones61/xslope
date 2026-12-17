@@ -2316,8 +2316,10 @@ def load_slope_data(filepath, dest=None, overwrite=False):
     if polygons_from_sheet:
         if profile_lines:
             raise ValueError(
-                "Both the 'profile' and 'polygon' sheets contain data. Use only one "
-                "geometry method.")
+                "Material zones are defined twice: by the profile lines on the "
+                "'profile' sheet and by 'material' polygons on the 'polygon' sheet. "
+                "Use one or the other. SSR, refine and joint polygons may go with "
+                "either.")
         # Zones that overlap are preflight's geometry.zones_overlap.
         polygons = polygons_from_sheet
         # max_depth shapes nothing here — the polygons define the domain floor, and
@@ -3278,9 +3280,9 @@ def noncirc_movement(value):
     one of the three words in any case, ``None`` for a blank cell, and the
     trimmed text itself for any other entry.
 
-    Only the non-circular search reads the column. A blank keeps its standing
-    meaning there (an end point slides along the ground surface, an interior
-    point stays where it is); a word outside the three is preflight's
+    Only the non-circular search reads the column. A blank is Free there (an
+    end point slides along the ground surface, an interior point moves freely);
+    a word outside the three is preflight's
     ``surface.movement_vocabulary`` and the search refuses it.
     """
     if value is None or (isinstance(value, float) and value != value):

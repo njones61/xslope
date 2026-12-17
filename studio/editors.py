@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import copy
 import math
+import sys
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtGui import QColor, QIcon, QKeySequence, QPixmap
@@ -19,8 +20,8 @@ from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog,
     QDialogButtonBox, QFormLayout, QFrame, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView,
     QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton,
-    QScrollArea, QSplitter, QStackedWidget, QStyledItemDelegate, QTableWidget,
-    QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
+    QScrollArea, QSplitter, QSplitterHandle, QStackedWidget, QStyle, QStyledItemDelegate,
+    QStyleOptionGroupBox, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
 
 # Point-to-polyline distance shared with the Inputs-canvas hit-tester — reused by the
@@ -295,6 +296,11 @@ def _unit_labels_for(slope_data):
     return labels(system, (slope_data or {}).get("time_unit"))
 
 
+def _length_unit(unit_labels):
+    """The length unit ("m", "ft") of a ``_unit_labels_for`` dict, or None."""
+    return (unit_labels or {}).get("length") or None
+
+
 # --------------------------------------------------------------------------- #
 # Per-element vs per-unit-width labeling for the reinforcement / pile editors.
 #
@@ -498,6 +504,27 @@ class _ClearKeyFilter(QObject):
         return super().eventFilter(obj, event)
 
 
+class _ListDeleteKey(QObject):
+    """Delete or Backspace on an editor's list of items removes the selected item,
+    as its Remove button does: an item selected in the list is deleted by the key
+    as one selected on the preview is (Norm 1027a)."""
+
+    def __init__(self, remove, parent):
+        super().__init__(parent)
+        self._remove = remove
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.KeyPress and _is_clear_key(event):
+            self._remove()
+            return True
+        return super().eventFilter(obj, event)
+
+
+def _delete_key_removes(lst, remove):
+    """Give list ``lst`` the Delete key: ``remove`` takes its selected item."""
+    lst.installEventFilter(_ListDeleteKey(remove, lst))
+
+
 class _AlignedEditDelegate(QStyledItemDelegate):
     """Opens a cell's editor with the cell's own alignment. Qt's default editor is
     a line edit aligned left whatever the cell says, so a right-aligned number
@@ -577,6 +604,12 @@ class _ClipboardTable(_TabGrowsTable):
             return
         super().keyPressEvent(event)
 
+    def commitData(self, editor):
+        # A cell's editor committing is the user's own typing; the table's other
+        # writes (Add row, a paste, a point placed on a preview) never pass here.
+        super().commitData(editor)
+        self._owner._user_typed()
+
     def _tab_columns(self):
         # The data columns only: the Materials swatch is a display color, not a
         # cell to type in.
@@ -586,6 +619,18 @@ class _ClipboardTable(_TabGrowsTable):
         # The editor's own Add row: the new record's defaults, swatch, graying,
         # and change notice, exactly as the button makes it.
         self._owner._add_row()
+
+
+def _same_width(*buttons):
+    """A row of buttons at one width, the widest one's, so Add point and Remove
+    point read as a pair rather than two buttons sized to their words (Norm
+    1043a)."""
+    buttons = [b for b in buttons if b is not None]
+    if not buttons:
+        return
+    w = max(b.sizeHint().width() for b in buttons)
+    for b in buttons:
+        b.setMinimumWidth(w)
 
 
 def _add_action_buttons(bar, actions):
@@ -682,10 +727,17 @@ class _EditableTable(QWidget):
 
     def __init__(self, fields, rows, new_row, parent=None, swatch_state=None,
                  on_change=None, on_select=None, dim_rule=None, unit_labels=None,
-                 preset_spec=None, dim_on_edit=False, extra_actions=None):
+                 preset_spec=None, dim_on_edit=False, extra_actions=None,
+                 on_typed=None, on_add=None, noun="row"):
+        # noun: what a row is (point, circle, load, material, ...), named on the Add
+        #   and Remove buttons (Norm 1042a).
         super().__init__(parent)
         self._fields = fields
         self._new_row = new_row
+        # Optional hook for the Add row button, given the new row's index: a
+        # preview whose rows are items (a reinforcement line, a line load) starts
+        # drawing the new one.
+        self._on_add = on_add
         # Optional preset rule: one choice column FILLS others (reinforcement's Type
         # -> Dir/Appl). See _apply_preset_row for what picking one does.
         self._preset = preset_spec or None
@@ -698,6 +750,10 @@ class _EditableTable(QWidget):
         # change. Suppressed while the table populates so construction is silent.
         self._on_change = on_change
         self._on_select = on_select
+        # Optional hook for a cell typed or a block pasted by the user (never a
+        # write made through the table's own methods): a preview's drawing ends
+        # then, as the points now come from the table.
+        self._on_typed = on_typed
         # Optional per-row disable rule: row_dict -> set of field keys to gray out
         # (kept read-only, value retained). The Materials editor uses it to mirror
         # the mat-sheet conditional formatting (the cells a row's choices leave unread).
@@ -766,9 +822,9 @@ class _EditableTable(QWidget):
         self._suppress_notify = False
 
         bar = QHBoxLayout()
-        add = QPushButton("Add row")
+        add = QPushButton(f"Add {noun}")
         add.clicked.connect(self._add_row)
-        rem = QPushButton("Remove selected")
+        rem = QPushButton(f"Remove {noun}")
         rem.clicked.connect(self._remove_rows)
         bar.addWidget(add)
         bar.addWidget(rem)
@@ -776,6 +832,7 @@ class _EditableTable(QWidget):
         # Remove set / Remove all), beside the ones that act on it. Empty for
         # every other table, whose bar is the two buttons it always was.
         self._extra_actions = _add_action_buttons(bar, extra_actions)
+        _same_width(add, rem, *(b for b, _a in self._extra_actions))
         bar.addStretch(1)
         layout.addLayout(bar)
         self.sync_extra_actions()
@@ -821,6 +878,14 @@ class _EditableTable(QWidget):
             if f.kind in Field.COMBO_KINDS:
                 out[j] = QComboBox()
                 out[j].addItems(f.choices)
+                if f.as_typed and f.blank_text:
+                    # A blank cell shows its placeholder in the box: the widest
+                    # wording it can take (an end point's or an interior one's).
+                    bt = f.blank_text
+                    words = ({bt(i, 3) for i in range(3)} if callable(bt)
+                             else {str(bt)})
+                    fm = out[j].fontMetrics()
+                    out[j].setPlaceholderText(max(words, key=fm.horizontalAdvance))
         if self._swatch is not None:
             from .styles_dialog import ColorButton
             out[len(self._fields)] = ColorButton(self._swatch.default_hex(0))
@@ -965,6 +1030,8 @@ class _EditableTable(QWidget):
             self._suppress_notify = prev
         self._show_paste_summary(len(block), width, skipped)
         self._emit_change()
+        if self._on_typed is not None:
+            self._on_typed()
 
     def clear_selection(self):
         """Delete on the grid: empty the selected cells (``_blank_selected_cells``),
@@ -1050,6 +1117,23 @@ class _EditableTable(QWidget):
         emphasis — the visual acknowledgement of the pick."""
         if 0 <= i < self.table.rowCount():
             self.table.selectRow(i)
+
+    def start_typing(self, row=0):
+        """The cursor on row ``row``'s first cell and the keyboard on the table: a
+        new item's blank row, ready to type into or paste at."""
+        if not (0 <= row < self.table.rowCount()):
+            return
+        col = next((j for j in range(self.table.columnCount())
+                    if not self.table.isColumnHidden(j)), 0)
+        self.table.setCurrentCell(row, col)
+        self.table.setFocus(Qt.OtherFocusReason)
+
+    def clear_row(self):
+        """Select no row (a click in a vertex editor's preview away from every
+        point). The current-cell change takes the preview's selection marker
+        away."""
+        self.table.clearSelection()
+        self.table.setCurrentCell(-1, -1)
 
     def column_at(self, widget):
         """Logical column index for a focused ``widget``: the current column when
@@ -1222,6 +1306,11 @@ class _EditableTable(QWidget):
                 self._suppress_notify = prev
         self._emit_change()
 
+    def _user_typed(self):
+        """A cell's editor committed what the user typed (``_ClipboardTable``)."""
+        if self._on_typed is not None:
+            self._on_typed()
+
     def _refresh_blank_text(self):
         """Re-word each blank ``as_typed`` cell's placeholder for where its row now
         stands. Run with the graying, which is re-derived whenever a row is added,
@@ -1272,13 +1361,38 @@ class _EditableTable(QWidget):
 
     def _add_row(self):
         i = self.table.rowCount()
-        self.table.insertRow(i)
-        base = self._new_row()
-        self._bases.append(base)
-        self._set_row(i, base)
-        self._rebuild_swatches()
-        self._apply_dim_all()
+        # One change for the finished row, as insert_row does: a cell filled on
+        # the way (an item set fires itemChanged) announced a half-built row,
+        # which made Add row two steps of an editor's undo history.
+        prev = self._suppress_notify
+        self._suppress_notify = True
+        try:
+            self.table.insertRow(i)
+            base = self._new_row()
+            self._bases.append(base)
+            self._set_row(i, base)
+            self._rebuild_swatches()
+            self._apply_dim_all()
+        finally:
+            self._suppress_notify = prev
         self._emit_change()
+        if self._on_add is not None:
+            self._on_add(i)
+
+    def highlight_point(self, i, keys):
+        """Show which point of row ``i`` a preview has selected: its two cells
+        (``keys``: the x and y field keys) selected, the x one current. None
+        leaves the table as it is."""
+        if keys is None or not (0 <= i < self.table.rowCount()):
+            return
+        cols = [self._key_column(k) for k in keys]
+        if any(c is None for c in cols):
+            return
+        from PySide6.QtWidgets import QTableWidgetSelectionRange
+        self.table.setCurrentCell(i, cols[0])
+        self.table.clearSelection()
+        lo, hi = min(cols), max(cols)
+        self.table.setRangeSelected(QTableWidgetSelectionRange(i, lo, i, hi), True)
 
     def _remove_rows(self):
         for r in sorted({idx.row() for idx in self.table.selectedIndexes()}, reverse=True):
@@ -1288,6 +1402,99 @@ class _EditableTable(QWidget):
         self._rebuild_swatches()
         self._apply_dim_all()
         self._emit_change()
+
+    def _pad_bases(self):
+        """Keep one stored record per row, so a row placed by index has its own."""
+        while len(self._bases) < self.table.rowCount():
+            self._bases.append(self._new_row())
+
+    def set_row_values(self, i, values):
+        """Write ``values`` (field key -> number) into row ``i`` as one edit.
+
+        Exact, where a typed cell is only as exact as its text: the row's stored
+        record takes the values themselves and each cell shows their display
+        rendering, so :meth:`Field.read_text` hands the stored numbers back rather
+        than the six digits on screen. A vertex dropped onto another input's vertex
+        must keep that vertex's coordinates to the last digit, or the two points
+        are near each other instead of the same point."""
+        if not (0 <= i < self.table.rowCount()):
+            return
+        self._pad_bases()
+        prev = self._suppress_notify
+        self._suppress_notify = True
+        chose = False
+        try:
+            for key, val in values.items():
+                j = self._key_column(key)
+                if j is None:
+                    continue
+                f = self._fields[j]
+                self._bases[i][key] = val
+                combo = self.table.cellWidget(i, j)
+                if isinstance(combo, QComboBox):
+                    # A choice cell (a circle's Option, set by where a drawn
+                    # circle's first click landed): shown as the sheet would.
+                    combo.blockSignals(True)
+                    try:
+                        if f.as_typed:
+                            _seat_as_typed(combo, f, val)
+                        else:
+                            hit = next((c for c in f.choices
+                                        if c.lower() == str(f.to_text(val)).lower()), None)
+                            if hit is not None:
+                                combo.setCurrentText(hit)
+                    finally:
+                        combo.blockSignals(False)
+                    chose = True
+                    continue
+                it = self.table.item(i, j)
+                if it is None:
+                    it = QTableWidgetItem("")
+                    if f.kind in Field.NUMERIC_KINDS:
+                        it.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                    self.table.setItem(i, j, it)
+                it.setText(f.to_text(val))
+            if chose and self._dim_rule is not None:
+                self._apply_dim_row(i)       # the cells the new choice leaves unread
+        finally:
+            self._suppress_notify = prev
+        self._emit_change()
+
+    def insert_row(self, i, values):
+        """Insert a record at row ``i`` (0 to the row count) as one edit: the Add row
+        button's new record, with ``values`` written over its defaults exactly as
+        :meth:`set_row_values` writes them, placed rather than appended."""
+        i = max(0, min(int(i), self.table.rowCount()))
+        self._pad_bases()
+        prev = self._suppress_notify
+        self._suppress_notify = True
+        try:
+            base = self._new_row()
+            base.update(values)
+            self.table.insertRow(i)
+            self._bases.insert(i, base)
+            self._set_row(i, base)
+            self._rebuild_swatches()
+            self._apply_dim_all()
+        finally:
+            self._suppress_notify = prev
+        self._emit_change()
+
+    def remove_row(self, i):
+        """Remove row ``i`` as one edit (the vertex editor's Delete)."""
+        if not (0 <= i < self.table.rowCount()):
+            return
+        self.table.removeRow(i)
+        if i < len(self._bases):
+            self._bases.pop(i)
+        self._rebuild_swatches()
+        self._apply_dim_all()
+        self._emit_change()
+
+    def point_rows(self):
+        """The rows as :meth:`result_rows` reads them (the vertex editor's view of
+        a table whose rows are items)."""
+        return self.result_rows()
 
     def result_rows(self):
         out = []
@@ -1502,6 +1709,20 @@ _PREVIEW_EMPH = "#ff6d00"        # emphasis color for the selected object (satur
                                  # palette and the red trial surfaces alike)
 _PREVIEW_EMPH_LW = 3.0           # emphasized line width
 _PREVIEW_DIM_ALPHA = 0.35        # alpha applied to non-selected context geometry
+# The other items of the kind an overlay editor edits (reinforcement, piles, joints,
+# line loads, circles, seepage boundaries, distributed loads, piezometric lines):
+# stronger than the context, so an unselected line still reads over the soil colors
+# (Norm 1040a: at 0.35 a gray reinforcement line all but vanished on a fill).
+_PREVIEW_OTHER_ALPHA = 0.7
+# The dark edge an unselected reinforcement line is drawn with, so its gray shows
+# on any zone fill (Norm 1076a).
+_REINF_OUTLINE = "#333333"
+_PREVIEW_BAD = "#d50000"         # a polygon ring that crosses itself (OK refuses it)
+# A circle with no slip surface: gray and dotted, the whole circle, so it reads as
+# no surface at all rather than as another red circle (Norm 1052a); darker when
+# selected.
+_PREVIEW_NO_SLIP = "#9e9e9e"
+_PREVIEW_NO_SLIP_SEL = "#616161"
 
 
 def _doc_style(parent):
@@ -1512,14 +1733,157 @@ def _doc_style(parent):
     return getattr(doc, "style", None) if doc is not None else None
 
 
-def _finish_preview_axes(ax):
+# The view the profile and polygon editors open on for a model with no geometry
+# yet (Norm 1072a): about the size of the shipped models, whose median runs 130 to
+# 240 ft wide and 35 to 70 ft high, nearly all from x = 0 and y = 0. The same
+# physical size in both systems.
+_EMPTY_VIEW = {"imperial": ((0.0, 200.0), (0.0, 100.0)),
+               "si": ((0.0, 60.0), (0.0, 30.0))}
+
+
+class _StartView:
+    """The view of a profile or polygon editor with nothing to draw (Norm 1072a).
+
+    ``box`` is ((x0, x1), (y0, y1)) or None. Once set it stays inside the
+    preview's frame for as long as the dialog is open, so drawing the first lines
+    never jumps the view to fit a point or two; points placed outside it widen
+    the frame. It is set when the preview has no point to draw: on a model with
+    no geometry, the default box for its units; after every item is deleted, the
+    extent of what was there, so the view does not jump. While there is no point,
+    the wheel (or a pinch, or the zoom buttons) changes this range about the
+    pointer rather than magnifying the empty picture: a way to set the scale
+    before any data goes in."""
+
+    def __init__(self, default, box=None):
+        self.default = default
+        self.box = box
+        self.empty = box is not None     # no item has a point (set by each draw)
+        # The box was typed (View…, Norm 1105a): drawn exactly, with no margin,
+        # while every point drawn is inside it.
+        self.exact = False
+        self._last = None                # the extent of the points last drawn
+        self._anchor = None              # a scroll burst's pointer, in data
+
+    @classmethod
+    def for_model(cls, slope_data):
+        """The view for an editor over ``slope_data``: the default box at once for
+        a model with no profile lines and no polygons, else none until the
+        preview has nothing to draw."""
+        sd = slope_data or {}
+        from xslope.units import normalize_unit_system
+        unit = normalize_unit_system(sd.get("unit_system")) or "imperial"
+        default = _EMPTY_VIEW.get(unit, _EMPTY_VIEW["imperial"])
+        if any(_finite_coords(ln.get("coords")) for ln in (sd.get("profile_lines") or [])):
+            return cls(default)
+        if sd.get("polygons"):
+            return cls(default)
+        return cls(default, default)
+
+    def drawn(self, lines):
+        """Note the points being drawn: with none, the range is the box (set
+        from the last picture's extent, or the default); the wheel changes it
+        only while there are none."""
+        self.empty = not any(_finite_coords(ln.get("coords")) for ln in lines)
+        if self.empty and self.box is None:
+            self.box = self._last or self.default
+        self._anchor = None              # the new picture is the one on screen
+
+    def framed(self, ax):
+        """Note the extent of everything a picture with points drew (the items,
+        the domain base, the max-depth line): the range kept when the last item
+        is deleted, so the view stays as it was."""
+        if self.empty:
+            return
+        (x0, y0), (x1, y1) = ax.dataLim.get_points()
+        if all(math.isfinite(v) for v in (x0, x1, y0, y1)) and (x1 > x0 or y1 > y0):
+            self._last = ((x0, x1), (y0, y1))
+
+    def zoom(self, canvas, factor, vp_point, schedule):
+        """The wheel or a pinch on the empty preview: the range shrinks by
+        ``factor`` (> 1 zooms in) about the data point under the pointer, then the
+        preview redraws. False, leaving the canvas to zoom as usual, once there
+        is data. Ticks of one scroll, before the redraw lands, keep the first
+        tick's point: the picture they would map through is not drawn yet."""
+        if not self.empty or self.box is None or not factor > 0:
+            return False
+        self.exact = False
+        if self._anchor is None:
+            p = canvas._viewport_to_data(vp_point, clip=False)
+            if p is None:
+                return False
+            self._anchor = p
+        anchor = self._anchor
+        if not canvas._at_fit():
+            # A view zoomed or panned before the items were deleted: what it
+            # shows becomes the range, so the first step starts from the picture
+            # on screen, not the whole old extent. Fitted to that range the frame
+            # adds its margins and the axis labels' room, so the range is drawn
+            # once and shrunk by what that added.
+            from PySide6.QtCore import QPoint
+            vp = canvas.view.viewport()
+
+            def shown():
+                a = canvas._viewport_to_data(QPoint(0, vp.height()), clip=False)
+                b = canvas._viewport_to_data(QPoint(vp.width(), 0), clip=False)
+                return None if a is None or b is None else (a, b)
+
+            was = shown()
+            if was is not None:
+                (ax0, ay0), (bx0, by0) = was
+                cx, cy = (ax0 + bx0) / 2, (ay0 + by0) / 2
+                hx, hy = abs(bx0 - ax0) / 2, abs(by0 - ay0) / 2
+                self.box = ((cx - hx, cx + hx), (cy - hy, cy + hy))
+            canvas.fit()                 # else the redraw keeps that zoom and undoes
+                                         # the change (the draw clears the anchor)
+            now = shown()
+            if was is not None and now is not None and now[1][0] > now[0][0]:
+                k = (bx0 - ax0) / (now[1][0] - now[0][0])
+                self.box = ((cx - hx * k, cx + hx * k), (cy - hy * k, cy + hy * k))
+        self._anchor = anchor
+        px, py = anchor
+        (x0, x1), (y0, y1) = self.box
+        s = 1.0 / factor
+        self.box = ((px + (x0 - px) * s, px + (x1 - px) * s),
+                    (py + (y0 - py) * s, py + (y1 - py) * s))
+        schedule()
+        return True
+
+
+def _finish_preview_axes(ax, start_view=None):
     """Match plot_inputs' final touches so the preview frames the section the same
     way: equal aspect (data-lim adjustable, so circles read round), no grid, a touch
-    of headroom. Titles/legends are omitted — the preview is a focused thumbnail."""
-    ax.set_aspect("equal", adjustable="datalim")
+    of headroom. Titles/legends are omitted — the preview is a focused thumbnail.
+    ``start_view`` (a :class:`_StartView`) keeps its box inside the frame."""
+    if start_view is not None:
+        start_view.framed(ax)
+    exact = False
+    if start_view is not None and start_view.box is not None:
+        (x0, x1), (y0, y1) = start_view.box
+        if start_view.exact:
+            (dx0, dy0), (dx1, dy1) = ax.dataLim.get_points()
+            exact = start_view.empty or (x0 <= dx0 and dx1 <= x1
+                                         and y0 <= dy0 and dy1 <= y1)
+        if exact:
+            # A typed range (View…) is shown as typed, and stays put while the
+            # points drawn stay inside it: x as typed, y from its bottom, the top
+            # from the plot's shape as drawn now (the same scale in x and y).
+            bb = ax.get_window_extent()
+            if bb.width > 0 and bb.height > 0:
+                y1 = y0 + (x1 - x0) * bb.height / bb.width
+            ax.set_xlim(x0, x1)
+            ax.set_ylim(y0, y1)
+        else:
+            ax.update_datalim([(x0, y0), (x1, y1)])
+            ax.autoscale_view()
+    if exact:
+        # The limits already draw x and y at one scale; asking for it again
+        # makes matplotlib adjust them (and say so).
+        ax.set_aspect("auto")
+    else:
+        ax.set_aspect("equal", adjustable="datalim")
     ax.grid(False)
     y0, y1 = ax.get_ylim()
-    if y1 > y0:
+    if y1 > y0 and not exact:
         pad = 0.05 * (y1 - y0)
         ax.set_ybound(y0, y1 + pad)     # as plot_inputs: a bound, not a fixed limit
 
@@ -1559,7 +1923,8 @@ def _material_color(style, mat_id, fallback_idx, kind="material"):
     return material_style(style, idx)["color"]
 
 
-def _draw_profile_preview(ax, lines, selected, max_depth, slope_data, style):
+def _draw_profile_preview(ax, lines, selected, max_depth, slope_data, style,
+                          start_view=None):
     """Preview for the profile-line editor: ONLY the PENDING profile lines plus the
     max-depth base line — nothing else. The selected line is bold (emphasis color)
     with vertex markers; the others keep their material color, thin and dimmed. The
@@ -1572,6 +1937,8 @@ def _draw_profile_preview(ax, lines, selected, max_depth, slope_data, style):
     from xslope.plot import plot_max_depth
     from xslope.style import resolve_style
     rstyle = resolve_style(style)
+    # Blank (untyped) rows are no points: they are left out of the picture.
+    lines = [dict(ln, coords=_finite_coords(ln.get("coords"))) for ln in lines]
     if max_depth is not None:
         drawable = [{"coords": ln["coords"]} for ln in lines if ln.get("coords")]
         if drawable:
@@ -1593,27 +1960,46 @@ def _draw_profile_preview(ax, lines, selected, max_depth, slope_data, style):
         else:
             ax.plot(xs, ys, color=color, linewidth=1.2, alpha=_PREVIEW_DIM_ALPHA,
                     zorder=6)
-    _finish_preview_axes(ax)
+    _finish_preview_axes(ax, start_view)
 
 
-def _draw_polygon_preview(ax, polys, selected, slope_data, style):
+def _draw_polygon_preview(ax, polys, selected, slope_data, style, section=False,
+                          start_view=None):
     """Preview for the polygon editor: the PENDING material zones. The selected zone
     is filled (its material color, higher opacity + hatch) with a bold emphasis edge
     and vertex markers; the others are dimmed fills. The domain base gives context
     (uncluttered, per the preview rule). Rings are closed for display."""
     from xslope.plot import plot_domain_base
     from xslope.style import resolve_style
+    from .vertex_edit import ring_crossing
     rstyle = resolve_style(style)
     try:
-        plot_domain_base(ax, slope_data.get("domain_polygon"), style=rstyle)
+        if section:
+            # A profile-line model's overlays: drawn over the section they sit in
+            # (its profile lines and max-depth line), which they snap to.
+            from xslope.plot import plot_base_geometry
+            plot_base_geometry(ax, slope_data, labels=False, style=rstyle)
+        elif any(len(_finite_coords(pg.get("coords"))) >= 3 for pg in polys):
+            # The model's base, while there is a zone to sit on it: with every
+            # polygon deleted it would be the outline of a section no longer
+            # there, holding the view to it.
+            plot_domain_base(ax, slope_data.get("domain_polygon"), style=rstyle)
     except Exception:
         pass
     for i, pg in enumerate(polys):
-        coords = pg.get("coords") or []
+        coords = _finite_coords(pg.get("coords"))    # blank rows are no points
         if len(coords) < 2:
             continue
         xs = [c[0] for c in coords] + [coords[0][0]]   # close the ring for display
         ys = [c[1] for c in coords] + [coords[0][1]]
+        # A ring that crosses itself is drawn red, whether it is selected or not,
+        # with an x where it crosses: OK refuses it, and the picture says why.
+        hit = ring_crossing(coords)
+        if hit is not None:
+            ax.plot(xs, ys, color=_PREVIEW_BAD, linewidth=_PREVIEW_EMPH_LW, zorder=22,
+                    gid="self_crossing")
+            ax.plot([hit[0]], [hit[1]], marker="x", markersize=10, color=_PREVIEW_BAD,
+                    markeredgewidth=2.5, zorder=23)
         color = _material_color(rstyle, pg.get("mat_id"), i,
                                 pg.get("kind") or "material")
         if i == selected:
@@ -1626,7 +2012,7 @@ def _draw_polygon_preview(ax, polys, selected, slope_data, style):
             ax.fill(xs, ys, facecolor=color, alpha=0.12, zorder=4)
             ax.plot(xs, ys, color=color, linewidth=1.0, alpha=_PREVIEW_DIM_ALPHA,
                     zorder=5)
-    _finish_preview_axes(ax)
+    _finish_preview_axes(ax, start_view)
 
 
 def _cell_number(v):
@@ -1645,10 +2031,8 @@ def _circle_radius_depth(c):
     or a word that is none of the three, states no size: R and Depth are NaN, and the
     circle is not drawn."""
     def f(key):
-        try:
-            return float(c.get(key, 0) or 0)
-        except (TypeError, ValueError):
-            return 0.0
+        # Blank is NaN, never 0: a circle with a blank center or size is not drawn.
+        return _cell_number(c.get(key))
     Xo, Yo = f("Xo"), f("Yo")
     opt = str(c.get("Option", "Depth") or "").strip().lower()
     if opt == "radius":
@@ -1748,9 +2132,11 @@ def _draw_circles_preview(ax, circles, selected, slope_data, style, window=None)
     """Preview for the starting-circles editor: the full cross-section (base geometry
     + overlays) with the PENDING circles over it. Each circle's clipped failure arc is
     drawn as the engine does; the selected one is bold (emphasis color) with a center
-    marker, a radius line and a depth line, the others faint. The center/radius are
-    annotation-layer artists (in_layout=False, clipped) so a center far above the
-    section can't inflate the framed view — matching plot_circles.
+    marker, a radius line to the middle of its slip surface and, for an Intercept
+    circle, the point it passes through; the others faint. The center/radius are
+    annotation-layer artists (in_layout=False, clipped), as in plot_circles; the
+    view takes in the centers and the room above the slope for new ones
+    (:func:`_frame_circle_centers`), so a center can be seen, dragged and placed.
 
     ``window`` is the pending search window (the editor's group, live as it is typed),
     drawn under the circles: the entry/exit ranges as bars on the ground surface, the
@@ -1784,16 +2170,76 @@ def _draw_circles_preview(ax, circles, selected, slope_data, style, window=None)
                         zorder=20)
             else:
                 ax.plot(ax_, ay_, color="red", linestyle="--", linewidth=1.0,
-                        alpha=_PREVIEW_DIM_ALPHA, zorder=6)
+                        alpha=_PREVIEW_OTHER_ALPHA, zorder=6)
+        else:
+            # No slip surface (it leaves through the model's side, or never cuts
+            # the ground twice): the whole circle, gray and dotted (Norm 1052a), so
+            # it can be seen and fixed rather than drawing nothing.
+            import numpy as _np
+            t = _np.linspace(0.0, 2.0 * _np.pi, 241)
+            _annot_line(Xo + R * _np.cos(t), Yo + R * _np.sin(t),
+                        color=_PREVIEW_NO_SLIP_SEL if emph else _PREVIEW_NO_SLIP,
+                        linestyle=":", linewidth=2.2 if emph else 1.4)
         if emph:
-            # Center +, radius line (down to the circle bottom) and depth line, all
-            # as annotation artists so they never blow up the framed section.
+            # Center +, radius line and depth line, all as annotation artists so
+            # they never blow up the framed section. The radius points at the middle
+            # of the slip surface, as the main plot's arrow does (Norm).
             _annot_line([Xo], [Yo], marker="+", color=_PREVIEW_EMPH, linestyle="None",
                         markersize=12, markeredgewidth=2)
-            _annot_line([Xo, Xo], [Yo, depth], color=_PREVIEW_EMPH, linewidth=1.2)
-            _annot_line([Xo - R, Xo + R], [depth, depth], color=_PREVIEW_EMPH,
-                        linewidth=1.0, linestyle=":")
+            if arc:
+                mx, my = arc[len(arc) // 2]
+                _annot_line([Xo, mx], [Yo, my], color=_PREVIEW_EMPH, linewidth=1.2)
+            # The point an Intercept circle passes through (Norm 1060a). A Depth
+            # circle gets no mark: the profile line it touches is drawn already,
+            # and a depth line or a dot on it only got in the way (1061, 1062a).
+            opt = str(c.get("Option") or "").strip().lower()
+            mark = None
+            if opt == "intercept":
+                mark = (_cell_number(c.get("Xi")), _cell_number(c.get("Yi")))
+            if mark is not None and all(math.isfinite(v) for v in mark):
+                _annot_line([mark[0]], [mark[1]], marker="o", linestyle="None",
+                            color=_PREVIEW_EMPH, markersize=8,
+                            markeredgecolor="white", markeredgewidth=1.5)
+    _frame_circle_centers(ax, circles, slope_data)
     _finish_preview_axes(ax)
+
+
+def _section_bottom(slope_data):
+    """The model's bottom elevation: the max-depth line of a profile model, else
+    the bottom of the domain. None when the model has neither."""
+    md = slope_data.get("max_depth")
+    try:
+        if md is not None and math.isfinite(float(md)):
+            return float(md)
+    except (TypeError, ValueError):
+        pass
+    dom = slope_data.get("domain_polygon")
+    try:
+        return float(dom.bounds[1])
+    except Exception:
+        return None
+
+
+def _frame_circle_centers(ax, circles, slope_data):
+    """Take every circle's center into the view, and the room above the slope a new
+    center is clicked in: the slope's height again above its crest, where the
+    generator puts its centers (Norm 1038a). The centers are drawn as annotations,
+    which the framing leaves out, so they are added to the data limits here."""
+    pts = []
+    for c in circles:
+        Xo, Yo = _cell_number(c.get("Xo")), _cell_number(c.get("Yo"))
+        if math.isfinite(Xo) and math.isfinite(Yo):
+            pts.append((Xo, Yo))
+    gs = slope_data.get("ground_surface")
+    try:
+        xs, ys = zip(*gs.coords)
+        lo, hi = min(ys), max(ys)
+        pts.append(((min(xs) + max(xs)) / 2.0, hi + (hi - lo)))
+    except Exception:
+        pass
+    if pts:
+        ax.update_datalim(pts)
+        ax.autoscale_view()
 
 
 # --------------------------------------------------------------------------- #
@@ -1829,12 +2275,67 @@ def _draw_section_context(ax, slope_data, style, include=()):
                 pass
 
 
-def _xy(row, kx, ky):
-    """(x, y) floats from a pending row, or None if either is blank/half-typed."""
+def _new_vertex():
+    """A new row of an x/y point table (profile lines, polygons, piezometric
+    lines, seepage boundaries): blank, not (0, 0). A row added to type into is not a point until it is typed; read as
+    (0, 0) it put a vertex at the origin — in the preview, under the drawing's
+    rubber band, and in the model on OK."""
+    return {"x": float("nan"), "y": float("nan")}
+
+
+def _finite_coords(coords):
+    """``coords`` without the blank (non-numeric) points a table's untyped rows
+    give: what is saved, and what the checks on OK read."""
+    out = []
+    for c in coords or []:
+        try:
+            x, y = float(c[0]), float(c[1])
+        except (TypeError, ValueError, IndexError):
+            continue
+        if math.isfinite(x) and math.isfinite(y):
+            out.append((x, y))
+    return out
+
+
+def _coord_field(key, header=None, **kw):
+    """A coordinate column of a point table (every x/y, end point and center in
+    Studio's editors): a blank cell reads back blank (NaN), not 0.0, so a cleared
+    or untyped cell is no point rather than a point at the origin. Marked
+    ``coord``, which is what :func:`_point_rows` reads."""
+    f = Field(key, key if header is None else header, blank=float("nan"), **kw)
+    f.coord = True
+    return f
+
+
+def _is_number(v):
+    """True for a finite number (a typed coordinate), False for a blank."""
     try:
-        return float(row.get(kx, 0) or 0), float(row.get(ky, 0) or 0)
+        v = float(v)
+    except (TypeError, ValueError):
+        return False
+    return math.isfinite(v)
+
+
+def _point_rows(rows, fields):
+    """``rows`` less the ones that are not points yet: a row whose coordinate cells
+    (the ``coord`` fields) are not all numbers — one added to type into and left
+    blank, or half typed — is not drawn, not picked and not saved. The other cells
+    of such a row go with it; a typed coordinate is what makes a row a point (or a
+    line, for the two-end-point tables)."""
+    keys = [f.key for f in fields if getattr(f, "coord", False)]
+    return [r for r in rows if all(_is_number(r.get(k)) for k in keys)]
+
+
+def _xy(row, kx, ky):
+    """(x, y) floats from a pending row, or None if either is blank/half-typed.
+
+    A blank is None, NaN or empty text, and it is not zero: read as 0 it drew (and
+    picked) a point at the origin that nobody had entered."""
+    try:
+        x, y = float(row.get(kx)), float(row.get(ky))
     except (TypeError, ValueError):
         return None
+    return (x, y) if math.isfinite(x) and math.isfinite(y) else None
 
 
 def _draw_reinforcement_preview(ax, rows, selected, slope_data, style):
@@ -1866,8 +2367,13 @@ def _draw_reinforcement_preview(ax, rows, selected, slope_data, style):
                     marker="o", markersize=6, markerfacecolor=_PREVIEW_EMPH,
                     markeredgecolor="white", zorder=20)
         else:
-            ax.plot(xs, ys, color=base, linewidth=2.0, alpha=_PREVIEW_DIM_ALPHA,
-                    zorder=6)
+            # Full strength with a thin dark outline (Norm 1076a): the plot's gray,
+            # faded, all but vanished on a zone's fill.
+            from matplotlib import patheffects
+            ax.plot(xs, ys, color=base, linewidth=2.0, zorder=6,
+                    path_effects=[patheffects.Stroke(linewidth=3.4,
+                                                     foreground=_REINF_OUTLINE),
+                                  patheffects.Normal()])
         # Pullout-length breakpoints along the line (only when 0 < lp < length).
         dx, dy = p2[0] - p1[0], p2[1] - p1[1]
         length = _math.hypot(dx, dy)
@@ -1887,7 +2393,7 @@ def _draw_reinforcement_preview(ax, rows, selected, slope_data, style):
                             markeredgewidth=1.8, zorder=21)
                 else:
                     ax.plot([px], [py], marker="o", markersize=4, color=base,
-                            alpha=_PREVIEW_DIM_ALPHA, zorder=7)
+                            alpha=_PREVIEW_OTHER_ALPHA, zorder=7)
     _finish_preview_axes(ax)
 
 
@@ -1927,10 +2433,10 @@ def _draw_joints_preview(ax, rows, selected, slope_data, style):
             draw_joint_ticks(ax, xs, ys, span, color, alpha=0.95, zorder=20)
         else:
             ax.plot(xs, ys, color=color, linewidth=2.0, linestyle=dash,
-                    alpha=_PREVIEW_DIM_ALPHA, zorder=6)
+                    alpha=_PREVIEW_OTHER_ALPHA, zorder=6)
             if ticks:
                 draw_joint_ticks(ax, xs, ys, span, color,
-                                 alpha=_PREVIEW_DIM_ALPHA, zorder=6)
+                                 alpha=_PREVIEW_OTHER_ALPHA, zorder=6)
     _finish_preview_axes(ax)
 
 
@@ -1967,7 +2473,7 @@ def _draw_piles_preview(ax, rows, selected, slope_data, style):
             ax.plot([tip[0]], [tip[1]], marker="v", markersize=10, color=_PREVIEW_EMPH,
                     markeredgecolor="white", markeredgewidth=1.2, zorder=21)
         else:
-            ax.plot(xs, ys, color=base, linewidth=3.0, alpha=_PREVIEW_DIM_ALPHA,
+            ax.plot(xs, ys, color=base, linewidth=3.0, alpha=_PREVIEW_OTHER_ALPHA,
                     solid_capstyle="butt", zorder=6)
     _finish_preview_axes(ax)
 
@@ -1983,7 +2489,9 @@ def _draw_line_loads_preview(ax, rows, selected, slope_data, style):
     """Preview for the line-loads editor: each pending load as an arrow pointing IN
     the force direction, its head on the point of application (mirrors plot_line_loads
     exactly, but with the selected load emphasized and the others dimmed). Arrow-tail
-    length is 6% of the model span, so the glyph and its label stay in view."""
+    length is 6% of the model span, so the glyph stays in view. No label: the table
+    names each load, and the selected one is the orange arrow (Norm 1077a: close
+    loads' labels ran into each other)."""
     import numpy as np
     from xslope.style import resolve_style
     rstyle = resolve_style(style)
@@ -2011,14 +2519,14 @@ def _draw_line_loads_preview(ax, rows, selected, slope_data, style):
         emph = (i == selected)
         color = _PREVIEW_EMPH if emph else "purple"
         lw = _PREVIEW_EMPH_LW if emph else 2.0
-        alpha = 1.0 if emph else _PREVIEW_DIM_ALPHA
+        alpha = 1.0 if emph else _PREVIEW_OTHER_ALPHA
         ax.annotate("", xy=(x, y), xytext=(tx, ty), annotation_clip=False,
                     arrowprops=dict(arrowstyle="-|>", color=color, lw=lw, alpha=alpha))
-        ax.plot([tx], [ty], linestyle="None")   # keep the arrow (+ label) framed
-        label = str(ll.get("label") or "L")
-        ax.annotate(f"{label}={P:.0f}", (tx, ty), textcoords="offset points",
-                    xytext=(4, 4), fontsize=8, color=color, alpha=alpha,
-                    fontweight="bold" if emph else "normal")
+        # The point the load acts at, on the ground surface (Norm).
+        ax.plot([x], [y], linestyle="None", marker="o", markersize=7 if emph else 5,
+                color=color, markeredgecolor="white", markeredgewidth=1.2,
+                alpha=alpha, zorder=21 if emph else 7)
+        ax.plot([tx], [ty], linestyle="None")   # keep the arrow framed
     _finish_preview_axes(ax)
 
 
@@ -2058,11 +2566,12 @@ def _draw_seep_bc_preview(ax, entries, selected, slope_data, style, set_no=1):
             # has no line to draw: a dot marks it, as plot.py draws it on the canvas
             # (marker 'o', 2.5 x the line width).
             dot = len(coords) == 1
-            lw = 2.0
+            # Dimmed, as context; wide enough that the dashes read over the zones.
+            lw = 3.0
             ax.plot(xs, ys, color=colors.get(kind, "darkblue"),
                     linestyle=styles.get(kind, "--"), linewidth=lw,
                     marker="o" if dot else None, markersize=2.5 * lw,
-                    alpha=_PREVIEW_DIM_ALPHA, zorder=6)
+                    alpha=_PREVIEW_OTHER_ALPHA, zorder=6)
     _finish_preview_axes(ax)
 
 
@@ -2071,14 +2580,13 @@ _NCPT_MARKER = {"Fixed": "s", "Horiz": "D", "Free": "o"}   # per movement type
 
 def _noncirc_point_movement(value, i, n):
     """The Movement the non-circular search gives point ``i`` of ``n`` (in table
-    order): Free, Horiz or Fixed matched in any case, and a blank by position — an
-    end point slides along the ground surface (Free), an interior point stays where
-    it is (Fixed). ``None`` for a word that is none of these, which the model checks
+    order): Free, Horiz or Fixed matched in any case, and a blank Free (Norm
+    1069a). ``None`` for a word that is none of these, which the model checks
     refuse."""
     from xslope.fileio import noncirc_movement
     word = noncirc_movement(value)
     if word is None:
-        return "Free" if i in (0, n - 1) else "Fixed"
+        return "Free"
     return word if word in _NCPT_MARKER else None
 
 
@@ -2087,13 +2595,39 @@ def _noncirc_blank_text(i, n):
     return f"{_noncirc_point_movement(None, i, n)} (blank)"
 
 
+def _noncirc_slip_note(slope_data, pts):
+    """Why a non-circular surface through ``pts`` makes no slip surface, or None
+    when it makes one (Norm 1066a): the engine's own test, said in words."""
+    pts = [p for p in pts if p is not None and all(math.isfinite(v) for v in p)]
+    gs = slope_data.get("ground_surface")
+    if len(pts) < 2 or gs is None or getattr(gs, "is_empty", False):
+        return None
+    try:
+        from xslope.slice import generate_failure_surface
+        ok, res = generate_failure_surface(
+            gs, circular=False,
+            non_circ=[{"X": float(x), "Y": float(y), "Movement": "Free"} for x, y in pts],
+            tcrack_depth=slope_data.get("tcrack_depth", 0))
+    except Exception as exc:
+        ok, res = False, str(exc)
+    if ok:
+        return None
+    text = str(res)
+    rule = "both ends must reach it or lie above it"
+    if "intersection points" in text and "got 1" in text:
+        return f"The surface crosses the ground surface only once; {rule}."
+    if "intersection points" in text and "got 0" in text:
+        return f"The surface doesn't cross the ground surface; {rule}."
+    return f"The surface has no slip surface: {text}"
+
+
 def _draw_noncirc_preview(ax, rows, selected, slope_data, style):
     """Preview for the non-circular editor: the base geometry ONLY (profile/polygon
     layers + max-depth base — no piezo or other overlays; Norm's declutter) with the
     pending polyline (all rows) drawn bold, each vertex marked with a per-movement
     glyph — □ Fixed, ◇ Horiz-only, ○ Free — and the selected vertex enlarged and
     filled. Horiz vertices also carry a small ↔ direction glyph. A blank Movement is
-    drawn as the search reads it (Free at an end, Fixed inside), and a word that is
+    drawn as the search reads it (Free), and a word that is
     no Movement as ×. Points are ordered left→right as entered."""
     import numpy as np
     from xslope.plot import plot_base_geometry
@@ -2109,9 +2643,13 @@ def _draw_noncirc_preview(ax, rows, selected, slope_data, style):
         if pt is not None:
             pts.append((pt[0], pt[1],
                         _noncirc_point_movement(r.get("Movement"), k, len(rows))))
+    # No slip surface: gray dots, as a circle with none is (Norm 1066a).
+    bad = _noncirc_slip_note(slope_data, [(p[0], p[1]) for p in pts]) is not None
+    line_color = _PREVIEW_NO_SLIP_SEL if bad else _PREVIEW_EMPH
     if len(pts) >= 2:
-        ax.plot([p[0] for p in pts], [p[1] for p in pts], color=_PREVIEW_EMPH,
-                linewidth=_PREVIEW_EMPH_LW, zorder=18)
+        ax.plot([p[0] for p in pts], [p[1] for p in pts], color=line_color,
+                linewidth=2.2 if bad else _PREVIEW_EMPH_LW,
+                linestyle=":" if bad else "-", zorder=18)
     xs = [p[0] for p in pts]
     glyph = ((max(xs) - min(xs)) * 0.035) if len(xs) >= 2 and max(xs) > min(xs) else 1.0
     for i, (x, y, mv) in enumerate(pts):
@@ -2123,9 +2661,9 @@ def _draw_noncirc_preview(ax, rows, selected, slope_data, style):
                         annotation_clip=False,
                         arrowprops=dict(arrowstyle="<->", color=_PREVIEW_EMPH, lw=1.5))
         ax.plot([x], [y], marker=_NCPT_MARKER.get(mv, "X"),
-                markersize=11 if emph else 7, color=_PREVIEW_EMPH,
-                markerfacecolor=_PREVIEW_EMPH if emph else "white",
-                markeredgecolor=_PREVIEW_EMPH, markeredgewidth=1.6, zorder=20)
+                markersize=11 if emph else 7, color=line_color,
+                markerfacecolor=line_color if emph else "white",
+                markeredgecolor=line_color, markeredgewidth=1.6, zorder=20)
     _finish_preview_axes(ax)
 
 
@@ -2150,7 +2688,7 @@ def _draw_dload_block(ax, block, color, gamma_w, emph, vertical=False):
         return
     ec = _PREVIEW_EMPH if emph else color
     lw = _PREVIEW_EMPH_LW if emph else 1.6
-    alpha = 0.95 if emph else _PREVIEW_DIM_ALPHA
+    alpha = 0.95 if emph else _PREVIEW_OTHER_ALPHA
     z = 20 if emph else 6
     xs = [p[0] for p in pts]
     ax.plot(xs, [p[1] for p in pts], color=ec, linewidth=lw, alpha=alpha, zorder=z)
@@ -2233,7 +2771,7 @@ def _draw_piezo_preview(ax, rows_per_tab, active_tab, slope_data, style):
         else:
             ax.plot(xs, ys, color=colors[ti] if ti < len(colors) else "gray",
                     linewidth=1.6, marker="o", markersize=3,
-                    alpha=_PREVIEW_DIM_ALPHA, zorder=6)
+                    alpha=_PREVIEW_OTHER_ALPHA, zorder=6)
     _finish_preview_axes(ax)
 
 
@@ -2477,6 +3015,25 @@ _NUMBER_SAMPLE = "-" + "0" * _DISPLAY_SIG_DIGITS + "."
 _TEXT_SAMPLE = "0" * 12
 
 
+def _combo_need(combo):
+    """The width choice box ``combo`` needs to show its longest choice, or its
+    placeholder (a blank cell's grayed wording, such as "Fixed (blank)"), in full:
+    that text's width inside the style's own frame and arrow (sizeFromContents),
+    so macOS's rounded box with its up/down arrows gets the room it draws.
+    Measuring the choices alone cut a blank Movement off at "Fixed (" ."""
+    from PySide6.QtCore import QSize
+    from PySide6.QtWidgets import QStyle, QStyleOptionComboBox
+    fm = combo.fontMetrics()
+    texts = [combo.itemText(i) for i in range(combo.count())]
+    texts.append(combo.placeholderText())
+    longest = max((fm.horizontalAdvance(t) for t in texts if t), default=0)
+    opt = QStyleOptionComboBox()
+    opt.initFrom(combo)
+    opt.editable = combo.isEditable()
+    return combo.style().sizeFromContents(
+        QStyle.CT_ComboBox, opt, QSize(longest, fm.height()), combo).width()
+
+
 def _column_widths(table, numeric, widgets=None):
     """The width each column needs to show its own widest content, header included.
 
@@ -2500,21 +3057,20 @@ def _column_widths(table, numeric, widgets=None):
     widths = []
     for c in range(table.columnCount()):
         sample = widgets.get(c)
+        combo = isinstance(sample, QComboBox)
         w = max(table.sizeHintForColumn(c), header.sectionSizeHint(c),
                 0 if sample is None else
+                _combo_need(sample) + cushion if combo else
                 min(max(sample.sizeHint().width(), sample.minimumWidth()),
                     sample.maximumWidth()))
         free_text = False
-        combo = isinstance(sample, QComboBox)
         for r in range(table.rowCount()):
             cell = table.cellWidget(r, c)
             if isinstance(cell, QComboBox):
-                # Just wide enough for the longest choice it offers plus the
-                # arrow: a combo's own sizeHint pads well beyond that.
-                longest = max((fm.horizontalAdvance(cell.itemText(i))
-                               for i in range(cell.count())), default=0)
-                arrow = cell.style().pixelMetric(QStyle.PM_ScrollBarExtent)
-                w = max(w, longest + arrow + cushion)
+                # Just wide enough for the longest choice it offers, or its
+                # placeholder, in the style's box: a combo's own sizeHint pads
+                # well beyond that.
+                w = max(w, _combo_need(cell) + cushion)
                 combo = True
             elif cell is not None:
                 w = max(w, cell.sizeHint().width())
@@ -2603,6 +3159,483 @@ def _grow_dialog_to(dialog, want):
     _set_dialog_width(dialog, want, grow_only=True)
 
 
+#: The largest size an input editor with a preview opens at (logical pixels), and
+#: the share of the screen's usable width and height it takes when that is less:
+#: large enough that the preview is a working picture, small enough that the main
+#: window still shows around it.
+_EDITOR_OPEN_MAX = (1600, 1000)
+_EDITOR_OPEN_SHARE = 0.75
+
+
+def _editor_screen(dialog, parent=None):
+    """The screen an editor opens on: its parent window's, else its own."""
+    win = parent.window() if parent is not None else None
+    return ((win.screen() if win is not None else None) or dialog.screen()
+            or QApplication.primaryScreen())
+
+
+def _editor_available(dialog, parent=None):
+    """The usable size of that screen less the window frame, which lies outside
+    the size a resize sets. Before the dialog is shown its own frame is unknown,
+    so the parent window's frame stands in for it (the same window manager draws
+    both). None without a screen."""
+    screen = _editor_screen(dialog, parent)
+    if screen is None:
+        return None
+    avail = screen.availableGeometry()
+    win = parent.window() if parent is not None else None
+    fw = fh = 0
+    if win is not None:
+        fw = max(0, win.frameGeometry().width() - win.geometry().width())
+        fh = max(0, win.frameGeometry().height() - win.geometry().height())
+    return avail.width() - fw, avail.height() - fh
+
+
+def _editor_open_size(dialog, parent=None):
+    """min(:data:`_EDITOR_OPEN_MAX`, :data:`_EDITOR_OPEN_SHARE` of the screen)."""
+    avail = _editor_available(dialog, parent)
+    if avail is None:
+        return _EDITOR_OPEN_MAX
+    return (min(_EDITOR_OPEN_MAX[0], int(_EDITOR_OPEN_SHARE * avail[0])),
+            min(_EDITOR_OPEN_MAX[1], int(_EDITOR_OPEN_SHARE * avail[1])))
+
+
+def _ints(text):
+    """"1200,800" -> [1200, 800]; None for anything else."""
+    try:
+        out = [int(v) for v in str(text).split(",")]
+    except (TypeError, ValueError):
+        return None
+    return out if out and all(v >= 0 for v in out) else None
+
+
+class _EditorGeometry(QObject):
+    """An input editor's opening size, and the size and splitter positions the user
+    leaves it at, remembered per editor in Studio's settings.
+
+    It opens at :func:`_editor_open_size`, never smaller than the size it opened at
+    before (``old``), with the splitters laid out by the dialog's own
+    ``layout(width)`` so the preview takes the extra width. A size the user has left
+    it at replaces that, held inside the screen it opens on. ``reserve`` keeps that
+    many pixels of the screen's height free under a remembered size: a dialog with
+    a generator grows when the generator's summary line appears, and a window
+    already at the bottom of the screen would take the line's room out of the
+    preview instead.
+
+    Saved when the dialog closes (OK or Cancel), and only when its size changed
+    after it was shown or a splitter was dragged, so a dialog opened and closed
+    untouched leaves nothing behind."""
+
+    KEY = "editor_geometry"
+
+    def __init__(self, dialog, key, splitters, reserve=0, fit_height=False):
+        super().__init__(dialog)
+        self.dialog = dialog
+        self.key = key
+        # Open at the height the dialog's content asks for, not the editors'
+        # height: an editor whose table rarely holds more than a few rows
+        # (Starting circles, Line loads; Norm) would only give the spare height to
+        # an empty table. True, or a callable giving a height not to open under.
+        self._fit_height = fit_height
+        self._splitters = splitters          # () -> {name: QSplitter}
+        self._reserve = int(reserve)
+        self._baseline = None
+        self._moved = False
+        self._watched = []
+        dialog.installEventFilter(self)
+        dialog.finished.connect(self.save)
+        self._watch()
+
+    def _settings(self):
+        from PySide6.QtCore import QSettings
+        return QSettings("XSlope", "XSlope Studio")
+
+    def _watch(self):
+        for sp in self._splitters().values():
+            if not any(sp is w for w in self._watched):
+                self._watched.append(sp)
+                sp.splitterMoved.connect(self._on_moved)
+
+    def _on_moved(self, *_):
+        self._moved = True
+
+    def open(self, parent, old, layout=None):
+        """Size the dialog for opening (see the class docstring)."""
+        w, h = _editor_open_size(self.dialog, parent)
+        if self._fit_height:
+            self.dialog.ensurePolished()
+            lay = self.dialog.layout()
+            if lay is not None:
+                lay.activate()
+            want = max(self.dialog.sizeHint().height(),
+                       self.dialog.minimumSizeHint().height())
+            if callable(self._fit_height):
+                want = max(want, int(self._fit_height()))
+            self.dialog.resize(max(w, old[0]), min(h, want))
+        else:
+            self.dialog.resize(max(w, old[0]), max(h, old[1]))
+        if layout is not None:
+            layout(self.dialog.width())
+        s = self._settings()
+        size = _ints(s.value(f"{self.KEY}/{self.key}/size", ""))
+        if size and len(size) == 2:
+            avail = _editor_available(self.dialog, parent)
+            if avail is not None:
+                size = [min(size[0], avail[0]),
+                        min(size[1], max(1, avail[1] - self._reserve))]
+            self.dialog.resize(*size)
+        for name, sp in self._splitters().items():
+            self.restore_splitter(name, sp, settings=s)
+
+    def restore_splitter(self, name, splitter, settings=None):
+        """Put a splitter where the user left it (also for one a dialog builds
+        later, as the line editors' table view does on every switch)."""
+        s = settings or self._settings()
+        sizes = _ints(s.value(f"{self.KEY}/{self.key}/split/{name}", ""))
+        if sizes and len(sizes) == splitter.count():
+            splitter.setSizes(sizes)
+        self._watch()
+
+    def eventFilter(self, obj, event):
+        if obj is self.dialog and event.type() == QEvent.Show and self._baseline is None:
+            # Taken once the show has settled: the size the dialog is on screen at,
+            # against which a change by the user is told.
+            QTimer.singleShot(0, self._take_baseline)
+        return False
+
+    def _take_baseline(self):
+        try:
+            self._baseline = (self.dialog.width(), self.dialog.height())
+        except RuntimeError:
+            pass
+
+    def save(self, *_):
+        if self._baseline is None:
+            return
+        size = (self.dialog.width(), self.dialog.height())
+        if size == self._baseline and not self._moved:
+            return
+        s = self._settings()
+        s.setValue(f"{self.KEY}/{self.key}/size", f"{size[0]},{size[1]}")
+        for name, sp in self._splitters().items():
+            s.setValue(f"{self.KEY}/{self.key}/split/{name}",
+                       ",".join(str(v) for v in sp.sizes()))
+
+
+class _GripHandle(QSplitterHandle):
+    """A splitter handle that shows where to grab it: a short rounded bar in its
+    middle. The platform's own handle is a few pixels with nothing drawn on it,
+    so the line editors' table/preview split could not be found (Norm)."""
+
+    BAR = (44, 4)                        # length, thickness (px)
+    COLOR = "#9e9e9e"
+
+    def paintEvent(self, event):
+        from PySide6.QtGui import QColor, QPainter
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(self.COLOR))
+        ln, th = self.BAR
+        r = self.rect()
+        if self.orientation() == Qt.Vertical:      # a horizontal bar
+            p.drawRoundedRect((r.width() - ln) / 2, (r.height() - th) / 2, ln, th,
+                              th / 2, th / 2)
+        else:
+            p.drawRoundedRect((r.width() - th) / 2, (r.height() - ln) / 2, th, ln,
+                              th / 2, th / 2)
+        p.end()
+
+
+class _GripSplitter(QSplitter):
+    """A QSplitter whose handle carries a visible grip (:class:`_GripHandle`) and
+    whose panes cannot be dragged shut: a table dragged to nothing left no sign of
+    how to get it back."""
+
+    HANDLE = 10                          # px
+
+    def __init__(self, orientation, parent=None):
+        super().__init__(orientation, parent)
+        self.setHandleWidth(self.HANDLE)
+        self.setChildrenCollapsible(False)
+
+    def createHandle(self):
+        return _GripHandle(self.orientation(), self)
+
+
+def _split_rest(splitter, fixed, width, margins=None):
+    """Give the splitter's panes their ``fixed`` widths and the last pane (the
+    preview) whatever is left of ``width``."""
+    m = margins or (0, 0)
+    inner = width - m[0] - m[1] - (len(fixed)) * splitter.handleWidth()
+    splitter.setSizes(list(fixed) + [max(0, inner - sum(fixed))])
+
+
+class _TableVertexHost:
+    """The vertex editor's view of point tables (studio/vertex_edit.py): item ``i``
+    is table ``i``'s rows read as (x, y) under ``keys``. Every write goes through
+    the table, as a typed edit does, and one gesture is one step of the history."""
+
+    def __init__(self, tables, current, keys, new_values, history, schedule):
+        self._tables = tables              # () -> [_EditableTable]
+        self._current = current            # () -> active table index
+        self._kx, self._ky = keys
+        # A new point's other columns: a dict, or (at, n) -> dict for values that
+        # depend on where the point goes in a table of n rows (the non-circular
+        # surface's Movement, Norm 1067b).
+        self._new = new_values if callable(new_values) else dict(new_values or {})
+        self._history = history            # () -> EditHistory | None
+        self._schedule = schedule
+
+    def vertex_edit_items(self):
+        return [[(r.get(self._kx), r.get(self._ky)) for r in t.result_rows()]
+                for t in self._tables()]
+
+    def vertex_edit_current(self):
+        return self._current()
+
+    def _table(self):
+        tables = self._tables()
+        i = self._current()
+        return tables[i] if 0 <= i < len(tables) else None
+
+    def vertex_edit_selected_row(self):
+        t = self._table()
+        return t.selected_row() if t is not None else -1
+
+    def vertex_edit_select_row(self, row):
+        """Select row ``row`` of the selected item's table; None selects none."""
+        t = self._table()
+        if t is not None:
+            if row is None:
+                t.clear_row()
+            else:
+                t.select_row(row)
+
+    def vertex_edit_apply(self, ops, select=None, merge=None):
+        import contextlib
+        history = self._history()
+        tables = self._tables()
+        with (history.batch(merge) if history is not None else contextlib.nullcontext()):
+            for op in ops:
+                t = tables[op[1]]
+                if op[0] == "move":
+                    t.set_row_values(op[2], {self._kx: op[3], self._ky: op[4]})
+                elif op[0] == "insert":
+                    new = (self._new(op[2], t.table.rowCount()) if callable(self._new)
+                           else dict(self._new))
+                    t.insert_row(op[2], dict(new, **{self._kx: op[3],
+                                                     self._ky: op[4]}))
+                elif op[0] == "delete":
+                    t.remove_row(op[2])
+        t = self._table()
+        if select is not None and t is not None:
+            t.select_row(select)
+        self._schedule()
+
+
+class _RowsVertexHost:
+    """The vertex editor's view of a table whose rows are the items
+    (studio/vertex_edit.py): item ``i`` is row ``i``'s points, one for each (x key,
+    y key) pair of ``ends`` that is filled in, in order — a reinforcement line's,
+    pile's or joint's two ends, a line load's one point. The row selected is the
+    item. Which of its points is selected is kept here and shown in the view by
+    selecting that point's cells (``view.highlight_point``). Every write goes
+    through the view, as a typed edit does, and one gesture is one step of the
+    history.
+
+    ``view()`` is the table (``_EditableTable``) or the list view
+    (``_LineListView``), which both offer ``point_rows``, ``selected_row``,
+    ``set_row_values``, ``remove_row`` and ``highlight_point``."""
+
+    def __init__(self, view, ends, history, schedule):
+        self._view = view                  # () -> the view
+        self._ends = [tuple(e) for e in ends]
+        self._history = history            # () -> EditHistory | None
+        self._schedule = schedule
+        self._point = None                 # (row, end) of the selected point
+
+    def _rows(self):
+        v = self._view()
+        return v.point_rows() if v is not None else []
+
+    def _filled(self, row):
+        """The ends of ``row`` that are filled in, as indices into ``ends``."""
+        return [k for k, (kx, ky) in enumerate(self._ends) if _xy(row, kx, ky) is not None]
+
+    def vertex_edit_items(self):
+        return [[_xy(r, *self._ends[k]) for k in self._filled(r)] for r in self._rows()]
+
+    def vertex_edit_current(self):
+        v = self._view()
+        return v.selected_row() if v is not None else -1
+
+    def vertex_edit_selected_row(self):
+        cur = self.vertex_edit_current()
+        if self._point is None or self._point[0] != cur:
+            return None
+        rows = self._rows()
+        if not (0 <= cur < len(rows)):
+            return None
+        filled = self._filled(rows[cur])
+        return filled.index(self._point[1]) if self._point[1] in filled else None
+
+    def vertex_edit_select_row(self, row):
+        """Select point ``row`` of the selected item (an index into its filled
+        points); None selects no point and leaves the item selected."""
+        v = self._view()
+        cur = self.vertex_edit_current()
+        self._point = None
+        if row is not None and v is not None:
+            rows = self._rows()
+            filled = self._filled(rows[cur]) if 0 <= cur < len(rows) else []
+            if 0 <= row < len(filled):
+                self._point = (cur, filled[row])
+        if v is not None and self._point is not None:
+            v.highlight_point(cur, self._ends[self._point[1]])
+
+    def cell_selected(self, row, key):
+        """The view's current cell moved to field ``key`` of row ``row``: a point's
+        x or y cell selects that point, any other cell none."""
+        self._point = None
+        for k, pair in enumerate(self._ends):
+            if key in pair:
+                self._point = (row, k)
+
+    def vertex_edit_apply(self, ops, select=None, merge=None):
+        import contextlib
+        v = self._view()
+        if v is None:
+            return
+        history = self._history()
+        nan = float("nan")
+        with (history.batch(merge) if history is not None else contextlib.nullcontext()):
+            for op in ops:
+                i = op[1]
+                rows = self._rows()
+                if not (0 <= i < len(rows)):
+                    continue
+                filled = self._filled(rows[i])
+                if op[0] == "move" and 0 <= op[2] < len(filled):
+                    kx, ky = self._ends[filled[op[2]]]
+                    v.set_row_values(i, {kx: op[3], ky: op[4]})
+                elif op[0] == "insert":
+                    # A point placed while drawing goes into the first blank end.
+                    blank = [k for k in range(len(self._ends)) if k not in filled]
+                    if blank:
+                        kx, ky = self._ends[blank[0]]
+                        v.set_row_values(i, {kx: op[3], ky: op[4]})
+                elif op[0] == "delete" and 0 <= op[2] < len(filled):
+                    kx, ky = self._ends[filled[op[2]]]
+                    v.set_row_values(i, {kx: nan, ky: nan})
+        if select is not None:
+            self.vertex_edit_select_row(select)
+        self._schedule()
+
+    def vertex_edit_remove_item(self):
+        """Esc while a new item is drawn, or Delete on the preview with the item
+        selected and none of its points: its row goes."""
+        v = self._view()
+        cur = self.vertex_edit_current()
+        if v is not None and cur >= 0:
+            self._point = None
+            v.remove_row(cur)
+            self._schedule()
+
+
+class _CircleVertexHost(_RowsVertexHost):
+    """The vertex editor's view of the starting circles (studio/vertex_edit.py, kind
+    "circle"): row ``i`` is a circle whose points are the point it passes through
+    (an Intercept circle's) and its center. Drawing places the center first, then
+    writes the second click as the size it calls for (Norm 1045a): Intercept
+    through a point, Depth tangent to a horizontal line, else Radius."""
+
+    def __init__(self, view, history, schedule):
+        super().__init__(view, [("Xi", "Yi"), ("Xo", "Yo")], history, schedule)
+
+    @staticmethod
+    def _option(row):
+        return str(row.get("Option") or "").strip().lower()
+
+    def _filled(self, row):
+        center = _xy(row, "Xo", "Yo") is not None
+        out = []
+        if _xy(row, "Xi", "Yi") is not None and (self._option(row) == "intercept"
+                                                 or not center):
+            out.append(0)
+        if center:
+            out.append(1)
+        return out
+
+    def vertex_edit_selected_row(self):
+        """The center, whenever a circle is selected, whatever table cell is
+        current (Norm 1054a): one mark, always in the same place, and the arrow
+        keys move the center."""
+        cur = self.vertex_edit_current()
+        rows = self._rows()
+        if not (0 <= cur < len(rows)):
+            return None
+        filled = self._filled(rows[cur])
+        return filled.index(1) if 1 in filled else None
+
+    def vertex_edit_circle(self, i):
+        """Circle ``i`` as the vertex editor draws it: its Option (lower case), its
+        center and the point it passes through ((x, y) or None), and its Depth and
+        R (None when blank)."""
+        rows = self._rows()
+        if not (0 <= i < len(rows)):
+            return {}
+        row = rows[i]
+
+        def num(key):
+            v = _cell_number(row.get(key))
+            return v if math.isfinite(v) else None
+        return {"option": self._option(row), "center": _xy(row, "Xo", "Yo"),
+                "edge": _xy(row, "Xi", "Yi"), "depth": num("Depth"), "r": num("R")}
+
+    def vertex_edit_apply(self, ops, select=None, merge=None):
+        import contextlib
+        v = self._view()
+        if v is None:
+            return
+        history = self._history()
+        nan = float("nan")
+        with (history.batch(merge) if history is not None else contextlib.nullcontext()):
+            for op in ops:
+                i = op[1]
+                rows = self._rows()
+                if not (0 <= i < len(rows)):
+                    continue
+                row = rows[i]
+                if op[0] == "circle_size":           # the second click
+                    mode, a, b = op[2], op[3], op[4]
+                    if mode == "intercept":
+                        vals = {"Option": "Intercept", "Xi": a, "Yi": b}
+                    elif mode == "depth":
+                        vals = {"Option": "Depth", "Depth": a, "Xi": nan, "Yi": nan}
+                    else:
+                        vals = {"Option": "Radius", "R": a, "Xi": nan, "Yi": nan}
+                    v.set_row_values(i, vals)
+                elif op[0] == "insert":              # the center: the first click
+                    v.set_row_values(i, {"Xo": op[3], "Yo": op[4]})
+                elif op[0] in ("move", "delete"):
+                    filled = self._filled(row)
+                    if not (0 <= op[2] < len(filled)):
+                        continue
+                    end = filled[op[2]]
+                    kx, ky = self._ends[end]
+                    if op[0] == "move":
+                        v.set_row_values(i, {kx: op[3], ky: op[4]})
+                    else:
+                        vals = {kx: nan, ky: nan}
+                        if end == 0 and self._option(row) == "depth":
+                            vals["Depth"] = nan
+                        v.set_row_values(i, vals)
+        if select is not None:
+            self.vertex_edit_select_row(select)
+        self._schedule()
+
+
 class TableEditorDialog(QDialog):
     """Editable table over a list of dict records.
 
@@ -2623,6 +3656,10 @@ class TableEditorDialog(QDialog):
     so a table with more columns than a pane's width can hold takes the full width
     and the section, which is wide and short anyway, takes the space below it.
 
+    ``side_column`` (with the preview beside the table) puts the generator's bar and
+    ``extra_widget`` under the table in a column of their own, the preview taking
+    the dialog's full height beside it (the circles editor, Norm 1039a).
+
     ``extra_widget`` is a widget of settings that belong to the table as a whole
     rather than to any row of it (the circles editor's search window), placed under
     the table and above the buttons. It is reached back as ``dlg.extra``. Two optional
@@ -2641,11 +3678,25 @@ class TableEditorDialog(QDialog):
                  usage_toggles=None, preview_draw=None, preview_caption=None,
                  pick_resolve=None, field_help=None, unit_labels=None,
                  generate=None, preview_below=False, extra_widget=None,
-                 dim_rule=None):
+                 dim_rule=None, vertex_edit=None, length_unit=None,
+                 side_column=False, noun="row", row_actions=None, fit_height=False):
+        # vertex_edit: the vertex editor's spec for a table of points (the
+        #   non-circular surface): {"keys": (x key, y key), "order": None |
+        #   "ascending" | "monotone", "new_values": {...} for an inserted point's
+        #   other columns, "model": (points, segments) to snap to, "item_label"}.
+        #   With it the preview gets the vertex tools, and the dialog an undo history.
+        #   With "kind": "point" (or "segment") each ROW is an item instead (a line
+        #   load), with "ends": [(x key, y key), ...] its points and "along" (a
+        #   callable giving a polyline) the line its points are kept on; Add row
+        #   then draws the new item. With "kind": "circle" (the starting
+        #   circles), "host" is the rows' host class (_CircleVertexHost) and
+        #   "circle_arc" (xo, yo, r) -> the failure arc the circle makes.
         super().__init__(parent)
         self.setWindowTitle(title)
         self._title = title
         self._fields = fields
+        self._vertex_edit = None
+        self._history = None
         self._unit_labels = unit_labels
         self._preview_draw = preview_draw
         self._preview = None
@@ -2659,14 +3710,29 @@ class TableEditorDialog(QDialog):
         layout = QVBoxLayout(self)
         if help_text:
             layout.addWidget(_help_label(help_text))
-        on_change = self._schedule_preview if preview_draw is not None else None
+        on_change = self._on_table_edit if preview_draw is not None else None
         on_select = self._schedule_preview if preview_draw is not None else None
         # ``dim_rule`` (row dict -> keys to gray) grays the cells a row's own
         # choices leave unread, as the worksheet does (the circles' Option).
-        self._editable = _EditableTable(fields, rows, new_row,
+        self._ve_kind = (vertex_edit or {}).get("kind", "line")
+        rows_are_items = vertex_edit is not None and self._ve_kind != "line"
+        if vertex_edit is not None and not rows_are_items and not rows:
+            # An empty line (the non-circular surface) opens with one blank row,
+            # to type or paste into, which the first click on the preview fills.
+            rows = [new_row()]
+        # row_actions: whole-table actions beside Add / Remove, as the line
+        #   editors' (text, tooltip, run(dialog), applies(dialog) or None): the
+        #   circles' Remove all (Norm).
+        bound = [(text, tip, (lambda cb=run: cb(self)),
+                  None if applies is None else (lambda rule=applies: rule(self)))
+                 for text, tip, run, applies in (row_actions or [])]
+        self._editable = _EditableTable(fields, rows, new_row, noun=noun,
+                                        extra_actions=bound,
                                         on_change=on_change, on_select=on_select,
                                         unit_labels=self._unit_labels,
-                                        dim_rule=dim_rule)
+                                        dim_rule=dim_rule,
+                                        on_typed=self._typed_into_table,
+                                        on_add=self._added_row if rows_are_items else None)
         if usage_toggles:
             layout.addLayout(self._build_toggle_bar(usage_toggles, fields))
         else:
@@ -2679,30 +3745,73 @@ class TableEditorDialog(QDialog):
                 lambda ax: self._preview_draw(ax, self._editable.result_rows(),
                                               self._editable.selected_row()),
                 caption=preview_caption)
+            # The axes' unit: ``length_unit`` from an editor whose table headers
+            # carry none, else the length of ``unit_labels``.
+            self._preview.set_length_unit(length_unit or _length_unit(self._unit_labels))
             if self._pick_resolve is not None:
                 self._preview.clicked.connect(self._on_preview_click)
+            if vertex_edit is not None:
+                from .vertex_edit import EditHistory, VertexEditController
+                self._history = EditHistory(self._capture, self._restore, self)
+                if rows_are_items and vertex_edit.get("host") is not None:
+                    # A host of the editor's own (the circles').
+                    self._ve_host = vertex_edit["host"](
+                        lambda: self._editable, lambda: self._history,
+                        self._schedule_preview)
+                elif rows_are_items:
+                    self._ve_host = _RowsVertexHost(
+                        lambda: self._editable, vertex_edit["ends"],
+                        lambda: self._history, self._schedule_preview)
+                else:
+                    self._ve_host = _TableVertexHost(
+                        lambda: [self._editable], lambda: 0, vertex_edit["keys"],
+                        vertex_edit.get("new_values"), lambda: self._history,
+                        self._schedule_preview)
+                self._vertex_edit = VertexEditController(
+                    self._preview, self._ve_host, order=vertex_edit.get("order"),
+                    model=vertex_edit.get("model") or ((), ()),
+                    item_label=vertex_edit.get("item_label", "item"),
+                    history=self._history, draw_empty=True, kind=self._ve_kind,
+                    along=vertex_edit.get("along"),
+                    along_label=vertex_edit.get("along_label", "ground surface"),
+                    circle_arc=vertex_edit.get("circle_arc"),
+                    circle_floor=vertex_edit.get("circle_floor"),
+                    note=vertex_edit.get("note"))
+                if rows_are_items:
+                    self._editable.table.currentCellChanged.connect(
+                        self._rows_cell_changed)
+                else:
+                    self._editable.table.currentCellChanged.connect(
+                        self._vertex_edit.refresh_selection)
             split = QSplitter(Qt.Vertical if preview_below else Qt.Horizontal)
-            split.addWidget(self._editable)
+            self._side_layout = None
+            if side_column and not preview_below:
+                col = QWidget()
+                cl = QVBoxLayout(col)
+                cl.setContentsMargins(0, 0, 0, 0)
+                cl.addWidget(self._editable, 1)
+                self._side_col, self._side_layout = col, cl
+                split.addWidget(col)
+            else:
+                split.addWidget(self._editable)
             split.addWidget(self._preview)
             self._split = split
             layout.addWidget(split, 1)
-            if preview_below:
-                # The table keeps the height its rows ask for and the preview absorbs
-                # everything else, so dragging the dialog taller grows the picture.
-                split.setStretchFactor(0, 0)
-                split.setStretchFactor(1, 1)
-            else:
-                split.setStretchFactor(0, 1)
-                split.setStretchFactor(1, 1)
-                split.setSizes([560, 500])
+            # The table keeps the room its rows (below) or fitted columns (beside)
+            # ask for and the preview takes the rest, so dragging the dialog bigger
+            # grows the picture.
+            split.setStretchFactor(0, 0)
+            split.setStretchFactor(1, 1)
+            if not preview_below:
                 self.resize(min(1280, 620 + 110 * len(fields)), 520)
         else:
             layout.addWidget(self._editable)
+        below = getattr(self, "_side_layout", None) or layout
         if generate is not None:
-            layout.addLayout(self._build_generate_bar(generate))
+            below.addLayout(self._build_generate_bar(generate))
         self.extra = extra_widget
         if extra_widget is not None:
-            layout.addWidget(extra_widget)
+            below.addWidget(extra_widget)
             if self._preview is not None and hasattr(extra_widget, "set_on_change"):
                 extra_widget.set_on_change(self._schedule_preview)
         _ok_cancel(self, layout)
@@ -2722,6 +3831,88 @@ class TableEditorDialog(QDialog):
         if preview_below:
             # Last, so the measurement sees every strip the dialog ended up with.
             self._size_to_content()
+        if self._preview is not None:
+            # Opened larger than the content needs, up to the editors' size (and
+            # as the user last left it), the preview taking the extra. A dialog with
+            # a generator keeps the room under it the generator's summary line
+            # grows the window into.
+            # The side-column splitter is saved under its own name: the stacked
+            # layout's saved heights would be read as widths.
+            split_name = "side" if self._side_layout is not None else "main"
+            self._geometry = _EditorGeometry(
+                self, title, lambda: {split_name: self._split},
+                reserve=self._summary_reserve() if generate is not None else 0,
+                fit_height=fit_height)
+
+            def _layout(width):
+                if preview_below:
+                    return       # the splitter's stretch gives the picture the height
+                m = self.layout().contentsMargins()
+                table_w = max(self._editable.columns_width(),
+                              self._editable.minimumSizeHint().width())
+                if self._side_layout is not None:
+                    table_w = max(table_w, self._side_col.minimumSizeHint().width())
+                _split_rest(self._split, [table_w], width, (m.left(), m.right()))
+
+            self._geometry.open(parent, (self.width(), self.height()), _layout)
+        if self._history is not None:
+            self._history.start()
+            from .vertex_edit import install_undo_shortcuts
+            install_undo_shortcuts(self, self._history)
+            self._vertex_edit.item_changed()    # an empty surface opens drawing
+
+    def _summary_reserve(self):
+        """The height a generator's summary line takes when it appears: three
+        wrapped lines and the layout's spacing, in the dialog's own font."""
+        return 3 * self.fontMetrics().lineSpacing() + max(0, self.layout().spacing())
+
+    # --- vertex editing and undo (the non-circular surface) --------------------
+    def _on_table_edit(self, *_):
+        self._schedule_preview()
+        if self._history is not None:
+            self._history.record()
+        if self._vertex_edit is not None:
+            self._vertex_edit.refresh_selection()
+
+    def _typed_into_table(self):
+        """A cell typed or a block pasted into the table: the points come from the
+        table now, so a drawing in progress ends (Norm 1023a), and a later click
+        on the preview adds no point and Esc takes nothing away."""
+        ve = getattr(self, "_vertex_edit", None)
+        if ve is not None:
+            ve.stop_drawing(select_none=False)
+
+    def _added_row(self, index):
+        """Add row on a table whose rows are items (the line loads): the new item
+        is drawn — a click places it — and Esc takes it away again."""
+        ve = getattr(self, "_vertex_edit", None)
+        if ve is None:
+            return
+        self._editable.select_row(index)
+        ve.start_drawing(new=True)
+
+    def _rows_cell_changed(self, row, col, prev_row, _prev_col):
+        """The table's current cell moved (rows are items): a point's x or y cell
+        selects that point; another row is another item."""
+        key = self._fields[col].key if 0 <= col < len(self._fields) else None
+        self._ve_host.cell_selected(row, key)
+        if row != prev_row:
+            self._vertex_edit.item_changed()
+        else:
+            self._vertex_edit.refresh_selection()
+
+    def _capture(self):
+        rows = self._editable.result_rows()
+        return (tuple(tuple(sorted(r.items())) for r in rows),
+                self._editable.selected_row())
+
+    def _restore(self, data, sel, fallback=None):
+        self._editable.replace_rows([dict(r) for r in data])
+        if sel is not None and 0 <= sel < len(data):
+            self._editable.select_row(sel)
+        if self._vertex_edit is not None:
+            self._vertex_edit.item_changed()
+        self._schedule_preview()
 
     def accept(self):
         """OK, unless the extra widget says what it holds cannot be saved — a window
@@ -2978,6 +4169,13 @@ class TableEditorDialog(QDialog):
 
     def showEvent(self, event):
         super().showEvent(event)
+        if getattr(self, "_side_layout", None) is not None:
+            # Side by side (the circles): inside the screen it opens on, and the
+            # table's column as wide as its columns now that the row-number
+            # gutter has its real width (it widens with the row count).
+            self._shrink_to_screen()
+            from PySide6.QtCore import QTimer
+            QTimer.singleShot(0, self._widen_side_column)
         if getattr(self, "_content_sized", False):
             # The title bar and borders only have a height once the window is up, and
             # they are part of what has to fit on the screen -- so the pane minimums
@@ -2996,6 +4194,19 @@ class TableEditorDialog(QDialog):
             return
         if self.width() > avail_w or self.height() > avail_h:
             self.resize(min(self.width(), avail_w), min(self.height(), avail_h))
+
+    def _widen_side_column(self):
+        """Side by side: give the table's column what its columns need, out of the
+        preview's width (the splitter keeps the total)."""
+        try:
+            table = self._editable.table
+            deficit = table.horizontalHeader().length() - table.viewport().width()
+        except RuntimeError:
+            return
+        if deficit > 0:
+            sizes = self._split.sizes()
+            if len(sizes) == 2 and sizes[1] > deficit:
+                self._split.setSizes([sizes[0] + deficit, sizes[1] - deficit])
 
     def _grow_to_fit_columns(self):
         """Close any gap between what the columns need and what the viewport gives
@@ -3095,13 +4306,20 @@ class TableEditorDialog(QDialog):
             if reason:
                 QMessageBox.information(self, "Nothing was generated", reason)
             return
-        existing = self._editable.result_rows()
+        # A blank row (an empty surface opens with one, to type into) is no point:
+        # nothing to lose, nothing to ask about, and not kept by an append.
+        existing = _point_rows(self._editable.result_rows(), self._fields)
         how = "replace"
         if existing:                       # nothing to lose = nothing to ask about
             how = self._ask_generate_disposition(len(existing), len(rows), message)
             if how is None:
                 return
         self._editable.replace_rows(existing + rows if how == "append" else rows)
+        if self._vertex_edit is not None:
+            # The surface is the generator's now: a drawing under way (an empty
+            # surface opens drawing) ends, keeping the rows, rather than going on
+            # to add the next click after them.
+            self._vertex_edit.stop_drawing()
         self._refit_columns()          # generated numbers may be wider than typed ones
         self._show_generate_summary(message, len(rows), how if existing else "fill")
         self._schedule_preview()
@@ -3174,13 +4392,35 @@ class TableEditorDialog(QDialog):
         if self._preview is not None:
             self._preview.schedule()
 
+    def select_row(self, i):
+        """Select row ``i``: the item a double-click on the main canvas picked.
+        Anything but a row index in range (None, a tuple) selects nothing."""
+        if isinstance(i, int):
+            self._editable.select_row(i)
+
     def _on_preview_click(self, x, y, tol):
         """A click in the preview: resolve it to a table row and select that row
         (the selection-changed path then re-renders the preview with the new
-        emphasis). Beyond tolerance the resolver returns None → no-op."""
+        emphasis). Beyond tolerance the resolver returns None → no-op, except in a
+        vertex editor, where a click away from the surface selects no point. While
+        the surface is being drawn a click places its next point instead (the
+        vertex editor's)."""
+        if self._vertex_edit is not None and (self._vertex_edit.drawing
+                                              or self._vertex_edit.click_used()):
+            return
         row = self._pick_resolve(x, y, tol, self._editable.result_rows())
+        if self._vertex_edit is not None and self._ve_kind != "line":
+            # Rows are items: a pick selects the item, never one of its points,
+            # and a click away from every item leaves the item selected.
+            if row is not None:
+                self._editable.select_row(row)
+            self._ve_host.vertex_edit_select_row(None)
+            self._vertex_edit.refresh_selection()
+            return
         if row is not None:
             self._editable.select_row(row)
+        elif self._vertex_edit is not None:
+            self._editable.clear_row()
 
     def _build_toggle_bar(self, tags, fields):
         from PySide6.QtWidgets import QCheckBox
@@ -3230,7 +4470,11 @@ class TabbedTableEditorDialog(QDialog):
 
     def __init__(self, title, tabs, parent=None, help_text=None,
                  preview_draw=None, preview_caption=None, pick_resolve=None,
-                 field_help=None, unit_labels=None, tab_props=None):
+                 field_help=None, unit_labels=None, tab_props=None, vertex_edit=None,
+                 length_unit=None):
+        # vertex_edit: as TableEditorDialog's, for the ACTIVE tab's line (the
+        #   piezometric lines); every tab's line is an edited item, so a vertex two
+        #   lines share moves in both.
         # tabs: list of (tab_title, fields, rows, new_row)
         # tab_props: None, or one entry per tab, each None or a per-TAB property edited
         # by a combo above that tab's table: {"label", "items": [(display, value), ...],
@@ -3249,6 +4493,8 @@ class TabbedTableEditorDialog(QDialog):
         # e.g. piezo's x/y), so the resolver looks up the ACTIVE tab's fields.
         self._field_help = field_help
         self._tab_fields = [fields for _, fields, _, _ in tabs]
+        self._vertex_edit = None
+        self._history = None
         max_cols = max(len(fields) for _, fields, _, _ in tabs)
         self.resize(min(1200, 200 + 110 * max_cols), 480)
         layout = QVBoxLayout(self)
@@ -3256,11 +4502,16 @@ class TabbedTableEditorDialog(QDialog):
             layout.addWidget(_help_label(help_text))
         self._tabs = QTabWidget()
         self._editables = []
-        on_change = self._schedule_preview if preview_draw is not None else None
+        on_change = self._on_table_edit if preview_draw is not None else None
         self._tab_combos = []
         for i, (tab_title, fields, rows, new_row) in enumerate(tabs):
+            if vertex_edit is not None and not rows:
+                # An empty line opens with one blank row, to type or paste into,
+                # which the first click on the preview fills.
+                rows = [new_row()]
             et = _EditableTable(fields, rows, new_row, on_change=on_change,
-                                unit_labels=self._unit_labels)
+                                noun="point", unit_labels=self._unit_labels,
+                                on_typed=self._typed_into_table)
             prop = tab_props[i] if tab_props else None
             if prop is None:
                 self._tabs.addTab(et, tab_title)
@@ -3279,6 +4530,7 @@ class TabbedTableEditorDialog(QDialog):
                                       if prop["value"] in values else 0)
                 if prop.get("help"):
                     combo.setToolTip(prop["help"])
+                combo.currentIndexChanged.connect(self._on_table_edit)
                 row.addWidget(combo)
                 row.addStretch(1)
                 col.addLayout(row)
@@ -3294,20 +4546,59 @@ class TabbedTableEditorDialog(QDialog):
                     ax, [et.result_rows() for et in self._editables],
                     self._tabs.currentIndex()),
                 caption=preview_caption)
+            # The axes' unit: ``length_unit`` from an editor whose table headers
+            # carry none, else the length of ``unit_labels``.
+            self._preview.set_length_unit(length_unit or _length_unit(self._unit_labels))
             if self._pick_resolve is not None:
                 self._preview.clicked.connect(self._on_preview_click)
+            if vertex_edit is not None:
+                from .vertex_edit import EditHistory, VertexEditController
+                self._history = EditHistory(self._capture, self._restore, self)
+                self._ve_host = _TableVertexHost(
+                    lambda: self._editables, self._tabs.currentIndex,
+                    vertex_edit["keys"], vertex_edit.get("new_values"),
+                    lambda: self._history, self._schedule_preview)
+                self._vertex_edit = VertexEditController(
+                    self._preview, self._ve_host, order=vertex_edit.get("order"),
+                    model=vertex_edit.get("model") or ((), ()),
+                    item_label=vertex_edit.get("item_label", "item"),
+                    history=self._history, draw_empty=True)
+                self._tabs.currentChanged.connect(
+                    lambda *_: self._vertex_edit.item_changed())
+                for et in self._editables:
+                    et.table.currentCellChanged.connect(
+                        self._vertex_edit.refresh_selection)
             split = QSplitter(Qt.Horizontal)
             split.addWidget(self._tabs)
             split.addWidget(self._preview)
-            split.setStretchFactor(0, 1)
+            # The tables keep their fitted width and the preview takes the rest, so
+            # dragging the dialog wider grows the picture.
+            split.setStretchFactor(0, 0)
             split.setStretchFactor(1, 1)
-            split.setSizes([560, 500])
             layout.addWidget(split, 1)
+            self._split = split
             self.resize(min(1280, 620 + 110 * max_cols), 520)
         else:
             layout.addWidget(self._tabs)
         _ok_cancel(self, layout)
         if self._preview is not None:
+            from PySide6.QtWidgets import QStyle
+
+            frame = 2 * self._tabs.style().pixelMetric(QStyle.PM_DefaultFrameWidth)
+            # Every tab's label in full ("Line 2 (rapid drawdown)" too), never the
+            # tab bar's scroll arrows: the pane is at least as wide as its tab bar,
+            # at the opening size and at a remembered one.
+            self._tabs.setMinimumWidth(self._tabs.tabBar().sizeHint().width() + frame)
+
+            def _layout(width):
+                tabs_w = max([self._tabs.minimumSizeHint().width(),
+                              self._tabs.minimumWidth()]
+                             + [et.columns_width() + frame for et in self._editables])
+                m = self.layout().contentsMargins()
+                _split_rest(split, [tabs_w], width, (m.left(), m.right()))
+
+            self._geometry = _EditorGeometry(self, title, lambda: {"main": split})
+            self._geometry.open(parent, (self.width(), self.height()), _layout)
             self._preview.refresh_now()
         if self._field_help is not None:
             attach_help(self, self._field_help,
@@ -3315,6 +4606,54 @@ class TabbedTableEditorDialog(QDialog):
             for et, flds in zip(self._editables, self._tab_fields):
                 _wire_cell_help(self._help_strip, et, flds, self._field_help)
             self._tabs.currentChanged.connect(self._push_active_col_help)
+        if self._history is not None:
+            self._history.start()
+            from .vertex_edit import install_undo_shortcuts
+            install_undo_shortcuts(self, self._history)
+            self._vertex_edit.item_changed()    # an empty line opens drawing
+
+    # --- vertex editing and undo (the piezometric lines) -----------------------
+    def _on_table_edit(self, *_):
+        self._schedule_preview()
+        if self._history is not None:
+            self._history.record()
+        if self._vertex_edit is not None:
+            self._vertex_edit.refresh_selection()
+
+    def _typed_into_table(self):
+        """A cell typed or a block pasted into the table: the points come from the
+        table now, so a drawing in progress ends (Norm 1023a), and a later click
+        on the preview adds no point and Esc takes nothing away."""
+        ve = getattr(self, "_vertex_edit", None)
+        if ve is not None:
+            ve.stop_drawing(select_none=False)
+
+    def _capture(self):
+        data = (tuple(tuple(tuple(sorted(r.items())) for r in et.result_rows())
+                      for et in self._editables),
+                tuple(c[0].currentIndex() if c is not None else -1
+                      for c in self._tab_combos))
+        tab = self._tabs.currentIndex()
+        row = self._editables[tab].selected_row() if 0 <= tab < len(self._editables) else -1
+        return data, (tab, row)
+
+    def _restore(self, data, sel, fallback=None):
+        rows_per_tab, combos = data
+        for et, rows in zip(self._editables, rows_per_tab):
+            et.replace_rows([dict(r) for r in rows])
+        for c, k in zip(self._tab_combos, combos):
+            if c is not None and k >= 0:
+                c[0].blockSignals(True)
+                c[0].setCurrentIndex(k)
+                c[0].blockSignals(False)
+        tab, row = sel
+        if 0 <= tab < self._tabs.count():
+            self._tabs.setCurrentIndex(tab)
+            if 0 <= row < len(rows_per_tab[tab]):
+                self._editables[tab].select_row(row)
+        if self._vertex_edit is not None:
+            self._vertex_edit.item_changed()
+        self._schedule_preview()
 
     def _active_table(self):
         i = self._tabs.currentIndex()
@@ -3344,10 +4683,19 @@ class TabbedTableEditorDialog(QDialog):
     def _on_preview_click(self, x, y, tol):
         """A click in the preview: resolve to (tab, row), switch to that tab (its
         line 'becomes active') and select the row. The tab-change / selection paths
-        re-render the preview. Beyond tolerance the resolver returns None → no-op."""
+        re-render the preview. Beyond tolerance the resolver returns None → no-op,
+        except in a vertex editor, where a click away from every line selects no
+        point. While a line is being drawn a click places its next point instead
+        (the vertex editor's)."""
+        if self._vertex_edit is not None and (self._vertex_edit.drawing
+                                              or self._vertex_edit.click_used()):
+            return
         hit = self._pick_resolve(x, y, tol,
                                  [et.result_rows() for et in self._editables])
         if hit is None:
+            i = self._tabs.currentIndex()
+            if self._vertex_edit is not None and 0 <= i < len(self._editables):
+                self._editables[i].clear_row()
             return
         tab, row = hit
         if 0 <= tab < self._tabs.count():
@@ -3402,6 +4750,17 @@ class _BlockListWidget(QWidget):
                         for i, blk in enumerate(blocks or [])]
         self._cur = -1
         self.table = None
+        self._empty = None               # the grayed table shown with no block
+        # The vertex tools on the owning dialog's preview (studio/vertex_edit.py), set
+        # by it after construction: the controller, the dialog's undo history, the
+        # block's point keys, what Add does next (draw the new block), and how a
+        # point the tools insert fills its other columns (fill_inserted(rows,
+        # inserted) -> {row: values}).
+        self._ve = None
+        self._history = None
+        self._xy_keys = ("X", "Y")
+        self._on_added = None
+        self._fill_inserted = None
         # Context-sensitive help: set by the owning dialog AFTER construction (it
         # needs the dialog's layout/button box built first — see attach_help), then
         # applied retroactively via _wire_help() to whichever table exists then and
@@ -3415,14 +4774,17 @@ class _BlockListWidget(QWidget):
         body.addLayout(left)
         self.list = QListWidget()
         self.list.currentRowChanged.connect(self._on_select)
+        _delete_key_removes(self.list, lambda: self._remove_block())
         left.addWidget(self.list)
         lb = QHBoxLayout()
         b_add = QPushButton(f"Add {block_label.lower()}")
         b_add.clicked.connect(self._add_block)
-        b_rem = QPushButton("Remove")
+        b_rem = QPushButton(f"Remove {block_label.lower()}")
         b_rem.clicked.connect(self._remove_block)
+        _same_width(b_add, b_rem)
         lb.addWidget(b_add)
         lb.addWidget(b_rem)
+        lb.addStretch(1)                 # left-aligned at their own width (1043a)
         left.addLayout(lb)
         right = QVBoxLayout()
         body.addLayout(right, 1)
@@ -3430,7 +4792,8 @@ class _BlockListWidget(QWidget):
         self.prop_combo = None
         if prop_spec is not None:
             prow = QHBoxLayout()
-            prow.addWidget(QLabel(prop_spec["label"]))
+            self.prop_label = QLabel(prop_spec["label"])
+            prow.addWidget(self.prop_label)
             self.prop_combo = QComboBox()
             for display, _val in prop_spec["items"]:
                 self.prop_combo.addItem(display)
@@ -3445,6 +4808,8 @@ class _BlockListWidget(QWidget):
         self._refresh_list()
         if self._blocks:
             self.list.setCurrentRow(0)
+        else:
+            self._load(-1)
 
     # --- per-block property -------------------------------------------------
     def _prop_value_at(self, index):
@@ -3494,17 +4859,50 @@ class _BlockListWidget(QWidget):
         if self.table is not None:
             self.table.setParent(None)
             self.table = None
-        if not (0 <= idx < len(self._blocks)):
+        if self._empty is not None:
+            self._empty.setParent(None)
+            self._empty = None
+        has = 0 <= idx < len(self._blocks)
+        if self.prop_combo is not None:
+            self.prop_label.setEnabled(has)
+            self.prop_combo.setEnabled(has)
+        if not has:
+            # No block: the column as a block shows it, its table empty and
+            # everything grayed, rather than a lone Direction box floating in an
+            # empty column (Norm).
+            self._empty = _EditableTable(self._fields, [], self._new_row,
+                                         noun="point", unit_labels=self._unit_labels)
+            self._empty.setEnabled(False)
+            self._holder.addWidget(self._empty)
+            if self._ve is not None:
+                self._ve.item_changed()
             return
         self.table = _EditableTable(self._fields, self._blocks[idx]["rows"],
-                                    self._new_row, on_change=self._notify,
-                                    unit_labels=self._unit_labels)
+                                    self._new_row, on_change=self._notify, noun="point",
+                                    unit_labels=self._unit_labels,
+                                    on_typed=self._typed_into_table)
         self._holder.addWidget(self.table)
         self._wire_help()
         if self.prop_combo is not None:
             self.prop_combo.blockSignals(True)
             self.prop_combo.setCurrentIndex(self._prop_index(self._blocks[idx]["prop"]))
             self.prop_combo.blockSignals(False)
+        self.wire_vertex_edit()
+
+    def wire_vertex_edit(self):
+        """The preview's selection marker follows the block table's current row,
+        and the vertex tools let go of whatever belonged to the block before."""
+        if self._ve is None:
+            return
+        if self.table is not None:
+            self.table.table.currentCellChanged.connect(self._ve.refresh_selection)
+        self._ve.item_changed()
+
+    def _typed_into_table(self):
+        """A cell typed or a block pasted: the points come from the table now, so a
+        drawing in progress ends (Norm 1023a)."""
+        if self._ve is not None:
+            self._ve.stop_drawing(select_none=False)
 
     def help_key_for_widget(self, widget):
         """The field key ``widget`` edits — the per-block property combo's key, or
@@ -3531,10 +4929,16 @@ class _BlockListWidget(QWidget):
 
     def _add_block(self):
         self._commit_current()
-        self._blocks.append({"rows": [], "prop": self._prop_default})
+        # One blank row, the cursor in it: ready to type or paste into, and (with
+        # the vertex tools) the row the first click on the preview fills.
+        self._blocks.append({"rows": [self._new_row()], "prop": self._prop_default})
         self._refresh_list()
         self.list.setCurrentRow(len(self._blocks) - 1)
         self._notify()
+        if self._on_added is not None:
+            self._on_added()        # the new block is drawn on the preview
+        if self.table is not None:
+            self.table.start_typing(0)
 
     def _remove_block(self):
         idx = self.list.currentRow()
@@ -3562,7 +4966,8 @@ class _BlockListWidget(QWidget):
         out = [list(b["rows"]) for b in self._blocks]
         if 0 <= self._cur < len(out) and self.table is not None:
             out[self._cur] = self.table.result_rows()
-        return out
+        # A blank (untyped) row is no point: not drawn, not picked.
+        return [_point_rows(rows, self._fields) for rows in out]
 
     def pending_values(self):
         """The per-block property values with the in-progress combo folded in — the
@@ -3576,8 +4981,10 @@ class _BlockListWidget(QWidget):
         return out
 
     def result_blocks(self):
+        """Every block's points; a blank row (one added and left untyped, or half
+        typed) is no point and is not saved."""
         self._commit_current()
-        return [list(b["rows"]) for b in self._blocks]
+        return [_point_rows(b["rows"], self._fields) for b in self._blocks]
 
     def result_values(self):
         """The per-block property values, positional — the parallel list the model
@@ -3588,6 +4995,113 @@ class _BlockListWidget(QWidget):
         if self._prop_spec is None:
             return []
         return [b["prop"] for b in self._blocks]
+
+    # --- undo history (the owning dialog's) ------------------------------------
+    def history_state(self):
+        """Every block's rows and property as plain values, the selected block's
+        live from its table and combo."""
+        out = []
+        for i, b in enumerate(self._blocks):
+            rows, prop = b["rows"], b["prop"]
+            if i == self._cur and self.table is not None:
+                rows = self.table.result_rows()
+                if self.prop_combo is not None:
+                    prop = self._prop_value_at(self.prop_combo.currentIndex())
+            out.append((tuple(tuple(sorted(r.items())) for r in rows), prop))
+        return tuple(out)
+
+    def history_selection(self):
+        return (self._cur, self.table.selected_row() if self.table is not None else -1)
+
+    def restore_state(self, data, sel):
+        self._blocks = [{"rows": [dict(r) for r in rows], "prop": prop}
+                        for rows, prop in data]
+        cur, row = sel
+        if not (0 <= cur < len(self._blocks)):
+            cur = len(self._blocks) - 1
+        self._cur = -1                     # nothing to commit: the table is stale
+        self._refresh_list()
+        self.list.blockSignals(True)
+        self.list.setCurrentRow(cur)
+        self.list.blockSignals(False)
+        self._cur = cur
+        self._load(cur)
+        if self.table is not None and 0 <= row < self.table.table.rowCount():
+            self.table.select_row(row)
+        self._notify()
+
+    # --- vertex editing in the preview (studio/vertex_edit.py) ------------------
+    # The selected block's points are written through its table, as typed ones
+    # are; all of it pending until OK.
+    def vertex_edit_items(self):
+        kx, ky = self._xy_keys
+        blocks = [list(b["rows"]) for b in self._blocks]
+        if 0 <= self._cur < len(blocks) and self.table is not None:
+            blocks[self._cur] = self.table.result_rows()
+        return [[(r.get(kx), r.get(ky)) for r in rows] for rows in blocks]
+
+    def vertex_edit_current(self):
+        if self.table is None or not (0 <= self._cur < len(self._blocks)):
+            return -1
+        return self._cur
+
+    def vertex_edit_selected_row(self):
+        return self.table.selected_row() if self.table is not None else -1
+
+    def vertex_edit_select_row(self, row):
+        if self.table is not None:
+            if row is None:
+                self.table.clear_row()
+            else:
+                self.table.select_row(row)
+
+    def vertex_edit_apply(self, ops, select=None, merge=None):
+        """Apply the vertex editor's ``ops`` to the selected block's table as one
+        step of the history; a point inserted has its other columns filled by
+        ``fill_inserted`` (a load's stress), else the new row's defaults."""
+        import contextlib
+        if self.table is None:
+            return
+        kx, ky = self._xy_keys
+        batch = (self._history.batch(merge) if self._history is not None
+                 else contextlib.nullcontext())
+        inserted = []
+        with batch:
+            for op in ops:
+                if op[1] != self._cur:
+                    continue
+                if op[0] == "move":
+                    self.table.set_row_values(op[2], {kx: op[3], ky: op[4]})
+                elif op[0] == "insert":
+                    self.table.insert_row(op[2], {kx: op[3], ky: op[4]})
+                    inserted = [k + 1 if k >= op[2] else k for k in inserted] + [op[2]]
+                elif op[0] == "delete":
+                    self.table.remove_row(op[2])
+                    inserted = [k - 1 if k > op[2] else k for k in inserted
+                                if k != op[2]]
+            if inserted and self._fill_inserted is not None:
+                fills = self._fill_inserted(self.table.result_rows(), sorted(inserted))
+                for k, values in (fills or {}).items():
+                    self.table.set_row_values(k, values)
+        if select is not None and 0 <= select < self.table.table.rowCount():
+            self.table.select_row(select)
+        self._notify()
+
+    def vertex_edit_remove_item(self):
+        """Esc while a new block is drawn, or Delete on the preview with the block
+        selected and none of its points: it goes."""
+        self._remove_block()
+
+
+class _ActiveHost:
+    """The vertex editor's host for a preview shared by tabs (the two distributed-
+    load sets): every call goes to the active tab's widget."""
+
+    def __init__(self, active):
+        self._active = active
+
+    def __getattr__(self, name):
+        return getattr(self._active(), name)
 
 
 # --------------------------------------------------------------------------- #
@@ -4087,12 +5601,14 @@ class _MaterialListView(QWidget):
         self.list.currentRowChanged.connect(self._on_select)
         v.addWidget(self.list, 1)
         bar = QHBoxLayout()
-        add = QPushButton("Add")
+        add = QPushButton("Add material")
         add.clicked.connect(self._add)
-        rem = QPushButton("Remove")
+        rem = QPushButton("Remove material")
         rem.clicked.connect(self._remove)
+        _same_width(add, rem)
         bar.addWidget(add)
         bar.addWidget(rem)
+        bar.addStretch(1)                # left-aligned at their own width (1043a)
         v.addLayout(bar)
         return w
 
@@ -4325,8 +5841,9 @@ class _MaterialListView(QWidget):
     def _build_plots_pane(self):
         from .canvas import MplCanvas
         pane = QSplitter(Qt.Vertical)
-        self._strength_canvas = MplCanvas()
-        self._kr_canvas = MplCanvas()
+        # Charts (nav=False): no toolbar, zoom or pan.
+        self._strength_canvas = MplCanvas(nav=False)
+        self._kr_canvas = MplCanvas(nav=False)
         pane.addWidget(self._strength_canvas)
         pane.addWidget(self._kr_canvas)
         pane.setSizes([320, 320])
@@ -4695,6 +6212,19 @@ MATERIALS_HELP = {
 }
 
 
+def _select_in_view(dlg, i):
+    """Select item ``i`` in whichever view a Table/List dialog is showing: the item
+    a double-click on the main canvas picked. Anything but an index in range (None,
+    a tuple) selects nothing."""
+    if not isinstance(i, int):
+        return
+    if dlg._mode == "table" and dlg._table is not None:
+        dlg._table.select_row(i)
+    elif dlg._mode == "list" and dlg._list_view is not None:
+        if 0 <= i < dlg._list_view.list.count():
+            dlg._list_view.list.setCurrentRow(i)
+
+
 class MaterialsDialog(QDialog):
     """The materials editor dialog: a segmented Table/List view toggle over a
     QStackedWidget. Both views bind to ``self._rows`` (the single source of truth):
@@ -4721,11 +6251,13 @@ class MaterialsDialog(QDialog):
         self._doc = doc
         self._orig_style = copy.deepcopy(style or {})
         self._color = _MaterialColorState(self._orig_style)
-        # The width the LIST view was laid out for, and the height both views open
-        # at. The table view sizes itself from its own fitted columns instead (see
-        # _fit_table_width), which on a filtered material sheet is narrower.
+        # The width the LIST view was laid out for. The table view sizes itself
+        # from its own fitted columns instead (see _fit_table_width), which on a
+        # filtered material sheet is narrower. Both views open at the height the
+        # other input editors open at (_editor_open_size), never under 640.
         self._designed_width = 1180
-        self.resize(self._designed_width, 640)
+        self.resize(self._designed_width,
+                    max(640, _editor_open_size(self, parent)[1]))
 
         layout = QVBoxLayout(self)
         if help_text:
@@ -4871,6 +6403,7 @@ class MaterialsDialog(QDialog):
             self._table.setParent(None)
             self._table.deleteLater()
         self._table = _EditableTable(self._fields, self._rows, self._new_row,
+                                     noun="material",
                                      swatch_state=self._color, dim_rule=_mat_dim_keys,
                                      unit_labels=self._unit_labels)
         self._table_lay.addWidget(self._table)
@@ -4933,6 +6466,9 @@ class MaterialsDialog(QDialog):
     def set_view_mode(self, mode):
         """Programmatic view switch (used by the round-trip guard)."""
         self._set_mode(mode)
+
+    def select_row(self, i):
+        _select_in_view(self, i)
 
     def result_rows(self):
         self._harvest()
@@ -5067,13 +6603,13 @@ class MaterialsEditor(CategoryEditor):
         Field("Sy", "Sy", "optfloat", usage="seep", tooltip=MATERIALS_HELP["Sy"]),
     ]
 
-    def build(self, slope_data, parent):
+    def build(self, slope_data, parent, select=None):
         # The display-color swatch edits the project's style delta, which lives on the
         # document (reached via the parent window); headless/round-trip callers pass a
         # bare parent, so both are optional and colors simply aren't committed then.
         doc = getattr(parent, "doc", None)
         style = getattr(doc, "style", None) if doc is not None else None
-        return MaterialsDialog(
+        dlg = MaterialsDialog(
             "Materials", self.FIELDS, slope_data.get("materials", []), _new_material, parent,
             unit_labels=_unit_labels_for(slope_data),
             help_text="Table view mirrors the 'mat' worksheet (row order = Mat ID "
@@ -5085,6 +6621,8 @@ class MaterialsEditor(CategoryEditor):
                       "'Reliability' adds each value's σ. The color "
                       "swatch sets the material's display color on the Inputs plot.",
             usage_toggles=["lem", "seep", "fem", "rel"], style=style, doc=doc)
+        dlg.select_row(select)    # the item a canvas double-click picked
+        return dlg
 
     def apply(self, slope_data, dlg):
         slope_data["materials"] = dlg.result_rows()
@@ -5121,6 +6659,11 @@ def _set_last_line_view(key, mode):
     _LAST_LINE_VIEW[key] = mode
 
 
+#: A list view's x and y fields for the point its preview has selected: the light
+#: blue of a selected table cell, so the point reads as selected in both views.
+_POINT_FIELD_CSS = "QLineEdit { background: #d6e4fa; }"
+
+
 class _LineListView(QWidget):
     """List view for the 2-endpoint line editors (reinforcement / piles): three
     splitter panes — [items list | grouped property form | section preview]. Binds
@@ -5134,8 +6677,22 @@ class _LineListView(QWidget):
     def __init__(self, fields, rows, new_row, groups, item_label,
                  preview_draw, pick_resolve, preview_caption=None, parent=None,
                  unit_labels=None, dynamic_spec=None, preset_spec=None,
-                 readout_spec=None, dim_rule=None, extra_actions=None):
+                 readout_spec=None, dim_rule=None, extra_actions=None,
+                 on_add=None, on_change=None, on_typed=None, noun="line"):
         super().__init__(parent)
+        self._noun = noun            # what an item is, named on Add / Remove
+        # Optional hooks for a dialog with vertex editing (_LineEditorDialog):
+        # on_add(index) after Add, on_change() after any edit of the rows (its undo
+        # history), on_typed() after a field is typed into (a drawing ends).
+        self._on_add = on_add
+        self._on_change = on_change
+        self._on_typed = on_typed
+        # () -> True while a click on the preview belongs to the vertex editor (a
+        # point placed, a drawing ended), which is then no pick of a line.
+        self.click_guard = None
+        # The field keys of the point the preview has selected, shown by tinting
+        # their fields (highlight_point); None for none.
+        self._highlight = None
         # Removals that act on more than the selected row, beside Add / Remove
         # (see _add_action_buttons). Empty for the editors that offer none.
         self._extra_actions_spec = list(extra_actions or [])
@@ -5177,16 +6734,21 @@ class _LineListView(QWidget):
         self._preview = PreviewPane(
             lambda ax: self._preview_draw(ax, self._rows, self._cur),
             caption=preview_caption)
+        self._preview.set_length_unit(_length_unit(self._unit_labels))
         self._preview.clicked.connect(self._on_preview_click)
 
         splitter = QSplitter(Qt.Horizontal)
         splitter.addWidget(list_pane)
         splitter.addWidget(form_pane)
         splitter.addWidget(self._preview)
+        # The list and the form keep their widths and the preview takes the rest,
+        # so dragging the dialog wider grows the picture.
         splitter.setStretchFactor(0, 0)
-        splitter.setStretchFactor(1, 1)
+        splitter.setStretchFactor(1, 0)
         splitter.setStretchFactor(2, 1)
         splitter.setSizes([200, 380, 470])
+        self.splitter = splitter
+        self.form_pane = form_pane
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -5206,16 +6768,26 @@ class _LineListView(QWidget):
         v.setContentsMargins(0, 0, 0, 0)
         self.list = QListWidget()
         self.list.currentRowChanged.connect(self._on_select)
+        _delete_key_removes(self.list, lambda: self._remove())
         v.addWidget(self.list, 1)
         bar = QHBoxLayout()
-        add = QPushButton("Add")
+        add = QPushButton(f"Add {self._noun}")
         add.clicked.connect(self._add)
-        rem = QPushButton("Remove")
+        rem = QPushButton(f"Remove {self._noun}")
         rem.clicked.connect(self._remove)
         bar.addWidget(add)
         bar.addWidget(rem)
-        self._extra_actions = _add_action_buttons(bar, self._extra_actions_spec)
+        bar.addStretch(1)                # left-aligned at their own width (1043a)
         v.addLayout(bar)
+        # Whole-list actions (the joints' Remove set / Remove all) on a row of their
+        # own: four buttons in one row made the list column twice as wide as its
+        # names (Norm 1041a).
+        more = QHBoxLayout()
+        self._extra_actions = _add_action_buttons(more, self._extra_actions_spec)
+        _same_width(add, rem, *(b for b, _a in self._extra_actions))
+        if self._extra_actions:
+            more.addStretch(1)
+            v.addLayout(more)
         self.sync_extra_actions()
         return w
 
@@ -5430,6 +7002,8 @@ class _LineListView(QWidget):
     # --- load / commit ---------------------------------------------------
     def _load(self, idx):
         self._cur = -1                       # suppress write-through while populating
+        self._highlight = None               # a point of the row shown before
+        self._apply_highlight()
         ok = 0 <= idx < len(self._rows)
         for key, w in self._edits.items():
             val = self._rows[idx].get(key) if ok else None
@@ -5506,6 +7080,13 @@ class _LineListView(QWidget):
         self._refresh_list_item(self._cur)   # label/type edits update the list line
         self._sync_row_state()               # a typed value may change the law
         self._preview.schedule()
+        if self._cur >= 0 and self._on_typed is not None:
+            self._on_typed()
+        self._changed()
+
+    def _changed(self):
+        if self._on_change is not None:
+            self._on_change()
 
     def _add(self):
         self._commit()
@@ -5513,33 +7094,93 @@ class _LineListView(QWidget):
         self._cur = -1
         self._refresh_list()
         self.list.setCurrentRow(len(self._rows) - 1)
+        self._changed()
+        if self._on_add is not None:
+            self._on_add(len(self._rows) - 1)
 
     def _remove(self):
         idx = self.list.currentRow()
         if not (0 <= idx < len(self._rows)):
             return
-        self._rows.pop(idx)
-        self._cur = -1
-        self._refresh_list()
-        if self._rows:
-            self.list.setCurrentRow(min(idx, len(self._rows) - 1))
-        else:
-            self._load(-1)
+        self.remove_row(idx)
 
     def _on_preview_click(self, x, y, tol):
         """A click in the preview: resolve it to a row and select that list item (the
         selection path then re-renders the preview with the new emphasis)."""
+        if self.click_guard is not None and self.click_guard():
+            return
         row = self._pick_resolve(x, y, tol, self._rows)
         if row is not None and 0 <= row < self.list.count():
             self.list.setCurrentRow(row)
 
+    # --- the vertex editor's view (_RowsVertexHost) ----------------------
+    def point_rows(self):
+        """The rows, read-only, for the vertex editor (no copy: it reads them on
+        every pointer move)."""
+        return self._rows
+
+    def selected_row(self):
+        r = self.list.currentRow()
+        return r if 0 <= r < len(self._rows) else -1
+
+    def select_row(self, i):
+        if 0 <= i < self.list.count():
+            self.list.setCurrentRow(i)
+
+    def set_row_values(self, i, values):
+        """Write ``values`` (field key -> number) into row ``i`` as one edit, the
+        shown row's fields following."""
+        if not (0 <= i < len(self._rows)):
+            return
+        if i == self._cur:
+            self._commit()                   # the form's other typed values first
+        self._rows[i].update(values)
+        if i == self._cur:
+            for key, val in values.items():
+                w = self._edits.get(key)
+                if isinstance(w, QLineEdit):
+                    w.blockSignals(True)
+                    w.setText(self._field_by_key[key].to_text(val))
+                    w.blockSignals(False)
+            self._sync_row_state()
+        self._refresh_list_item(i)
+        self._preview.schedule()
+        self._changed()
+
+    def remove_row(self, i):
+        """Remove row ``i`` as one edit, selecting the one now in its place."""
+        if not (0 <= i < len(self._rows)):
+            return
+        self._rows.pop(i)
+        self._cur = -1
+        self._refresh_list()
+        if self._rows:
+            self.list.setCurrentRow(min(i, len(self._rows) - 1))
+        else:
+            self._load(-1)
+        self._preview.schedule()
+        self._changed()
+
+    def highlight_point(self, i, keys):
+        """Tint the fields of the point of row ``i`` the preview has selected
+        (``keys``: its x and y keys); None tints none."""
+        self._highlight = tuple(keys) if keys is not None and i == self._cur else None
+        self._apply_highlight()
+
+    def _apply_highlight(self):
+        for key, w in self._edits.items():
+            if isinstance(w, QLineEdit):
+                on = self._highlight is not None and key in self._highlight
+                w.setStyleSheet(_POINT_FIELD_CSS if on else "")
+
     # --- external API (used by _LineEditorDialog on view switch) ---------
-    def set_rows(self, rows):
+    def set_rows(self, rows, select=None):
         self._rows = [dict(r) for r in rows]
         self._cur = -1
         self._refresh_list()
         if self._rows:
-            self.list.setCurrentRow(0)
+            pick = select if select is not None and 0 <= select < len(self._rows) else 0
+            self.list.setCurrentRow(pick)
         else:
             self._load(-1)
         self._preview.refresh_now()
@@ -5566,10 +7207,23 @@ class _LineEditorDialog(QDialog):
                  help_text=None, usage_toggles=None, preview_caption=None,
                  field_help=None, unit_labels=None, dynamic_spec=None,
                  preset_spec=None, dim_rule=None, readout_spec=None,
-                 extra_buttons=None, row_actions=None):
+                 extra_buttons=None, row_actions=None, vertex_edit=None,
+                 noun="line"):
+        # vertex_edit: the vertex editor's spec for rows that are items (a
+        #   reinforcement line, a pile, a joint): {"kind": "segment", "ends": [(x
+        #   key, y key), ...], "item_label", "model": (points, segments) to snap
+        #   to}. With it both views' previews get the vertex tools, Add draws the
+        #   new item, and the dialog an undo history.
         super().__init__(parent)
         self.setWindowTitle(title)
         self._title = title
+        self._noun = noun            # line / pile / joint, on Add and Remove (1042a)
+        self._ve_spec = vertex_edit
+        self._ve = {}                 # view mode -> (host, controller)
+        self._history = None
+        if vertex_edit is not None:
+            from .vertex_edit import EditHistory
+            self._history = EditHistory(self._capture, self._restore, self)
         self._fields = fields
         self._unit_labels = unit_labels
         # Per-element/per-unit-width labeling spec for the list view (see
@@ -5622,6 +7276,15 @@ class _LineEditorDialog(QDialog):
             self._seg[mode] = b
             top.addWidget(b)
         top.addSpacing(24)
+        # Actions on the whole list rather than on one row of it (the joints
+        # editor's "Build network…"), right after the view buttons, so they sit just
+        # above the line's properties in either view (Norm 1086a).
+        for _text, _tip, _callback in (extra_buttons or []):
+            b = QPushButton(_text)
+            if _tip:
+                b.setToolTip(_tip)
+            b.clicked.connect(lambda _checked=False, cb=_callback: cb(self))
+            top.addWidget(b)
         from PySide6.QtCore import QSettings
         s = QSettings("XSlope", "XSlope Studio")
         # Which engines this sheet's columns are split between. A sheet whose
@@ -5651,15 +7314,6 @@ class _LineEditorDialog(QDialog):
         self._legend_fields = fields
         if self._legend:
             top.addWidget(self._legend)
-        # Actions on the whole list rather than on one row of it (the joints
-        # editor's "Build network…"), right-aligned past the stretch so they sit
-        # opposite the view toggles however wide the dialog is.
-        for _text, _tip, _callback in (extra_buttons or []):
-            b = QPushButton(_text)
-            if _tip:
-                b.setToolTip(_tip)
-            b.clicked.connect(lambda _checked=False, cb=_callback: cb(self))
-            top.addWidget(b)
         layout.addLayout(top)
 
         self._stack = QStackedWidget()
@@ -5682,6 +7336,123 @@ class _LineEditorDialog(QDialog):
 
         last = _last_line_view(self._view_state)
         self._set_mode(last if last in ("table", "list") else "list")
+
+        def _layout(width):
+            if self._list_view is not None:
+                m = layout.contentsMargins()
+                # The form at the width its labels and fields need (a long
+                # label such as Tend1's per-width unit), never under 380.
+                form_w = max(380, self._list_view.form_pane.sizeHint().width())
+                _split_rest(self._list_view.splitter, [200, form_w], width,
+                            (m.left(), m.right()))
+
+        self._geometry = _EditorGeometry(self, title, self._geometry_splitters)
+        self._geometry.open(parent, (self.width(), self.height()), _layout)
+        # Neither view takes width back from the size the dialog opened at.
+        self._designed_width = max(self._designed_width, self.width())
+        if self._history is not None:
+            self._history.start()
+            from .vertex_edit import install_undo_shortcuts
+            install_undo_shortcuts(self, self._history)
+            ve = self._ve.get(self._mode)
+            if ve is not None:
+                ve[1].item_changed()
+
+    # --- vertex editing and undo -------------------------------------------
+    def _attach_vertex_edit(self, mode, preview, view):
+        """Give ``preview`` (the view ``mode``'s) the vertex tools over ``view()``'s
+        rows. The table view is rebuilt on every switch to it, so its tools are
+        made again each time, the old ones let go of the history first."""
+        from .vertex_edit import VertexEditController
+        spec = self._ve_spec
+        old = self._ve.pop(mode, None)
+        if old is not None:
+            try:
+                self._history.changed.disconnect(old[1]._sync_history_buttons)
+            except (RuntimeError, TypeError):
+                pass
+        host = _RowsVertexHost(view, spec["ends"], lambda: self._history,
+                               preview.schedule)
+        ctrl = VertexEditController(
+            preview, host, model=spec.get("model") or ((), ()),
+            item_label=spec.get("item_label", "item"), history=self._history,
+            draw_empty=True, kind=spec.get("kind", "segment"))
+        self._ve[mode] = (host, ctrl)
+        return host, ctrl
+
+    def _active_ve(self):
+        return self._ve.get(self._mode, (None, None))
+
+    def _ve_click_used(self):
+        _host, ctrl = self._active_ve()
+        return ctrl is not None and (ctrl.drawing or ctrl.click_used())
+
+    def _rows_changed(self):
+        """An edit of the rows in either view: one step of the undo history."""
+        if self._history is not None:
+            self._history.record()
+        _host, ctrl = self._active_ve()
+        if ctrl is not None:
+            ctrl.refresh_selection()
+
+    def _typed(self):
+        """A value typed or pasted in: the rows come from the table or form now, so
+        a drawing in progress ends (Norm 1023a)."""
+        _host, ctrl = self._active_ve()
+        if ctrl is not None:
+            ctrl.stop_drawing(select_none=False)
+
+    def _added(self, index):
+        """Add: the new item is drawn — two clicks place its ends — and Esc takes
+        it away again."""
+        host, ctrl = self._active_ve()
+        if ctrl is None:
+            return
+        if self._mode == "table":
+            self._table.select_row(index)
+        ctrl.start_drawing(new=True)
+
+    def _table_cell_changed(self, row, col, prev_row, _prev_col):
+        host, ctrl = self._ve.get("table", (None, None))
+        if host is None:
+            return
+        host.cell_selected(row, self._help_key_for_col(col))
+        if row != prev_row:
+            ctrl.item_changed()
+        else:
+            ctrl.refresh_selection()
+
+    def _list_row_changed(self, _row):
+        _host, ctrl = self._ve.get("list", (None, None))
+        if ctrl is not None:
+            ctrl.item_changed()
+
+    def _capture(self):
+        rows = self.result_rows()
+        return (tuple(tuple(sorted(r.items())) for r in rows), self.selected_row())
+
+    def _restore(self, data, sel, fallback=None):
+        rows = [dict(r) for r in data]
+        pick = sel if sel is not None and 0 <= sel < len(rows) else fallback
+        self._rows = rows
+        if self._mode == "table" and self._table is not None:
+            self._table.replace_rows([dict(r) for r in rows])
+            if pick is not None and 0 <= pick < len(rows):
+                self._table.select_row(pick)
+        elif self._list_view is not None:
+            self._list_view.set_rows(rows, select=pick)
+        _host, ctrl = self._active_ve()
+        if ctrl is not None:
+            ctrl.item_changed()
+        self._sync_row_actions()
+
+    def _geometry_splitters(self):
+        out = {}
+        if self._list_view is not None:
+            out["list"] = self._list_view.splitter
+        if self._table_split is not None:
+            out["table"] = self._table_split
+        return out
 
     # --- context-sensitive help ------------------------------------------
     def _help_key_for(self, widget):
@@ -5748,34 +7519,55 @@ class _LineEditorDialog(QDialog):
             self._table_preview.schedule()
 
     def _on_table_preview_click(self, x, y, tol):
+        if self._ve_click_used():
+            return
         row = self._pick_resolve(x, y, tol, self._table.result_rows())
         if row is not None:
             self._table.select_row(row)
+        host, ctrl = self._ve.get("table", (None, None))
+        if host is not None:
+            # A pick names the line, not one of its points.
+            host.vertex_edit_select_row(None)
+            ctrl.refresh_selection()
+
+    def _on_table_change(self):
+        self._schedule_table_preview()
+        if self._ve_spec is not None:
+            self._rows_changed()
 
     def _build_table(self):
         from .canvas import PreviewPane
         if self._table_split is not None:      # rebuild from the shared rows
             self._table_split.setParent(None)
             self._table_split.deleteLater()
+        ve = self._ve_spec is not None
         self._table = _EditableTable(self._fields, self._rows, self._new_row,
-                                     on_change=self._schedule_table_preview,
+                                     noun=self._noun,
+                                     on_change=self._on_table_change,
                                      on_select=self._schedule_table_preview,
                                      unit_labels=self._unit_labels,
                                      preset_spec=self._preset_spec,
                                      dim_rule=self._dim_rule,
                                      dim_on_edit=self._dim_rule is not None,
-                                     extra_actions=self._bound_row_actions())
+                                     extra_actions=self._bound_row_actions(),
+                                     on_typed=self._typed if ve else None,
+                                     on_add=self._added if ve else None)
         self._table_preview = PreviewPane(
             lambda ax: self._preview_draw(ax, self._table.result_rows(),
                                           self._table.selected_row()),
             caption=self._preview_caption)
+        self._table_preview.set_length_unit(_length_unit(self._unit_labels))
         self._table_preview.clicked.connect(self._on_table_preview_click)
+        if ve:
+            table = self._table
+            self._attach_vertex_edit("table", self._table_preview, lambda: table)
+            table.table.currentCellChanged.connect(self._table_cell_changed)
         # The preview sits BELOW the table: these editors carry a dozen or more
         # columns, and a side-by-side preview forced the dialog wider than a
         # screen (owner ruling 2026-08-14). The table keeps the height its rows
         # ask for; the preview absorbs the rest, so a taller dialog grows the
         # picture — the circles editor's stacked pattern.
-        split = QSplitter(Qt.Vertical)
+        split = _GripSplitter(Qt.Vertical)
         split.addWidget(self._table)
         split.addWidget(self._table_preview)
         split.setStretchFactor(0, 0)
@@ -5785,6 +7577,8 @@ class _LineEditorDialog(QDialog):
         # measured hint, not a constant, so six rows show six rows.
         split.setSizes([self._table.sizeHint().height(), 400])
         self._table_split = split
+        if getattr(self, "_geometry", None) is not None:
+            self._geometry.restore_splitter("table", split)
         self._table_lay.addWidget(split)
         self._table.apply_usage_filter(self._enabled_usage())
         self._table_preview.refresh_now()
@@ -5799,11 +7593,21 @@ class _LineEditorDialog(QDialog):
             self._list_view = _LineListView(
                 self._fields, self._rows, self._new_row, self._groups,
                 self._item_label, self._preview_draw, self._pick_resolve,
+                noun=self._noun,
                 preview_caption=self._preview_caption, unit_labels=self._unit_labels,
                 dynamic_spec=self._dynamic_spec, preset_spec=self._preset_spec,
                 readout_spec=self._readout_spec, dim_rule=self._dim_rule,
-                extra_actions=self._bound_row_actions())
+                extra_actions=self._bound_row_actions(),
+                **({"on_add": self._added, "on_change": self._rows_changed,
+                    "on_typed": self._typed} if self._ve_spec is not None else {}))
             self._list_lay.addWidget(self._list_view)
+            if self._ve_spec is not None:
+                lv = self._list_view
+                self._attach_vertex_edit("list", lv._preview, lambda: lv)
+                lv.click_guard = self._ve_click_used
+                lv.list.currentRowChanged.connect(self._list_row_changed)
+            if getattr(self, "_geometry", None) is not None:
+                self._geometry.restore_splitter("list", self._list_view.splitter)
             # A lazily built list view starts under whatever the toggle bar
             # already says — the same filter the table is showing.
             if getattr(self, "_toggles", None):
@@ -5871,6 +7675,9 @@ class _LineEditorDialog(QDialog):
             return -1
         return row if row is not None and row >= 0 else -1
 
+    def select_row(self, i):
+        _select_in_view(self, i)
+
     def replace_rows(self, rows, select=None):
         """Rewrite the whole list — what an action that writes many rows at once
         does (the joints editor's network builder).
@@ -5888,6 +7695,8 @@ class _LineEditorDialog(QDialog):
             if select is not None and 0 <= select < self._list_view.list.count():
                 self._list_view.list.setCurrentRow(select)
         self._sync_row_actions()
+        if self._history is not None:
+            self._history.record()
 
     def _bound_row_actions(self):
         """This dialog's row actions, bound to it, for a view's button bar.
@@ -5914,8 +7723,12 @@ class _LineEditorDialog(QDialog):
 
 
 def _new_circle():
-    return {"Xo": 0.0, "Yo": 0.0, "Option": "Depth", "Depth": 0.0,
-            "Xi": 0.0, "Yi": 0.0, "R": 0.0}
+    # Blank, not 0: a center and a size nobody typed are no circle (a row with no
+    # center is not saved; one with a center and no size is kept unsized, as the
+    # sheet keeps it). Option starts at Depth, as the sheet's does.
+    nan = float("nan")
+    return {"Xo": nan, "Yo": nan, "Option": "Depth", "Depth": nan,
+            "Xi": nan, "Yi": nan, "R": nan}
 
 
 CIRCLES_HELP = {
@@ -6045,6 +7858,51 @@ class _SearchWindowGroup(QGroupBox):
         return ""
 
 
+def _remove_all_circles(dlg):
+    """"Remove all" in the Circles editor: every starting circle, asked for first,
+    as the joints editor's is (Norm). One step of the editor's Undo, and nothing
+    reaches the model until OK."""
+    from PySide6.QtWidgets import QMessageBox
+    rows = dlg.result_rows()
+    if not rows:
+        return
+    n = len(rows)
+    if QMessageBox.question(
+            dlg, "Remove all circles",
+            f"Remove all {n} starting circle{'' if n == 1 else 's'}?\n\n"
+            f"Undo puts them back, and the Circles editor's Cancel discards the "
+            f"removal.",
+            QMessageBox.Yes | QMessageBox.Cancel,
+            QMessageBox.Cancel) != QMessageBox.Yes:
+        return
+    dlg._editable.replace_rows([])
+    if dlg._vertex_edit is not None:
+        dlg._vertex_edit.item_changed()
+
+
+def _remove_all_noncirc(dlg):
+    """"Remove all" in the Non-circular editor: every point of the surface, asked
+    for first, as the circles' and joints' are (Norm). One step of Undo; the
+    surface is left with its one blank row, ready to draw or type into."""
+    from PySide6.QtWidgets import QMessageBox
+    rows = [r for r in dlg.result_rows()
+            if _is_number(r.get("X")) and _is_number(r.get("Y"))]
+    if not rows:
+        return
+    n = len(rows)
+    if QMessageBox.question(
+            dlg, "Remove all points",
+            f"Remove all {n} point{'' if n == 1 else 's'} of the non-circular "
+            f"surface?\n\nUndo puts them back, and the editor's Cancel discards the "
+            f"removal.",
+            QMessageBox.Yes | QMessageBox.Cancel,
+            QMessageBox.Cancel) != QMessageBox.Yes:
+        return
+    dlg._editable.replace_rows([_new_ncpt()])
+    if dlg._vertex_edit is not None:
+        dlg._vertex_edit.item_changed()
+
+
 def _circles_generate_spec(slope_data):
     """The Generate button's state and behaviour for the starting-circles editor.
 
@@ -6083,9 +7941,10 @@ def _circles_generate_spec(slope_data):
         for circle in result["circles"]:
             row = _new_circle()
             row.update(circle)
-            # The generator sizes circles by the elevation of their lowest point,
-            # which is what Option = Depth means on this sheet.
-            row["Option"] = "Depth"
+            # The generator names each circle's Option: Intercept through the toe
+            # for a toe circle, Depth (the elevation of its lowest point) for the
+            # others (Norm).
+            row["Option"] = circle.get("Option", "Depth")
             rows.append(row)
         return rows, result["summary"], ""
 
@@ -6093,18 +7952,45 @@ def _circles_generate_spec(slope_data):
     return spec
 
 
+_CIRCLES_EDITOR_HEIGHT = []
+
+
+def _circles_editor_height():
+    """The height the Starting circles editor opens at: its content's, set by the
+    column of the table, its buttons and the Search window. Line loads opens no
+    shorter (Norm 1108a): its own content is a short table, which leaves its plot
+    a strip. Measured once, on an empty model, and kept."""
+    if not _CIRCLES_EDITOR_HEIGHT:
+        from .document import new_slope_data
+        dlg = CirclesEditor().build(new_slope_data(), None)
+        try:
+            dlg.ensurePolished()
+            if dlg.layout() is not None:
+                dlg.layout().activate()
+            _CIRCLES_EDITOR_HEIGHT.append(max(dlg.sizeHint().height(),
+                                              dlg.minimumSizeHint().height()))
+        finally:
+            dlg.deleteLater()
+    return _CIRCLES_EDITOR_HEIGHT[0]
+
+
 class CirclesEditor(CategoryEditor):
     label = "Circles"
     # Mirror the 'circles' worksheet: Xo, Yo, Option, Depth, Xi, Yi, R.
     FIELDS = [
-        Field("Xo", "Xo"), Field("Yo", "Yo"),
+        _coord_field("Xo"), _coord_field("Yo"),
         # A blank Option, or a word that is none of the three, is a circle the loader
         # keeps with no size (surface.circle_size_missing refuses the runs that read
         # it). Shown as it is and saved as it was unless an Option is picked
         # (Field.as_typed); it grays nothing, as the sheet grays nothing for it.
         Field("Option", "Option", "choice", choices=["Depth", "Radius", "Intercept"],
               as_typed=True, blank_text="blank"),
-        Field("Depth", "Depth"), Field("Xi", "Xi"), Field("Yi", "Yi"), Field("R", "R"),
+        # The size cells read blank as blank (NaN), as the sheet does: a cleared
+        # size is a circle with no size (kept, and named by the model checks), not
+        # a size of 0. They do not make a row a circle; its center does.
+        Field("Depth", "Depth", blank=float("nan")),
+        Field("Xi", "Xi", blank=float("nan")), Field("Yi", "Yi", blank=float("nan")),
+        Field("R", "R", blank=float("nan")),
     ]
 
     # The size fields each Option leaves unread, as the circles sheet grays them:
@@ -6141,7 +8027,7 @@ class CirclesEditor(CategoryEditor):
         row.update({k: cells.get(k, c.get(k, float("nan"))) for k in cls._SIZE_CELLS})
         return row
 
-    def build(self, slope_data, parent):
+    def build(self, slope_data, parent, select=None):
         style = _doc_style(parent)
         window = _SearchWindowGroup(slope_data.get("search_window"),
                                     _unit_labels_for(slope_data))
@@ -6150,36 +8036,45 @@ class CirclesEditor(CategoryEditor):
             _draw_circles_preview(ax, rows, selected, slope_data, style,
                                   window=window.result_values())
 
-        return TableEditorDialog(
+        dlg = TableEditorDialog(
             "Circles", self.FIELDS,
             [self._shown_row(c) for c in slope_data.get("circles", [])],
-            _new_circle, parent,
-            help_text="Option sets how each circle's size is defined (only the matching "
-                      "field is used):\n"
-                      "  • Depth — elevation of the circle bottom at the center (R = Yo − Depth)\n"
-                      "  • Radius — the circle radius R directly (Depth = Yo − R)\n"
-                      "  • Intercept — a point (Xi, Yi) the circle passes through",
+            _new_circle, parent, noun="circle", fit_height=True,
+            row_actions=[("Remove all", "Remove every starting circle. Undo puts "
+                          "them back; nothing is committed until OK.",
+                          _remove_all_circles, None)],
+            help_text="Each row is one starting circle. Click a field to see what it "
+                      "means in the help line at the bottom.",
             preview_draw=preview,
-            preview_caption="Preview shows the starting circles on the section "
-                            "(selected circle bold with center, radius and depth "
-                            "lines; others faint). Click a circle to select it. Any "
-                            "search window is drawn with it: entry and exit ranges as "
-                            "bars on the ground surface, the center box dashed.",
+            preview_caption="Click a circle's slip surface to select it. Drag its center (+), "
+                            "or press the arrow keys to nudge it one grid step. Search-window "
+                            "limits show as bars on the ground and a dashed box.",
             pick_resolve=lambda x, y, tol, rows: _pick_circles(rows, x, y, tol, slope_data),
             field_help=CIRCLES_HELP,
+            length_unit=_length_unit(_unit_labels_for(slope_data)),
             generate=_circles_generate_spec(slope_data),
             dim_rule=self.dim_keys,
-            # Seven columns and a section drawing do not both fit across a dialog:
-            # side by side, the table loses R off its right edge. Stacked, the table
-            # gets the full width for its columns and the section — wide and short —
-            # gets the room below.
-            preview_below=True,
+            # The table, its buttons and the search window in a column, the section
+            # beside them at the dialog's full height, room for the centers above
+            # the slope (Norm 1039a). The column is as wide as the seven columns.
+            side_column=True,
             # The search window limits where a SEARCH may run, so it belongs to the
             # circle table as a whole rather than to any one starting circle.
-            extra_widget=window)
+            extra_widget=window,
+            # Drawn in the preview: a point it passes through, then its center
+            # (Norm's sketch; the Option from the first click, Norm 1025).
+            vertex_edit={"kind": "circle", "host": _CircleVertexHost,
+                         "ends": [("Xi", "Yi"), ("Xo", "Yo")], "item_label": "circle",
+                         "model": _section_snap_model(slope_data),
+                         "circle_arc": lambda xo, yo, r: _circle_arc(
+                             slope_data, xo, yo, r, yo - r),
+                         "circle_floor": _section_bottom(slope_data)})
+        dlg.select_row(select)    # the item a canvas double-click picked
+        return dlg
 
     def apply(self, slope_data, dlg):
-        rows = dlg.result_rows()
+        # A row with no center (added and left blank, or half typed) is no circle.
+        rows = _point_rows(dlg.result_rows(), self.FIELDS)
         for c in rows:
             # The size cells as typed, before the sizing below writes Depth or R.
             typed = {k: c.get(k) for k in self._SIZE_CELLS}
@@ -6196,6 +8091,11 @@ class CirclesEditor(CategoryEditor):
                      and not math.isnan(_cell_number(c.get("Depth"))))
             if sized:
                 c.pop("size_cells", None)            # sized now, from the cell named
+                # A blank intercept cell is one the loader leaves out of a sized
+                # circle: drop it, so OK on an untouched circle changes nothing.
+                for k in ("Xi", "Yi"):
+                    if math.isnan(_cell_number(c.get(k))):
+                        c.pop(k, None)
             else:
                 # Unsized — a blank or unrecognized Option, or the cell a picked
                 # Option names left blank — as the loader reads it: R and Depth
@@ -6220,8 +8120,13 @@ class CirclesEditor(CategoryEditor):
             slope_data.pop("search_window", None)
 
 
+
+
+
 def _new_ncpt():
-    return {"X": 0.0, "Y": 0.0, "Movement": "Free"}
+    # A new row's point is blank, not (0, 0): a row added to type into is not a
+    # point until it is typed (see _new_vertex).
+    return {"X": float("nan"), "Y": float("nan"), "Movement": "Free"}
 
 
 NONCIRC_HELP = {
@@ -6230,7 +8135,7 @@ NONCIRC_HELP = {
     "Movement": "Movement constraint used by the automated search — Free "
                "(unrestricted), Horiz (horizontal only), or Fixed (does not move). An "
                "end point under Free or Horiz slides along the ground surface. Blank: "
-               "Free for an end point, Fixed for an interior one.",
+               "Free.",
 }
 
 
@@ -6351,7 +8256,7 @@ class NonCircEditor(CategoryEditor):
     # (Field.as_typed): a blank stays blank, its placeholder saying what the search
     # does with that point, and a word that is none of the three stays as typed for
     # the model checks to name, rather than turning into Free on OK.
-    FIELDS = [Field("X", "X"), Field("Y", "Y"),
+    FIELDS = [_coord_field("X"), _coord_field("Y"),
               Field("Movement", "Movement", "choice", choices=["Free", "Horiz", "Fixed"],
                     as_typed=True, blank_text=_noncirc_blank_text)]
 
@@ -6363,24 +8268,43 @@ class NonCircEditor(CategoryEditor):
 
         return TableEditorDialog(
             "Non-circular surface", self.FIELDS, slope_data.get("non_circ", []), _new_ncpt, parent,
-            help_text="Points ordered left→right. A blank Movement is Free for the "
-                      "first and last points (they slide along the ground surface) and "
-                      "Fixed for the points between; Fixed pins an end point too.",
+            noun="point",
+            row_actions=[("Remove all", "Remove every point of the surface. Undo puts "
+                          "them back; nothing is committed until OK.",
+                          _remove_all_noncirc, None)],
+            help_text="Points ordered left→right. A blank Movement is Free; the first "
+                      "and last points slide along the ground surface, and Fixed pins "
+                      "a point.",
             preview_draw=preview,
-            preview_caption="Preview shows the non-circular surface on the section "
-                            "(selected vertex enlarged; ○ Free, ◇ Horiz-only, □ Fixed, "
-                            "× not a Movement). "
-                            "Click a vertex or the surface to select it.",
+            preview_caption="Point marks show each point's Movement: ○ Free, ◇ Horiz-only, "
+                            "□ Fixed, × not a Movement. Click a point to select it. Drag it, "
+                            "or press the arrow keys to nudge it one grid step. Click or drag "
+                            "the + on the surface to add a point; Delete removes the selected "
+                            f"point; {_EXTEND_CLICK} past an end extends the surface.",
             pick_resolve=lambda x, y, tol, rows: _pick_noncirc(rows, x, y, tol),
             field_help=NONCIRC_HELP,
-            generate=_noncirc_generate_spec(slope_data))
+            length_unit=_length_unit(_unit_labels_for(slope_data)),
+            generate=_noncirc_generate_spec(slope_data),
+            # The search reads the surface left to right (a right-to-left list is
+            # reversed: search.noncirc_left_to_right) and moves each point only
+            # between its neighbors' x, so a point is held there. A new point gets
+            # its Movement written in when it is made, however it is added (Norm
+            # 1067b): Free, ends and between alike (Norm: Free is the default).
+            vertex_edit={"note": lambda pts: _noncirc_slip_note(slope_data, pts),
+                         "keys": ("X", "Y"), "order": "monotone",
+                         "new_values": {"Movement": "Free"},
+                         "item_label": "surface",
+                         "model": _section_snap_model(slope_data)})
 
     def apply(self, slope_data, dlg):
-        slope_data["non_circ"] = dlg.result_rows()
+        # A row left blank is no point (see _new_ncpt), so it is not saved.
+        slope_data["non_circ"] = [r for r in dlg.result_rows()
+                                  if _xy(r, "X", "Y") is not None]
 
 
 def _new_pt():
     return {"x": 0.0, "y": 0.0}
+
 
 
 PIEZO_HELP = {
@@ -6401,7 +8325,7 @@ PIEZO_TYPE_HELP = ("What this line represents, which sets the pore pressure unde
 
 class PiezoEditor(CategoryEditor):
     label = "Piezometric lines"
-    FIELDS = [Field("x", "x"), Field("y", "y")]
+    FIELDS = [_coord_field("x"), _coord_field("y")]
 
     def _rows(self, slope_data, key):
         return [{"x": x, "y": y} for (x, y) in (slope_data.get(key) or [])]
@@ -6414,35 +8338,49 @@ class PiezoEditor(CategoryEditor):
 
         return TabbedTableEditorDialog(
             "Piezometric lines",
-            [("Line 1", self.FIELDS, self._rows(slope_data, "piezo_line"), _new_pt),
-             ("Line 2 (rapid drawdown)", self.FIELDS, self._rows(slope_data, "piezo_line2"), _new_pt)],
+            [("Line 1", self.FIELDS, self._rows(slope_data, "piezo_line"), _new_vertex),
+             ("Line 2 (rapid drawdown)", self.FIELDS, self._rows(slope_data, "piezo_line2"),
+              _new_vertex)],
             parent,
             help_text="Points ordered left→right. Line 2 is only used for rapid-drawdown "
                       "analysis (the drawdown / second water table).",
             preview_draw=preview,
-            preview_caption="Preview shows both piezometric lines on the section (the "
-                            "active tab's line bold with its points; the other dimmed). "
-                            "Click a line to switch to its tab; click a vertex to select it.",
+            preview_caption="Click a line to switch to its tab. Click a point to select it. "
+                            "Drag it, or press the arrow keys to nudge it one grid step. "
+                            "Click or drag the + on the active line to add a point; Delete "
+                            f"removes the selected point; {_EXTEND_CLICK} past an end extends the line.",
             pick_resolve=lambda x, y, tol, rpt: _pick_piezo(rpt, x, y, tol),
             field_help=PIEZO_HELP,
+            length_unit=_length_unit(_unit_labels_for(slope_data)),
             tab_props=[{"label": "Type", "items": PIEZO_TYPES,
                         "value": bool(slope_data.get(key)), "help": PIEZO_TYPE_HELP}
-                       for key in ("piezo_phreatic", "piezo_phreatic2")])
+                       for key in ("piezo_phreatic", "piezo_phreatic2")],
+            # The active tab's line is edited in the preview; both lines are the
+            # dialog's own, and a line must run in one x direction (the model
+            # checks' order.piezo_nonmonotonic), so a point is held between its
+            # neighbors' x.
+            vertex_edit={"keys": ("x", "y"), "order": "monotone",
+                         "item_label": "line",
+                         "model": _section_snap_model(slope_data)})
 
     def apply(self, slope_data, dlg):
-        slope_data["piezo_line"] = [(r["x"], r["y"]) for r in dlg.result_rows(0)]
-        slope_data["piezo_line2"] = [(r["x"], r["y"]) for r in dlg.result_rows(1)]
+        slope_data["piezo_line"] = _finite_coords(
+            (r["x"], r["y"]) for r in dlg.result_rows(0))
+        slope_data["piezo_line2"] = _finite_coords(
+            (r["x"], r["y"]) for r in dlg.result_rows(1))
         slope_data["piezo_phreatic"] = bool(dlg.tab_prop(0))
         slope_data["piezo_phreatic2"] = bool(dlg.tab_prop(1))
 
 
 # --- distributed loads (two sets; each a list of point blocks) -------------- #
-DLOAD_FIELDS = [Field("X", "X"), Field("Y", "Y"),
+DLOAD_FIELDS = [_coord_field("X"), _coord_field("Y"),
                 Field("Normal", "Normal", unit="stress")]
 
 
 def _new_dload_pt():
-    return {"X": 0.0, "Y": 0.0, "Normal": 0.0}
+    # The point blank, not (0, 0); the stress starts at 0 (a value, the sheet's
+    # own blank stress).
+    return {"X": float("nan"), "Y": float("nan"), "Normal": 0.0}
 
 
 def _apply_set_selection(widgets, tabs, select):
@@ -6527,29 +8465,84 @@ class DloadsEditor(CategoryEditor):
         from .canvas import PreviewPane
         dlg._preview = PreviewPane(
             preview,
-            caption="Preview shows both load sets on the section (set 1 / set 2 in "
-                    "their own colors; the active tab's selected load emphasized, the "
-                    "rest dimmed; a vertical load's arrows stand straight up). Click a "
-                    "load block to select it (switching set if it belongs to the "
-                    "other tab).")
+            caption="Set 1 and set 2 loads are drawn in their own colors. Click a load "
+                    "to select it; its tab opens if it is in the other set. Drag an end "
+                    "to slide it along the ground.")
+        dlg._preview.set_length_unit(_length_unit(_unit_labels_for(slope_data)))
+
+        # The vertex tools: a load is drawn by clicking along the ground surface,
+        # which adds the surface's corners between clicks; one undo history for
+        # the dialog, both sets.
+        from .vertex_edit import EditHistory, VertexEditController, install_undo_shortcuts
+
+        def active_set():
+            i = tabs.currentIndex()
+            return (w1, w2)[i] if i in (0, 1) else w1
+
+        def capture():
+            return ((w1.history_state(), w2.history_state()),
+                    (tabs.currentIndex(), w1.history_selection(), w2.history_selection()))
+
+        def restore(data, sel, fallback=None):
+            for k, (w, state) in enumerate(zip((w1, w2), data)):
+                pick = sel[k + 1]
+                if fallback is not None and (len(state) != len(w._blocks)
+                                             or not (0 <= pick[0] < len(state))):
+                    pick = fallback[k + 1]
+                w.restore_state(state, pick)
+            if 0 <= sel[0] < tabs.count():
+                tabs.setCurrentIndex(sel[0])
+
+        history = EditHistory(capture, restore, dlg)
+        ground = _ground_coords(slope_data)
+        ve = VertexEditController(
+            dlg._preview, _ActiveHost(active_set), model=_dload_snap_model(slope_data),
+            item_label="load", history=history, draw_empty=True, kind="path",
+            along=(lambda: ground) if len(ground) >= 2 else None,
+            along_label="ground surface")
+        dlg._vertex_edit = ve
+
+        def edited():
+            schedule()
+            history.record()
+            ve.refresh_selection()
+
+        for w in (w1, w2):
+            w._on_change = edited
+            w._history = history
+            w._ve = ve
+            w._on_added = lambda: ve.start_drawing(new=True)
+            w._fill_inserted = _dload_fill_inserted
+            w.wire_vertex_edit()
+        tabs.currentChanged.connect(lambda *_: ve.item_changed())
 
         def on_pick(x, y, tol):
+            if ve.drawing or ve.click_used():
+                return                  # the click placed a point of the load drawn
             hit = _pick_dloads((w1.pending_blocks(), w2.pending_blocks()), x, y, tol)
             if hit is None:
+                w = active_set()
+                if w.table is not None:
+                    w.table.clear_row()
                 return
             si, bi = hit
             tabs.setCurrentIndex(si)                 # -> the block's set becomes active
             w = (w1, w2)[si]
             if 0 <= bi < w.list.count():
                 w.list.setCurrentRow(bi)
+            if w.table is not None:
+                pts = [(r.get("X"), r.get("Y")) for r in w.table.result_rows()]
+                k = _nearest_point_row(pts, x, y, tol)
+                if k is not None:
+                    w.table.select_row(k)
 
         dlg._preview.clicked.connect(on_pick)
         split = QSplitter(Qt.Horizontal)
         split.addWidget(tabs)
         split.addWidget(dlg._preview)
-        split.setStretchFactor(0, 1)
+        # The load lists keep their width and the preview takes the rest.
+        split.setStretchFactor(0, 0)
         split.setStretchFactor(1, 1)
-        split.setSizes([560, 500])
         layout.addWidget(split, 1)
         _ok_cancel(dlg, layout)
 
@@ -6567,7 +8560,18 @@ class DloadsEditor(CategoryEditor):
         dlg._sets = (w1, w2)
         _apply_set_selection((w1, w2), tabs, select)
         dlg.resize(1160, 560)
+
+        def _layout(width):
+            m = layout.contentsMargins()
+            _split_rest(split, [560], width, (m.left(), m.right()))
+
+        dlg._geometry = _EditorGeometry(dlg, dlg.windowTitle(), lambda: {"main": split})
+        dlg._geometry.open(parent, (dlg.width(), dlg.height()), _layout)
         dlg._preview.refresh_now()
+        history.start()
+        install_undo_shortcuts(dlg, history)
+        dlg._history = history
+        ve.item_changed()               # an empty load opens drawing
         return dlg
 
     def apply(self, slope_data, dlg):
@@ -6584,7 +8588,7 @@ class DloadsEditor(CategoryEditor):
 
 
 # --- seep BC (two sets; each: a list of specified-head BCs + an exit face) --- #
-XY_FIELDS = [Field("x", "x"), Field("y", "y")]
+XY_FIELDS = [_coord_field("x"), _coord_field("y")]
 
 
 def _bc_blank(stored):
@@ -6636,8 +8640,16 @@ class _SeepBcSetWidget(QWidget):
     narrow width — the points table is only x/y — and the preview absorbs the rest."""
 
     def __init__(self, bc, parent=None, unit_labels=None, constant_only=False,
-                 slope_data=None, style=None, set_no=1):
+                 slope_data=None, style=None, set_no=1, history=None, outline=None,
+                 snap_model=None):
+        # history: the owning dialog's EditHistory, which gives the preview the
+        #   vertex tools (studio/vertex_edit.py): a boundary is drawn by clicking
+        #   along ``outline`` (the model's outline, a ring of (x, y)), which adds
+        #   the outline's corners between clicks. snap_model: what else a point
+        #   snaps to (the section the preview draws).
         super().__init__(parent)
+        self._history = history
+        self._ve = None
         from xslope.fileio import _SEEP_BC_TABLES
         bc = bc or {}
         self._unit_labels = unit_labels
@@ -6666,6 +8678,7 @@ class _SeepBcSetWidget(QWidget):
             self._bcs.append({"type": "exit face", "value": None, "coords": list(face)})
         self._cur = -1
         self.table = None
+        self._empty = None               # the grayed table shown with no boundary
         # Context-sensitive help: set by the owning dialog AFTER construction (it
         # needs the dialog's layout/button box built first — see attach_help), then
         # applied retroactively via _wire_help() to whichever table exists then and
@@ -6678,14 +8691,17 @@ class _SeepBcSetWidget(QWidget):
         left.setContentsMargins(0, 0, 0, 0)
         self.list = QListWidget()
         self.list.currentRowChanged.connect(self._on_select)
+        _delete_key_removes(self.list, lambda: self._remove_boundary())
         left.addWidget(self.list)
         lb = QHBoxLayout()
         self._b_add = QPushButton("Add boundary")
         self._b_add.clicked.connect(self._add_boundary)
         b_rem = QPushButton("Remove boundary")
         b_rem.clicked.connect(self._remove_boundary)
+        _same_width(self._b_add, b_rem)
         lb.addWidget(self._b_add)
         lb.addWidget(b_rem)
+        lb.addStretch(1)                 # left-aligned at their own width (1043a)
         left.addLayout(lb)
 
         # Head is a length; specified flux is a Darcy velocity (length/time), i.e. the
@@ -6724,6 +8740,8 @@ class _SeepBcSetWidget(QWidget):
                 "belong on Set 1.")
         vrow.addWidget(self.value_edit, 1)
         self.value_edit.textChanged.connect(self._relabel_current)
+        self.value_edit.textChanged.connect(
+            lambda *_: self._record(merge=("value", self._cur)))
         right.addLayout(vrow)
         self._holder = QVBoxLayout()
         right.addLayout(self._holder, 1)
@@ -6737,10 +8755,18 @@ class _SeepBcSetWidget(QWidget):
                 lambda ax: _draw_seep_bc_preview(
                     ax, self._pending_entries(), self.list.currentRow(),
                     slope_data, style, set_no),
-                caption="Preview shows this set's boundaries on the section "
-                        "(selected boundary bold; others dimmed). Click a boundary "
-                        "to select it.")
+                caption="Click a boundary to select it. Drag an end to slide it along the "
+                        "outline.")
+            self._preview.set_length_unit(_length_unit(_unit_labels_for(slope_data)))
             self._preview.clicked.connect(self._on_preview_click)
+            if history is not None:
+                from .vertex_edit import VertexEditController
+                ring = list(outline or [])
+                self._ve = VertexEditController(
+                    self._preview, self, model=snap_model or ((), ()),
+                    item_label="boundary", history=history, draw_empty=True,
+                    kind="path", along=(lambda: ring) if len(ring) >= 3 else None,
+                    along_label="model's outline", along_closed=True)
             splitter = QSplitter(Qt.Horizontal)
             splitter.addWidget(left_pane)
             splitter.addWidget(mid_pane)
@@ -6752,6 +8778,7 @@ class _SeepBcSetWidget(QWidget):
             splitter.setStretchFactor(2, 1)
             splitter.setSizes([190, 260, 560])
             body.addWidget(splitter)
+            self._splitter = splitter
         else:
             body.addWidget(left_pane)
             body.addWidget(mid_pane, 1)
@@ -6846,12 +8873,29 @@ class _SeepBcSetWidget(QWidget):
         if self.table is not None:
             self.table.setParent(None)
             self.table = None
+        if self._empty is not None:
+            self._empty.setParent(None)
+            self._empty = None
         has = 0 <= idx < len(self._bcs)
-        for w in (self.type_label, self.type_combo):
-            w.setVisible(has)
+        for w in (self.type_label, self.type_combo, self.value_label, self.value_edit):
+            w.setEnabled(has)
         if not has:
-            self.value_label.setVisible(False)
-            self.value_edit.setVisible(False)
+            # No boundary: the column as a new head boundary shows it, its table
+            # empty and everything grayed, rather than a blank column (Norm).
+            self.type_combo.blockSignals(True)
+            self.type_combo.setCurrentIndex(0)
+            self.type_combo.blockSignals(False)
+            self.value_label.setVisible(True)
+            self.value_edit.setVisible(True)
+            self.value_label.setText(self._head_text)
+            self.value_edit.blockSignals(True)
+            self.value_edit.setText("")
+            self.value_edit.blockSignals(False)
+            self._empty = _EditableTable(XY_FIELDS, [], _new_vertex, noun="point")
+            self._empty.setEnabled(False)
+            self._holder.addWidget(self._empty)
+            if self._ve is not None:
+                self._ve.item_changed()
             return
         b = self._bcs[idx]
         t = b["type"]
@@ -6866,10 +8910,32 @@ class _SeepBcSetWidget(QWidget):
         self.value_edit.setText(_display_number(b["value"]) if valued else "")
         self.value_edit.blockSignals(False)
         rows = [{"x": x, "y": y} for (x, y) in b["coords"]]
-        self.table = _EditableTable(XY_FIELDS, rows, _new_pt,
-                                    on_change=self._schedule_preview)
+        self.table = _EditableTable(XY_FIELDS, rows, _new_vertex, noun="point",
+                                    on_change=self._on_table_edit,
+                                    on_typed=self._typed_into_table)
         self._holder.addWidget(self.table)
         self._wire_help()
+        if self._ve is not None:
+            # The preview's selection marker follows the table's current row.
+            self.table.table.currentCellChanged.connect(self._ve.refresh_selection)
+            self._ve.item_changed()
+
+    def _on_table_edit(self, *_):
+        self._schedule_preview()
+        self._record()
+        if self._ve is not None:
+            self._ve.refresh_selection()
+
+    def _typed_into_table(self):
+        """A cell typed or a block pasted: the points come from the table now, so a
+        drawing in progress ends (Norm 1023a)."""
+        if self._ve is not None:
+            self._ve.stop_drawing(select_none=False)
+
+    def _record(self, merge=None):
+        """The change just made, as one step of the dialog's undo history."""
+        if self._history is not None:
+            self._history.record(merge)
 
     def _on_type_changed(self, new):
         """A boundary given another type: a head and a reservoir keep the value
@@ -6900,6 +8966,7 @@ class _SeepBcSetWidget(QWidget):
             self._on_select(row)
         else:
             self.list.setCurrentRow(row)
+        self._record()
 
     def help_key_for_widget(self, widget):
         """The field key ``widget`` edits: 'type', 'head' or 'flux' (the value
@@ -6934,14 +9001,23 @@ class _SeepBcSetWidget(QWidget):
         """The set's boundaries in list order with the current selection's pending
         edits committed — what the preview draws."""
         self._commit()
+        # A blank (untyped) row is no point: not drawn, not picked.
         return [{"kind": "exit" if b["type"] == "exit face" else b["type"],
-                 "coords": b["coords"]} for b in self._bcs]
+                 "coords": _finite_coords(b["coords"])} for b in self._bcs]
 
     def _on_preview_click(self, x, y, tol):
-        """Select the boundary nearest the preview click (within tolerance)."""
+        """Select the boundary nearest the preview click (within tolerance), and
+        its point there when the click is on one. A click away from every boundary
+        selects no point. While a boundary is drawn a click places its next point
+        instead (the vertex tools')."""
+        if self._ve is not None and (self._ve.drawing or self._ve.click_used()):
+            return
         from shapely.geometry import LineString, Point
         pt = Point(x, y)
         best, best_d = None, float("inf")
+        # Distances equal but for rounding (a point two boundaries share) are a
+        # tie, and a tie goes to the first boundary in the list, every time.
+        eps = 1e-9 * max(1.0, tol)
         for i, e in enumerate(self._pending_entries()):
             coords = [c for c in (e["coords"] or []) if c is not None]
             try:
@@ -6950,10 +9026,18 @@ class _SeepBcSetWidget(QWidget):
                      else float("inf"))
             except Exception:
                 continue
-            if d < best_d:
+            if d < best_d - eps:
                 best, best_d = i, d
-        if best is not None and best_d <= tol:
-            self.list.setCurrentRow(best)
+        if best is None or best_d > tol:
+            if self._ve is not None and self.table is not None:
+                self.table.clear_row()
+            return
+        self.list.setCurrentRow(best)
+        if self.table is not None:
+            pts = [(r["x"], r["y"]) for r in self.table.result_rows()]
+            k = _nearest_point_row(pts, x, y, tol)
+            if k is not None:
+                self.table.select_row(k)
 
     # --- add / remove -------------------------------------------------------
     def _add_boundary(self):
@@ -6963,7 +9047,9 @@ class _SeepBcSetWidget(QWidget):
         # A head to start with, as the sheet's type cell is preset. Blank, not 0: a
         # head of 0 is a real head, and one nobody entered is what the model checks
         # (seep.bc_value_missing) ask for before a run.
-        b = {"type": "head", "value": None, "coords": []}
+        # One blank point row, the cursor in it: ready to type or paste into, and
+        # the row the first click on the preview fills.
+        b = {"type": "head", "value": None, "coords": [(float("nan"), float("nan"))]}
         row = self._place(b)
         self._cur = -1                     # rows below shifted; avoid a stale commit
         self._refresh()
@@ -6971,6 +9057,13 @@ class _SeepBcSetWidget(QWidget):
             self._on_select(row)
         else:
             self.list.setCurrentRow(row)
+        self._record()
+        # A new boundary has no points yet, and the next thing to do is place them:
+        # each click along the outline adds one, until Enter (Esc takes it away).
+        if self._ve is not None:
+            self._ve.start_drawing(new=True)
+        if self.table is not None:
+            self.table.start_typing(0)
 
     def _remove_boundary(self):
         idx = self.list.currentRow()
@@ -6987,16 +9080,97 @@ class _SeepBcSetWidget(QWidget):
             self._on_select(row)
         else:
             self.list.setCurrentRow(row)
+        self._record()
+
+    # --- undo history (the owning dialog's) ------------------------------------
+    def history_state(self):
+        """Every boundary's type, value and points as plain values, the selected
+        one's live from its fields and table."""
+        self._commit()
+        return tuple((b["type"], b["value"], tuple(tuple(c) for c in b["coords"]))
+                     for b in self._bcs)
+
+    def history_selection(self):
+        return (self._cur, self.table.selected_row() if self.table is not None else -1)
+
+    def restore_state(self, data, sel):
+        self._bcs = [{"type": t, "value": v, "coords": [tuple(c) for c in coords]}
+                     for t, v, coords in data]
+        cur, row = sel
+        if not (0 <= cur < len(self._bcs)):
+            cur = len(self._bcs) - 1
+        self._cur = -1                     # nothing to commit: the table is stale
+        self._refresh()
+        self.list.blockSignals(True)
+        self.list.setCurrentRow(cur)
+        self.list.blockSignals(False)
+        self._cur = cur
+        self._load(cur)
+        if self.table is not None and 0 <= row < self.table.table.rowCount():
+            self.table.select_row(row)
+        self._schedule_preview()
+
+    # --- vertex editing in the preview (studio/vertex_edit.py) ------------------
+    # The selected boundary's points are written through its table, as typed ones
+    # are; all of it pending until OK.
+    def vertex_edit_items(self):
+        self._commit()
+        return [list(b["coords"]) for b in self._bcs]
+
+    def vertex_edit_current(self):
+        if self.table is None or not (0 <= self._cur < len(self._bcs)):
+            return -1
+        return self._cur
+
+    def vertex_edit_selected_row(self):
+        return self.table.selected_row() if self.table is not None else -1
+
+    def vertex_edit_select_row(self, row):
+        if self.table is not None:
+            if row is None:
+                self.table.clear_row()
+            else:
+                self.table.select_row(row)
+
+    def vertex_edit_apply(self, ops, select=None, merge=None):
+        """Apply the vertex editor's ``ops`` to the selected boundary's table as one
+        step of the dialog's history."""
+        import contextlib
+        if self.table is None:
+            return
+        batch = (self._history.batch(merge) if self._history is not None
+                 else contextlib.nullcontext())
+        with batch:
+            for op in ops:
+                if op[1] != self._cur:
+                    continue
+                if op[0] == "move":
+                    self.table.set_row_values(op[2], {"x": op[3], "y": op[4]})
+                elif op[0] == "insert":
+                    self.table.insert_row(op[2], {"x": op[3], "y": op[4]})
+                elif op[0] == "delete":
+                    self.table.remove_row(op[2])
+        if select is not None and 0 <= select < self.table.table.rowCount():
+            self.table.select_row(select)
+        self._schedule_preview()
+
+    def vertex_edit_remove_item(self):
+        """Esc while a new boundary is drawn, or Delete on the preview with the
+        boundary selected and none of its points: it goes."""
+        self._remove_boundary()
 
     def result(self):
+        # A blank (untyped) row is no point and is not saved (_finite_coords).
         self._commit()
         return {"specified_heads": [{"head": b["value"], "kind": b["type"],
-                                     "coords": list(b["coords"])}
+                                     "coords": _finite_coords(b["coords"])}
                                     for b in self._bcs
                                     if b["type"] in ("head", "reservoir")],
-                "specified_fluxes": [{"flux": b["value"], "coords": list(b["coords"])}
+                "specified_fluxes": [{"flux": b["value"],
+                                      "coords": _finite_coords(b["coords"])}
                                      for b in self._bcs if b["type"] == "flux"],
-                "exit_face": exit_face_value([b["coords"] for b in self._bcs
+                "exit_face": exit_face_value([_finite_coords(b["coords"])
+                                              for b in self._bcs
                                               if b["type"] == "exit face"])}
 
 
@@ -7032,11 +9206,39 @@ class SeepBcEditor(CategoryEditor):
         tabs = QTabWidget()
         _ul = _unit_labels_for(slope_data)
         _style = _doc_style(parent)
+        # One undo history for the dialog: both sets, each boundary's type, value
+        # and points. Each set's preview has its own vertex tools on it.
+        from .vertex_edit import EditHistory, install_undo_shortcuts
+        sets = []
+
+        def capture():
+            return (tuple(w.history_state() for w in sets),
+                    (tabs.currentIndex(),) + tuple(w.history_selection() for w in sets))
+
+        def restore(data, sel, fallback=None):
+            for k, (w, state) in enumerate(zip(sets, data)):
+                pick = sel[k + 1]
+                # A step that added, removed or retyped a boundary moved the rows
+                # (a Type change moves it to its group): the step's own row may be
+                # another boundary now, so the restored state's selection is shown.
+                moved = [s[0] for s in state] != [b["type"] for b in w._bcs]
+                if fallback is not None and (moved or not (0 <= pick[0] < len(state))):
+                    pick = fallback[k + 1]
+                w.restore_state(state, pick)
+            if 0 <= sel[0] < tabs.count():
+                tabs.setCurrentIndex(sel[0])
+
+        history = EditHistory(capture, restore, dlg)
+        outline = _domain_outline(slope_data)
+        model = _section_snap_model(slope_data)
         w1 = _SeepBcSetWidget(slope_data.get("seepage_bc"), unit_labels=_ul,
-                              slope_data=slope_data, style=_style, set_no=1)
+                              slope_data=slope_data, style=_style, set_no=1,
+                              history=history, outline=outline, snap_model=model)
         w2 = _SeepBcSetWidget(slope_data.get("seepage_bc2"), unit_labels=_ul,
                               constant_only=True,
-                              slope_data=slope_data, style=_style, set_no=2)
+                              slope_data=slope_data, style=_style, set_no=2,
+                              history=history, outline=outline, snap_model=model)
+        sets.extend((w1, w2))
         tabs.addTab(w1, "Set 1")
         tabs.addTab(w2, "Set 2 (rapid drawdown)")
         # A tab shown for the first time renders its preview at the real viewport
@@ -7059,6 +9261,23 @@ class SeepBcEditor(CategoryEditor):
 
         dlg._sets = (w1, w2)
         _apply_set_selection((w1, w2), tabs, select)
+
+        def _splitters():
+            return {name: w._splitter for name, w in (("set1", w1), ("set2", w2))
+                    if getattr(w, "_splitter", None) is not None}
+
+        def _layout(width):
+            # Each set's boundary list and value/points column keep their widths
+            # and its preview takes the rest (inside the tab's own frame).
+            m = layout.contentsMargins()
+            for sp in _splitters().values():
+                _split_rest(sp, [190, 260], width, (m.left() + 8, m.right() + 8))
+
+        dlg._geometry = _EditorGeometry(dlg, dlg.windowTitle(), _splitters)
+        dlg._geometry.open(parent, (dlg.width(), dlg.height()), _layout)
+        history.start()
+        install_undo_shortcuts(dlg, history)
+        dlg._history = history
         return dlg
 
     def apply(self, slope_data, dlg):
@@ -7071,7 +9290,9 @@ class SeepBcEditor(CategoryEditor):
 
 # --- piles ------------------------------------------------------------------ #
 def _new_pile():
-    return {"label": "Pile", "x1": 0.0, "y1": 0.0, "x2": 0.0, "y2": 0.0, "H": None,
+    # The end points blank, not (0, 0)-(0, 0): a row nobody has placed is no pile.
+    nan = float("nan")
+    return {"label": "Pile", "x1": nan, "y1": nan, "x2": nan, "y2": nan, "H": None,
             "theta_p": 0.0, "D_pile": None, "S": None, "E": None, "I": None,
             "area": None, "V_cap": None, "M_cap": None, "head_fixity": "free",
             "tip_fixity": "free", "appl": "active"}
@@ -7089,12 +9310,19 @@ _PILE_FORM_GROUPS = [
 ]
 
 
+def _end_x_text(row, *keys):
+    """The end points' x values for a list label ("12" or "12→30"), or "" while
+    any is blank (a row not yet placed is labeled by its name alone)."""
+    vals = [row.get(k) for k in keys]
+    if not all(_is_number(v) for v in vals):
+        return ""
+    return "→".join(f"{float(v):g}" for v in vals)
+
+
 def _pile_item_label(i, row):
     name = str(row.get("label") or "Pile")
-    try:
-        return f"{i + 1}. {name} @ x={float(row.get('x1', 0) or 0):g}"
-    except (TypeError, ValueError):
-        return f"{i + 1}. {name}"
+    x = _end_x_text(row, "x1")
+    return f"{i + 1}. {name} @ x={x}" if x else f"{i + 1}. {name}"
 
 
 # Wording mirrors the 'piles' worksheet section of input_template.md. Where a field
@@ -7163,8 +9391,8 @@ class PilesEditor(CategoryEditor):
     LF = {"lem", "fem"}
     FIELDS = [
         Field("label", "Label", "str", tooltip=PILES_HELP["label"]),
-        Field("x1", "x1", tooltip=PILES_HELP["x1"]), Field("y1", "y1", tooltip=PILES_HELP["y1"]),
-        Field("x2", "x2", tooltip=PILES_HELP["x2"]), Field("y2", "y2", tooltip=PILES_HELP["y2"]),
+        _coord_field("x1", tooltip=PILES_HELP["x1"]), _coord_field("y1", tooltip=PILES_HELP["y1"]),
+        _coord_field("x2", tooltip=PILES_HELP["x2"]), _coord_field("y2", tooltip=PILES_HELP["y2"]),
         Field("H", "H", "optfloat", usage="lem", tooltip=PILES_HELP["H"]),
         # Force application (v12, LEM only): active = allowable force applied as-is;
         # passive = ultimate capacity divided by FS (loader default 'active').
@@ -7187,36 +9415,37 @@ class PilesEditor(CategoryEditor):
               tooltip=PILES_HELP["tip_fixity"]),
     ]
 
-    def build(self, slope_data, parent):
+    def build(self, slope_data, parent, select=None):
         style = _doc_style(parent)
 
         def preview(ax, rows, selected):
             _draw_piles_preview(ax, rows, selected, slope_data, style)
 
-        return _LineEditorDialog(
+        dlg = _LineEditorDialog(
             "Piles", self.FIELDS, slope_data.get("pile_lines", []), _new_pile,
             _PILE_FORM_GROUPS, _pile_item_label, preview,
-            lambda x, y, tol, rows: _pick_line_rows(rows, x, y, tol),
+            lambda x, y, tol, rows: _pick_line_rows(rows, x, y, tol), noun="pile",
             view_state="piles", parent=parent, unit_labels=_unit_labels_for(slope_data),
             dynamic_spec={"driver": "S",
                           "fields": {"V_cap": "force", "M_cap": "moment",
                                      "area": "area"}},
-            help_text="List view edits one pile at a time as a grouped form beside a "
-                      "live section preview; the table view is available for bulk entry "
-                      "of many piles. Both views edit the same rows, so switching is "
-                      "lossless. Leave H blank for auto Ito & Matsui force. I / Area "
-                      "auto-compute from D when blank. θ is auto-derived from the pile "
-                      "axis. Vcap/Mcap require S (spacing). Appl: active = allowable "
-                      "force; passive = ultimate capacity ÷ FS.",
+            help_text="Each row is one pile. List view edits one pile at a time; Table "
+                      "view shows them all, for entering many at once. Click a field "
+                      "to see what it means in the help line at the bottom.",
             usage_toggles=["lem", "fem"],
-            preview_caption="Preview shows the pile rows on the section (selected "
-                            "row bold with □ cap and ▽ tip markers; others dimmed). "
-                            "Click a pile row to select it.",
-            field_help=PILES_HELP)
+            preview_caption="Click a pile to select it, and an end to select that end. Drag "
+                            "the end (Shift keeps its direction at 15° steps), or press the "
+                            "arrow keys to nudge it one grid step. Drag the middle to move the "
+                            "pile whole.",
+            field_help=PILES_HELP,
+            vertex_edit=_segment_vertex_edit(slope_data, "pile"))
+        dlg.select_row(select)    # the item a canvas double-click picked
+        return dlg
 
     def apply(self, slope_data, dlg):
         from xslope.slice import pile_force_angle
-        rows = dlg.result_rows()
+        # A row whose end points are not both typed is no pile, and is not saved.
+        rows = _point_rows(dlg.result_rows(), self.FIELDS)
         # θ is derived from the end points by the loader's own rule: 0 for a
         # vertical pile, and None for a battered one, whose angle depends on
         # the slope's facing and is resolved per failure surface.
@@ -7230,7 +9459,9 @@ def _new_joint():
     # A frictional contact with no cohesion and no tension — what a dry joint IS.
     # phi has no default in the sheet either, so a new row starts at zero and the
     # preflight rule that refuses a strengthless joint is what asks for a value.
-    return {"label": "", "x1": 0.0, "y1": 0.0, "x2": 0.0, "y2": 0.0,
+    # The end points blank, not (0, 0)-(0, 0): a row nobody has placed is no joint.
+    nan = float("nan")
+    return {"label": "", "x1": nan, "y1": nan, "x2": nan, "y2": nan,
             "c": 0.0, "phi": 0.0,
             # Blank, not zero: a blank residual means the joint keeps its peak
             # strength after slipping, where a residual of zero would mean it
@@ -7254,11 +9485,8 @@ _JOINT_FORM_GROUPS = [
 
 def _joint_item_label(i, row):
     name = str(row.get("label") or "joint")
-    try:
-        return (f"{i + 1}. {name} (x={float(row.get('x1', 0) or 0):g}"
-                f"→{float(row.get('x2', 0) or 0):g})")
-    except (TypeError, ValueError):
-        return f"{i + 1}. {name}"
+    x = _end_x_text(row, "x1", "x2")
+    return f"{i + 1}. {name} (x={x})" if x else f"{i + 1}. {name}"
 
 
 # Wording is the 'joints' worksheet's own legend, one entry per column.
@@ -7297,10 +9525,10 @@ class JointsEditor(CategoryEditor):
     # on the sheet, where identity and geometry are black on every line sheet.
     FIELDS = [
         Field("label", "Label", "str", tooltip=JOINTS_HELP["label"]),
-        Field("x1", "x1", tooltip=JOINTS_HELP["x1"]),
-        Field("y1", "y1", tooltip=JOINTS_HELP["y1"]),
-        Field("x2", "x2", tooltip=JOINTS_HELP["x2"]),
-        Field("y2", "y2", tooltip=JOINTS_HELP["y2"]),
+        _coord_field("x1", tooltip=JOINTS_HELP["x1"]),
+        _coord_field("y1", tooltip=JOINTS_HELP["y1"]),
+        _coord_field("x2", tooltip=JOINTS_HELP["x2"]),
+        _coord_field("y2", tooltip=JOINTS_HELP["y2"]),
         Field("c", "c", "optfloat", usage="fem", unit="stress",
               tooltip=JOINTS_HELP["c"]),
         Field("phi", "phi", "optfloat", usage="fem", tooltip=JOINTS_HELP["phi"]),
@@ -7317,37 +9545,29 @@ class JointsEditor(CategoryEditor):
               tooltip=JOINTS_HELP["jred"]),
     ]
 
-    def build(self, slope_data, parent):
+    def build(self, slope_data, parent, select=None):
         style = _doc_style(parent)
 
         def preview(ax, rows, selected):
             _draw_joints_preview(ax, rows, selected, slope_data, style)
 
-        return _LineEditorDialog(
+        dlg = _LineEditorDialog(
             "Joints", self.FIELDS, slope_data.get("joint_lines", []),
             _new_joint, _JOINT_FORM_GROUPS, _joint_item_label, preview,
-            lambda x, y, tol, rows: _pick_line_rows(rows, x, y, tol),
+            lambda x, y, tol, rows: _pick_line_rows(rows, x, y, tol), noun="joint",
             view_state="joints", parent=parent,
             unit_labels=_unit_labels_for(slope_data),
-            help_text="A joint line is a slip surface with no reinforcement in "
-                      "it — a rock joint, a bedding plane, a block-on-block "
-                      "contact, a wall-soil interface. The finite element mesh "
-                      "splits along it and the two faces slide on the "
-                      "Mohr-Coulomb strength c and phi, parting where the normal "
-                      "stress on the joint passes t_cut in tension. A reinforcement line that is also a "
-                      "slip surface belongs on the reinforce sheet with its Joint "
-                      "column set instead, so that the sheet between the two "
-                      "faces is still there. A joint that is weaker once it has "
-                      "slipped states c_res and phi_res, and a rough one that "
-                      "rides up as it slides states dil. Blank kn and ks are "
-                      "derived from the adjacent soil; the strength reduction "
-                      "reduces the joint with the soil unless Jred says No. "
-                      "FEM only.",
+            help_text="Each row is one joint line: a rock joint, a bedding plane or a "
+                      "contact the finite element mesh splits along (FEM only). List "
+                      "view edits one line at a time; Table view shows them all. Click "
+                      "a field to see what it means in the help line at the bottom.",
             usage_toggles=["fem"],
-            preview_caption="Preview shows the joint lines on the section "
-                            "(selected line bold with its endpoints; others "
-                            "dimmed). Click a line to select it.",
+            preview_caption="Click a joint to select it, and an end to select that end. Drag "
+                            "the end (Shift keeps its direction at 15° steps), or press the "
+                            "arrow keys to nudge it one grid step. Drag the middle to move the "
+                            "joint whole.",
             field_help=JOINTS_HELP,
+            vertex_edit=_segment_vertex_edit(slope_data, "joint"),
             extra_buttons=[(
                 "Build network…",
                 "Generate a whole set of joint lines at once — a dip and a "
@@ -7366,9 +9586,12 @@ class JointsEditor(CategoryEditor):
                  "Remove every joint line in the model, generated and "
                  "hand-entered alike. Nothing is committed until OK.",
                  _remove_all_joints, None)])
+        dlg.select_row(select)    # the item a canvas double-click picked
+        return dlg
 
     def apply(self, slope_data, dlg):
-        slope_data["joint_lines"] = dlg.result_rows()
+        # A row whose end points are not both typed is no joint, and is not saved.
+        slope_data["joint_lines"] = _point_rows(dlg.result_rows(), self.FIELDS)
 
 
 def _selected_joint_set(dlg):
@@ -7530,6 +9753,137 @@ def _resync_geometry(slope_data):
         _set_derived_geometry(slope_data, [_normalize_polygon(p) for p in raw])
 
 
+#: The click that adds a point after the selected one, by the name the keyboard in
+#: front of the user prints on its modifier.
+_EXTEND_CLICK = "Cmd-click" if sys.platform == "darwin" else "Ctrl-click"
+
+
+def _section_snap_model(slope_data):
+    """The cross-section an editor's preview draws under its own items (the
+    profile lines and max-depth line, or the material zones), as the (points,
+    segments) its vertex tools snap to: see studio.vertex_edit.section_geometry.
+    An input the preview leaves out (a piezometric line in the non-circular
+    editor, a load, a seepage boundary) is no target: a snap to something not
+    drawn moves the point for no reason the picture shows."""
+    from .vertex_edit import section_geometry, snap_model
+    return snap_model(section_geometry(slope_data))
+
+
+def _segment_vertex_edit(slope_data, item_label):
+    """The vertex editor's spec for a two-point line editor (reinforcement, piles,
+    joints): each row an item whose two ends are (x1, y1) and (x2, y2), snapping
+    to the cross-section its preview draws."""
+    return {"kind": "segment", "ends": [("x1", "y1"), ("x2", "y2")],
+            "item_label": item_label, "model": _section_snap_model(slope_data)}
+
+
+def _ground_coords(slope_data):
+    """The ground surface's points, left to right (a line load's line), or []."""
+    gs = (slope_data or {}).get("ground_surface")
+    if gs is None or getattr(gs, "is_empty", True):
+        return []
+    return [(float(x), float(y)) for x, y in gs.coords]
+
+
+def _domain_outline(slope_data):
+    """The model's outline (the domain polygon's exterior, the largest piece's for
+    a model in pieces), as a ring of (x, y) without the repeated first point: the
+    line a seepage boundary is drawn along. [] without geometry."""
+    dom = (slope_data or {}).get("domain_polygon")
+    if dom is None or getattr(dom, "is_empty", True):
+        return []
+    parts = getattr(dom, "geoms", None)
+    if parts is not None:
+        parts = [p for p in parts if hasattr(p, "exterior")]
+        if not parts:
+            return []
+        dom = max(parts, key=lambda p: p.area)
+    if not hasattr(dom, "exterior"):
+        return []
+    ring = [(float(x), float(y)) for x, y in dom.exterior.coords]
+    if len(ring) > 1 and ring[0] == ring[-1]:
+        ring = ring[:-1]
+    return ring
+
+
+def _dload_snap_model(slope_data):
+    """What a distributed load's point snaps to besides the ground surface it is
+    kept on: the section, and the piezometric line(s) the dloads preview draws
+    with it (a load standing for ponded water ends where the water meets the
+    ground)."""
+    from .vertex_edit import section_geometry, snap_model, _coords
+    lines = list(section_geometry(slope_data))
+    for key in ("piezo_line", "piezo_line2"):
+        c = _coords((slope_data or {}).get(key))
+        if len(c) >= 2:
+            lines.append((c, False))
+    return snap_model(lines)
+
+
+def _nearest_point_row(pts, x, y, tol):
+    """The row of ``pts`` ((x, y) per table row, blanks as None or NaN) nearest
+    (x, y) within ``tol``, or None."""
+    best, best_d = None, tol
+    for k, p in enumerate(pts):
+        try:
+            px, py = float(p[0]), float(p[1])
+        except (TypeError, ValueError):
+            continue
+        if not (math.isfinite(px) and math.isfinite(py)):
+            continue
+        d = math.hypot(px - x, py - y)
+        if d <= best_d:
+            best, best_d = k, d
+    return best
+
+
+def _dload_fill_inserted(rows, inserted):
+    """The stress of each load point the vertex tools inserted (rows ``inserted``
+    of ``rows``): between two points that were already there, interpolated by
+    distance along the load, so a uniform load stays uniform and a sloping one
+    straight; past an end, that end's. A load being drawn has no points of its
+    own yet, and its new rows keep the 0 they start with."""
+    new = set(inserted)
+
+    def xy(r):
+        try:
+            x, y = float(r.get("X")), float(r.get("Y"))
+        except (TypeError, ValueError):
+            return None
+        return (x, y) if math.isfinite(x) and math.isfinite(y) else None
+
+    def stress(r):
+        try:
+            v = float(r.get("Normal"))
+        except (TypeError, ValueError):
+            return None
+        return v if math.isfinite(v) else None
+
+    along, s, prev = [], 0.0, None
+    for r in rows:
+        p = xy(r)
+        if p is not None and prev is not None:
+            s += math.hypot(p[0] - prev[0], p[1] - prev[1])
+        if p is not None:
+            prev = p
+        along.append(s)
+    keep = [k for k, r in enumerate(rows)
+            if k not in new and xy(r) is not None and stress(r) is not None]
+    out = {}
+    for k in inserted:
+        before = [j for j in keep if j < k]
+        after = [j for j in keep if j > k]
+        if before and after:
+            a, b = before[-1], after[0]
+            span = along[b] - along[a]
+            t = (along[k] - along[a]) / span if span > 0 else 0.0
+            va, vb = stress(rows[a]), stress(rows[b])
+            out[k] = {"Normal": va + t * (vb - va)}
+        elif before or after:
+            out[k] = {"Normal": stress(rows[before[-1] if before else after[0]])}
+    return out
+
+
 class MatGeometryDialog(QDialog):
     """Master/detail editor over a list of material-tagged coordinate sequences:
     the items list (left) + the selected item's material and vertex table (right).
@@ -7537,12 +9891,13 @@ class MatGeometryDialog(QDialog):
     (closed rings); the two differ only in labels, help text, and how coords are
     extracted/rebuilt by the owning CategoryEditor."""
 
-    XY = [Field("x", "x"), Field("y", "y")]
+    XY = [_coord_field("x"), _coord_field("y")]
 
     def __init__(self, title, help_text, item_label, items, materials, parent=None,
                  select=None, max_depth=None, preview_draw=None, preview_caption=None,
                  slope_data=None, style=None, pick_resolve=None, field_help=None,
-                 poly_types=False, max_depth_field=False, left_to_right=False):
+                 poly_types=False, max_depth_field=False, left_to_right=False,
+                 closed=False, snap_model=None, overlay_only=False, start_view=None):
         # items: list of {"mat_id": int|None, "coords": [(x, y), ...],
         #                 "kind": str, "size": float|None}
         # poly_types: show the v21 Type combo (polygon sheet only — a profile line is
@@ -7558,7 +9913,18 @@ class MatGeometryDialog(QDialog):
         #   lines; a polygon ring runs either way round).
         # preview_draw: draw(ax, lines, selected_index, max_depth) — a per-editor
         #   hook that renders the full section with the selected item highlighted.
-        #   When given, a live preview pane is added on the right behind a splitter.
+        #   When given, a live preview pane is added on the right behind a splitter,
+        #   with the vertex editor's tools over it (studio/vertex_edit.py).
+        # closed: the items are closed rings (polygons), so the last-to-first edge is
+        #   an edge the vertex editor can insert a point on, and OK refuses a ring
+        #   that crosses itself.
+        # snap_model: (points, segments) of what the preview draws besides the
+        #   items, which a point placed or dragged there snaps to; None for nothing
+        #   else (vertex_edit.section_geometry).
+        # overlay_only: the Type combo offers no 'material' (a profile-line model's
+        #   polygon sheet, whose material zones are the profile lines': only the
+        #   overlays, SSR zones, refine and joint regions, may be drawn there), and
+        #   a new item starts as the first of those.
         super().__init__(parent)
         self.setWindowTitle(title)
         self._item_label = item_label
@@ -7594,7 +9960,13 @@ class MatGeometryDialog(QDialog):
         # a material index it isn't.
         self._mat_ids = list(range(len(self._materials)))
         self._poly_types = bool(poly_types)
+        self._overlay_only = bool(overlay_only)
+        self._type_items = [it for it in POLYGON_TYPE_ITEMS
+                            if not (self._overlay_only and it[1] == "material")]
         self._left_to_right = bool(left_to_right)
+        self._closed = bool(closed)
+        self._vertex_edit = None
+        self._history = None
 
         main = QVBoxLayout(self)
         main.addWidget(_help_label(help_text))
@@ -7610,7 +9982,7 @@ class MatGeometryDialog(QDialog):
                 "Elevation of the model's bottom boundary, used to build the zone "
                 "polygons from the profile lines.")
             self._max_depth_edit.setMaximumWidth(90)
-            self._max_depth_edit.textChanged.connect(self._schedule_preview)
+            self._max_depth_edit.textChanged.connect(self._on_max_depth_text)
             mdrow.addWidget(self._max_depth_edit)
             mdrow.addStretch(1)
             main.addLayout(mdrow)
@@ -7622,23 +9994,26 @@ class MatGeometryDialog(QDialog):
         left.setContentsMargins(0, 0, 0, 0)
         self.list = QListWidget()
         self.list.currentRowChanged.connect(self._on_select)
+        _delete_key_removes(self.list, lambda: self._remove_line())
         left.addWidget(self.list)
         lbtns = QHBoxLayout()
         b_add = QPushButton(f"Add {item_label.lower()}")
         b_add.clicked.connect(self._add_line)
         b_rem = QPushButton(f"Remove {item_label.lower()}")
         b_rem.clicked.connect(self._remove_line)
+        _same_width(b_add, b_rem)
         lbtns.addWidget(b_add)
         lbtns.addWidget(b_rem)
+        lbtns.addStretch(1)              # left-aligned at their own width (1043a)
         left.addLayout(lbtns)
 
         right_w = QWidget()
         self._item_pane = right_w
         right = QVBoxLayout(right_w)
         right.setContentsMargins(0, 0, 0, 0)
-        # Material and Size share a row. The polygon sheet's Type takes a row of its
-        # own above them, its combo over Material's, so the polygon editor's middle
-        # pane is no wider than the profile editor's.
+        # Type (polygon sheet), Material and Size each take a row, one column of
+        # fields over the point table, so the middle pane is only as wide as the
+        # coordinates need and the preview has the width (Norm).
         fields = QGridLayout()
         fields.setContentsMargins(0, 0, 0, 0)
         mat_row = 0
@@ -7649,7 +10024,7 @@ class MatGeometryDialog(QDialog):
         self.type_combo = None
         if self._poly_types:
             self.type_combo = QComboBox()
-            for word, _kind in POLYGON_TYPE_ITEMS:
+            for word, _kind in self._type_items:
                 self.type_combo.addItem(word)
             _type_help = (self._field_help or {}).get("type", "")
             if _type_help:
@@ -7671,7 +10046,7 @@ class MatGeometryDialog(QDialog):
 
         # v21 local mesh Size. Optional on every item; blank = the global target size.
         _size_help = (self._field_help or {}).get("size", "")
-        fields.addWidget(QLabel("Size:"), mat_row, 2)
+        fields.addWidget(QLabel("Size:"), mat_row + 1, 0)
         self.size_edit = QLineEdit()
         self.size_edit.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self.size_edit.setPlaceholderText("global")
@@ -7682,7 +10057,7 @@ class MatGeometryDialog(QDialog):
         if _size_help:
             self.size_edit.setToolTip(_size_help)
         self.size_edit.textChanged.connect(self._on_size_changed)
-        fields.addWidget(self.size_edit, mat_row, 3)
+        fields.addWidget(self.size_edit, mat_row + 1, 1, Qt.AlignLeft)
         right.addLayout(fields)
 
         # A joint-network region's name (polygon sheet only, and only for that Type):
@@ -7715,13 +10090,29 @@ class MatGeometryDialog(QDialog):
                 lambda ax: self._preview_draw(ax, self._pending_lines(), self._cur,
                                               self.result_max_depth()),
                 caption=preview_caption)
+            self._preview.set_length_unit(_length_unit(_unit_labels_for(slope_data)))
+            if start_view is not None:
+                # A model with no geometry yet: the wheel sets the range until the
+                # first point goes in (Norm 1072a).
+                pane = self._preview
+                pane.start_view = start_view          # the range View… sets
+                pane.canvas.range_zoom = (
+                    lambda factor, vp: start_view.zoom(pane.canvas, factor, vp,
+                                                       pane.schedule))
             if self._pick_resolve is not None:
                 self._preview.clicked.connect(self._on_preview_click)
+            from .vertex_edit import EditHistory, VertexEditController
+            self._history = EditHistory(self._capture, self._restore, self)
+            self._vertex_edit = VertexEditController(
+                self._preview, self, closed=closed,
+                order="ascending" if left_to_right else None,
+                model=snap_model or ((), ()), item_label=item_label,
+                history=self._history)
             splitter.addWidget(self._preview)
             splitter.setStretchFactor(0, 0)
             splitter.setStretchFactor(1, 0)
             splitter.setStretchFactor(2, 1)
-            splitter.setSizes([190, 320, 470])
+            self._splitter = splitter
             self.resize(1060, 560)
         else:
             splitter.setStretchFactor(0, 0)
@@ -7736,6 +10127,18 @@ class MatGeometryDialog(QDialog):
             # picks up cell-tracking help immediately, exactly as the later ones do.
             attach_help(self, self._field_help, self._help_key_for)
 
+        if self._preview is not None:
+            # The list at the width it has always had, the fields and point table
+            # at what they need (Norm: the coordinates need little width), and the
+            # preview, where points are placed and dragged, taking the rest.
+            def _layout(width):
+                m = main.contentsMargins()
+                mid = self._item_pane.sizeHint().width()
+                _split_rest(splitter, [190, mid], width, (m.left(), m.right()))
+
+            self._geometry = _EditorGeometry(self, title, lambda: {"main": splitter})
+            self._geometry.open(parent, (self.width(), self.height()), _layout)
+
         self._refresh_list()
         if self._lines:
             row = select if (select is not None and 0 <= select < len(self._lines)) else 0
@@ -7745,6 +10148,10 @@ class MatGeometryDialog(QDialog):
             self._sync_type_enabled()      # empty list: still show a coherent form
         if self._preview is not None:
             self._preview.refresh_now()
+        if self._history is not None:
+            self._history.start()
+            from .vertex_edit import install_undo_shortcuts
+            install_undo_shortcuts(self, self._history)
 
     def _help_key_for(self, widget):
         """The field key ``widget`` edits: 'mat_id' for the material combo, 'type'
@@ -7777,17 +10184,26 @@ class MatGeometryDialog(QDialog):
     def _on_preview_click(self, x, y, tol):
         """A click in the preview: resolve to (feature, row). Select that item in the
         list (switching feature loads its vertex table via _on_select); if the hit was
-        on a vertex, also select that vertex row. Selection re-renders the preview."""
-        hit = self._pick_resolve(x, y, tol, self._pending_lines())
-        if hit is None:
+        on a vertex, also select that vertex row. Selection re-renders the preview.
+        A click that is not on a point (empty space, an edge, a zone's inside)
+        leaves no point selected.
+
+        While a new item is being drawn a click places its next point instead (the
+        vertex editor handles it), so it does not switch items here."""
+        if self._vertex_edit is not None and (self._vertex_edit.drawing
+                                              or self._vertex_edit.click_used()):
             return
-        feature, row = hit
+        hit = self._pick_resolve(x, y, tol, self._pending_lines())
+        feature, row = hit if hit is not None else (self._cur, None)
         if not (0 <= feature < len(self._lines)):
             return
         if feature != self._cur:
             self.list.setCurrentRow(feature)     # -> _on_select rebuilds self.table
-        if row is not None and self.table is not None:
-            self.table.select_row(row)
+        if self.table is not None:
+            if row is not None:
+                self.table.select_row(row)
+            else:
+                self.table.clear_row()
 
     def _pending_lines(self):
         """The current items with the SELECTED one's coords/material taken live from
@@ -7810,11 +10226,13 @@ class MatGeometryDialog(QDialog):
         if self.type_combo is None:
             return "material"
         i = self.type_combo.currentIndex()
-        return POLYGON_TYPE_ITEMS[i][1] if 0 <= i < len(POLYGON_TYPE_ITEMS) else "material"
+        return (self._type_items[i][1] if 0 <= i < len(self._type_items)
+                else self._type_items[0][1])
 
     def _type_index(self, kind):
-        """Combo row for a kind, defaulting to 'material' for anything unrecognized."""
-        for i, (_word, k) in enumerate(POLYGON_TYPE_ITEMS):
+        """Combo row for a kind, defaulting to the first offered ('material', or
+        in an overlay-only dialog the first overlay) for anything unrecognized."""
+        for i, (_word, k) in enumerate(self._type_items):
             if k == kind:
                 return i
         return 0
@@ -7882,10 +10300,17 @@ class MatGeometryDialog(QDialog):
         self._item_pane.setEnabled(valid)
         ln = self._lines[idx] if valid else {"coords": []}
         rows = [{"x": x, "y": y} for (x, y) in ln["coords"]]
-        self.table = _EditableTable(self.XY, rows, _new_pt,
-                                    on_change=self._schedule_preview)
+        self.table = _EditableTable(self.XY, rows, _new_vertex, noun="point",
+                                    on_change=self._on_table_edit,
+                                    on_typed=self._typed_into_table)
         self._holder.addWidget(self.table)
         self._wire_help()
+        if self._vertex_edit is not None:
+            # The preview's selection marker follows the table's current row,
+            # whether it moved by a click in the preview or in the table.
+            self.table.table.currentCellChanged.connect(
+                self._vertex_edit.refresh_selection)
+            self._vertex_edit.item_changed()
         if not valid:
             return
         self.mat_combo.blockSignals(True)
@@ -7930,6 +10355,7 @@ class MatGeometryDialog(QDialog):
             if item:
                 item.setText(self._label(self._cur))
         self._schedule_preview()
+        self._record()
 
     def _on_type_changed(self, _idx):
         self._sync_type_enabled()
@@ -7939,6 +10365,7 @@ class MatGeometryDialog(QDialog):
             if item:
                 item.setText(self._label(self._cur))
         self._schedule_preview()
+        self._record()
 
     def _on_size_changed(self, _text):
         ok, size = _parse_opt_size(self.size_edit.text())
@@ -7947,6 +10374,7 @@ class MatGeometryDialog(QDialog):
             item = self.list.item(self._cur)
             if item:
                 item.setText(self._label(self._cur))
+        self._record(merge=("size", self._cur))
 
     def _on_name_changed(self, text):
         if 0 <= self._cur < len(self._lines) and self._kind_at() == "joints":
@@ -7954,22 +10382,186 @@ class MatGeometryDialog(QDialog):
             item = self.list.item(self._cur)
             if item:
                 item.setText(self._label(self._cur))
+        self._record(merge=("name", self._cur))
+
+    def _on_max_depth_text(self, *_):
+        self._schedule_preview()
+        self._record(merge="max_depth")
+
+    def _typed_into_table(self):
+        """A cell typed or a block pasted into the table: the points come from the
+        table now, so a drawing in progress ends (Norm 1023a), and a later click
+        on the preview adds no point and Esc takes nothing away."""
+        ve = getattr(self, "_vertex_edit", None)
+        if ve is not None:
+            ve.stop_drawing(select_none=False)
+
+    def _on_table_edit(self, *_):
+        self._schedule_preview()
+        self._record()
+        if self._vertex_edit is not None:
+            self._vertex_edit.refresh_selection()     # a typed value moves it
+
+    def _record(self, merge=None):
+        """Add the change just made to the dialog's undo history (keystrokes in one
+        field, ``merge``, are one step)."""
+        if self._history is not None:
+            self._history.record(merge)
+
+    # --- undo history ---------------------------------------------------------
+    def _capture(self):
+        """Everything this dialog edits, as plain values: each item's material,
+        Type, Size, name, pass-through Mat ID and vertices (the selected item's
+        live from the table), and the Max depth text. The selection rides along
+        so an undo can show where the change was."""
+        items = []
+        for i, ln in enumerate(self._lines):
+            coords = ln.get("coords") or []
+            if i == self._cur and self.table is not None:
+                coords = [(r["x"], r["y"]) for r in self.table.result_rows()]
+            items.append((ln.get("mat_id"), ln.get("kind") or "material", ln.get("size"),
+                          ln.get("label"), ln.get("stray_mat_id"),
+                          tuple((float(c[0]), float(c[1])) for c in coords)))
+        md = self._max_depth_edit.text() if self._max_depth_edit is not None else None
+        row = self.table.selected_row() if self.table is not None else -1
+        return (tuple(items), md), (self._cur, row)
+
+    def _restore(self, data, sel, fallback=None):
+        items, md = data
+        # An undo that adds or removes an item shows the restored state's own
+        # selection (the item that came back, or the one selected before it was
+        # added); otherwise the step's, so the vertex that moved back is selected.
+        if fallback is not None and (len(items) != len(self._lines)
+                                     or not (0 <= sel[0] < len(items))):
+            sel = fallback
+        self._lines = [{"mat_id": m, "kind": k, "size": z, "label": lab,
+                        "stray_mat_id": st, "coords": [tuple(c) for c in coords]}
+                       for (m, k, z, lab, st, coords) in items]
+        if self._max_depth_edit is not None and md is not None:
+            self._max_depth_edit.blockSignals(True)
+            self._max_depth_edit.setText(md)
+            self._max_depth_edit.blockSignals(False)
+        cur, row = sel
+        if not (0 <= cur < len(self._lines)):
+            cur = len(self._lines) - 1
+        self._cur = -1                     # nothing to commit: the table is stale
+        self._refresh_list()
+        self.list.blockSignals(True)
+        self.list.setCurrentRow(cur)
+        self.list.blockSignals(False)
+        self._cur = cur
+        self._load(cur)
+        if cur < 0:
+            self._sync_type_enabled()
+        if self.table is not None and 0 <= row < self.table.table.rowCount():
+            self.table.select_row(row)
+        self._schedule_preview()
 
     def _add_line(self):
         self._commit_current()
         # As the workbook's profile and polygon sheets are laid out: item N starts on
         # material N (the last material once N runs past them). Its vertex table
-        # starts empty, as every other point table does: Add row makes exactly the
-        # rows asked for, and a pasted block grows the table to its own length. A
-        # starting (0, 0) row was a vertex nobody typed, and one row too many left
-        # it at the end of the line, where it turned the line back to the origin.
+        # starts with one BLANK row, the cursor in it: ready to type a point into
+        # or paste a block at (a pasted block grows the table to its own length),
+        # and the row the first click on the preview fills. Blank, never (0, 0): a
+        # blank row is no point, where a starting (0, 0) row was a vertex nobody
+        # typed, and turned the line back to the origin.
         n = len(self._lines)
         mat_id = min(n, len(self._materials) - 1) if self._materials else 0
-        self._lines.append({"mat_id": mat_id, "coords": [],
-                            "kind": "material", "size": None, "label": None,
-                            "stray_mat_id": None})
+        # An overlay-only dialog has no material zones to add: a new polygon is
+        # the first overlay Type, and carries no material.
+        kind = self._type_items[0][1] if self._overlay_only else "material"
+        nan = float("nan")
+        self._lines.append({"mat_id": mat_id if kind == "material" else None,
+                            "coords": [(nan, nan)], "kind": kind, "size": None,
+                            "label": None, "stray_mat_id": None})
         self._refresh_list()
         self.list.setCurrentRow(len(self._lines) - 1)
+        self._schedule_preview()
+        self._record()
+        # A new item has no points yet, and the next thing to do is place them:
+        # each click in the preview now adds one, until Enter (Esc takes it away).
+        if self._vertex_edit is not None:
+            self._vertex_edit.start_drawing(new=True)
+        if self.table is not None:
+            self.table.start_typing(0)
+
+    def vertex_edit_remove_item(self):
+        """Esc while drawing a new item, or Delete on the preview with the item
+        selected and none of its points: remove it (one undoable change)."""
+        self._remove_line()
+
+    # --- vertex editing in the preview (studio/vertex_edit.py) ------------------
+    # The selected item's writes go through its vertex table, as a typed edit does,
+    # and the other items' (a shared vertex moved with it) through their records;
+    # all of it is pending until OK, and Cancel discards it.
+    def vertex_edit_items(self):
+        """Every item's pending vertices, the selected one's live from the table."""
+        return [ln["coords"] for ln in self._pending_lines()]
+
+    def vertex_edit_snap_lines(self):
+        """The max-depth base as the preview draws it (plot_max_depth: across the
+        pending lines' x range, at the depth in the field), so a point snaps to it
+        as it does to another profile line. None without a Max depth field or a
+        number in it."""
+        if self._max_depth_edit is None:
+            return []
+        try:
+            md = float(self.result_max_depth())
+        except (TypeError, ValueError):
+            return []
+        if not math.isfinite(md):
+            return []
+        xs = [c[0] for ln in self._pending_lines()
+              for c in _finite_coords(ln.get("coords"))]
+        return [[(min(xs), md), (max(xs), md)]] if xs else []
+
+    def vertex_edit_current(self):
+        """The selected item, or -1 when there is none to edit."""
+        if self.table is None or not (0 <= self._cur < len(self._lines)):
+            return -1
+        return self._cur
+
+    def vertex_edit_selected_row(self):
+        return self.table.selected_row() if self.table is not None else -1
+
+    def vertex_edit_select_row(self, row):
+        """Select row ``row`` of the selected item's table; None selects none."""
+        if self.table is not None:
+            if row is None:
+                self.table.clear_row()
+            else:
+                self.table.select_row(row)
+
+    def vertex_edit_apply(self, ops, select=None, merge=None):
+        """Apply the vertex editor's ``ops`` (see VertexEditController) as one step
+        of the history, then select row ``select`` of the selected item."""
+        import contextlib
+        if self.table is None:
+            return
+        batch = (self._history.batch(merge) if self._history is not None
+                 else contextlib.nullcontext())
+        with batch:
+            for op in ops:
+                kind, item = op[0], op[1]
+                if item == self._cur:
+                    if kind == "move":
+                        self.table.set_row_values(op[2], {"x": op[3], "y": op[4]})
+                    elif kind == "insert":
+                        self.table.insert_row(op[2], {"x": op[3], "y": op[4]})
+                    elif kind == "delete":
+                        self.table.remove_row(op[2])
+                elif 0 <= item < len(self._lines):
+                    coords = list(self._lines[item]["coords"])
+                    if kind == "move":
+                        coords[op[2]] = (op[3], op[4])
+                    elif kind == "insert":
+                        coords.insert(op[2], (op[3], op[4]))
+                    elif kind == "delete":
+                        coords.pop(op[2])
+                    self._lines[item]["coords"] = coords
+        if select is not None and 0 <= select < self.table.table.rowCount():
+            self.table.select_row(select)
         self._schedule_preview()
 
     def _remove_line(self):
@@ -7985,6 +10577,7 @@ class MatGeometryDialog(QDialog):
             self._load(-1)
             self._sync_type_enabled()      # no item left: no name to edit either
         self._schedule_preview()
+        self._record()
 
     def result_lines(self):
         self._commit_current()
@@ -7995,7 +10588,8 @@ class MatGeometryDialog(QDialog):
         # adding the key there would invent a field the record never had.
         out = []
         for ln in self._lines:
-            item = {"coords": list(ln["coords"]), "mat_id": ln["mat_id"]}
+            # A row left blank is no point (see _new_vertex): it is not saved.
+            item = {"coords": _finite_coords(ln["coords"]), "mat_id": ln["mat_id"]}
             if self._poly_types:
                 item["kind"] = ln.get("kind") or "material"
             if ln.get("size") is not None:
@@ -8061,21 +10655,41 @@ class MatGeometryDialog(QDialog):
         if self._left_to_right:
             from xslope.preflight import profile_line_turn_back
             for i, ln in enumerate(self._lines):
-                k = profile_line_turn_back(ln.get("coords") or [])
+                # Blank rows are no points (they are not saved): the test runs on
+                # the points that are, and names them by their table rows.
+                pts = ln.get("coords") or []
+                rows = [r for r, c in enumerate(pts) if _finite_coords([c])]
+                k = profile_line_turn_back([pts[r] for r in rows])
                 if k is None:
                     continue
-                (x0, y0), (x1, y1) = ln["coords"][k - 1], ln["coords"][k]
+                (x0, y0), (x1, y1) = pts[rows[k - 1]], pts[rows[k]]
                 self.list.setCurrentRow(i)
                 if self.table is not None:
-                    self.table.select_row(k)
+                    self.table.select_row(rows[k])
                 QMessageBox.warning(
                     self, title,
-                    f"{self._item_label} {i + 1} turns back: point {k + 1} "
+                    f"{self._item_label} {i + 1} turns back: point {rows[k] + 1} "
                     f"({_display_number(x1)}, {_display_number(y1)}) lies to the "
-                    f"left of point {k} ({_display_number(x0)}, "
+                    f"left of point {rows[k - 1] + 1} ({_display_number(x0)}, "
                     f"{_display_number(y0)}). A profile line is drawn left to "
                     f"right, each point at or to the right of the one before. "
                     f"Delete the point or put the points in order.")
+                return
+        if self._closed:
+            from .vertex_edit import ring_crossing
+            for i, ln in enumerate(self._lines):
+                hit = ring_crossing(_finite_coords(ln.get("coords")))
+                if hit is None:
+                    continue
+                self.list.setCurrentRow(i)
+                QMessageBox.warning(
+                    self, title,
+                    f"{self._item_label} {i + 1} crosses itself near "
+                    f"({_display_number(round(hit[0], 6))}, "
+                    f"{_display_number(round(hit[1], 6))}). A polygon's outline must "
+                    f"not cross itself. Move or delete a point so the outline closes "
+                    f"without crossing (Undo takes back the last change). Nothing has "
+                    f"been lost: the dialog is still open.")
                 return
         for i, ln in enumerate(self._lines):
             name = f"{self._item_label} {i + 1}"
@@ -8117,8 +10731,13 @@ class ProfileEditor(CategoryEditor):
     def build(self, slope_data, parent, select=None):
         style = _doc_style(parent)
 
+        start = _StartView.for_model(slope_data)
+
         def preview(ax, lines, selected, max_depth):
-            _draw_profile_preview(ax, lines, selected, max_depth, slope_data, style)
+            if start is not None:
+                start.drawn(lines)
+            _draw_profile_preview(ax, lines, selected, max_depth, slope_data, style,
+                                  start_view=start)
 
         return MatGeometryDialog(
             "Profile lines",
@@ -8130,13 +10749,19 @@ class ProfileEditor(CategoryEditor):
             select=select, max_depth=slope_data.get("max_depth"),
             max_depth_field=True, left_to_right=True,
             preview_draw=preview,
-            preview_caption="Preview shows the pending profile lines over the current "
-                            "model (selected line highlighted). Material zones aren't "
-                            "re-filled until you save. Click a line or vertex to select it.",
+            preview_caption="The material zones are filled in again when you save. Click a "
+                            "line, or one of its points, to select it. Drag a point, or press "
+                            "the arrow keys to nudge it one grid step. Click or drag the + on "
+                            "the selected line to add a point; Delete removes the selected "
+                            f"point; {_EXTEND_CLICK} past an end extends the line.",
             slope_data=slope_data, style=style,
             pick_resolve=lambda x, y, tol, lines: _pick_matgeom_lines(
                 lines, x, y, tol, closed=False),
-            field_help=PROFILE_HELP)
+            field_help=PROFILE_HELP,
+            # The preview draws the pending lines and the max-depth line only, so
+            # those are all a point snaps to (the max-depth line through
+            # vertex_edit_snap_lines): no other input is drawn here.
+            snap_model=None, start_view=start)
 
     def apply(self, slope_data, dlg):
         slope_data["profile_lines"] = dlg.result_lines()
@@ -8175,9 +10800,19 @@ class PolygonEditor(CategoryEditor):
 
     label = "Polygons"
 
+    @staticmethod
+    def overlay_only(slope_data):
+        """True for a profile-line model: its material zones are built from the
+        profile lines, so its polygon sheet holds only overlays (SSR zones, refine
+        and joint regions), and this editor offers only those."""
+        return bool((slope_data or {}).get("profile_lines"))
+
     def build(self, slope_data, parent, select=None):
+        overlay = self.overlay_only(slope_data)
         items = []
-        for p in (slope_data.get("polygons") or []):
+        # A profile-line model's 'polygons' are the zones built from its profile
+        # lines, edited there: they are not rows of this sheet.
+        for p in ([] if overlay else (slope_data.get("polygons") or [])):
             coords = list(p["polygon"].exterior.coords)
             if len(coords) >= 2 and coords[0] == coords[-1]:
                 coords = coords[:-1]                       # drop the closing duplicate
@@ -8208,23 +10843,46 @@ class PolygonEditor(CategoryEditor):
                           "coords": [tuple(c) for c in (r.get("polygon") or [])]})
         style = _doc_style(parent)
 
-        def preview(ax, polys, selected, _max_depth):
-            _draw_polygon_preview(ax, polys, selected, slope_data, style)
+        start = None if overlay else _StartView.for_model(slope_data)
 
+        def preview(ax, polys, selected, _max_depth):
+            if start is not None:
+                start.drawn(polys)
+            _draw_polygon_preview(ax, polys, selected, slope_data, style,
+                                  section=overlay, start_view=start)
+
+        if overlay:
+            title = "Polygons (overlay)"
+            help_text = ("This model's material zones come from its profile lines, so "
+                         "a polygon here is an overlay — an SSR analysis zone, a mesh "
+                         "refinement region, or a joint-network region, set by its "
+                         "Type. The ring closes automatically, so list each vertex "
+                         "once. Select a polygon to edit it.")
+        else:
+            title = "Polygons"
+            help_text = ("Each polygon is a closed region (the ring closes "
+                         "automatically, so list each vertex once) — a material zone, "
+                         "an SSR analysis overlay, a mesh refinement region, or a "
+                         "joint-network region, set by its Type. Select a polygon to "
+                         "edit it.")
         return MatGeometryDialog(
-            "Polygons",
-            "Each polygon is a closed region (the ring closes automatically, so list "
-            "each vertex once) — a material zone, an SSR analysis overlay, a mesh "
-            "refinement region, or a joint-network region, set by its Type. Select a "
-            "polygon to edit it.",
+            title, help_text,
             "Polygon", items, slope_data.get("materials") or [], parent, select=select,
             preview_draw=preview,
-            preview_caption="Preview shows the pending zones (selected zone filled and "
-                            "outlined, others dimmed). Click a zone or vertex to select it.",
+            preview_caption="Click a zone, or one of its points, to select it. Drag a point, "
+                            "or press the arrow keys to nudge it one grid step. Click or drag "
+                            "the + on an edge to add a point; Delete removes the selected "
+                            f"point. {_EXTEND_CLICK} adds a point after the selected one.",
             slope_data=slope_data, style=style,
             pick_resolve=lambda x, y, tol, lines: _pick_matgeom_lines(
                 lines, x, y, tol, closed=True),
-            field_help=POLYGON_HELP, poly_types=True)
+            field_help=POLYGON_HELP, poly_types=True, closed=True,
+            # Every polygon-sheet row is in this dialog's list, pending, and the
+            # preview draws those and the domain base (their own lower edges) only:
+            # no other input is a snap target here. A profile-line model's overlays
+            # are drawn over its section, and snap to it.
+            snap_model=_section_snap_model(slope_data) if overlay else None,
+            overlay_only=overlay, start_view=start)
 
     def apply(self, slope_data, dlg):
         from shapely.geometry import Polygon
@@ -8257,6 +10915,9 @@ class PolygonEditor(CategoryEditor):
         slope_data["ssr_zones"] = zones
         slope_data["refine_zones"] = refines
         slope_data["joint_zones"] = joint_regions
+        if getattr(dlg, "_overlay_only", False):
+            # Overlays only: the material zones are the profile lines', untouched.
+            return
         _set_derived_geometry(slope_data, polys)
 
 
@@ -8269,7 +10930,9 @@ def _new_reinf():
     # same way. Lp1/Lp2 blank, not zero, for the same kind of reason: 0 is a fully
     # anchored end, which passes every check and overstates the line, while a blank
     # development length is one the model checks ask for before a run.
-    return {"label": "", "x1": 0.0, "y1": 0.0, "x2": 0.0, "y2": 0.0,
+    # The end points blank, not (0, 0)-(0, 0): a row nobody has placed is no line.
+    nan = float("nan")
+    return {"label": "", "x1": nan, "y1": nan, "x2": nan, "y2": nan,
             "t_max": 0.0, "t_res": float("nan"),
             "lp1": float("nan"), "lp2": float("nan"), "E": 0.0, "area": 0.0,
             "type": "", "dir": "tangent", "appl": "active",
@@ -8298,11 +10961,8 @@ _REINF_FORM_GROUPS = [
 
 def _reinf_item_label(i, row):
     typ = str(row.get("type") or "line")
-    try:
-        return (f"{i + 1}. {typ} (x={float(row.get('x1', 0) or 0):g}"
-                f"→{float(row.get('x2', 0) or 0):g})")
-    except (TypeError, ValueError):
-        return f"{i + 1}. {typ}"
+    x = _end_x_text(row, "x1", "x2")
+    return f"{i + 1}. {typ} (x={x})" if x else f"{i + 1}. {typ}"
 
 
 # Wording mirrors the 'reinforce' worksheet section of input_template.md. Tmax,
@@ -8378,10 +11038,10 @@ class ReinforcementEditor(CategoryEditor):
     # sheet or the docs' tables pastes straight in.
     FIELDS = [
         Field("label", "Label", "str", tooltip=REINFORCE_HELP["label"]),
-        Field("x1", "x1", tooltip=REINFORCE_HELP["x1"]),
-        Field("y1", "y1", tooltip=REINFORCE_HELP["y1"]),
-        Field("x2", "x2", tooltip=REINFORCE_HELP["x2"]),
-        Field("y2", "y2", tooltip=REINFORCE_HELP["y2"]),
+        _coord_field("x1", tooltip=REINFORCE_HELP["x1"]),
+        _coord_field("y1", tooltip=REINFORCE_HELP["y1"]),
+        _coord_field("x2", tooltip=REINFORCE_HELP["x2"]),
+        _coord_field("y2", tooltip=REINFORCE_HELP["y2"]),
         # usage="lem": the support preset and the force direction and
         # application it fills are read by the limit equilibrium methods
         # alone — the finite element bar acts along its own axis and carries
@@ -8538,17 +11198,17 @@ class ReinforcementEditor(CategoryEditor):
     PRESET_SPEC = {"driver": "type", "fills": ("dir", "appl"),
                    "presets": REINFORCE_TYPE_PRESETS}
 
-    def build(self, slope_data, parent):
+    def build(self, slope_data, parent, select=None):
         style = _doc_style(parent)
 
         def preview(ax, rows, selected):
             _draw_reinforcement_preview(ax, rows, selected, slope_data, style)
 
-        return _LineEditorDialog(
+        dlg = _LineEditorDialog(
             "Reinforcement", self.FIELDS,
             [self._per_element(r) for r in slope_data.get("reinforcement_lines", [])],
             _new_reinf, _REINF_FORM_GROUPS, _reinf_item_label, preview,
-            lambda x, y, tol, rows: _pick_line_rows(rows, x, y, tol),
+            lambda x, y, tol, rows: _pick_line_rows(rows, x, y, tol), noun="line",
             view_state="reinforce", parent=parent, unit_labels=_unit_labels_for(slope_data),
             dynamic_spec={"driver": "spacing",
                           "fields": {"t_max": "force", "t_res": "force",
@@ -8557,30 +11217,24 @@ class ReinforcementEditor(CategoryEditor):
             preset_spec=self.PRESET_SPEC,
             dim_rule=self.dim_keys,
             readout_spec=self.PULLOUT_READOUT,
-            help_text="List view edits one line at a time as a grouped form beside a "
-                      "live section preview; the table view is available for bulk entry "
-                      "of the many lines of a tiered wall. Both views edit the same rows, "
-                      "so switching is lossless. A line develops its pullout capacity one "
-                      "of two ways: over the development lengths Lp1/Lp2 (0 = fully "
-                      "anchored), or, when Adhesion and Delta are both filled, from the "
-                      "effective overburden through them. Lp1/Lp2 are grayed, values "
-                      "intact, while Adhesion and Delta are both filled; kn, ks and Jred "
-                      "are grayed unless Joint is Yes. The LEM tension distribution on the "
-                      "preview is derived from whichever law is in force. Picking a Type "
-                      "fills Dir and Appl "
-                      "— change either afterwards to override it — and a blank Type is a "
-                      "generic tensile line. Tend1/Tend2 are the "
-                      "end-anchorage capacities; capacities and E/Area are per-unit-width "
-                      "(Spacing divides discrete supports).",
+            help_text="Each row is one reinforcement line. List view edits one line at "
+                      "a time; Table view shows them all, for entering many at once. "
+                      "Click a field to see what it means in the help line at the "
+                      "bottom.",
             usage_toggles=["lem", "fem"],
-            preview_caption="Preview shows the reinforcement lines on the section "
-                            "(selected line bold with its endpoints and pullout-length "
-                            "markers; others dimmed). Click a line to select it.",
-            field_help=REINFORCE_HELP)
+            preview_caption="Dots on a line mark its pullout lengths. Click a line to select "
+                            "it, and an end to select that end. Drag the end (Shift keeps its "
+                            "direction at 15° steps), or press the arrow keys to nudge it one "
+                            "grid step. Drag the middle to move the line whole.",
+            field_help=REINFORCE_HELP,
+            vertex_edit=_segment_vertex_edit(slope_data, "line"))
+        dlg.select_row(select)    # the item a canvas double-click picked
+        return dlg
 
     def apply(self, slope_data, dlg):
         from xslope.fileio import build_reinforce_lines, attach_reinforce_pullout
-        rows = dlg.result_rows()
+        # A row whose end points are not both typed is no line, and is not saved.
+        rows = _point_rows(dlg.result_rows(), self.FIELDS)
         for row in rows:
             for key, blank in self.BLANK_AS.items():
                 if row.get(key) is None:
@@ -8599,7 +11253,10 @@ class ReinforcementEditor(CategoryEditor):
 def _new_lload():
     # Same key set load_slope_data produces (fileio.py:1325-1330). Angle defaults
     # to -90° (straight down), mirroring the loader's blank-angle fallback.
-    return {"x": 0.0, "y": 0.0, "P": 0.0, "angle": -90.0, "label": "Load"}
+    # The point blank, not (0, 0); P starts at 0 and the label at "Load", the
+    # values a new load has always had.
+    return {"x": float("nan"), "y": float("nan"), "P": 0.0, "angle": -90.0,
+            "label": "Load"}
 
 
 LLOADS_HELP = {
@@ -8621,22 +11278,22 @@ class LineLoadsEditor(CategoryEditor):
     # surface; used by both LEM (slice.py) and FEM (fem.py), so no usage tags.
     FIELDS = [
         Field("label", "Label", "str"),
-        Field("x", "x"), Field("y", "y"),
+        _coord_field("x"), _coord_field("y"),
         Field("P", "P"),
         # optfloat: a cleared Angle is blank, which the loader reads as straight
         # down (-90) — read as 0.0 it would turn the load horizontal.
         Field("angle", "Angle", "optfloat", default=-90.0),
     ]
 
-    def build(self, slope_data, parent):
+    def build(self, slope_data, parent, select=None):
         style = _doc_style(parent)
 
         def preview(ax, rows, selected):
             _draw_line_loads_preview(ax, rows, selected, slope_data, style)
 
-        return TableEditorDialog(
+        dlg = TableEditorDialog(
             "Line loads", self.FIELDS, slope_data.get("line_loads", []),
-            _new_lload, parent,
+            _new_lload, parent, noun="load", fit_height=_circles_editor_height,
             help_text="A concentrated line load (force per unit width) acting at a "
                       "point on the ground surface — e.g. the weight of a facing "
                       "plate. P is the magnitude (positive); Angle is the direction "
@@ -8644,15 +11301,23 @@ class LineLoadsEditor(CategoryEditor):
                       "the ground surface on save, since a line load acts on the "
                       "ground surface.",
             preview_draw=preview,
-            preview_caption="Preview shows the line loads on the section (selected "
-                            "load's arrow emphasized; others dimmed). The arrow points "
-                            "in the force direction, head on the point of application. "
-                            "Click a load's arrow to select it.",
+            preview_caption="The arrow points in the force direction, its head on the point "
+                            "of application. Click a load's arrow to select it. Drag its "
+                            "point along the ground surface, or press the left and right "
+                            "arrow keys to nudge it one grid step.",
             pick_resolve=lambda x, y, tol, rows: _pick_line_loads(rows, x, y, tol, slope_data),
-            field_help=LLOADS_HELP)
+            field_help=LLOADS_HELP,
+            length_unit=_length_unit(_unit_labels_for(slope_data)),
+            vertex_edit={"kind": "point", "ends": [("x", "y")], "item_label": "load",
+                         "model": _section_snap_model(slope_data),
+                         "along": lambda: _ground_coords(slope_data),
+                         "along_label": "ground surface"})
+        dlg.select_row(select)    # the item a canvas double-click picked
+        return dlg
 
     def apply(self, slope_data, dlg):
-        rows = dlg.result_rows()
+        # A row whose point is not typed is no load, and is not saved.
+        rows = _point_rows(dlg.result_rows(), self.FIELDS)
         for ll in rows:
             if ll.get("angle") is None:
                 ll["angle"] = -90.0          # a blank Angle, as the loader reads one
@@ -8677,6 +11342,12 @@ class LineLoadsEditor(CategoryEditor):
 # Five series columns (C..G), matching the v18 tseep sheet geometry and the parser/
 # writer in fileio (_parse_tseep_sheet / save_slope_data_to_xlsx).
 _TSEEP_N_SERIES = 5
+
+# A series no seep BC names yet is read as a flux on the series plot when every
+# value is under this fraction of the model's height: a head is an elevation,
+# within the model's height or above it, and a flux is orders of magnitude
+# smaller (1e-8 m/s, or 0.5 ft/day against a 50 ft section, both well under).
+_TSEEP_FLUX_GUESS_FRACTION = 0.1
 
 
 def _tseep_optf(text):
@@ -8746,10 +11417,10 @@ class TransientDialog(QDialog):
     gaps; an all-blank sheet collapses to ``None``).
 
     Layout: the LEFT column is one time-data block — series names on top, then the
-    series table and the extra-save-times list side by side. The RIGHT column stacks
-    the five run-control fields (duration, save interval, stage times, stability
-    time) at the top with
-    the series plot below them, so the plot's canvas toolbar is never clipped."""
+    series table and the extra-save-times list side by side, the block as wide as
+    the table needs to show its time column and every series column in full. The
+    RIGHT column stacks the five run-control fields (duration, save interval, stage
+    times, stability time) at the top with the series plot below them."""
 
     def __init__(self, tseep, slope_data, parent=None):
         super().__init__(parent)
@@ -8758,8 +11429,8 @@ class TransientDialog(QDialog):
         self._unit_labels = _unit_labels_for(slope_data)
         # Which series drive which kind of boundary, read off the seep BC set: a
         # series named in a head value is a length, one named in a flux value is a
-        # Darcy velocity. The plot's y-axis label needs this — a schedule of rain is
-        # not measured in meters (see _series_value_unit).
+        # Darcy velocity. The plot reads each against its own y-axis — a schedule of
+        # rain is not measured in meters (see _draw_plot).
         self._series_kinds = {}
         for _key, _kind in (("specified_heads", "length"),
                             ("specified_fluxes", "k")):
@@ -8767,6 +11438,11 @@ class TransientDialog(QDialog):
                 _v = _b.get("head" if _kind == "length" else "flux")
                 if isinstance(_v, str) and _v.strip():
                     self._series_kinds.setdefault(_v.strip(), set()).add(_kind)
+        # The model's height, which a series no BC names yet is sized against
+        # (_series_is_flux); 0 with no geometry to measure.
+        from .vertex_edit import model_vertices
+        _ys = [p[1] for p in model_vertices(slope_data)]
+        self._model_height = (max(_ys) - min(_ys)) if _ys else 0.0
         self._preview = None            # so an early schedule() is safe
         self._populating = True
         tseep = tseep or {}
@@ -8784,6 +11460,12 @@ class TransientDialog(QDialog):
         controls_widget = QWidget()
         controls = QFormLayout(controls_widget)
         controls.setContentsMargins(0, 0, 0, 0)
+        # At the left of their column, labels flush left (the macOS style would
+        # center the form and right-align its labels), and the fields at their own
+        # width on every platform (other styles would stretch them across the plot).
+        controls.setFormAlignment(Qt.AlignLeft | Qt.AlignTop)
+        controls.setLabelAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        controls.setFieldGrowthPolicy(QFormLayout.FieldsStayAtSizeHint)
         self._duration = QLineEdit(_tseep_fmt(tseep.get("duration")))
         self._duration.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self._save_interval = QLineEdit(_tseep_fmt(tseep.get("save_interval")))
@@ -8851,15 +11533,17 @@ class TransientDialog(QDialog):
                     self._series_table.setItem(r, c + 1, QTableWidgetItem(_tseep_fmt(v)))
         series_col.addWidget(self._series_table, 1)
         srow = QHBoxLayout()
-        add_s = QPushButton("Add row")
+        add_s = QPushButton("Add time")
         add_s.clicked.connect(lambda: self._add_table_row(self._series_table))
-        rem_s = QPushButton("Remove selected")
+        rem_s = QPushButton("Remove time")
         rem_s.clicked.connect(lambda: self._remove_table_rows(self._series_table))
+        _same_width(add_s, rem_s)
         srow.addWidget(add_s)
         srow.addWidget(rem_s)
         srow.addStretch(1)
         series_col.addLayout(srow)
         tables_row.addLayout(series_col, 1)
+        self._series_buttons = (add_s, rem_s)
 
         # Extra save times — a TALL vertical list immediately to the right of the
         # series table (no longer a short bottom strip), so more rows are visible.
@@ -8869,41 +11553,74 @@ class TransientDialog(QDialog):
         save_times = list(tseep.get("save_times") or [])
         self._save_table = _TabGrowsTable(max(len(save_times) + 1, 8), 1)
         _spreadsheet_manners(self._save_table)
+        # Its one column fills the list's width (no empty strip beside it).
+        self._save_table.horizontalHeader().setSectionResizeMode(
+            0, QHeaderView.Stretch)
         self._save_table.setHorizontalHeaderLabels(["save time"])
         self._save_table.horizontalHeaderItem(0).setToolTip(TSEEP_HELP["save_times"])
         for r, v in enumerate(save_times):
             self._save_table.setItem(r, 0, QTableWidgetItem(_tseep_fmt(v)))
         svl.addWidget(self._save_table, 1)
         vrow = QHBoxLayout()
-        add_v = QPushButton("Add")
+        add_v = QPushButton("Add time")
         add_v.clicked.connect(lambda: self._add_table_row(self._save_table))
-        rem_v = QPushButton("Remove")
+        rem_v = QPushButton("Remove time")
         rem_v.clicked.connect(lambda: self._remove_table_rows(self._save_table))
+        _same_width(add_v, rem_v)
         vrow.addWidget(add_v)
         vrow.addWidget(rem_v)
-        svl.addLayout(vrow)
-        tables_row.addWidget(save_group)
+        vrow.addStretch(1)               # left-aligned at their own width (1043a)
+        # Add / Remove sit under the box, as Add row / Remove selected sit under
+        # the series table: the two columns end together, so the two rows of
+        # buttons are one line (inside the box they sat higher by its frame and
+        # margin).
+        save_col = QVBoxLayout()
+        save_col.addWidget(save_group, 1)
+        save_col.addLayout(vrow)
+        tables_row.addLayout(save_col)
+        self._save_buttons = (add_v, rem_v)
+        # The box keeps the width it asks for (up to its cap), so the series table
+        # beside it is the one that sets the block's width.
+        save_group.ensurePolished()
+        save_group.setMinimumWidth(min(save_group.sizeHint().width(),
+                                       save_group.maximumWidth()))
 
         sgl.addLayout(tables_row, 1)
         split.addWidget(series_group)
 
-        # RIGHT — run controls stacked at the top, series plot beneath them (so the
-        # plot's Fit/+/- canvas toolbar stays unobstructed).
+        # RIGHT — run controls stacked at the top, series plot beneath them.
         right = QWidget()
         rv = QVBoxLayout(right)
-        rv.setContentsMargins(0, 0, 0, 0)
+        # The controls start level with the Time series box's frame, below its
+        # title: the frame's top as the style draws it.
+        series_group.ensurePolished()
+        gb_opt = QStyleOptionGroupBox()
+        series_group.initStyleOption(gb_opt)
+        frame_top = series_group.style().subControlRect(
+            QStyle.CC_GroupBox, gb_opt, QStyle.SC_GroupBoxFrame, series_group).top()
+        rv.setContentsMargins(0, frame_top, 0, 0)
         rv.addWidget(controls_widget)
         from .canvas import PreviewPane
-        self._preview = PreviewPane(self._draw_plot, dxf=False,
+        # A time series, not a section: no model coordinates to show, and a chart
+        # (nav=False): no toolbar, zoom or pan.
+        self._preview = PreviewPane(self._draw_plot, dxf=False, coords=False, hand=False,
+                                    nav=False,
                                     caption="Series value vs time. Markers are the "
-                                            "defined breakpoints; stage times show as "
+                                            "defined breakpoints; dotted lines hold "
+                                            "the first and last values to the start "
+                                            "and end of the run; stage times show as "
                                             "dashed reference lines.")
         rv.addWidget(self._preview, 1)
         split.addWidget(right)
-        split.setStretchFactor(0, 1)
+        # The time-data block keeps its width and the controls-and-plot column
+        # takes the rest, so dragging the dialog wider grows the plot.
+        split.setStretchFactor(0, 0)
         split.setStretchFactor(1, 1)
-        split.setSizes([680, 520])
+        split.setCollapsible(0, False)
         layout.addWidget(split, 1)
+        self._split = split
+        self._series_group = series_group
+        self._fit_series_table()
 
         _ok_cancel(self, layout)
         attach_help(self, TSEEP_HELP, self._help_resolver)
@@ -8918,7 +11635,24 @@ class TransientDialog(QDialog):
             e.textChanged.connect(self._schedule)
         self._series_table.itemChanged.connect(self._schedule)
         self._save_table.itemChanged.connect(self._schedule)
+        # A longer name or number, or a row number with one more digit, widens the
+        # table, and the block with it.
+        self._series_table.itemChanged.connect(self._fit_series_table)
+        # (After the row headers have taken the new row count: the next pass.)
+        for sig in (self._series_table.model().rowsInserted,
+                    self._series_table.model().rowsRemoved):
+            sig.connect(lambda *_: QTimer.singleShot(0, self, self._fit_series_table))
 
+        def _layout(width):
+            # The time-data block at the width it needs (the series table in full,
+            # Extra save times beside it); the plot takes the rest.
+            m = layout.contentsMargins()
+            _split_rest(split, [series_group.minimumSizeHint().width()], width,
+                        (m.left(), m.right()))
+
+        self._geometry = _EditorGeometry(self, self.windowTitle(),
+                                         lambda: {"main": split})
+        self._geometry.open(parent, (self.width(), self.height()), _layout)
         self._preview.refresh_now()
 
     # --- helpers ------------------------------------------------------
@@ -8940,6 +11674,25 @@ class TransientDialog(QDialog):
             hi = self._series_table.horizontalHeaderItem(c)
             if hi is not None:
                 hi.setToolTip(TSEEP_HELP["series_name"])
+        if getattr(self, "_series_group", None) is not None:
+            self._fit_series_table()
+
+    def _fit_series_table(self, *_):
+        """Fit the series table's columns to their headers and numbers
+        (:func:`_fit_columns`), and hold the table at least as wide as all of them
+        plus the row-number gutter, the frame and the scroll bar it reserves, so
+        the time column and every series column show in full with no sideways
+        scrolling. The time-data block's minimum follows (the table, Extra save
+        times beside it, the margins), and the splitter never gives it less, at
+        the opening size or a remembered one."""
+        t = self._series_table
+        cols = _fit_columns(t, set(range(t.columnCount())))
+        # The scroll bar as the table lays it out (its own size hint), reserved
+        # whether or not the rows need it yet, so adding rows never takes it out of
+        # the columns.
+        t.setMinimumWidth(cols + t.verticalHeader().sizeHint().width()
+                          + 2 * t.frameWidth()
+                          + t.verticalScrollBar().sizeHint().width())
 
     def _add_table_row(self, table):
         table.insertRow(table.rowCount())
@@ -8991,55 +11744,111 @@ class TransientDialog(QDialog):
             rows.append((t, vals))
         return rows
 
-    def _series_value_unit(self, plotted):
-        """The unit label for the series plot's y-axis, given the series names on it.
-
-        A series drives whatever boundary names it, and the two kinds do not share a
-        dimension: a head series is a length, a flux series a Darcy velocity. So the
-        axis is labeled from the bindings — the k unit when every bound series on the
-        plot is a flux, the length unit when none of them is, and nothing at all when
-        the plot carries both (one axis, two dimensions, no honest label)."""
-        ul = self._unit_labels or {}
-        kinds = set()
-        for name in plotted:
-            kinds |= self._series_kinds.get(name, set())
-        if kinds == {"k"}:
-            return f" ({ul['k']})" if ul.get("k") else ""
-        if "k" in kinds:                       # mixed heads and fluxes
-            return ""
-        return f" ({ul['length']})" if ul.get("length") else ""
+    def _series_is_flux(self, name, values):
+        """True for a series read against the flux axis (a Darcy velocity, in the k
+        unit). A series a seep BC names is what the BCs make it: a flux when every
+        BC naming it is a flux, else a head (a length: a head or reservoir BC, or
+        named both ways). A series no BC names yet is guessed from its size against
+        the model's height (_TSEEP_FLUX_GUESS_FRACTION); with no geometry to measure,
+        a head."""
+        kinds = self._series_kinds.get(name)
+        if kinds:
+            return kinds == {"k"}
+        return (self._model_height > 0 and max(abs(v) for v in values)
+                < _TSEEP_FLUX_GUESS_FRACTION * self._model_height)
 
     def _draw_plot(self, ax):
-        ul = self._unit_labels
-        t_unit = f" ({ul['time']})" if (ul and ul.get("time")) else ""
+        """Every named series with values, against time. Heads and fluxes do not
+        share a dimension, so they do not share a y-axis: with both present, the
+        head series are read on the left axis in the length unit and the flux
+        series on a right axis in the k unit. With one kind only, it has the left
+        axis to itself. A series no BC names yet takes the axis its size suggests
+        (_series_is_flux) and is marked "(no BC)" in the legend. Each series keeps
+        its column's color, and one legend covers both axes.
+
+        The run holds a series' first value before its first breakpoint and its
+        last after its last (xslope.seep._eval_series), so each series goes on, as
+        a dotted line, from the run's start (time 0) to its first breakpoint and
+        from its last to the run's end: the Duration, or with none the latest time
+        entered. Dotted, so the held parts read apart from the entered ones and
+        from the dashed stage-time lines."""
+        ul = self._unit_labels or {}
+        t_unit = f" ({ul['time']})" if ul.get("time") else ""
         ax.set_xlabel(f"Time{t_unit}")
         ax.grid(True, alpha=0.3)
         rows = self._pending_rows()
         names = [e.text().strip() for e in self._name_edits]
-        ax.set_ylabel("Series value"
-                      + self._series_value_unit([n for n in names if n]))
-        any_series = False
+        drawn = []                  # (column, name, times, values, is_flux)
         for c in range(_TSEEP_N_SERIES):
             nm = names[c]
             if not nm:
                 continue
             pts = [(t, vals[c]) for t, vals in rows if vals[c] is not None]
-            if not pts:
-                continue
-            xs = [p[0] for p in pts]
-            ys = [p[1] for p in pts]
-            ax.plot(xs, ys, marker="o", ms=4, lw=1.5, label=nm)
-            any_series = True
-        # Rapid-drawdown stage times as dashed reference lines.
+            if pts:
+                ys = [p[1] for p in pts]
+                drawn.append((c, nm, [p[0] for p in pts], ys,
+                              self._series_is_flux(nm, ys)))
+
+        def unit(key):
+            return f" ({ul[key]})" if ul.get(key) else ""
+
+        heads = [d for d in drawn if not d[4]]
+        fluxes = [d for d in drawn if d[4]]
+        flux_ax = ax.twinx() if (heads and fluxes) else ax
+        if heads:
+            ax.set_ylabel("Head" + unit("length"))
+        elif not fluxes:
+            ax.set_ylabel("Series value")
+        if fluxes:
+            flux_ax.set_ylabel("Flux" + unit("k"))
+        run_end = _tseep_optf(self._duration.text())
+        if run_end is None or run_end <= 0:
+            run_end = max((t for t, _ in rows), default=None)
+        lines = []
+        for c, nm, xs, ys, is_flux in drawn:
+            label = nm if self._series_kinds.get(nm) else f"{nm} (no BC)"
+            target = flux_ax if is_flux else ax
+            line, = target.plot(xs, ys, marker="o", ms=4, lw=1.5, color=f"C{c}",
+                                label=label)
+            lines.append(line)
+            if xs[0] > 0:
+                target.plot([0, xs[0]], [ys[0], ys[0]], ls=":", lw=1.5,
+                            color=f"C{c}")
+            if run_end is not None and run_end > xs[-1]:
+                target.plot([xs[-1], run_end], [ys[-1], ys[-1]], ls=":", lw=1.5,
+                            color=f"C{c}")
+        any_series = bool(lines)
+        # Rapid-drawdown stage times as dashed reference lines. Two stages close
+        # together on a long run (a 50-day drawdown in a 1000-day run) would print
+        # their labels over each other, so the second then goes a line lower.
+        stages = []
         for key, lbl in (("_stage_1", "Stage 1"), ("_stage_2", "Stage 2")):
             v = _tseep_optf(getattr(self, key).text())
             if v is not None:
                 ax.axvline(v, color="crimson", ls="--", lw=1.0)
-                ax.annotate(lbl, xy=(v, 1.0), xycoords=("data", "axes fraction"),
-                            xytext=(3, -3), textcoords="offset points",
-                            ha="left", va="top", fontsize=8, color="crimson")
+                stages.append((v, lbl))
+        x0, x1 = ax.get_xlim()
+        span = abs(x1 - x0) or 1.0
+        for i, (v, lbl) in enumerate(stages):
+            close = i > 0 and abs(v - stages[i - 1][0]) / span < 0.12
+            ax.annotate(lbl, xy=(v, 1.0), xycoords=("data", "axes fraction"),
+                        xytext=(3, -14 if close else -3), textcoords="offset points",
+                        ha="left", va="top", fontsize=8, color="crimson")
         if any_series:
-            ax.legend(fontsize=8, loc="best")
+            # On the top axes (the right one when there are two), so it draws over
+            # every line, listing them in column order. Its "best" spot is chosen
+            # from the lines of its own axes only, so with two axes the left one's
+            # lines (heads, their held parts, the stage times) are added to the
+            # right one as hidden copies, in their own coordinates: the legend then
+            # keeps off them too.
+            if flux_ax is not ax:
+                from matplotlib.lines import Line2D
+                for ln in list(ax.lines):
+                    flux_ax.add_artist(Line2D(ln.get_xdata(), ln.get_ydata(),
+                                              transform=ln.get_transform(),
+                                              visible=False))
+            flux_ax.legend(lines, [ln.get_label() for ln in lines], fontsize=8,
+                           loc="best")
         else:
             ax.text(0.5, 0.5, "Enter time/value rows under a named series to plot it",
                     transform=ax.transAxes, ha="center", va="center", color="gray")

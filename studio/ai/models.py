@@ -61,6 +61,10 @@ LISTING = {
                   "style": "openai"},          # {"data": [{"id": ...}, ...]}
     "openai": {"base": "https://api.openai.com", "path": "/v1/models",
                "style": "openai"},
+    # The ChatGPT plan's list: the models the signed-in account may use, as
+    # {"models": [{"slug", "display_name", "visibility"}, ...]}.
+    "chatgpt": {"base": "https://api.openai.com", "path": "/v1/models",
+                "style": "chatgpt"},
     "kimi": {"base": "https://api.moonshot.ai/v1", "path": "/models",
              "style": "openai"},
     "zai": {"base": None, "path": "/models", "style": "openai"},
@@ -176,6 +180,9 @@ def parse_models(provider, payload, today=None):
     style = (LISTING.get(provider) or {}).get("style", "openai")
     if not isinstance(payload, dict):
         return []
+    if style == "chatgpt":
+        from .chatgpt_plan import parse_plan_models
+        return parse_plan_models(payload)
     ids = []
     if style == "ollama":
         rows = payload.get("models")

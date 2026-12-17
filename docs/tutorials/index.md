@@ -1,6 +1,6 @@
 ---
 title: "XSLOPE Tutorials"
-description: "Guided, self-contained slope stability problems built from scratch in XSLOPE — each one three ways: the Excel template, Studio's editors, and the AI assistant."
+description: "Guided, self-contained slope stability problems built from scratch in XSLOPE Studio."
 ---
 
 # Tutorials
@@ -9,10 +9,10 @@ Each tutorial here is one problem, built from scratch and solved. Each is
 self-contained: it states its own geometry and materials, and
 it ends with the completed model as a file you can open beside your own.
 
-Every tutorial is written three times over — build it with the **AI assistant**,
-build the **Excel input file**, or build it in **Studio's editors** — and the three
-paths join at the run. Pick whichever suits you and skip the other two; all three
-produce the same file.
+The tutorials build their models in **Studio's editors**.
+[Tutorial LEM-1](lem01_simple_embankment.md) also builds its model with the
+**AI assistant** and as an **Excel input file**, the two other ways to make the
+same file.
 
 If you have not used XSLOPE before, read
 [Building Models Three Ways](building_models.md) first. It covers what every
@@ -75,7 +75,7 @@ The smallest complete model — one material, one profile line, a rigid base —
 <span class="tut-num">2</span>
 </div>
 <div class="tut-body" markdown>
-<p class="tut-kicker">LEM-2 · Limit equilibrium · 10–25 min</p>
+<p class="tut-kicker">LEM-2 · Limit equilibrium · ~25 min</p>
 
 ### [Loads on the Crest](lem02_loads_on_the_crest.md)
 
@@ -92,7 +92,7 @@ A surcharge added to LEM-1's embankment — spread over the crest, gathered onto
 <span class="tut-num">3</span>
 </div>
 <div class="tut-body" markdown>
-<p class="tut-kicker">LEM-3 · Limit equilibrium · 10–20 min</p>
+<p class="tut-kicker">LEM-3 · Limit equilibrium · ~30 min</p>
 
 ### [A Layered Slope](lem03_layered_slope.md)
 
@@ -109,7 +109,7 @@ An embankment on a foundation layer over rigid rock — a profile line at the ma
 <span class="tut-num">4</span>
 </div>
 <div class="tut-body" markdown>
-<p class="tut-kicker">LEM-4 · Limit equilibrium · 10–25 min</p>
+<p class="tut-kicker">LEM-4 · Limit equilibrium · ~35 min</p>
 
 ### [Water in the Slope](lem04_water_in_the_slope.md)
 
@@ -126,7 +126,7 @@ A three-layer slope on a soft foundation clay, searched for its critical circle 
 <span class="tut-num">5</span>
 </div>
 <div class="tut-body" markdown>
-<p class="tut-kicker">LEM-5 · Limit equilibrium · 30–60 min</p>
+<p class="tut-kicker">LEM-5 · Limit equilibrium · ~40 min</p>
 
 ### [A Weak Layer, Non-Circular](lem05_weak_layer_noncircular.md)
 
@@ -143,13 +143,13 @@ A sand slope over a 2 ft seam of soft clay, with the failure surface entered as 
 <span class="tut-num">6</span>
 </div>
 <div class="tut-body" markdown>
-<p class="tut-kicker">LEM-6 · Limit equilibrium · 10–20 min</p>
+<p class="tut-kicker">LEM-6 · Limit equilibrium · ~30 min</p>
 
 ### [Polygon Geometry](lem06_polygon_geometry.md)
 
 An embankment on bedrock that dips across the section, entered as closed material-zone polygons instead of profile lines and with no maximum depth — then searched, and read for what the base does to it: the circles it refuses, the option that truncates one against it, and the soil change that puts the critical surface on it.
 
-<p class="tut-tags"><span class="tut-tag">two materials</span><span class="tut-tag">polygons</span><span class="tut-tag">dipping base</span><span class="tut-tag">composite surfaces</span><span class="tut-tag">circular search</span></p>
+<p class="tut-tags"><span class="tut-tag">two materials</span><span class="tut-tag">polygons</span><span class="tut-tag">drawing in the preview</span><span class="tut-tag">dipping base</span><span class="tut-tag">composite surfaces</span><span class="tut-tag">circular search</span></p>
 
 </div>
 </div>
@@ -177,7 +177,7 @@ Two slopes whose strength is not a pair of numbers — a compacted clay fitted o
 <span class="tut-num">8</span>
 </div>
 <div class="tut-body" markdown>
-<p class="tut-kicker">LEM-8 · Limit equilibrium · 15–35 min</p>
+<p class="tut-kicker">LEM-8 · Limit equilibrium · ~40 min</p>
 
 ### [A Reinforced Slope (Geogrids)](lem08_reinforced_slope.md)
 
@@ -194,7 +194,7 @@ A 24 ft sand fill held at 1.25:1 by six geogrid layers — lines carrying a tens
 <span class="tut-num">9</span>
 </div>
 <div class="tut-body" markdown>
-<p class="tut-kicker">LEM-9 · Limit equilibrium · 10–25 min</p>
+<p class="tut-kicker">LEM-9 · Limit equilibrium · ~40 min</p>
 
 ### [A Tieback Wall](lem09_tieback_wall.md)
 
@@ -321,7 +321,7 @@ The yield coefficient of LEM-14's fill slope, found on the static critical circl
 <span class="tut-num">1</span>
 </div>
 <div class="tut-body" markdown>
-<p class="tut-kicker">SEEP-1 · Seepage · 10–30 min</p>
+<p class="tut-kicker">SEEP-1 · Seepage · ~45 min</p>
 
 ### [Confined Seepage Under a Sheetpile](seep01_sheetpile.md)
 

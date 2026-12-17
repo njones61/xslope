@@ -911,6 +911,124 @@ def _process(n=3):
         QApplication.processEvents()
 
 
+def show_preview(dlg, size=(1400, 900), timeout=20):
+    """Show an editor dialog at a desktop size (the walk's stand-in for exec does
+    not show it) and wait until its preview has drawn, so a click can land on it."""
+    dlg.resize(*size)
+    dlg.show()
+    canvas = dlg._preview.canvas
+    t0 = time.time()
+    while canvas.scene_transform() is None:
+        _process()
+        time.sleep(0.01)
+        if time.time() - t0 > timeout:
+            raise StepFailed("%s: the preview did not draw" % _title(dlg))
+    for _ in range(20):
+        _process()
+        time.sleep(0.01)
+
+
+def set_grid_step(dlg, step):
+    """Pick ``step`` from the preview toolbar's grid-step menu."""
+    ve = getattr(dlg, "_vertex_edit", None) or getattr(dlg, "_ve")
+    acts = ve.bar._step_actions
+    hit = [a for a in acts if float(a.text()) == float(step)]
+    if not hit:
+        raise StepFailed("%s: the grid step menu has no %g (it has %s)"
+                         % (_title(dlg), float(step), [a.text() for a in acts]))
+    hit[0].trigger()
+    _process()
+
+
+def click_preview(dlg, x, y, dx=0, dy=0):
+    """A click on the editor's preview at model point (x, y), ``dx``/``dy`` screen
+    pixels off it, as a hand places it: move there, press, release."""
+    from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication
+    canvas = dlg._preview.canvas
+    p = canvas.data_to_viewport(x, y) + QPoint(dx, dy)
+    vp = canvas.view.viewport()
+    for typ, button, buttons in ((QEvent.MouseMove, Qt.NoButton, Qt.NoButton),
+                                 (QEvent.MouseButtonPress, Qt.LeftButton, Qt.LeftButton),
+                                 (QEvent.MouseButtonRelease, Qt.LeftButton, Qt.NoButton)):
+        QApplication.sendEvent(vp, QMouseEvent(typ, QPointF(p), QPointF(vp.mapToGlobal(p)),
+                                               button, buttons, Qt.NoModifier))
+        _process()
+
+
+def scroll_preview(dlg, x, y, notches):
+    """Scroll the wheel ``notches`` notches over the editor's preview with the
+    pointer at model point (x, y): positive zooms in. Each notch is waited out,
+    since the preview redraws on a timer."""
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+    from PySide6.QtWidgets import QApplication
+    canvas = dlg._preview.canvas
+    vp = canvas.view.viewport()
+    step = 120 if notches > 0 else -120
+    for _ in range(abs(int(notches))):
+        p = canvas.data_to_viewport(x, y)
+        QApplication.sendEvent(vp, QWheelEvent(QPointF(p), QPointF(vp.mapToGlobal(p)),
+                                               QPoint(0, 0), QPoint(0, step), Qt.NoButton,
+                                               Qt.NoModifier, Qt.NoScrollPhase, False))
+        for _ in range(40):
+            _process(2)
+            time.sleep(0.01)
+
+
+def view_range(dlg, x0, x1, y0, timeout=10):
+    """Click **View…** on the editor's preview toolbar and type the range into its
+    form (x min, x max, y min), as a reader does, then wait for the preview to
+    redraw there. Returns what the form opened with."""
+    from PySide6.QtWidgets import QDialog, QDialogButtonBox
+    from studio import vertex_edit as V
+    seen = {}
+    real = V.ViewRangeDialog.exec
+
+    def typed(self):
+        seen["prefill"] = [e.text() for e in self.fields]
+        for e, v in zip(self.fields, (x0, x1, y0)):
+            e.setText(f"{float(v):g}")
+        seen["ok"] = self.buttons.button(QDialogButtonBox.Ok).isEnabled()
+        return QDialog.Accepted if seen["ok"] else QDialog.Rejected
+    V.ViewRangeDialog.exec = typed
+    try:
+        dlg._vertex_edit.bar.btn_view.click()
+    finally:
+        V.ViewRangeDialog.exec = real
+    if not seen.get("ok"):
+        raise StepFailed("%s: View… refused x %g to %g" % (_title(dlg), x0, x1))
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        _process(2)
+        time.sleep(0.02)
+        (a0, a1), _ = preview_range(dlg)
+        if abs(a0 - float(x0)) < 1e-6 and abs(a1 - float(x1)) < 1e-6:
+            break
+    return seen["prefill"]
+
+
+def preview_range(dlg):
+    """The model range the editor's preview shows: ((x0, x1), (y0, y1))."""
+    ax = dlg._preview.canvas.figure.axes[0]
+    return tuple(ax.get_xlim()), tuple(ax.get_ylim())
+
+
+def key_preview(dlg, key):
+    """Press and release ``key`` (``"Enter"``, ``"Esc"``, ``"Backspace"``) with the
+    pointer on the editor's preview."""
+    from PySide6.QtCore import QEvent, Qt
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtWidgets import QApplication
+    code = {"enter": Qt.Key_Return, "esc": Qt.Key_Escape,
+            "backspace": Qt.Key_Backspace}[key.lower()]
+    vp = dlg._preview.canvas.view.viewport()
+    for typ in (QEvent.KeyPress, QEvent.KeyRelease):
+        QApplication.sendEvent(vp, QKeyEvent(typ, code, Qt.NoModifier))
+    _process(10)
+
+
 def show_parameters_for(dlg, wanted):
     """Set an editor's **Show parameters for:** toggles to exactly ``wanted``
     (the words on the checkboxes: LEM, Seepage, FEM, Reliability)."""
@@ -1037,6 +1155,13 @@ def type_cells(table, block, row=0, col=0):
             it = t.item(row + i, c)
             if it is None:
                 raise StepFailed("cell (%d, %d) cannot be typed into" % (row + i, c))
+            # A grayed cell takes no typing in Studio (its row's own state holds it
+            # read-only); setting its text here would let a page tell the reader to
+            # type where they cannot, and pass.
+            from PySide6.QtCore import Qt
+            if not (it.flags() & Qt.ItemIsEditable):
+                raise StepFailed("cell (%d, %d), %r, is grayed: a reader cannot type %r "
+                                 "into it" % (row + i, c, _hdr[cols.index(c)] if c in cols else c, v))
             it.setText(str(v))
     _process()
 
@@ -1086,3 +1211,56 @@ def run_button_enabled(dlg):
         if b is not None:
             return b.isEnabled()
     return True
+
+
+def show_set(dlg, widget, size=(1400, 900), timeout=20):
+    """Show an editor dialog at a desktop size and wait until ``widget``'s own
+    preview has drawn — the Seep BC editor's previews sit in its set tabs, not on
+    the dialog."""
+    dlg.resize(*size)
+    dlg.show()
+    canvas = widget._preview.canvas
+    t0 = time.time()
+    while canvas.scene_transform() is None:
+        _process()
+        time.sleep(0.01)
+        if time.time() - t0 > timeout:
+            raise StepFailed("%s: the preview did not draw" % _title(dlg))
+    for _ in range(20):
+        _process()
+        time.sleep(0.01)
+
+
+def said_clicks(page, after, start=0):
+    """The points a drawing step tells the reader to click, in order: every
+    (x, y) in the first numbered step after ``after`` that clicks on the preview
+    (not on a button) and ends "press `Enter`" (Norm 1120a)."""
+    a = page.find(after, nth=0, start=start).end()
+    m = page.find(r"\d\. Click ([^*].*?)press\s+`Enter`", nth=0, start=a)
+    num = r"(−?-?\d+(?:\.\d+)?)"
+    return [(float(x.replace("−", "-")), float(y.replace("−", "-")))
+            for x, y in re.findall(r"\(%s, %s\)" % (num, num), m.group(1))]
+
+
+def bc_block(page, name, start=0):
+    """One seepage boundary as a page gives it (Norm 1120a): its bold name, then
+    "1. Click **Add boundary**" with its Type and value, then the step that
+    draws it and its table. Returns {type, value, rows, clicks}."""
+    at = r"\*\*%s\*\*(?:,? [^*.]*)? 1\. Click \*\*Add boundary\*\*" % re.escape(name)
+    one = page.find(at + r"(.*?)\d\. Click [^*]", nth=0, start=start).group(1)
+    typ = re.search(r"\*\*Type:\*\* (?:at|to) `([^`]+)`", one)
+    val = re.search(r"value \([^)]*\):\*\*\s+to `([^`]+)`", one)
+    return {"pos": page.find(at, nth=0, start=start).start(),
+            "type": typ.group(1) if typ else None, "value": val.group(1) if val else None,
+            "rows": [tuple(float(v) for v in r[:2]) for r in page_rows(page.table(at, nth=0, start=start))],
+            "clicks": said_clicks(page, at, start)}
+
+
+def draw_on_outline(widget, ends, offsets=((2, -2), (-2, 2))):
+    """Draw a boundary as the page says: click its two ends on the model's outline
+    (each a few pixels off, as a hand lands) and press Enter. Returns the points
+    the editor's table then holds."""
+    for (x, y), (dx, dy) in zip(ends, offsets):
+        click_preview(widget, x, y, dx, dy)
+    key_preview(widget, "Enter")
+    return [tuple(float(v) for v in r[:2]) for r in rows(editable(widget))]

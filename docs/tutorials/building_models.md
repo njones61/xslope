@@ -9,8 +9,9 @@ An XSLOPE model is an Excel workbook. Three things write that workbook — you, 
 spreadsheet; XSLOPE Studio's editors; and Studio's AI assistant — and they produce
 the same model, so a file one of them starts, another can finish.
 
-Every tutorial in this suite is therefore written three times, once per path. The
-sections below describe what all three share.
+[Tutorial LEM-1](lem01_simple_embankment.md) builds its model all three ways, and
+the other tutorials build in Studio. The sections below describe what the three
+ways share.
 
 <div class="tut-glance" markdown>
 <div class="tgt-row">
@@ -103,12 +104,13 @@ result.
 
 It is **bring-your-own-model** — it does nothing until you give it a provider and
 credentials. Press **Settings…** in the dock to choose a provider and enter an API
-key, which is stored in your operating system's keychain; see
+key, which is stored in your operating system's keychain, or sign in with a
+ChatGPT Plus or Pro plan in place of a key; see
 [Choosing a model](../studio/assistant.md#choosing-a-model) for what each provider
-can do. With no API key to be had, choose **Ollama**, which runs a model on your own
-machine. The provider library ships in the packaged app; a `pip` install needs the
+can do. With neither a key nor a plan, choose **Ollama**, which runs a model on
+your own machine. The provider library ships in the packaged app; a `pip` install needs the
 `ai` extra — see
-[Getting the assistant](../studio/assistant.md#getting-the-assistant).
+[Installing](../studio/assistant.md#getting-the-assistant).
 
 The assistant's edits are handled as follows:
 

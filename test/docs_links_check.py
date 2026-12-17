@@ -960,12 +960,13 @@ LEM02_INPUT_CATEGORIES = ("Distributed loads", "Line loads")
 #: familiar File verbs that drop it).
 LEM02_RUN_ACTIONS = {"act_run": "Run LEM…", "act_sensitivity": "Parametric…"}
 
-#: The two buttons LEM-2's Studio path presses to get a load into the model, and
-#: the Direction reading it leaves selected. The direction wording is the pinned
+#: The two buttons LEM-2's Studio path presses in the distributed-loads editor (one
+#: to draw the surcharge, one to take it out for the line load), and the Direction
+#: reading it leaves selected. The direction wording is the pinned
 #: one because the page's face-load section turns on the difference between the two
 #: options — a reworded combo would leave that section describing a choice the
 #: reader cannot find.
-LEM02_DLOAD_BUTTONS = ("Add load", "Add row")
+LEM02_DLOAD_BUTTONS = ("Add load", "Remove load")
 LEM02_DLOAD_DIRECTION = "Normal (perpendicular to the line)"
 
 #: The two tabs the page names in the distributed-loads editor, and the label on
@@ -974,9 +975,6 @@ LEM02_DLOAD_DIRECTION = "Normal (perpendicular to the line)"
 #: renamed tab leaves those sentences pointing at nothing.
 LEM02_DLOAD_TABS = ("Set 1", "Set 2 (rapid drawdown)")
 LEM02_DLOAD_DIRECTION_LABEL = "Direction:"
-
-#: The Global-parameters row LEM-2's seismic section sends the reader to.
-LEM02_GLOBAL_ROW = "Horizontal seismic coefficient k_h"
 
 #: The line-loads table's column headers, in the order the page dictates values
 #: into them (**Label** `footing`, **x** `30`, **y** `20`, **P** `7500`,
@@ -997,31 +995,29 @@ LEM02_DESIGN_SEARCH = "Re-search the critical surface at each step"
 
 #: The materials-editor controls LEM-1's Studio path uses, and the view it opens on.
 #: The page sends the reader from the view the editor opens on to the one its figure
-#: shows, so the order is the guarded part: **Table view** is where a first open
-#: lands (``editors._LAST_MATERIALS_VIEW`` starts there), **List view** is the
-#: per-material form the page's numbered fields belong to, and **Add** is that
-#: form's button — the table's reads "Add row", so a step that pressed the wrong one
-#: would be pressing a button that is not in the view it just asked for.
-#: The two Global-parameters rows LEM-1's first step names by label — the one the
-#: reader sets, and the one the step tells them to leave empty. Both are read off
-#: the same form the page's figure photographs, so a renamed row is a step pointing
-#: at a control the picture no longer shows.
-LEM01_GLOBAL_ROWS = ("Units", "Time")
+#: shows: **Table view** is where a first open lands
+#: (``editors._LAST_MATERIALS_VIEW`` starts there), **List view** is the
+#: per-material form the page's numbered fields belong to, and **Add material** is
+#: the button the page presses there.
+#: The Global-parameters row LEM-1's first step names by label, read off the same
+#: form the page's figure photographs, so a renamed row is a step pointing at a
+#: control the picture no longer shows.
+LEM01_GLOBAL_ROWS = ("Units",)
 
 LEM01_MATERIALS_OPENS_ON = "table"
 LEM01_MATERIALS_VIEWS = ("Table view", "List view")
-LEM01_MATERIALS_ADD = "Add"
+LEM01_MATERIALS_ADD = "Add material"
 
-#: The materials-editor controls LEM-3's Studio path uses. It builds two materials
-#: in the view LEM-1 does not use — the table, where the row order is what fixes the
-#: Mat IDs the profile lines reference — so both the view toggle and the button that
-#: adds a row are labels the page tells the reader to press.
-LEM03_MATERIALS_BUTTONS = ("Table view", "Add row")
+#: The materials-editor controls LEM-3's Studio path names. It builds two materials
+#: in the table view, where the row order is what fixes the Mat IDs the profile
+#: lines reference, so the view and the button that adds a material are both labels
+#: the page names.
+LEM03_MATERIALS_BUTTONS = ("Table view", "Add material")
 
-#: The profile-lines editor's controls, in the order LEM-3 drives them: add a line,
-#: give it a material, add its vertices — plus the bottom-boundary field, whose
-#: wording carries the fact that the value is an elevation.
-LEM03_PROFILE_BUTTONS = ("Add line", "Add row")
+#: The profile-lines editor's controls LEM-3 names: the button that starts each
+#: drawn line, and the bottom-boundary field, whose wording carries the fact that
+#: the value is an elevation.
+LEM03_PROFILE_BUTTONS = ("Add line",)
 LEM03_PROFILE_LABELS = ("Material:", "Max depth (bottom boundary elevation):")
 
 #: The material choices the page dictates, as the combo spells them. A profile line
@@ -1029,11 +1025,9 @@ LEM03_PROFILE_LABELS = ("Material:", "Max depth (bottom boundary elevation):")
 #: numbered steps quote.
 LEM03_PROFILE_MATERIALS = ("1: embankment", "2: foundation")
 
-#: What the starting-circle generator reports on LEM-3's two-layer section, quoted
-#: verbatim on the page beside a capture of the same line. The count and the phrasing
-#: are both load-bearing: the page's audit table walks the three circles it announces
-#: (one through the toe, one at the base of each layer) row by row.
-LEM03_GENERATE_SUMMARY = "3 on the left-facing face (toe at x = 0, height 20)"
+#: The depths of the circles the starting-circle generator makes on LEM-3's
+#: two-layer section: the page's Depth table walks the three (one through the toe,
+#: one at the base of each layer) row by row.
 LEM03_GENERATE_DEPTHS = (-4.72136, -10.0, 0.0)
 
 #: The Inputs-tree rows LEM-5 sends the reader to. Both are added unconditionally,
@@ -1041,9 +1035,9 @@ LEM03_GENERATE_DEPTHS = (-4.72136, -10.0, 0.0)
 #: looking for the failure surface.
 LEM05_INPUT_CATEGORIES = ("Non-circular pts", "Piezometric lines")
 
-#: The non-circular editor's controls, in the order LEM-5 drives them: add the four
-#: vertices, then the generator that builds a surface from the weak zone instead.
-LEM05_NONCIRC_BUTTONS = ("Add row", "Generate from the weak zone…")
+#: The non-circular editor's control LEM-5 drives: the generator that builds the
+#: page's four points from the weak zone.
+LEM05_NONCIRC_BUTTONS = ("Generate from the weak zone…",)
 
 #: The vertex table's columns and the Movement settings the page dictates into
 #: them. Movement is pinned option by option because the page's search reading
@@ -1054,9 +1048,9 @@ LEM05_NONCIRC_BUTTONS = ("Add row", "Generate from the weak zone…")
 LEM05_NONCIRC_HEADERS = ("X", "Y", "Movement")
 LEM05_NONCIRC_MOVEMENTS = ("Free", "Horiz", "Fixed")
 
-#: What the weak-zone generator reports on LEM-5's section, quoted verbatim on the
-#: page beside a capture of the same line — the zone it seeds on, the two strengths
-#: it compared to get there, and the ramp angles it built. The point count is
+#: What the weak-zone generator reports on LEM-5's section — the zone it seeds on
+#: (the page says it picks the clay), the two strengths it compared to get there,
+#: and the ramp angles it built (the page gives 28° and 60°). The point count is
 #: pinned with it because the summary opens by announcing it. Four on this section:
 #: the seam is flat, so the track between the two end ramps is one straight
 #: horizontal segment and a vertex partway along it would be one the surface does
@@ -1079,16 +1073,13 @@ LEM05_RUN_SURFACE = "Non-circular"
 
 #: What a reader sees when a non-circular search is seeded with an end ramp
 #: steeper than the search's own ``max_base_angle``: the Run box's message (the
-#: ``AnalysisError`` Studio's LEM runner turns into a "LEM run failed" box) and the
-#: Log pane's line under it. The page quotes both verbatim in its end-ramp section,
-#: demonstrated on the crest point pulled in to x = 35 -- a 72.4 degree exit ramp,
-#: past the 65 degree limit -- so the seed is pinned with them. The starting
-#: surface is rejected before any iteration runs, which is why this pin costs a
-#: rejected slice-generation rather than a search.
+#: ``AnalysisError`` Studio's LEM runner turns into a "LEM run failed" box), which
+#: the page's end-ramp section quotes. Tried on the crest point pulled in to
+#: x = 35, a 72.4 degree exit ramp past the 65 degree limit. The starting surface
+#: is rejected before any iteration runs, so this costs a rejected
+#: slice-generation rather than a search.
 LEM05_STEEP_EXIT_X = 35.0
 LEM05_SEARCH_FAILED = "Search produced no valid surfaces."
-LEM05_SEARCH_LOG = ("the starting surface is not viable (slice generation or the "
-                    "solver failed on it)")
 
 #: The Run LEM readings LEM-4's pivot step quotes: the Single-surface analysis it
 #: chooses on a circles-only model, whose Surface row is the fixed *Circular* label
@@ -1097,10 +1088,14 @@ LEM04_RUN_ANALYSIS = "Single surface"
 LEM04_RUN_SURFACE = "Circular"
 
 #: The piezometric-lines editor as LEM-4's Studio path drives it: the tab the
-#: water table goes on, the rapid-drawdown tab the page says stays empty, and the
-#: button pressed eight times to enter the points.
+#: water table goes on and the rapid-drawdown tab the page says stays empty.
 LEM04_PIEZO_TABS = ("Line 1", "Line 2 (rapid drawdown)")
-LEM04_PIEZO_ADD = "Add row"
+
+#: The buttons LEM-4's build presses before each paste: one per material, one per
+#: profile line, and the one that gives the starting circle its row.
+LEM04_MATERIALS_ADD = "Add material"
+LEM04_PROFILE_ADD = "Add line"
+LEM04_CIRCLE_ADD = "Add circle"
 
 #: The circles-editor columns LEM-4's pin step types the found circle into, and
 #: the dock the page tells the reader to read the search's own statement of that
@@ -1108,19 +1103,10 @@ LEM04_PIEZO_ADD = "Add row"
 LEM04_CIRCLE_COLUMNS = ("Xo", "Yo", "Option", "Depth")
 LEM04_LOG_DOCK = "Log"
 
-#: The polygons editor as LEM-6's Studio step drives it: the two buttons that
-#: build a zone, and the three fields the step names beside them. **Type:** is
-#: pinned because the step tells the reader to leave it where it is, which is an
-#: instruction about a control that has to exist.
-LEM06_POLYGON_BUTTONS = ("Add polygon", "Add row")
-LEM06_POLYGON_LABELS = ("Type:", "Material:", "Size:")
-
-#: The zone list's own wording, quoted on the page as the item the reader clicks,
-#: and the closed-region rule quoted from the editor's help line. Both are the
-#: dialog's text rather than the page's paraphrase of it.
-LEM06_POLYGON_ITEM = "Polygon 2  (mat 2: foundation)"
-LEM06_POLYGON_HELP = ("Each polygon is a closed region (the ring closes "
-                      "automatically, so list each vertex once)")
+#: The polygons editor as LEM-6's Studio step drives it: the button that starts
+#: each zone, and the field the step sets for each.
+LEM06_POLYGON_BUTTONS = ("Add polygon",)
+LEM06_POLYGON_LABELS = ("Material:",)
 
 #: The profile-lines field that must be ABSENT from the polygons editor. The page
 #: makes a teaching point of it — a polygon model's bottom boundary is drawn, not
@@ -1136,21 +1122,14 @@ LEM06_COMPOSITE_CHECKBOX = "Composite surfaces (truncate circles at the base)"
 LEM06_DEEP_CIRCLE = {"Xo": 20.0, "Yo": 40.0, "Depth": -12.0, "R": 52.0}
 LEM06_DOMAIN_REFUSAL = "Failure surface extends outside the domain polygon"
 
-#: The reinforcement editor as LEM-8's Studio step drives it: the two buttons
-#: that build the list of lines, the view the page sends the reader to for a
-#: tiered wall, and the five form groups the page walks in order. The group
-#: titles are pinned because the page teaches a line *as* those groups —
-#: identity, geometry, capacity, anchorage, type.
-LEM08_REINF_BUTTONS = ("Add", "Remove")
+#: The reinforcement editor as LEM-8's Studio step drives it: the two views the
+#: page names (it pastes in Table view and reads in List view).
 LEM08_REINF_VIEWS = ("Table view", "List view")
-LEM08_REINF_GROUPS = ("Identity", "Geometry", "Capacity", "Anchorage", "Type")
 
 #: The capacity fields the page names, as label *prefixes*: the list view appends
-#: the units the model implies ("Tmax (per unit width, lb/ft)"), which the page
-#: quotes for Tmax and which must therefore stay attached to it.
+#: the units the model implies ("Tmax (per unit width, lb/ft)").
 LEM08_REINF_FIELDS = ("Tmax", "Lp1", "Lp2", "Adhesion", "Delta",
                       "Tend1", "Tend2", "Spacing")
-LEM08_REINF_TMAX_LABEL = "Tmax (per unit width, lb/ft)"
 
 #: The support-type preset table the page reproduces, as the template's own
 #: lookup block (reinforce!AB8:AD11) — the values the Type drop-down offers and
@@ -1165,7 +1144,6 @@ LEM08_TYPE_PRESETS = (("Geosynthetic", "Tangent", "Active"),
 #: the page names in order, and the three capacity fields this problem fills. The
 #: group titles are pinned because the page walks the form by them.
 LEM09_INPUT_CATEGORY = "Piles"
-LEM09_PILE_GROUPS = ("Identity", "Geometry", "Capacity / design", "Behavior")
 LEM09_PILE_FIELDS = ("H", "D", "S")
 #: What LEM-9's page asserts the Tieback preset does: the Type column reads
 #: ``tieback`` on both lines, and Dir/Appl come back filled without either being
@@ -1307,7 +1285,7 @@ SEEP01_RUN_BUTTON = "Run"
 #: button that adds a boundary, the four types the page names, the two sets, and the
 #: value field — whose label carries the declared length unit, which is how the page
 #: tells the reader their Time and Units declarations took.
-SEEP01_BC_BUTTONS = ("Add boundary", "Add row")
+SEEP01_BC_BUTTONS = ("Add boundary",)
 SEEP01_BC_TYPES = ("head", "flux", "reservoir", "exit face")
 SEEP01_BC_TABS = ("Set 1", "Set 2 (rapid drawdown)")
 SEEP01_BC_VALUE_LABEL = "Head value (m):"
@@ -1984,10 +1962,6 @@ def _lem01_editor_labels():
                 fails.append(f"the materials editor has no {label!r} button; "
                              f"Tutorial LEM-1 names both views. Its buttons read "
                              f"{sorted(opened)}")
-        if LEM01_MATERIALS_ADD in opened:
-            fails.append(f"the view the materials editor opens on already offers "
-                         f"{LEM01_MATERIALS_ADD!r}; Tutorial LEM-1 sends the reader "
-                         f"to the list view for it. Its buttons read {sorted(opened)}")
         mats.set_view_mode("list")
         listed = shown()
         if LEM01_MATERIALS_ADD not in listed:
@@ -2017,8 +1991,7 @@ def _lem03_editor_labels():
 
     The circles editor is driven the way the tutorial's step drives it: the model
     arrives with its circles dropped (the state the geometry steps leave), and the
-    generator is *pressed*, because the summary line the page quotes exists only as
-    the answer to a press.
+    generator is *pressed*, as the reader presses it.
     """
     from PySide6.QtWidgets import QComboBox, QLabel, QPushButton
 
@@ -2065,11 +2038,6 @@ def _lem03_editor_labels():
     circles_data["circles"], circles_data["circular"] = [], False
     circles = CirclesEditor().build(circles_data, None)
     _quiet(circles._run_generate)
-    summary = " ".join(lab.text() for lab in circles.findChildren(QLabel))
-    if LEM03_GENERATE_SUMMARY not in summary:
-        fails.append(f"the starting-circle generator no longer reports "
-                     f"{LEM03_GENERATE_SUMMARY!r} on LEM-3's section, which the page "
-                     f"quotes. It reports {summary.strip()!r}")
     depths = tuple(round(float(c["Depth"]), 5) for c in circles.result_rows())
     if depths != LEM03_GENERATE_DEPTHS:
         fails.append(f"the generator proposes circles at depths {depths} on LEM-3's "
@@ -2185,10 +2153,6 @@ def _lem05_editor_labels():
             fails.append(f"a search refused for a too-steep end ramp reports "
                          f"{str(e)!r}; Tutorial LEM-5 quotes {LEM05_SEARCH_FAILED!r} "
                          f"as the message the Run box shows")
-    if LEM05_SEARCH_LOG not in log.getvalue():
-        fails.append(f"the Log pane no longer carries {LEM05_SEARCH_LOG!r} when a "
-                     f"search is seeded with a too-steep end ramp, which Tutorial "
-                     f"LEM-5 quotes. It reads {log.getvalue().strip()!r}")
     return fails
 
 
@@ -2244,12 +2208,19 @@ def _lem04_editor_labels(mw):
         if name not in tabs:
             fails.append(f"the piezometric-lines editor has no {name!r} tab; "
                          f"Tutorial LEM-4 names it. Its tabs read {tabs}")
-    buttons = {b.text() for b in piezo.findChildren(QPushButton)}
-    if LEM04_PIEZO_ADD not in buttons:
-        fails.append(f"the piezometric-lines editor has no {LEM04_PIEZO_ADD!r} "
-                     f"button; Tutorial LEM-4 tells the reader to press it eight "
-                     f"times. Its buttons read {sorted(buttons)}")
     piezo.deleteLater()
+
+    from studio.editors import MaterialsEditor, ProfileEditor
+    for editor, label in ((MaterialsEditor, LEM04_MATERIALS_ADD),
+                          (ProfileEditor, LEM04_PROFILE_ADD),
+                          (CirclesEditor, LEM04_CIRCLE_ADD)):
+        dlg = editor().build(data, None)
+        buttons = {b.text() for b in dlg.findChildren(QPushButton)}
+        if label not in buttons:
+            fails.append(f"the {editor.label} editor has no {label!r} button; "
+                         f"Tutorial LEM-4 tells the reader to click it. Its buttons "
+                         f"read {sorted(buttons)}")
+        dlg.deleteLater()
 
     run = RunLemDialog(defaults={}, slope_data=data)
     analyses = {run.analysis.itemText(i) for i in range(run.analysis.count())}
@@ -2326,9 +2297,6 @@ def _lem06_editor_labels(mw):
     if category != "polygons":
         fails.append("the Polygons row does not open an editor on LEM-6's own "
                      "model; its Studio path is written on the model being open")
-    if count != "2":
-        fails.append(f"the Polygons row reads {count!r} on LEM-6's model; the page "
-                     f"says it reads '2' once the model is open")
 
     data = _quiet(load_slope_data, LEM06_FILE)
     if len(data.get("polygons") or []) != 2 or data.get("profile_lines"):
@@ -2354,16 +2322,6 @@ def _lem06_editor_labels(mw):
                      f"{LEM06_POLYGON_NO_MAX_DEPTH!r}; Tutorial LEM-6 tells the "
                      f"reader it is absent, because a polygon model's bottom "
                      f"boundary is drawn rather than typed")
-    help_text = " ".join(lab.text() for lab in poly.findChildren(QLabel))
-    if LEM06_POLYGON_HELP not in help_text:
-        fails.append(f"the polygons editor no longer states "
-                     f"{LEM06_POLYGON_HELP!r}, which Tutorial LEM-6 quotes as the "
-                     f"closed-region rule")
-    items = [poly.list.item(i).text() for i in range(poly.list.count())]
-    if LEM06_POLYGON_ITEM not in items:
-        fails.append(f"the polygons editor's zone list has no "
-                     f"{LEM06_POLYGON_ITEM!r} entry, which Tutorial LEM-6 tells "
-                     f"the reader to click. It reads {items}")
     poly.deleteLater()
 
     run = RunLemDialog(defaults={}, slope_data=data)
@@ -2460,28 +2418,17 @@ def _lem08_editor_labels(mw):
         fails.append(f"the reinforcement editor is titled {dlg.windowTitle()!r}, "
                      f"not 'Reinforcement'")
     buttons = {b.text() for b in dlg.findChildren(QPushButton)}
-    for label in LEM08_REINF_BUTTONS + LEM08_REINF_VIEWS:
+    for label in LEM08_REINF_VIEWS:
         if label not in buttons:
             fails.append(f"the reinforcement editor has no {label!r} button; "
                          f"Tutorial LEM-8 names it. Its buttons read "
                          f"{sorted(buttons)}")
-    groups = {g.title() for g in dlg.findChildren(QGroupBox)}
-    for title in LEM08_REINF_GROUPS:
-        if title not in groups:
-            fails.append(f"the reinforcement editor's list view has no {title!r} "
-                         f"group; Tutorial LEM-8 walks the form group by group. "
-                         f"Its groups read {sorted(groups)}")
     labels = [lab.text() for lab in dlg.findChildren(QLabel)]
     for field in LEM08_REINF_FIELDS:
         if not any(text == field or text.startswith(field + " ")
                    for text in labels):
             fails.append(f"the reinforcement editor has no {field!r} field; "
                          f"Tutorial LEM-8 tells the reader what to put in it")
-    if LEM08_REINF_TMAX_LABEL not in labels:
-        fails.append(f"the reinforcement editor no longer labels Tmax "
-                     f"{LEM08_REINF_TMAX_LABEL!r}; Tutorial LEM-8 quotes that "
-                     f"label as how a per-element capacity shows up as the wrong "
-                     f"quantity")
     combo_items = set()
     for combo in dlg.findChildren(QComboBox):
         combo_items.update(combo.itemText(i) for i in range(combo.count()))
@@ -2567,12 +2514,6 @@ def _lem09_editor_labels(mw):
     dlg = PilesEditor().build(data, None)
     if dlg.windowTitle() != "Piles":
         fails.append(f"the piles editor is titled {dlg.windowTitle()!r}, not 'Piles'")
-    groups = {g.title() for g in dlg.findChildren(QGroupBox)}
-    for title in LEM09_PILE_GROUPS:
-        if title not in groups:
-            fails.append(f"the piles editor's list view has no {title!r} group; "
-                         f"Tutorial LEM-9 names the form's groups in order. Its "
-                         f"groups read {sorted(groups)}")
     labels = [lab.text() for lab in dlg.findChildren(QLabel)]
     for field in LEM09_PILE_FIELDS:
         if not any(text == field or text.startswith(field + " ")
@@ -2795,7 +2736,7 @@ def _lem02_editor_labels(mw):
     from xslope.fileio import load_slope_data
 
     from studio.dialogs import SensitivityDialog
-    from studio.editors import DloadsEditor, GlobalEditor, LineLoadsEditor
+    from studio.editors import DloadsEditor, LineLoadsEditor
 
     fails = []
     data = _quiet(load_slope_data, LEM02_FILE)
@@ -2826,14 +2767,6 @@ def _lem02_editor_labels(mw):
                      f"something other than {LEM02_DLOAD_DIRECTION_LABEL!r}, which "
                      f"Tutorial LEM-2 tells the reader to leave alone")
     dlg.deleteLater()
-
-    glob = GlobalEditor().build(data, None)
-    rows = {lab.text() for lab in glob.findChildren(QLabel)}
-    if LEM02_GLOBAL_ROW not in rows:
-        fails.append(f"Global parameters has no {LEM02_GLOBAL_ROW!r} row; Tutorial "
-                     f"LEM-2 tells the reader to set it. Its rows read "
-                     f"{sorted(r for r in rows if r)}")
-    glob.deleteLater()
 
     # The line-loads editor is built on the model with its distributed load
     # replaced by the page's line load — the state the step it photographs ends in.

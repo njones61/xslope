@@ -126,7 +126,19 @@ def _generate(dlg, answer=None):
 # ---------------------------------------------------------------------------
 
 def test_all_columns_visible():
-    """No column falls off the right edge of the table the dialog opens with."""
+    """No column falls off the right edge of the table the dialog opens with, on
+    the smallest desktop on record (the reported 1536x864, with and without a
+    taskbar). Side by side with the section (Norm 1039a) the dialog needs about
+    920 px across; the offscreen platform's 800x800 default is no desktop anyone
+    has, so the fit is measured on the reported one."""
+    out = []
+    for width, height in ((1536, 864), (1536, 824)):
+        out += _on_screen(width, height, "columns")
+    return out
+
+
+def _columns_failures():
+    """The column-fit assertions, on whatever screen this process runs on."""
     from studio.editors import CATEGORY_EDITORS
 
     editor = CATEGORY_EDITORS["circles"]
@@ -159,42 +171,68 @@ def test_all_columns_visible():
     return out
 
 
-def test_preview_is_below_the_table():
-    """The table is the full width of the dialog and the section sits under it."""
+def test_preview_is_beside_the_table():
+    """The table, its buttons and the search window in a column on the left, the
+    section beside them at the dialog's full height (Norm 1039a), with every
+    circle's center in view (Norm 1038a)."""
     from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QPushButton
     from studio.editors import CATEGORY_EDITORS
 
     dlg = _shown(CATEGORY_EDITORS["circles"].build(_load(LEM01), None))
-    out = _fail(dlg._split.orientation() == Qt.Vertical,
-                "the circles preview is still beside the table, not below it")
-    table_rect = dlg._editable.geometry()
+    out = _fail(dlg._split.orientation() == Qt.Horizontal,
+                "the circles preview is not beside the table")
+    col = dlg._split.widget(0).geometry()
     preview_rect = dlg._preview.geometry()
-    out += _fail(preview_rect.top() >= table_rect.bottom(),
-                 "the preview does not start below the table")
-    out += _fail(abs(table_rect.width() - preview_rect.width()) <= 1,
-                 f"the table ({table_rect.width()}) and the preview "
-                 f"({preview_rect.width()}) are not the same width")
+    out += _fail(preview_rect.left() >= col.right(),
+                 "the preview does not start right of the table's column")
+    for widget, name in ((dlg._editable, "the table"), (dlg.extra, "the search window")):
+        right = widget.mapTo(dlg, widget.rect().topRight()).x()
+        out += _fail(right <= dlg._preview.mapTo(dlg, dlg._preview.rect().topLeft()).x(),
+                     f"{name} reaches under the preview (right edge {right} px)")
+    gen = next(b for b in dlg.findChildren(QPushButton)
+               if b.text() == GENERATE_LABEL)
+    out += _fail(gen.mapTo(dlg, gen.rect().topRight()).x()
+                 <= dlg._preview.mapTo(dlg, dlg._preview.rect().topLeft()).x(),
+                 "the Generate button is not in the table's column")
+    out += _fail(dlg._preview.height() >= 0.9 * dlg._split.height(),
+                 f"the preview is {dlg._preview.height()} px tall in a "
+                 f"{dlg._split.height()} px split: it does not take the full height")
     # The caption under the preview must be fully inside the pane; a wrapped line
     # cut off along the bottom edge is text that is present and unreadable.
     caption = dlg._preview._caption
     out += _fail(caption is not None and
                  caption.geometry().bottom() <= dlg._preview.rect().bottom(),
                  "the preview caption is clipped by the bottom of its pane")
-    floor = dlg._preview.minimumHeight()
-    out += _fail(floor > 0 and dlg._preview.height() >= floor,
-                 f"the preview opened {dlg._preview.height()} px tall against its own "
-                 f"{floor} px minimum")
+    # Every center in the view, though centers are drawn as annotations: the
+    # preview's own drawer on an axes of the same shape.
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from studio.editors import _draw_circles_preview
+    model = _load(LEM01)
+    rows = [dict(c) for c in model["circles"]]
+    fig, ax = plt.subplots(figsize=(8, 6))
+    _draw_circles_preview(ax, rows, -1, model, None)
+    fig.canvas.draw()
+    y0, y1 = ax.get_ylim()
+    x0, x1 = ax.get_xlim()
+    plt.close(fig)
+    centers = [(r["Xo"], r["Yo"]) for r in rows]
+    out += _fail(bool(centers) and all(x0 <= x <= x1 and y0 <= y <= y1
+                                       for x, y in centers),
+                 f"a circle center is outside the view {x0:g}..{x1:g}, "
+                 f"{y0:g}..{y1:g}: {centers}")
     dlg.deleteLater()
 
-    # A table taller than the screen must not squeeze the preview out of the dialog:
-    # the table is the pane with a scroll bar, so it is the pane that gives way.
+    # Forty circles: the table is the pane with a scroll bar; the preview beside it
+    # keeps its width and its height.
     dlg = _shown(CATEGORY_EDITORS["circles"].build(_many_circles(40), None))
-    # The splitter's allocation, not the widget's own height: a squeezed pane keeps
-    # reporting the height it asked for while the splitter draws it at nothing.
     given = dlg._split.sizes()[1]
-    out += _fail(given >= dlg._preview.minimumHeight(),
-                 f"forty circles left the preview {given} px of the splitter, under "
-                 f"its {dlg._preview.minimumHeight()} px minimum")
+    out += _fail(given >= dlg._preview.minimumWidth()
+                 and dlg._preview.height() >= dlg._preview.minimumHeight(),
+                 f"forty circles left the preview {given} px wide, "
+                 f"{dlg._preview.height()} px tall")
     out += _fail(dlg._editable.table.verticalScrollBar().isVisible(),
                  "forty circles did not put a scroll bar on the table, so the rows "
                  "beyond the pane cannot be reached")
@@ -253,7 +291,7 @@ def _screen_failures():
                          f"{where}: {name} runs {top.y()}..{bottom.y()} px in a "
                          f"{dlg.height()} px dialog")
         for button in dlg.findChildren(QPushButton):
-            if button.text() not in ("Add row", "Remove selected"):
+            if button.text() not in ("Add circle", "Remove circle"):
                 continue
             top = button.mapTo(dlg, button.rect().topLeft())
             bottom = button.mapTo(dlg, button.rect().bottomRight())
@@ -285,14 +323,16 @@ def _screen_failures():
     out += _fail(caption is not None
                  and caption.geometry().bottom() <= dlg._preview.rect().bottom(),
                  f"{where}: the preview caption is clipped by the bottom of its pane")
-    pane_bottom = dlg._preview.mapTo(dlg, dlg._preview.rect().bottomLeft()).y()
+    from PySide6.QtCore import QPoint, QRect
+    pane = QRect(dlg._preview.mapTo(dlg, QPoint(0, 0)), dlg._preview.size())
     for button in dlg.findChildren(QPushButton):
         if not button.text().startswith("Generate"):
             continue
-        top = button.mapTo(dlg, button.rect().topLeft()).y()
-        out += _fail(top >= pane_bottom,
-                     f"{where}: the preview pane ends at {pane_bottom} px and the "
-                     f"{button.text()!r} button starts at {top} px — they overlap, "
+        r = QRect(button.mapTo(dlg, QPoint(0, 0)), button.size())
+        out += _fail(not r.intersects(pane),
+                     f"{where}: the {button.text()!r} button ({r.x()},{r.y()} "
+                     f"{r.width()}x{r.height()}) lies over the preview pane "
+                     f"({pane.x()},{pane.y()} {pane.width()}x{pane.height()}), "
                      f"and what is underneath is the caption")
     out += _fail(dlg.generate_summary.isVisible(),
                  f"{where}: the generator's summary line is not visible")
@@ -682,9 +722,12 @@ def _keep_size_failures():
     out += _fail(dlg._split.sizes()[0] == pane,
                  f"Generate moved the table pane from {pane} to "
                  f"{dlg._split.sizes()[0]} px")
-    out += _fail(table.rowCount() > 2 and table.verticalScrollBar().maximum() > 0,
-                 f"the {table.rowCount()} generated circles all fit, so this check "
-                 f"cannot tell whether the table scrolls to the rest")
+    # Every generated circle is reached: in view, or by the table's scroll bar.
+    rows_h = table.verticalHeader().length()
+    out += _fail(table.rowCount() > 2 and (rows_h <= table.viewport().height()
+                                           or table.verticalScrollBar().maximum() > 0),
+                 f"the {table.rowCount()} generated circles run {rows_h} px in a "
+                 f"{table.viewport().height()} px table with no scroll bar")
     caption = dlg._preview._caption
     out += _fail(caption is not None
                  and caption.geometry().bottom() <= dlg._preview.rect().bottom(),
@@ -963,7 +1006,7 @@ def test_window_edit_keeps_the_mesh():
 
 CHECKS = [
     ("every column is visible at the opening size", test_all_columns_visible),
-    ("the preview sits below the table", test_preview_is_below_the_table),
+    ("the preview sits beside the table", test_preview_is_beside_the_table),
     ("the dialog fits the screen it opens on", test_fits_the_screen),
     ("it fits the reported 1536x864 desktop", test_fits_the_reported_screen),
     ("generate keeps the window size", test_generate_keeps_the_window_size),
@@ -1032,7 +1075,8 @@ def _screen_leg(requested, leg="fit"):
 
 
 #: The checks :func:`_on_screen` can run on a screen of its choosing.
-_LEGS = {"fit": _screen_failures, "keep": _keep_size_failures}
+_LEGS = {"fit": _screen_failures, "keep": _keep_size_failures,
+         "columns": _columns_failures}
 
 
 if __name__ == "__main__":

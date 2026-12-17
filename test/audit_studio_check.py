@@ -345,6 +345,8 @@ def test_a_new_line_has_blank_development_lengths():
         dlg = editor.build(sd, None)
         dlg.set_view_mode("table")
         dlg._table._add_row()
+        # Placed: a row whose end points are blank is no line, and is not saved.
+        dlg._table.set_row_values(0, {"x1": 0.0, "y1": 10.0, "x2": 20.0, "y2": 10.0})
         editor.apply(sd, dlg)
         got = sd["reinforcement_lines"][0]
         out += _fail(_blank(got["lp1"]) and _blank(got["lp2"]),
@@ -467,11 +469,11 @@ def test_noncirc_movement_is_shown_and_saved_as_read():
         out += _fail(shown == ["", "", "Free", "slide", "Horiz", ""],
                      f"the Movement cells show {shown}: a blank must stay blank and "
                      f"an unknown word as typed")
-        out += _fail(holder[0] == "Free (blank)" and holder[1] == "Fixed (blank)"
+        out += _fail(holder[0] == "Free (blank)" and holder[1] == "Free (blank)"
                      and holder[5] == "Free (blank)",
                      f"the blank cells' placeholders read {holder[0]!r}, "
-                     f"{holder[1]!r}, {holder[5]!r}; the search slides a blank end "
-                     f"point and holds a blank interior one")
+                     f"{holder[1]!r}, {holder[5]!r}; a blank Movement is Free, end "
+                     f"and interior alike (Norm 1069a)")
         editor.apply(sd, dlg)
         saved = [p.get("Movement") for p in sd["non_circ"]]
         same = all((_blank(a) and _blank(b)) or a == b
@@ -486,9 +488,9 @@ def test_noncirc_movement_is_shown_and_saved_as_read():
         t = dlg._editable.table
         t.cellWidget(3, col).setCurrentText("Fixed")
         dlg._editable._add_row()
-        out += _fail(t.cellWidget(5, col).placeholderText() == "Fixed (blank)",
-                     "after a row was added, the former end point's blank still "
-                     "reads as an end point")
+        out += _fail(t.cellWidget(5, col).placeholderText() == "Free (blank)",
+                     "after a row was added, the former end point's blank does not "
+                     "read Free")
         editor.apply(sd, dlg)
         out += _fail(sd["non_circ"][3]["Movement"] == "Fixed",
                      f"picking Fixed over 'slide' saved "

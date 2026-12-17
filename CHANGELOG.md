@@ -6,8 +6,37 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
 
 ## Unreleased
 
+## 1.2.0 — 2026-12-17
+
 ### New
 
+- Studio: points can be clicked into the input editors' previews as well as typed.
+  In the Profile lines, Polygons, Piezometric lines and Non-circular surface
+  editors, click to add points, drag a point to move it, and click an edge to
+  insert one. Points snap to other points, to lines, and to a grid, with Undo
+  inside the editor. See
+  [Editing geometry in the preview](https://xslope.org/en/latest/studio/editing/#editing-geometry-in-the-preview).
+- Studio: seepage boundaries and distributed loads are drawn by clicking along
+  the model's outline; the corners between two clicks are added. Reinforcement
+  lines, piles and joints take two clicks, a line load one click on the ground,
+  and a starting circle its center and then a point it passes through. See
+  [Drawing a new item](https://xslope.org/en/latest/studio/editing/#drawing-a-new-item).
+- Studio: a double-click on a reinforcement line, pile, joint, line load,
+  starting circle or zone in the main plot opens its editor with that item
+  selected. See [Double-click to edit](https://xslope.org/en/latest/studio/editing/#double-click-to-edit).
+- Studio: a model built on profile lines can also have overlay polygons
+  (strength reduction zones, mesh refinement regions and joint-network regions),
+  drawn over the profile lines. See
+  [Profile lines and polygons](https://xslope.org/en/latest/studio/editing/#profile-lines-and-polygons).
+- AI assistant: a ChatGPT Plus or Pro plan can pay for the assistant in place of
+  an API key, by signing in with ChatGPT. See
+  [Signing in with ChatGPT](https://xslope.org/en/latest/studio/assistant/#chatgpt-plan).
+- `xslope-skill`: one command installs the XSLOPE skill in a folder for Claude
+  Code and Codex. See
+  [The XSLOPE skill](https://xslope.org/en/latest/usage/agentic/#claude-code-skill).
+- Model checks: a distributed load off the ground surface is reported, as a
+  warning before a limit equilibrium run and an error before a finite element
+  run. See [Preflight Input Checks](https://xslope.org/en/latest/usage/preflight/).
 - FEM results: a Pore pressure plot shows the pore pressure each element is
   given, from the piezometric line, the seepage solution or a pore pressure
   ratio, with dry ground white and the water table drawn over it. It is in
@@ -31,6 +60,18 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   of a transient run still records the head at every node and the boundary
   inflow and outflow, so any history can be plotted from the frames, and the
   XSLOPE assistant will plot one on request.
+- Studio: every plot saves an image from its right-click menu. The mouse wheel
+  always zooms, and a middle-button drag pans. Charts taller than their pane
+  scroll. See [The Interface](https://xslope.org/en/latest/studio/interface/).
+- Studio: the transient series plot puts heads on the left axis and fluxes on a
+  right axis when both are drawn.
+- Studio: editor buttons name what they add or remove (Add line, Remove pile,
+  and so on), and a new item's point table opens with a blank row.
+- Non-circular search: a blank Movement now means Free at every point; it used
+  to hold an interior point Fixed. Surfaces imported from GeoStudio and Slide2,
+  which leave Movement blank, now search with their interior points free.
+- Tutorials: rewritten for Studio, with each input entered or drawn in the step
+  that uses it, and shortened throughout.
 
 ## 1.1.2 — 2026-12-07
 

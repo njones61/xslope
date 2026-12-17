@@ -141,11 +141,14 @@ def pick_category(slope_data, x, y, tol, mode=None):
     # v27 joint-network regions (PolygonEditor.build merges the four lists the same
     # way) — so the row a click resolves to is offset by the counts of everything
     # ahead of it.
+    # A profile-based file's polygon editor holds the overlays alone (its zones are
+    # the profile lines'), so nothing is ahead of them there.
+    base = 0 if profile_lines else len(polygons)
     ssr_zones = d.get("ssr_zones") or []
     for j, zone in enumerate(ssr_zones):
         try:
             ring = LineString(list(zone["polygon"]) + [zone["polygon"][0]])
-            cands.append((ring.distance(pt), "polygons", len(polygons) + j))
+            cands.append((ring.distance(pt), "polygons", base + j))
         except Exception:
             pass
     refine_zones = d.get("refine_zones") or []
@@ -153,14 +156,14 @@ def pick_category(slope_data, x, y, tol, mode=None):
         try:
             ring = LineString(list(zone["polygon"]) + [zone["polygon"][0]])
             cands.append((ring.distance(pt), "polygons",
-                          len(polygons) + len(ssr_zones) + j))
+                          base + len(ssr_zones) + j))
         except Exception:
             pass
     for j, zone in enumerate(d.get("joint_zones") or []):
         try:
             ring = LineString(list(zone["polygon"]) + [zone["polygon"][0]])
             cands.append((ring.distance(pt), "polygons",
-                          len(polygons) + len(ssr_zones) + len(refine_zones) + j))
+                          base + len(ssr_zones) + len(refine_zones) + j))
         except Exception:
             pass
 

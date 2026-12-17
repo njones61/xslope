@@ -1,7 +1,7 @@
 """LEM-8, A Reinforced Slope (Geogrids): built in Studio from File → New, then the
 page's runs.
 
-Walked: path C (Studio) — the two soils pasted, the two profile lines, the
+Walked: the Studio build — the two soils pasted, the two profile lines, the
 crest surcharge, the six reinforcement lines (endpoint block pasted, Type set to
 geosynthetic row by row and what it fills, capacity block pasted at Tmax), the
 two circles — the Spencer search, the sliding mass and the tension it takes, the
@@ -10,15 +10,16 @@ and solved alone at the file's, zero and 10 ft pullout lengths (with the force
 and the limiting end of each crossing), and everything put back as the page
 says. Through the engine (the page reports the results, not the clicks): the
 reinforcement removed, the length study and its 10 ft crossings, and Dir and
-Appl switched. Not walked: path A (the assistant), path B (the template cell
-by cell), the methods table and the UTEXASED circle (both held by the page's
-tags), and the List view's five groups.
+Appl switched. Not walked: the methods table and the UTEXASED circle (both
+held by the page's tags).
 """
 import re
 
 from tutorial_walks.harness import (StepFailed, column, editable, field, page_rows,
                                     paste, press, set_field, set_value,
-                                    show_parameters_for, value)
+                                    show_parameters_for, value, said_clicks, show_preview,
+                                    view_range, tick, set_grid_step, click_preview,
+                                    key_preview, rows)
 
 PAGE = "lem08_reinforced_slope.md"
 TIMEOUT = 3600
@@ -69,26 +70,26 @@ def walk(w):
     p = w.page
     st = w.studio()
     mats = p.table(r"so the table ends at φ:")
-    line1 = page_rows(p.table(r"\*\*Profile Line 1 — material 1"))
-    line2 = page_rows(p.table(r"\*\*Profile Line 2 — material 2"))
-    load = page_rows(p.table(r"\*\*Surcharge\*\* — 240 psf over the crest"))
+    line_at = (r"\*\*Line 1, material 1 \(`shell`\)\*\*", r"\*\*Line 2, material 2 \(`base`\)\*\*")
+    line1, line2 = (page_rows(p.table(a)) for a in line_at)
+    load = page_rows(p.table(r"copy and paste these two points\s+into the table"))
     ends = page_rows(p.table(r"Each line here starts on the face and runs 20 ft back"))
-    caps = page_rows(p.table(r"with the same eight values on every line:"))
-    circles = page_rows(p.table(r"\*\*Starting circles\*\* — two, with centers 40 ft up"))
+    caps = page_rows(p.table(r"the same eight values on every line:"))
+    circles = page_rows(p.table(r"paste these two circles into the first cell"))
 
     with w.step("C: File → New"):
         st.trigger("File", "New")
 
     with w.step("C1: Materials"):
-        n = p.count(r"press \*\*Add row\*\* (\w+), and enter \(or copy-paste\) the two materials")
+        n = p.count(r"Click\s+\*\*Add material\*\* (\w+) and paste the two materials")
 
         def act(dlg):
             show_parameters_for(dlg, {"LEM"})
             press(dlg, "Table view")
             for _ in range(n):
-                press(dlg, "Add row")
+                press(dlg, "Add material")
             t = editable(dlg)
-            w.require(t.table.rowCount() == len(mats) - 1, "Add row %d times gives %d rows"
+            w.require(t.table.rowCount() == len(mats) - 1, "Add material %d times gives %d rows"
                       % (n, t.table.rowCount()))
             paste(t, page_rows(mats), 0, column(t, "name"))
         st.edit("Materials", act)
@@ -97,14 +98,37 @@ def walk(w):
                   "the materials saved as %s" % got)
 
     with w.step("C2: Profile lines"):
-        depth = p.number(r"Maximum depth = `(-?\d+)`, the elevation of the bottom")[0]
+        depth = p.number(r"set \*\*Max depth \(bottom boundary\s+elevation\):\*\* to\s+`(-?\d+)`")[0]
+
+        at = p.find(r"### 2\. Profile lines").start()
+        view = [float(p.number(r"\*\*%s\*\* to\s+`(-?\d+)`" % k, start=at, nth=0)[0])
+                for k in ("x min", "x max", "y min")]
+        step = p.number(r"set the step beside it to `(\d+)`", nth=0, start=at)[0]
+        want = [[tuple(float(v) for v in r[:2]) for r in pts] for pts in (line1, line2)]
+        for i, a in enumerate(line_at):
+            said = said_clicks(p, a)
+            w.require(said == want[i], "line %d: the clicks %s are not its table %s" % (i + 1, said, want[i]))
+        offsets = [(3, -2), (-3, 2), (2, 3), (-2, -3)]
 
         def act(dlg):
+            show_preview(dlg)
             set_field(dlg, "Max depth (bottom boundary elevation)", depth)
-            for pts, mat in ((line1, "1: shell"), (line2, "2: base")):
+            view_range(dlg, *view)
+            w.require(p.says("untick **Points** and **Lines**, tick **Grid**"),
+                      "the page no longer unticks Points and Lines")
+            tick(dlg, "Points", False)
+            tick(dlg, "Lines", False)
+            tick(dlg, "Grid", True)
+            set_grid_step(dlg, step)
+            for pts, mat in zip(want, ("1: shell", "2: base")):
                 press(dlg, "Add line")
-                set_field(dlg, "Material", mat)
-                paste(editable(dlg), pts)
+                w.check(value(field(dlg, "Material")) == mat,
+                        "a new line's Material reads %r, not %r" % (value(field(dlg, "Material")), mat))
+                for (x, y), (dx, dy) in zip(pts, offsets):
+                    click_preview(dlg, x, y, dx, dy)
+                key_preview(dlg, "Enter")
+                got = [tuple(float(v) for v in r[:2]) for r in rows(editable(dlg))]
+                w.require(got == pts, "the clicks wrote %s, not %s" % (got, pts))
         st.edit("Profile lines", act)
         got = [[tuple(map(float, xy)) for xy in l["coords"]] for l in st.data["profile_lines"]]
         w.require(got == [[tuple(map(float, r)) for r in pts] for pts in (line1, line2)],
@@ -198,7 +222,7 @@ def walk(w):
         _first_circle(st, held)
         st.run_lem(_run("Single surface"))
         w.expect("single surface, file's lengths", _bundle(st)["results"]["FS"],
-                 r"run it once as it stands: it returns the search's (1\.\d+)")
+                 r"set \*\*Analysis\*\* to `Single surface`, and click\s+\*\*Run\*\*: it returns the search's (1\.\d+)")
         _set_lp(st, "0")
         st.run_lem(_run("Single surface"))
         w.expect("single surface, Lp 0", _bundle(st)["results"]["FS"],
@@ -221,6 +245,22 @@ def walk(w):
 
     sd = dict(st.data)
 
+    with w.step("Effect of the reinforcement: the lines taken out in Studio and put back"):
+        w.require(p.says("click **Table view**, select all six rows, click **Remove line**"),
+                  "the page no longer removes the lines from Table view")
+        n0 = len(st.data.get("reinforcement_lines") or [])
+
+        def act(dlg):
+            press(dlg, "Table view")
+            t = editable(dlg)
+            t.table.selectAll()
+            press(dlg, "Remove line")
+        st.edit("Reinforcement lines", act)
+        w.require(not st.data.get("reinforcement_lines"), "the six lines are still in the model")
+        st.trigger("Edit", "Undo")
+        w.require(len(st.data.get("reinforcement_lines") or []) == n0 == 6,
+                  "Edit → Undo left %d lines, not the six" % len(st.data.get("reinforcement_lines") or []))
+
     with w.step("Effect of the reinforcement (engine)"):
         bare = w.lem(dict(sd, reinforcement_lines=[]), "spencer")
         w.expect("unreinforced FS", bare["results"]["FS"],
@@ -235,7 +275,7 @@ def walk(w):
                  r"the unreinforced section returns (1\.\d+)\.")
 
     with w.step("Effect of the reinforcement length (engine)"):
-        tbl = p.table(r"Every length gets its own search and its own critical circle:")
+        tbl = p.table(r"every length\s+gets its own search and its own critical circle:")
         for r in tbl[1:]:
             L = float(r[0])
             lines = [dict(ln, x2=ln["x1"] + L) for ln in sd["reinforcement_lines"]]

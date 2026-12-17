@@ -562,8 +562,11 @@ def generate_starting_circles(slope_data, faces="significant", skim=True, report
     -------
     list of dict
         Circles in the sheet's own form: ``Xo``, ``Yo``, ``Depth`` (the elevation
-        of the lowest point) and ``R``. Or, with ``report=True``, a dict with
-        ``circles``, ``summary`` and ``reason``.
+        of the lowest point), ``R`` and ``Option``. A circle made to pass through
+        the toe is ``Option`` "Intercept" with the toe as ``Xi``, ``Yi``, so it
+        keeps passing through the toe when its center is moved; the others are
+        "Depth" (Norm). Or, with ``report=True``, a dict with ``circles``,
+        ``summary`` and ``reason``.
 
     Examples
     --------
@@ -596,7 +599,8 @@ def generate_starting_circles(slope_data, faces="significant", skim=True, report
             candidates = []
             r_toe = math.hypot(xo - face.toe[0], yo - face.toe[1])
             candidates.append(("toe", {"Xo": xo, "Yo": yo, "R": r_toe,
-                                       "Depth": yo - r_toe}))
+                                       "Depth": yo - r_toe,
+                                       "Xi": face.toe[0], "Yi": face.toe[1]}))
             for base in bases:
                 r = yo - base
                 if r <= 0 or base >= face.crest[1]:
@@ -617,7 +621,8 @@ def generate_starting_circles(slope_data, faces="significant", skim=True, report
                        and abs(c["Depth"] - circle["Depth"]) <= tol
                        for c in circles + kept):
                     continue
-                kept.append({k: float(v) for k, v in circle.items()})
+                kept.append(dict({k: float(v) for k, v in circle.items()},
+                                 Option="Intercept" if kind == "toe" else "Depth"))
                 skimmed = skimmed or kind == "skim"
             if not kept:
                 continue
@@ -1153,8 +1158,9 @@ def generate_noncircular_surface(slope_data, zone=None, separation=_SEPARATION,
       where it was. A dipping run keeps its stations, because there the same
       slide bends the surface and the point is a move the search can make.
     * **Every point carries an explicit Y and an explicit Movement.** A blank Y
-      reaches the slicer as a ``TypeError`` and a blank Movement silently means
-      ``Fixed``, which would freeze the search on the surface it was handed.
+      reaches the slicer as a ``TypeError``. A point on a level stretch of the
+      seam is ``Horiz``, so the search slides it along the seam without lifting
+      it off; every other point, the ends included, is ``Free`` (Norm 1069a).
 
     Parameters
     ----------
@@ -1380,8 +1386,15 @@ def _track_surface(slope_data, geom, zone, offset_frac, points):
     if problem:
         return [], problem
 
+    def _on_level(i):
+        """Point i is between the ends and on a level stretch of the seam: a
+        neighbour at its elevation."""
+        if i in (0, len(pts) - 1):
+            return False
+        return any(abs(pts[j][1] - pts[i][1]) <= tol for j in (i - 1, i + 1))
+
     surface = [{"X": float(x), "Y": float(y),
-                "Movement": "Free" if i in (0, len(pts) - 1) else "Horiz"}
+                "Movement": "Horiz" if _on_level(i) else "Free"}
                for i, (x, y) in enumerate(pts)]
     where = "; ".join(f"a {ang:.0f} degree ramp to the ground at the "
                       f"{'toe' if n == 'exit' else 'crest'}" for n, ang in ramps)

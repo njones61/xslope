@@ -5988,10 +5988,17 @@ def run_pullout_switch_test(test):
                         f"{lv._edits['lp1'].text()!r}/{lv._edits['lp2'].text()!r}, "
                         f"not blank")
     else:
+        # A new row's end points are blank too, and a row with no end points is
+        # no line and is not saved; place it so the write-back has a line to carry.
+        for key, text in (('x1', "10"), ('y1', "5"), ('x2', "20"), ('y2', "5")):
+            _type(key, text)
         sd2 = dict(sd)
         editor.apply(sd2, dlg)
         added = sd2['reinforcement_lines'][-1]
-        if not all(_math.isnan(float(added.get(k))) for k in ('lp1', 'lp2')):
+        if len(sd2['reinforcement_lines']) != n0 + 1:
+            problems.append(f"the placed new line did not reach the model "
+                            f"({len(sd2['reinforcement_lines'])} lines, want {n0 + 1})")
+        elif not all(_math.isnan(float(added.get(k))) for k in ('lp1', 'lp2')):
             problems.append(f"the added line reached the model with Lp1/Lp2 = "
                             f"{added.get('lp1')!r}/{added.get('lp2')!r}")
 
@@ -8216,6 +8223,15 @@ PREFLIGHT_RULE_SPECS = [
     dict(rule='dload.line_too_short', base=PREFLIGHT_BASE_REINF, mode='excel',
          mutation=lambda sd: _pf_set(sd, dloads=[sd['dloads'][0][:1]]),
          expect='Distributed load #1 has one point'),
+    dict(rule='dload.off_ground_surface', base=PREFLIGHT_BASE_REINF, mode='excel',
+         mutation=lambda sd: _pf_set(sd, dloads=[[dict(p, Y=p['Y'] + 5.0)
+                                                  for p in sd['dloads'][0]]]),
+         expect='Distributed load #1 runs up to 5 off the ground surface'),
+    dict(rule='dload.off_ground_surface_fem', base=PREFLIGHT_BASE_REINF_FEM,
+         mode='excel', analysis='fem',
+         mutation=lambda sd: _pf_set(sd, dloads=[[dict(p, Y=p['Y'] + 5.0)
+                                                  for p in sd['dloads'][0]]]),
+         expect='Distributed load #1 runs up to 5 off the ground surface'),
     dict(rule='main.num_slices_too_few', base=PREFLIGHT_BASE_LEM, mode='excel',
          mutation=lambda sd: _pf_set(sd, num_slices=1),
          control=lambda sd: _pf_set(sd, num_slices=30),
@@ -13145,6 +13161,15 @@ AUDIT_CHECK_MODULES = {
     # animation (pauses when hidden, absent on transient results).
     'flow_trace': ('flow_trace_check.py', 'roundtrip'),
     'flow_trace_studio': ('flow_trace_studio_check.py', 'roundtrip'),
+    # Studio's plot tools (996a): Save image… on every plot's right-click menu
+    # (never a pan, a zoom box, a pick or an edit), charts with no toolbar, zoom or
+    # pan, the cross-section views keeping theirs; the Materials editor's opening
+    # height and the Transient seepage editor's series table shown in full.
+    'plot_tools': ('plot_tools_check.py', 'roundtrip'),
+    # Editing geometry in the input editors' previews (GitHub #14): selecting,
+    # dragging, inserting, drawing, snapping and lining up, undo/redo/Cancel, the
+    # preview toolbar and hand, axis labels, and Generate ending a drawing.
+    'vertex_edit': ('vertex_edit_check.py', 'roundtrip'),
     # Every tutorial page walked as written, Studio offscreen and the engine, in one
     # process per page (591a): about two hours for the 31 pages, so the gate runs it.
     'tutorial_walk': ('tutorial_walk_check.py', 'tutorials'),
@@ -13415,6 +13440,54 @@ def run_assistant_guardrails_test(test):
     except Exception:
         pass                       # no PySide6: the module skips its checks
     spec = importlib.util.spec_from_file_location('assistant_guardrails_check', path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    failures = mod.run()
+    if failures:
+        return None, "; ".join(failures[:6])
+    return 0.0, None
+
+
+def run_chatgpt_plan_test(test):
+    """The assistant's ChatGPT plan route (Sign in with ChatGPT).
+
+    The check lives in test/chatgpt_plan_check.py: a stand-in for OpenAI's sign-in
+    and Responses servers on 127.0.0.1, settings in a scratch file, no keychain,
+    so it touches no real account, token or network.
+
+    Returns (0.0, None) on success, else (None, message) — a pass/fail test.
+    """
+    import importlib.util
+
+    path = Path(__file__).parent / 'test' / 'chatgpt_plan_check.py'
+    if not path.exists():
+        return None, f"missing {path}"
+    os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+    spec = importlib.util.spec_from_file_location('chatgpt_plan_check', path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    failures = mod.run()
+    if failures:
+        return None, "; ".join(failures[:6])
+    return 0.0, None
+
+
+def run_skill_install_test(test):
+    """``xslope-skill``, the command that installs the XSLOPE skill in a folder.
+
+    The check lives in test/skill_install_check.py: the skill file and the
+    CLAUDE.md and AGENTS.md pointers it writes, a re-run that refreshes without
+    duplicating, a user's own files kept, and the command declared in pyproject.toml. All
+    in scratch folders.
+
+    Returns (0.0, None) on success, else (None, message) — a pass/fail test.
+    """
+    import importlib.util
+
+    path = Path(__file__).parent / 'test' / 'skill_install_check.py'
+    if not path.exists():
+        return None, f"missing {path}"
+    spec = importlib.util.spec_from_file_location('skill_install_check', path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     failures = mod.run()
@@ -19832,6 +19905,10 @@ def _dispatch_test(test):
         return run_assistant_models_test(test)
     if test_type == 'assistant_guardrails':
         return run_assistant_guardrails_test(test)
+    if test_type == 'chatgpt_plan':
+        return run_chatgpt_plan_test(test)
+    if test_type == 'skill_install':
+        return run_skill_install_test(test)
     if test_type == 'assistant_suite':
         return run_assistant_suite_test(test)
     if test_type == 'quad_mesh':
@@ -20017,7 +20094,7 @@ def _expected_and_tol(test, default_tolerance):
                        'report', 'report_finalize',
                        'report_template_field', 'report_no_resolve',
                        'assistant_models', 'assistant_guardrails',
-                       'assistant_suite',
+                       'chatgpt_plan', 'skill_install', 'assistant_suite',
                        'fs_vs_time',
                        'seep_elements', 'seep_exit_collapse', 'seep_cycle',
                        'seep_no_exit_satunsat',
@@ -21133,6 +21210,18 @@ def main():
         tests.append({'type': 'assistant_guardrails',
                       'file': 'assistant guardrails (rules + input checks)',
                       'method': '-', 'source': 'assistant_guardrails'})
+        # Guard the ChatGPT plan route: the sign-in's parameters, token renewal
+        # and sign-out, the chat-to-Responses translation, the streamed reply,
+        # the plan's errors, and the Settings dialog's sign-in row. Against a
+        # stand-in for OpenAI's servers on 127.0.0.1: no account, no network.
+        tests.append({'type': 'chatgpt_plan',
+                      'file': 'assistant ChatGPT plan route',
+                      'method': '-', 'source': 'chatgpt_plan'})
+        # Guard xslope-skill, the one command that installs the XSLOPE skill for
+        # Claude Code and Codex in a folder: scratch folders only.
+        tests.append({'type': 'skill_install',
+                      'file': 'xslope-skill command',
+                      'method': '-', 'source': 'skill_install'})
         # Guard the scored scenario suite that measures the assistant: the
         # registry, the planted faults (on copies — never the repository's own
         # models), the scorers themselves (each one run against a session built

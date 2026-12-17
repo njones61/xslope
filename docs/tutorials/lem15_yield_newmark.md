@@ -156,7 +156,7 @@ A record is often scaled to the peak acceleration expected at the site. Open **R
 
 ![The Newmark dialog with the record scaled by 2](images/lem15_studio_newmark_scaled.png)
 
-Run it, and then run it once more with a scale factor of `3`. **Target peak acceleration (g)** is the other way to scale a
+Click **Run**. Then open **Run → Newmark…** again, enter `3` as the scale factor, and click **Run**. **Target peak acceleration (g)** is the other way to scale a
 record. It scales the record so that its peak equals the value entered.
 
 | Scale factor | Peak (g) | D (in) | Other direction (in) | Slip episodes |
@@ -189,13 +189,12 @@ earthquake. The [Newmark Displacement](../seismic/newmark.md#limits) page lists 
 
 This tutorial covered:
 
-- Finding the yield coefficient in one run, on the static critical circle and by search.
-- The three candidate surfaces for a Newmark analysis, and how the first two compare on this slope.
-- Running an acceleration record through the Newmark sliding block, in both directions.
-- Scaling a record, and how much faster the displacement grows than the record.
+- Finding the yield coefficient in one run.
+- Running an earthquake record through the Newmark sliding block.
+- Scaling a record, and how fast the displacement grows.
 
-**Where to go next:** the [Seismic Analysis](../seismic/overview.md) pages cover choosing the seismic coefficient, the
-yield coefficient's surfaces, and the Newmark method in detail.
+**Where to go next:** [Seismic Analysis](../seismic/overview.md) covers the methods
+in detail.
 
 ## References
 

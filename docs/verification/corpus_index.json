@@ -3055,75 +3055,6 @@
         "k0": null,
         "line_loads": 0,
         "material_options": [
-          "mc"
-        ],
-        "n_materials": 3,
-        "non_circular": false,
-        "piezo_line": false,
-        "pile_fixities": [],
-        "piles": 0,
-        "polygon_geometry": true,
-        "probabilistic": false,
-        "rapid_drawdown": true,
-        "reinforcement": {
-          "appls": [],
-          "count": 0,
-          "dirs": [],
-          "discrete_spacing": false,
-          "end_anchorage": false,
-          "pullout": false,
-          "residual_drop": false,
-          "types": []
-        },
-        "ru": false,
-        "seepage_coupled": true,
-        "seepage_problem": true,
-        "seismic_k": 0.0,
-        "sigmas": [],
-        "ssr_zones": 0,
-        "suction_strength": false,
-        "template_version": 29,
-        "tensile_cutoff": true,
-        "tension_crack": false,
-        "tension_crack_water": false,
-        "transient_seepage": false,
-        "unit_system": "imperial",
-        "unsaturated_models": [
-          "lf"
-        ]
-      },
-      "model": "docs/lem/files/xslope_johnson_rapid_KEY.xlsx",
-      "references": [
-        {
-          "anchor": "conclusion",
-          "checks": [
-            "single_circle"
-          ],
-          "level": 2,
-          "page": "tutorials/combo02_rapid_drawdown/",
-          "resolution": "nearest-heading",
-          "source_md": "docs/tutorials/combo02_rapid_drawdown.md",
-          "title": "Conclusion",
-          "url": "https://xslope.org/en/latest/tutorials/combo02_rapid_drawdown/#conclusion"
-        }
-      ],
-      "topics": [
-        "rapid-drawdown",
-        "seepage-coupled",
-        "zoned-dams"
-      ]
-    },
-    {
-      "features": {
-        "circular": true,
-        "cutoff_walls": 0,
-        "dloads": 0,
-        "element_type": null,
-        "hoek_brown": false,
-        "homogeneous": false,
-        "k0": null,
-        "line_loads": 0,
-        "material_options": [
           "cp",
           "mc"
         ],
@@ -3446,8 +3377,7 @@
         {
           "anchor": "tutorial-lem-5-a-weak-layer-non-circular",
           "checks": [
-            "noncircular_search",
-            "single_noncirc"
+            "noncircular_search"
           ],
           "level": 1,
           "page": "tutorials/lem05_weak_layer_noncircular/",
@@ -4168,8 +4098,7 @@
         {
           "anchor": "tutorial-lem-3-a-layered-slope",
           "checks": [
-            "circular_search",
-            "single_circle"
+            "circular_search"
           ],
           "level": 1,
           "page": "tutorials/lem03_layered_slope/",
@@ -4442,17 +4371,17 @@
       "model": "docs/seep/files/xslope_clay_blanket.xlsx",
       "references": [
         {
-          "anchor": "check-its-work",
+          "anchor": "tutorial-seep-1-confined-seepage-under-a-sheetpile",
           "checks": [
             "seep",
             "seep_elements"
           ],
-          "level": 3,
+          "level": 1,
           "page": "tutorials/seep01_sheetpile/",
           "resolution": "input-link",
           "source_md": "docs/tutorials/seep01_sheetpile.md",
-          "title": "Check its work",
-          "url": "https://xslope.org/en/latest/tutorials/seep01_sheetpile/#check-its-work"
+          "title": "Tutorial SEEP-1 — Confined Seepage Under a Sheetpile",
+          "url": "https://xslope.org/en/latest/tutorials/seep01_sheetpile/#tutorial-seep-1-confined-seepage-under-a-sheetpile"
         }
       ],
       "topics": [
@@ -4718,71 +4647,6 @@
       ],
       "topics": [
         "zoned-dams"
-      ]
-    },
-    {
-      "features": {
-        "circular": false,
-        "cutoff_walls": 0,
-        "dloads": 0,
-        "element_type": null,
-        "hoek_brown": false,
-        "homogeneous": false,
-        "k0": null,
-        "line_loads": 0,
-        "material_options": [],
-        "n_materials": 2,
-        "non_circular": false,
-        "piezo_line": false,
-        "pile_fixities": [],
-        "piles": 0,
-        "polygon_geometry": true,
-        "probabilistic": false,
-        "rapid_drawdown": false,
-        "reinforcement": {
-          "appls": [],
-          "count": 0,
-          "dirs": [],
-          "discrete_spacing": false,
-          "end_anchorage": false,
-          "pullout": false,
-          "residual_drop": false,
-          "types": []
-        },
-        "ru": false,
-        "seepage_coupled": false,
-        "seepage_problem": true,
-        "seismic_k": 0.0,
-        "sigmas": [],
-        "ssr_zones": 0,
-        "suction_strength": false,
-        "template_version": 29,
-        "tensile_cutoff": false,
-        "tension_crack": false,
-        "tension_crack_water": false,
-        "transient_seepage": true,
-        "unit_system": "si",
-        "unsaturated_models": [
-          "lf"
-        ]
-      },
-      "model": "docs/seep/files/xslope_earth_dam_tseep.xlsx",
-      "references": [
-        {
-          "anchor": "conclusion",
-          "checks": [
-            "tseep_head"
-          ],
-          "level": 2,
-          "page": "tutorials/seep03_reservoir_drawdown/",
-          "resolution": "nearest-heading",
-          "source_md": "docs/tutorials/seep03_reservoir_drawdown.md",
-          "title": "Conclusion",
-          "url": "https://xslope.org/en/latest/tutorials/seep03_reservoir_drawdown/#conclusion"
-        }
-      ],
-      "topics": [
-        "transient-seepage"
       ]
     },
     {
@@ -30331,7 +30195,7 @@
   ],
   "schema": 1,
   "stats": {
-    "models": 427,
+    "models": 425,
     "pages": [
       "fem/overview/",
       "fem/samples/",
@@ -30383,7 +30247,7 @@
       "verification/ssrm/",
       "videos/"
     ],
-    "tags": 784,
+    "tags": 777,
     "topics": {
       "anchors-tiebacks": 5,
       "cutoff-walls": 3,
@@ -30391,14 +30255,14 @@
       "non-circular": 41,
       "piles": 15,
       "probabilistic": 16,
-      "rapid-drawdown": 12,
+      "rapid-drawdown": 11,
       "reinforcement": 40,
-      "seepage-coupled": 77,
+      "seepage-coupled": 76,
       "seismic": 14,
       "soil-nails": 5,
       "tension-cracks": 23,
-      "transient-seepage": 25,
-      "zoned-dams": 56
+      "transient-seepage": 24,
+      "zoned-dams": 55
     },
     "unloadable": 0
   },
@@ -30713,7 +30577,6 @@
     ],
     "rapid-drawdown": [
       "docs/lem/files/xslope_gsat_rapid.xlsx",
-      "docs/lem/files/xslope_johnson_rapid_KEY.xlsx",
       "docs/tutorials/files/xslope_johnson_rapid.xlsx",
       "docs/tutorials/files/xslope_johnson_rapid_start.xlsx",
       "docs/verification/files/geostudio/gs2_40.xlsx",
@@ -30770,7 +30633,6 @@
     "seepage-coupled": [
       "docs/lem/files/xslope_earth_dam_down_seep.xlsx",
       "docs/lem/files/xslope_gsat_seep.xlsx",
-      "docs/lem/files/xslope_johnson_rapid_KEY.xlsx",
       "docs/seep/files/xslope_confined_radial.xlsx",
       "docs/seep/files/xslope_johnson_res.xlsx",
       "docs/seep/files/xslope_johnson_res_tseep.xlsx",
@@ -30895,7 +30757,6 @@
       "docs/videos/files/xslope_video06_loads.xlsx"
     ],
     "transient-seepage": [
-      "docs/seep/files/xslope_earth_dam_tseep.xlsx",
       "docs/seep/files/xslope_johnson_res_tseep.xlsx",
       "docs/tutorials/files/xslope_dam_infiltration_storm.xlsx",
       "docs/tutorials/files/xslope_earth_dam_drawdown.xlsx",
@@ -30929,7 +30790,6 @@
       "docs/lem/files/xslope_eight_layers.xlsx",
       "docs/lem/files/xslope_gsat_rapid.xlsx",
       "docs/lem/files/xslope_gsat_seep.xlsx",
-      "docs/lem/files/xslope_johnson_rapid_KEY.xlsx",
       "docs/lem/files/xslope_method_slices_problem.xlsx",
       "docs/lem/files/xslope_method_slices_problem2.xlsx",
       "docs/lem/files/xslope_noncircular.xlsx",

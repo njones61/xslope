@@ -3,11 +3,8 @@
 // is matched on the address it resolves to, so relative links and the current page
 // (which the theme links as "#") match alike.
 var NEW_PAGES = [       // a pill on the page's own entry and on every heading above it
-  "/tutorials/lem14_pseudostatic/",
-  "/tutorials/lem15_yield_newmark/",
 ];
 var NEW_SECTIONS = [    // a pill on the headings above the page, not on the page itself
-  "/seismic/overview/",
 ];
 
 document.addEventListener("DOMContentLoaded", function () {

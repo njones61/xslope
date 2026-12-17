@@ -1,32 +1,32 @@
 ---
 title: "What's new in XSLOPE"
-description: "What's new in XSLOPE 1.1.2, the free slope stability program: groundwater imported from Slide2 and RS2, more of each vendor model, seepage without an exit face, faster rock joints, and the full changelog of every release."
+description: "What's new in XSLOPE 1.2.0, the free slope stability program: models drawn in Studio, overlay polygons on profile-line models, the assistant on a ChatGPT plan, agentic coding, a finite element pore pressure plot, rewritten tutorials, and the full changelog of every release."
 ---
 
 # What's New
 
-## XSLOPE 1.1.2
+## XSLOPE 1.2.0
 
-- **Groundwater from Slide2 and RS2.** A model whose pore pressure comes from Slide2's or RS2's
-  finite element groundwater analysis, steady or transient, now imports as XSLOPE's own seepage
-  model ([Rocscience files](usage/rocscience.md#finite-element-groundwater)). SEEP/W analyses import
-  the same way ([GeoStudio files](usage/geostudio.md#seepw-model)).
-- **More of each vendor model comes across.** Slide2 brings its supports, loads and rapid drawdown.
-  RS2 brings its strength-reduction search and exclusion areas, joints, liners and bolts. SLOPE/W
-  brings its piles, unsaturated strength, and the analysis's method and number of slices. An exported GeoStudio
-  file now carries the tension cracks, ru, piles and Hoek-Brown strengths it used to drop or
-  misstate.
-- **Seepage.** A model with no exit face is solved as saturated–unsaturated flow, as the other
-  programs solve it ([Seepage](seep/overview.md#confined-and-unconfined-problems)). A specified head
-  can be a single point, such as a toe drain. The input template is version 29: each seepage set
-  holds up to ten boundaries, each with its own type, and Studio edits them as one list
-  ([seep bc sheet](usage/input_template.md#worksheet-seep-bc)). A model can have several exit
-  faces, such as a downstream slope and a drain outlet.
-- **Faster rock joints.** Strength reduction on a jointed model runs faster, with answers unchanged
-  to the last digit ([Rock joints](fem/joints.md#running-a-jointed-model)).
-- **Fixes**, among them a search that stopped short of its entry or exit range limit, two loads
-  meeting end to end counted twice where they meet, and a geogrid force that jumped as its crossing
-  moved from one slice to the next.
+- **Draw the model in Studio.** The input editors' previews take clicks: add points, drag them, and
+  insert one on an edge, with snapping to points, lines and a grid
+  ([Editing geometry in the preview](studio/editing.md#editing-geometry-in-the-preview)). Seepage
+  boundaries and distributed loads are drawn along the model's outline. Reinforcement, piles and
+  joints take two clicks, a line load one, and a starting circle its center and a point it passes
+  through. A double-click on an item in the main plot opens its editor
+  ([Double-click to edit](studio/editing.md#double-click-to-edit)).
+- **Overlay polygons on profile-line models.** Strength reduction zones, mesh refinement regions
+  and joint-network regions can be drawn over a model built on profile lines
+  ([Profile lines and polygons](studio/editing.md#profile-lines-and-polygons)).
+- **The assistant on a ChatGPT plan.** A ChatGPT Plus or Pro plan can pay for the AI assistant in
+  place of an API key ([Signing in with ChatGPT](studio/assistant.md#chatgpt-plan)).
+- **Agentic coding.** One command, `xslope-skill`, installs the XSLOPE skill for Claude Code or
+  Codex ([Agentic Coding](usage/agentic.md)).
+- **A pore pressure plot for finite element runs.** The FEM Results view and the Analysis Report
+  show the pore pressure each element is given ([Pore pressure](fem/overview.md#pore-pressure)).
+- **Tutorials rewritten for Studio.** Each input is entered or drawn in the step that uses it, and
+  every page is shorter ([Tutorials](tutorials/index.md)).
+- **Fixes**, among them Word reports from the Mac app, which all failed, and SLOPE/W piles saved
+  before GeoStudio 2025.2, which imported with no force.
 
 Installers for every release are on the [releases page](https://github.com/njones61/xslope/releases). The full
 changelog below lists every change.

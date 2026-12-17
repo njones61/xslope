@@ -7701,6 +7701,63 @@ def _dload_line_short(ctx):
                        f"or delete the load {_at_dloads(stage)}.")
 
 
+def _dload_offsets(ctx, stage, tol):
+    """``(label, distance, (x, y))`` for each distributed-load block of ``stage``
+    with a point or a segment's midpoint farther than ``tol`` from the ground
+    surface: the largest such distance and where it is."""
+    from shapely.geometry import Point
+    gs = ctx.sd.get("ground_surface")
+    if gs is None or gs.is_empty:
+        return []
+    out = []
+    for label, pts in ctx.dload_blocks(stage):
+        pts = [q for q in pts if all(math.isfinite(v) for v in q)]
+        if len(pts) < 2:
+            continue                     # dload.line_too_short / not numbers
+        probes = pts + [((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+                        for a, b in zip(pts, pts[1:])]
+        d, p = max((gs.distance(Point(q)), q) for q in probes)
+        if d > tol:
+            out.append((label, d, p))
+    return out
+
+
+# A distributed load whose points are off the ground surface (Norm 1073a): left
+# behind when the geometry is redrawn, for one. The two solutions treat it
+# differently, so the two rules: the limit equilibrium slicer reads the load by x
+# and lays it on the ground there, so it still acts, at the ground (a WARNING);
+# the finite element solution applies it only at the nodes near its line, so off
+# the ground the load is lost (an ERROR).
+@rule("dload.off_ground_surface", WARNING, ("lem",),
+      "A distributed load should lie on the ground surface.")
+def _dload_off_ground(ctx):
+    from .fileio import line_load_ground_tolerance
+    tol = line_load_ground_tolerance(ctx.sd.get("ground_surface"))
+    if tol is None:
+        return
+    for stage in (1, 2):
+        for label, d, (x, y) in _dload_offsets(ctx, stage, tol):
+            yield (f"{label} runs up to {d:.3g} off the ground surface, near "
+                   f"({x:.6g}, {y:.6g}). The limit equilibrium solution reads a "
+                   f"distributed load by its x values and lays it on the ground "
+                   f"surface there, below or above where its points are drawn. "
+                   f"Move its points onto the ground surface "
+                   f"{_at_dloads(stage)}.")
+
+
+@rule("dload.off_ground_surface_fem", ERROR, ("fem",),
+      "A distributed load must lie on the ground surface to be applied.")
+def _dload_off_ground_fem(ctx):
+    from .fem import DLOAD_NODE_TOLERANCE as tol
+    for stage in (1, 2):
+        for label, d, (x, y) in _dload_offsets(ctx, stage, tol):
+            yield (f"{label} runs up to {d:.3g} off the ground surface, near "
+                   f"({x:.6g}, {y:.6g}). The finite element solution applies a "
+                   f"distributed load only at the mesh nodes within {tol:g} of its "
+                   f"line, so the load along that stretch is not applied. Move its "
+                   f"points onto the ground surface {_at_dloads(stage)}.")
+
+
 @rule("main.num_slices_too_few", ERROR, ("lem",),
       "A limit-equilibrium run needs at least two slices.")
 def _num_slices_few(ctx):
@@ -7818,9 +7875,8 @@ def _search_window_reversed(ctx):
       "A non-circular point's Movement is Free, Horiz or Fixed, or blank.")
 def _noncirc_movement_vocabulary(ctx):
     # Only the non-circular search reads Movement; a single-surface run never does.
-    # The three words match in any case. A blank resolves by position (an end
-    # point slides along the ground surface, an interior point stays where it
-    # is), and any other entry is refused by the search itself
+    # The three words match in any case. A blank is Free (an end point slides
+    # along the ground surface), and any other entry is refused by the search itself
     # (search.noncirc_point_movements) -- it was once read as Fixed, which froze
     # an interior point typed as lowercase "free".
     if not ctx.is_search or ctx.effective_surface_family != "noncircular":
@@ -7836,8 +7892,7 @@ def _noncirc_movement_vocabulary(ctx):
                f"point only as Free (across the surface), Horiz (along x) or Fixed "
                f"(not at all), and an end point slides along the ground surface "
                f"unless it is Fixed. Enter one of the three, or leave the cell "
-               f"blank: an end point then slides and an interior point stays "
-               f"where it is {_AT_NONCIRC}.")
+               f"blank for Free {_AT_NONCIRC}.")
 
 
 @rule("reinforce.pullout_length_missing", ERROR, ("lem", "fem"),

@@ -244,6 +244,8 @@ Spencer's method gives **FS = 2.12**.
 
 ### Comparison
 
+The two models give different pore pressures along the same circle:
+
 ![seep_sl_piezo_vs_seep.png](images/seep_sl_piezo_vs_seep.png){width=900px}
 
 *Base pore pressures along the same circle. The drawn line implies more water over the body of

@@ -86,14 +86,12 @@ def walk(w):
         w.expect("center x", crit["Xo"], r"on a circle centered at \((−\d+\.\d+), \d+\.\d+\) tangent")
         w.expect("center y", crit["Yo"], r"on a circle centered at \(−\d+\.\d+, (\d+\.\d+)\) tangent")
         w.expect("tangent elevation", crit["Depth"], r"tangent at elevation (−\d+\.\d+), \d")
-        quoted = p.find(r"— `(Sliding mass = [^`]+)` in Studio's Log").group(1)
-        w.check(quoted in log, "the Log does not print %r" % quoted)
         w.expect("mean effective normal stress", _mean_sigma(b["slice_df"]),
                  r"the effective normal stress along its slice bases averages (\d+\.\d) kPa")
         pow_sigma = _mean_sigma(b["slice_df"])
 
     with w.step("Part A: entering the linear fit"):
-        fit = p.table(r"In the `mat` worksheet these are three adjacent cells:")
+        fit = p.table(r"and enter Baker's fitted envelope:")
 
         def act(dlg):
             _list_view(dlg)
@@ -136,7 +134,7 @@ def walk(w):
             st.open(w.copy_model(w.page_link(name)))
             if st.mode != "lem":
                 # The page has to say so: Run LEM is not on the Run menu in another mode.
-                w.require(p.finditer(r"switch the mode strip to \*\*LEM\*\*"),
+                w.require(p.finditer(r"[Ss]witch the mode strip to \*\*LEM\*\*"),
                           "%s opens in %s mode and the page does not say to switch to LEM" % (name, st.mode))
                 st.set_mode("LEM")
             st.run_lem(_run("Spencer"))
@@ -178,7 +176,7 @@ def walk(w):
         cp_run = b
 
     with w.step("Part B: replacing the profile with a constant strength"):
-        const = p.table(r"a typical choice for a single value:")
+        const = p.table(r"a typical\s+single value:")
 
         def act(dlg):
             _list_view(dlg, 2)
@@ -197,7 +195,7 @@ def walk(w):
                  r"and (\d+\.\d+) m of it runs through the lowest clay")
 
     with w.step("Part B: four constants (engine)"):
-        tbl = p.table(r"we run the same edit at four different constants:")
+        tbl = p.table(r"The same edit at four constants:")
         base = dict(st.data)
         for r in tbl[1:]:
             if r[1] in ("—", "-"):
@@ -217,7 +215,7 @@ def walk(w):
         mats = [dict(m) for m in base["materials"]]
         mats[2].update(option="mc", c=30.0, phi=0.0)
         b = w.lem(dict(base, materials=mats), "bishop", num_slices=int(slices))
-        w.expect("constant from the bottom", b["results"]["FS"], r"one taken from the bottom gives (1\.\d+)")
+        w.expect("constant from the bottom", b["results"]["FS"], r"one from the bottom gives (1\.\d+)")
 
     # ------------------------------------------------------------------ Part C
     with w.step("Part C: entering both clays as ratios"):
@@ -246,10 +244,8 @@ def walk(w):
         w.expect("ratio FS", b["results"]["FS"], r"\*\*FS = (1\.\d+)\*\*, up from 1\.142")
         w.expect("ratio lowest point", crit["Depth"], r"its lowest point is at elevation (\d\.\d+),")
         w.expect("ratio surface length", float(df["dl"].sum()), r"and it is (\d+\.\d+) m long")
-        quoted = p.find(r"The Log prints that elevation as `([^`]+)`").group(1)
-        w.check(quoted in log, "the Log does not print %r" % quoted)
         low = df["mat"] == 3
         in_low = float(df.loc[low, "dl"].sum())
-        w.expect("ratio length in the lower clay", in_low, r"Of its length, (\d+\.\d+) m runs")
+        w.expect("ratio length in the lower clay", in_low, r"strength along it: (\d+\.\d+) m runs")
         w.expect("ratio mobilized strength", float((df.loc[low, "c"] * df.loc[low, "dl"]).sum() / in_low),
                  r"where the strength averages (\d+\.\d+) kPa")

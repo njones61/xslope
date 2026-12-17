@@ -112,8 +112,8 @@ file; ask, and it runs the analyses and interprets the results — with the
 verified solvers doing all the computing. It's also a tutor: ask about the
 underlying equations, how pore pressures affect stability, or whether XSLOPE
 can handle your case, and it answers like an instructor. Bring your own API
-key for Claude, GPT and other models. No commercial package has anything
-like it.
+key for Claude, GPT, and other models, or sign in with a ChatGPT plan. No
+commercial package has anything like it.
 </div>
 
 <div class="card" markdown="1">
@@ -191,8 +191,8 @@ example problems it points you to come with published verification.
 
 The assistant sets up and orchestrates; the analysis itself is done by the same
 verified solvers, so results are never invented. See
-[AI Assistant](studio/assistant.md) for what it can do, and the portable
-[Claude Code skill](usage/claude/index.md) for the same workflow outside Studio.
+[AI Assistant](studio/assistant.md) for what it can do, and
+[Agentic Coding](usage/agentic.md) for the same workflow with a coding agent outside Studio.
 
 ## Free and open source
 

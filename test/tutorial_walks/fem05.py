@@ -70,7 +70,7 @@ def walk(w):
     with w.step("Entering the two joint lines"):
         say = r"the two rows below, or paste them straight into the (?:worksheet|table)\."
         rows = page_rows(p.table(r"[Ee]nter " + say))
-        table_view = bool(p.finditer(r"press \*\*Table view\*\*, and enter " + say))
+        table_view = bool(p.finditer(r"(?:press|click) \*\*Table view\*\*, and enter " + say))
 
         def act(dlg):
             if table_view:
@@ -136,7 +136,7 @@ def walk(w):
             if p.finditer(r"Enter the row below on the joints editor's \*\*Table view\*\*"):
                 press(dlg, "Table view")
             t = editable(dlg)
-            press(dlg, "Add row")
+            press(dlg, "Add joint")
             paste(t, base_rows, t.table.rowCount() - 1, column(t, "Label"))
 
         def network(dlg):

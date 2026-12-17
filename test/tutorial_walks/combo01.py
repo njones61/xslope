@@ -6,7 +6,10 @@ seepage run, its iteration count, discharge and head range, and the two files it
 writes beside the workbook; the u column on LEM alone and an OK that changes
 nothing; u set to none on all three rows (the warning, and the search's answer),
 then Edit → Undo; the Spencer search, its Log lines and the critical circle's
-geometry and pore pressures; the strength reduction at the dialog's defaults.
+geometry and pore pressures; the strength reduction at the dialog's defaults;
+the FEM · Results tab's Pore pressure view (each element's water from the
+seepage solution, the highest at the foot of the foundation under the reservoir,
+dry ground, the phreatic surface drawn over it).
 Not walked: the iteration lines of the quoted seepage Log block, which the page
 says differ by a few between computers (the iteration count is held "about").
 """
@@ -45,6 +48,64 @@ def _checks(st, menu_text="Run LEM"):
         return "reject"
     st.trigger("Run", menu_text, act)
     return seen
+
+
+def _gids(ax):
+    return {a.get_gid() for a in ax.get_children() if a.get_gid()}
+
+
+def pore_pressure_view(w, st):
+    """The Pore pressure view on the FEM · Results tab, chosen as the page says,
+    and checked against what the page says it shows."""
+    from xslope.fem import pore_pressure_by_material
+    p = w.page
+    want = p.find(r"set\s+\*\*Plot type\*\* in the Display panel to \*\*([^*]+)\*\*").group(1)
+    canvas = st.mw.fem_results_canvas
+    w.require(canvas is not None, "there is no FEM · Results tab")
+    st.mw.view_tabs.setCurrentWidget(canvas)
+    st.settle()
+    panel = st.mw._display_panels.get(canvas)
+    w.require(panel is not None, "the FEM · Results tab has no Display panel")
+    set_value(panel.plot_type, want)
+    w.require(panel.plot_type.currentData() == "pore_pressure",
+              "Plot type offers no %r (it offers %s)" % (want, [panel.plot_type.itemText(i)
+                                                          for i in range(panel.plot_type.count())]))
+    st.wait(lambda: any(a.get_title() == want for a in canvas.figure.get_axes()), 120,
+            "the %s plot" % want)
+    ax = next(a for a in canvas.figure.get_axes() if a.get_title() == want)
+    gids = _gids(ax)
+    w.check("PORE_PRESSURE_CONTOURS" in gids, "the view draws no pore pressure contours")
+    w.check("PHREATIC" in gids, "the view draws no phreatic surface")
+    fd = st.results["fem_solution"]["fem_data"]
+    by_mat = pore_pressure_by_material(fd)
+    w.check(all(m["source"] == "seep" for m in by_mat),
+            "not every material takes its water from the seepage solution: %s"
+            % [m["source"] for m in by_mat])
+    nodes = np.asarray(fd["nodes"], float)
+    u = np.zeros(len(nodes))
+    for m in by_mat:
+        u = np.maximum(u, np.asarray(m["u"], float))
+    k = int(np.argmax(u))
+    # Under the reservoir: within the x range of the upstream (higher) head boundary.
+    pool = max(st.data["seepage_bc"]["specified_heads"], key=lambda s: s["head"])
+    reach = max(x for x, _y in pool["coords"])
+    w.check(nodes[k, 1] == nodes[:, 1].min() and nodes[k, 0] <= reach,
+            "the highest pore pressure is at (%.1f, %.1f), not at the bottom of the "
+            "foundation under the reservoir" % tuple(nodes[k]))
+    tail = nodes[:, 0] >= min(x for x, _y in min(st.data["seepage_bc"]["specified_heads"],
+                                                  key=lambda s: s["head"])["coords"])
+    bottom = nodes[:, 1] == nodes[:, 1].min()
+    w.check(u[bottom & tail].max() < u[k], "the pore pressure is no lower toward the tailwater")
+    # Dry ground in the shell and the core, on each one's own nodes (the arrays
+    # are meaningful only there). element_materials are 1-based material IDs.
+    for m in by_mat:
+        name = st.data["materials"][int(m["material"]) - 1]["name"]
+        if name in ("shell", "core"):
+            own = np.unique(np.concatenate([np.asarray(fd["elements"][e][:fd["element_types"][e]])
+                                            for e in m["elements"]]))
+            w.check(float(np.min(np.asarray(m["u_signed"], float)[own])) < 0.0,
+                    "no part of the %s is dry" % name)
+    return want
 
 
 def walk(w):
@@ -178,3 +239,8 @@ def walk(w):
         r = (st.results.get("fem_solution") or {}).get("ssrm_result")
         w.require(r is not None, "the run left no strength-reduction result")
         w.expect("SSRM FS", r["FS"], r"\*\*Strength reduction gives FS = (1\.\d+)\*\*")
+        w.require(st.mw.view_tabs.currentWidget() is st.mw.fem_results_canvas,
+                  "the run does not leave the FEM · Results tab showing")
+
+    with w.step("The pore pressure the run used"):
+        pore_pressure_view(w, st)

@@ -40,6 +40,7 @@ plugins:
         fem/reinforcement.md: reinforcement/fem.md
         lem/piles.md: piles/lem.md
         fem/piles.md: piles/fem.md
+        usage/claude/index.md: usage/agentic.md
   - mkdocstrings:
       handlers:
         python:
@@ -61,7 +62,7 @@ nav:
     - Project Packaging: usage/packaging.md
     - Preflight Input Checks: usage/preflight.md
     - Colab Notebooks: usage/notebooks.md
-    - Claude Code Skill: usage/claude/index.md
+    - Agentic Coding: usage/agentic.md
     - DXF Import/Export: usage/dxf.md
     - GeoStudio Import/Export: usage/geostudio.md
     - Rocscience Import: usage/rocscience.md

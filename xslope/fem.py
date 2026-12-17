@@ -139,6 +139,10 @@ def _digest(v):
 #: caps and skin mask instead of its own. ``k0`` is not here: the prepared model
 #: only decides whether the overburden field exists, and solve_fem already raises
 #: when a trial asks for K0 on a prepared model built without it.
+#: How near a mesh node must lie to a distributed load's line to carry the load.
+#: Preflight's ``dload.off_ground_surface_fem`` measures against the same number.
+DLOAD_NODE_TOLERANCE = 1e-1
+
 _PREP_OPTION_NAMES = ("dt_scale", "suction_phi_b", "suction_cap", "elastic_mask",
                       "tension_cap_by_elem", "tension_cutoff", "min_slip_depth")
 
@@ -3715,7 +3719,7 @@ def build_fem_data(slope_data, mesh=None, verbose=False):
     distributed_loads += _with_dirs("dloads2_derived", "")
 
     if distributed_loads:
-        tolerance = 1e-1  # Tolerance for finding nodes on load lines
+        tolerance = DLOAD_NODE_TOLERANCE  # finding nodes on load lines
 
         for load_idx, (load_line, load_dir) in enumerate(distributed_loads):
             # Handle different possible data structures

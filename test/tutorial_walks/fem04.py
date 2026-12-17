@@ -167,7 +167,7 @@ def walk(w):
         w.require(st.data.get("mesh") is not None, "setting Tip dropped the mesh")
         st.run_fem(_bracket)
         b, r = _fem(st)
-        w.expect("tip-fixed SSRM FS", r["FS"], r"Run the same bracket again\. \*\*FS = (1\.\d+)\*\*")
+        w.expect("tip-fixed SSRM FS", r["FS"], r"\*\*F max \(SSRM\)\*\* at `2\.00`, and click \*\*Run\*\*\. \*\*FS = (1\.\d+)\*\*")
         from xslope import fem_details
         # Read at the last converged state: this run's capture is a runaway a few
         # iterations long, where every element reads as yielded (the page's 1D
@@ -243,7 +243,7 @@ def walk(w):
 
         def act(dlg):
             press(dlg, "Table view")
-            press(dlg, "Add row")
+            press(dlg, "Add pile")
             t = editable(dlg)
             r = t.table.rowCount() - 1
             got = dict(zip([h for h in _hdr(t)], rows(t)[r]))

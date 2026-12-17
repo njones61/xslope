@@ -108,7 +108,7 @@ m<sub>i</sub> and D, and perturbing them independently would be meaningless.
 
 ## From Python
 
-Studio, the [`/xslope` Claude Code skill](../usage/claude/index.md), and a Python script all
+Studio, a [coding agent](../usage/agentic.md) with the XSLOPE skill, and a Python script all
 drive the same functions in `xslope.sensitivity`, so a study gives the same result whichever
 way it is set up. A study describes an analysis you run, not a property of the model, so
 nothing about it is stored in the Excel input template.

@@ -73,127 +73,81 @@ of the page; its mesh and its transient solution are in the same folder
 
 ## The problem
 
-The dam is 12 m high with a 4 m crest and symmetric 2:1 faces, 52 m across the
-base, sitting on rock at elevation 0. Its ground surface runs from the upstream
-toe at (0, 0) up to the crest at (24, 12), across to (28, 12), and down the
-downstream face to (52, 0). The reservoir stands at elevation 10 — 10 m of water
-against the upstream face, 2 m of freeboard below the crest — and it meets the
-face at (20, 10). A 12 m **horizontal toe drain** runs along the base from
-(40, 0) to (52, 0), which is what keeps the phreatic surface from daylighting on
-the downstream slope.
+The dam is 12 m high with a 4 m crest and 2:1 faces, 52 m across the base, on rock at
+elevation 0. Its surface runs from (0, 0) up to (24, 12), across to (28, 12), and
+down to (52, 0). The reservoir stands at elevation 10, meeting the face at (20, 10).
+A 12 m **toe drain** runs along the base from (40, 0) to (52, 0).
 
-The embankment is one soil, `Dam fill`, with a saturated conductivity of
-1 × 10<sup>−7</sup> m/s in both directions. Above the phreatic surface the soil is
-unsaturated and conducts less than that, following a van Genuchten curve given
-in the material table.
-
-The rain is a **vertical** Darcy velocity of 1 × 10<sup>−8</sup> m/s, a tenth of
-the soil's saturated conductivity, applied over the whole exposed surface: the
-upstream face above the waterline, the crest, and the downstream face down to the
-toe. That vertical rate has to be converted into the two normal rates the
-boundary condition takes; we work this out in the
-[flux section](#adding-the-rain).
-
-The dam, the soil and the rain are all from a published verification problem, so
-both runs on this page have an answer to be checked against —
-[GW6 in the Rocscience groundwater corpus](../verification/rocscience_groundwater.md#gw6)
-gives the comparison.
+The dam is one soil, `Dam fill`, with a conductivity of 1 × 10<sup>−7</sup> m/s and a
+van Genuchten curve above the phreatic surface. The rain is a vertical
+1 × 10<sup>−8</sup> m/s, a tenth of the conductivity, over the whole exposed surface.
+The problem is a published verification case
+([GW6](../verification/rocscience_groundwater.md#gw6)).
 
 ---
 
 ## Opening the starter file
 
-Download [xslope_dam_infiltration_start.xlsx](files/xslope_dam_infiltration_start.xlsx)
-and open it with **File → Open…**. Then click the **Seepage** segment of the
-toolbar's mode strip (it reads LEM | Seepage | FEM), so the Inputs tree and the
-Run menu offer the seepage tables rather than the limit equilibrium ones.
+Download [xslope_dam_infiltration_start.xlsx](files/xslope_dam_infiltration_start.xlsx),
+open it with **File → Open…**, and switch the toolbar's **Mode** to **Seepage**. It
+holds the section and the material, but no boundary conditions. Its **Units** are
+`SI` and its **Time** is `sec`, so rates are in m/s.
 
-The file contains the section as one profile line with its maximum depth at
-elevation 0, and the material. It has no boundary conditions; we build those in
-the next two sections.
-
-Its global parameters are already set: **Units** `SI` and **Time** `sec`, so the
-unit weight of water is 9.81 kN/m³, heads read in meters, conductivities and
-fluxes in m/s, and every discharge in cubic meters per second per meter of dam
-measured along its axis. Those fields are covered in
-[SEEP-1](seep01_sheetpile.md#1-global-parameters).
-
-Click **Materials**, and on **Table view** set the **Show parameters for:** toggles
-to **Seepage** alone. One row, with the seepage band of the `mat` worksheet
-across it:
+Click **Materials** and set the **Show parameters for:** toggles
+to **Seepage** alone. One row:
 
 | name | k1 (m/sec) | k2 (m/sec) | alpha | unsat | kr0 | h0 (m) | vg_a | vg_n |
 | --- | :---: | :---: | :---: | --- | :---: | :---: | :---: | :---: |
 | `Dam fill` | 1e-7 | 1e-7 | 0 | `vg` | 0 | 0 | 0.2452 | 2.5739 |
 
-The soil is **isotropic**: `k1` and `k2` are equal, so the direction `alpha` would
-orient the major conductivity in makes no difference and it is left at 0.
-
-`unsat` is set to `vg`, the
-[**Mualem–van Genuchten**](../seep/overview.md#van-genuchten-model)
-relative-conductivity model, and `vg_a` and `vg_n` are the only two parameters a
-steady solve needs from it. `vg_a` = 0.2452 is α, in 1/m on a model in meters, and
-it sets the suction scale over which the soil desaturates; `vg_n` = 2.5739 is
-dimensionless and controls how steeply the conductivity falls once it does.
-In [SEEP-2](seep02_johnson_dam.md#the-three-unsaturated-models) we run all three
-unsaturated models against one another and measure how much the choice changes;
-`kr0` and `h0` belong to the linear-front model and sit at zero here because this
-model uses neither. The two van Genuchten values are a least-squares fit to the
-conductivity table the source problem publishes, described with its residuals
-[on the verification page](../verification/rocscience_groundwater.md#gw6).
-
-The unsaturated curve matters more on this problem than on a dam without rain,
-because the rain lands on unsaturated soil and has to travel down through it
-before it reaches the water table. Click **OK**.
+The soil is isotropic. `unsat` is `vg`, the
+[van Genuchten](../seep/overview.md#van-genuchten-model) model: `vg_a` is α in 1/m,
+the suction scale over which the soil drains, and `vg_n` sets how steeply the
+conductivity falls. They are fitted to the source problem's conductivity table. The
+curve matters here because the rain has to travel down through unsaturated soil.
+Click **OK**.
 
 ---
 
 ## Building the boundary conditions
 
-The dam takes two boundary conditions before the rain: the reservoir on the
-upstream face, and the drain at the downstream toe. What each type does and why an
-exit face goes where the discharge point is unknown is the subject of
-[SEEP-2](seep02_johnson_dam.md#4-boundary-conditions), and we do not repeat it
-here.
+Before the rain, the dam takes two boundaries. Click **Seep BC**. A boundary is drawn
+along the model's outline: click its two ends, and press `Enter`. Some ends sit
+partway along an edge, so first tick **Grid** under **Snap** and set the step beside
+it to `2`.
 
-Click **Seep BC** in the Inputs dock. The editor opens on **Set 1**.
+**Head 1, the reservoir**
 
-**Head 1 — the reservoir.** Press **Add boundary**, leave **Type:** at `head`,
-and set **Head value (m):** to `10`. Its polyline runs up the submerged part of the
-upstream face, from the heel to the waterline. Enter or copy-paste the following
-points:
+1. Click **Add boundary**, leave **Type:** at `head`, and set **Head value (m):**
+   to `10`.
+2. Click the heel at (0, 0), then (20, 10), where the pool meets the face, and
+   press `Enter`. Or copy and paste these coordinates into the table:
 
-| x | y |
-| :---: | :---: |
-| 0 | 0 |
-| 20 | 10 |
+   | x (m) | y (m) |
+   | :---: | :---: |
+   | 0 | 0 |
+   | 20 | 10 |
 
-Every node on that line is under water or at its surface, so holding the total
-head at 10 along it is exact.
+**Exit face, the toe drain**
 
-**Exit face — the toe drain.** Press **Add boundary** and set **Type:** to
-`exit face`. Its line runs along the base, over the 12 m the drain occupies. Enter
-or copy-paste the following points:
+1. Click **Add boundary** and set **Type:** to `exit face`.
+2. Click (40, 0), then the downstream toe at (52, 0), and press `Enter`. Or copy and
+   paste these coordinates into the table:
 
-| x | y |
-| :---: | :---: |
-| 40 | 0 |
-| 52 | 0 |
+   | x (m) | y (m) |
+   | :---: | :---: |
+   | 40 | 0 |
+   | 52 | 0 |
 
-A drain is a place where water leaves the soil at atmospheric pressure, and the
-source problem states it as a boundary held at total head 0 over its whole length.
-An exit face says the same thing with one difference that matters here: it holds a
-node at atmospheric pressure only while water is actually leaving through it, and
-releases any node where the soil has gone unsaturated. Written instead as a
-specified head of 0, the drain would hold every node at atmospheric pressure over
-its whole length, even under soil that has gone unsaturated. With an exit face, the
-length of drain that runs becomes an output rather than an input;
-[the first run](#the-dry-weather-solution) reports it.
+The exit face is the base under the drain. The numbered dots mark the clicks, in
+order:
 
-Everything not named in the list is **no-flow**: the rock under the dam at
-elevation 0, the base upstream of the drain, and — for now — the whole exposed
-surface above the waterline. Click **OK**, and save the model with
-**File → Save As…** under a name of your own.
+![The reservoir head and the toe drain, with their clicks numbered](images/seep04_studio_seep_bc_dry.png)
+
+A drain lets water out at atmospheric pressure. An exit face states that, but only
+where water is actually leaving, so how much of the drain runs is an output. The
+rest of the boundary, including the exposed surface for now, is no-flow. Click
+**OK**, and save the model with **File → Save As…**.
 
 ---
 
@@ -201,138 +155,72 @@ surface above the waterline. Click **OK**, and save the model with
 
 Click **Run → Build Mesh…**
 
-Set **Element type** to **Linear triangles (tri3)**. Head is a scalar field, so
-there is nothing for a linear element to lock up on, and unlike a stability
-analysis a seepage run puts no restriction on element order. If a finite element
-stability analysis will read its pore pressures from this solution, it runs on
-this same mesh, and the FEM side requires quadratic elements, so for that
-workflow build the mesh as **Quadratic triangles (tri6)**
-from the start. We stay with seepage here, so tri3 is sufficient.
-
-Untick **Auto-size from geometry**, which enables the **Target element size** box
-below it, and confirm that box reads `1.0`. Leave the rest of the dialog alone and
-click **Build**.
+Set **Element type** to **Linear triangles (tri3)** (**tri6** if a finite element
+stability analysis will use this solution). Untick **Auto-size from geometry**,
+confirm **Target element size** reads `1.0`, and click **Build**.
 The mesh comes out at **473 nodes and 833 triangles**:
 
 ![The mesh, with the boundary nodes marked on it](images/seep04_mesh.png){width=1000}
 
-The blue squares up the submerged face are the specified-head nodes and the red
-circles along the base from x = 40 are the exit-face nodes — thirteen of them, the
-number the solver reports when it runs.
-
+The blue squares are the specified-head nodes and the red circles the exit-face
+nodes — thirteen of them.
 
 ---
 
 ## The dry-weather solution
 
-The rain is not in the model yet, so this first run is the dam in dry weather —
-the reference for the runs that follow. (If you downloaded the
-completed file rather than building the boundaries, the rain is already in it:
-read this run's numbers rather than reproducing them, and resume at
-[Running it again](#running-it-again).)
-
-Click **Run → Run Seep…**
+The first run is the dam in dry weather, the reference for the rest. (The completed
+download already has the rain; on it, read these numbers and resume at
+[Running it again](#running-it-again).) Click **Run → Run Seep…**:
 
 ![The Run Seepage dialog](images/seep04_studio_run_seep.png)
 
-The dialog offers two settings, **Convergence tol** and **Max iterations**.
-Leave both at their defaults, `0.00010000` and `400` — this model closes in about
-eight sweeps — and click **Run**. The **Model checks** panel reads
-**No problems found for this run.**
+Leave the defaults — this model closes in about eight sweeps — and click **Run**.
 
 In the **Display** panel, tick **Filled contours**.
 
 ![The dam in dry weather](images/seep04_dry.png){width=1000}
 
-**The discharge is 2.808 × 10<sup>−7</sup> m³/s per m**, and every drop of it
-comes from the reservoir: the head boundary is the only place water can enter this
-model. The head ranges from **0 to 10 m**, the two boundary values and nothing
-outside them, and the Log's flow-closure check reports inflow and outflow agreeing
-to six figures. The exit face finishes with
-**all 13 of its nodes draining**, so the drain runs over its whole 12 m rather
-than over part of it.
+**The discharge is 2.808 × 10<sup>−7</sup> m³/s per m**, all of it from the reservoir.
+The head ranges from **0 to 10 m**, and all 13 drain nodes are draining. The
+verification page checks this value
+([GW6](../verification/rocscience_groundwater.md#gw6)).
 
-The heavy black line is the phreatic surface. It leaves the upstream face at the
-waterline, elevation 10, crosses under the crest at about elevation 7.6, and comes
-down to the base at x = 40, the upstream end of the drain. From there the zero-pressure line is the drain itself: an active
-exit-face node is held at atmospheric pressure, ψ = 0, and all thirteen stay
-active, so the drain runs at zero pressure head end to end. Water arrives all
-along it, but not evenly — the first meter passes over half the discharge, the
-shares fall away tenfold four meters in and thirty-fold by mid-drain, and what
-little lands farther along has
-percolated down through the unsaturated soil that sits above the drain
-downstream of x = 40. Below and left of that line the soil is saturated and the pressure
-head is positive; above it the soil is unsaturated and the pressure head is
-negative, which on the crest centerline reaches −4.2 m at the crest itself.
+The phreatic surface (the heavy black line) leaves the upstream face at elevation
+10, passes under the crest at about elevation 7.6, and reaches the base at the
+upstream end of the drain. Above it the pressure head is negative, and it reaches
+−4.2 m at the crest itself.
 
-This is materially different from an exit face on a slope, like the downstream
-face of [the dam in SEEP-2](seep02_johnson_dam.md#the-seepage-face). There the
-phreatic surface meets the face partway up, and the face **above** that point
-deactivates: the soil behind it is unsaturated, gravity carries what water it
-holds down and away from the face rather than out through it, and the iteration
-releases those nodes — the seepage face's wet extent is the answer the solve
-finds. A drain along the **base** sits on the other side of gravity: everything
-above it drains *toward* it, so even where the soil over it is unsaturated the
-water still arrives, and every node stays an active outlet at ψ = 0. On a slope,
-the water table decides how much of the exit face runs; under the base, the
-drain runs end to end and the water table instead decides how the discharge is
-shared along it.
-
-Strictly, then, the heavy line over the drain is no longer a water table in the
-sense we often think of one.
-Upstream of x = 40 it caps a saturated zone — the water table as usually meant.
-Over the drain there is no saturated zone beneath it to cap: the same ψ = 0
-rule is now tracing the atmospheric boundary itself. The figure shows the
-consequence. In a textbook flow net the uppermost flow line *is* the phreatic
-surface, but here a flow line rides **above** the heavy line on its way to the
-drain — the unsaturated soil over the drain still conducts, and the water
-percolating through it is still bound for the drain, so the flow lines pass
-through that zone rather than ending at the line.
-
-This run is the source problem's own dry-weather case, solved on the same section
-with the same soil, and its discharge of 2.808 × 10<sup>−7</sup> m³/s per m is the
-value
-[the verification page checks that case against](../verification/rocscience_groundwater.md#gw6).
-Nothing about the model changes from here except the rain.
+Unlike an exit face on a slope, as in [SEEP-2](seep02_johnson_dam.md#the-seepage-face),
+a drain along the base runs end to end: everything above it drains toward it, even
+through unsaturated soil. That is why a flow line rides above the heavy line on its
+way to the drain.
 
 ---
 
 ## Adding the rain
 
-Rain is a **specified flux**: a boundary where the rate at which water crosses is
-prescribed and the head is left to the solution. That is the right statement for
-infiltration, because the position of the water table under falling rain is
-exactly what is being solved for and so cannot be imposed.
-[The flux boundary](../seep/overview.md#specified-flux-boundary-conditions-neumann)
-gives the formulation. Three of its properties affect the build.
+Rain is a **specified flux**: the rate water crosses the boundary is set, and the
+head is solved for
+([The flux boundary](../seep/overview.md#specified-flux-boundary-conditions-neumann)).
 
 ### A flux is a rate normal to the boundary
 
-The value a flux boundary takes, *q*, is the **normal Darcy velocity** — the flow
-per unit area of boundary, into the domain, in meters per second here. It is not a
-total discharge over the segment, and it is not the vertical rain rate.
-
-The rain falls vertically at 1 × 10<sup>−8</sup> m/s. A sloping face does not
-receive all of that per unit of its own area: the face is longer than the ground
-it covers, so the same water spread along it arrives at a lower rate per unit
-length. What the boundary takes is the component along the face's normal, which is
-the vertical rate times the cosine of the face's inclination:
+A flux value *q* is the flow per unit area of boundary, **normal** to it, into the
+ground. Rain falls vertically, and a sloping face is longer than the ground it
+covers, so the normal rate is the vertical rate times the cosine of the slope:
 
 >>*q*<sub>n</sub> = *q*<sub>vertical</sub> cos θ
 
-A 2:1 face rises 1 for every 2 across, so θ = arctan ½ = 26.5651° and
-cos θ = 2/√5 = 0.894427. Both faces of this dam are 2:1, so on both,
+On a 2:1 face, cos θ = 2/√5 = 0.894427, so
 
 >>*q*<sub>n</sub> = 1 × 10<sup>−8</sup> × 0.894427 = **8.94427 × 10<sup>−9</sup> m/s**
 
-The crest is horizontal, θ = 0 and cos θ = 1, so there *q*<sub>n</sub> is the
-**full 1 × 10<sup>−8</sup> m/s**. Two rates, three blocks — the upstream face above
-the waterline, the crest, and the downstream face — because the surface has three
-slopes.
+On the level crest *q*<sub>n</sub> is the **full 1 × 10<sup>−8</sup> m/s**. That makes
+three blocks: the upstream face above the waterline, the crest, and the downstream
+face.
 
-The projection can be checked by comparing the water it delivers with the water
-that fell. A block
-of length *L* at a uniform *q* puts *qL* into the model, so:
+Check it against the rain that fell. A block of length *L* takes in *qL*:
 
 | block | from | to | length (m) | *q* (m/s) | *qL* (m³/s per m) | footprint (m) |
 | --- | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -341,87 +229,72 @@ of length *L* at a uniform *q* puts *qL* into the model, so:
 | downstream face | (28, 12) | (52, 0) | 26.8328 | 8.94427 × 10<sup>−9</sup> | 2.4000 × 10<sup>−7</sup> | 24 |
 | **total** | | | | | **3.2000 × 10<sup>−7</sup>** | **32** |
 
-The three blocks together offer 3.2000 × 10<sup>−7</sup> m³/s per m, and the rain
-rate times the 32 m of horizontal ground the dam's surface covers is
-1 × 10<sup>−8</sup> × 32 = 3.2 × 10<sup>−7</sup>. The two agree exactly, and they
-agree because of the projection: enter the vertical rate on the sloping
-faces instead, and the model takes in 1 × 10<sup>−8</sup> × 35.305 m of boundary
-length = 3.5305 × 10<sup>−7</sup>, 10% more water than fell on it.
-
-The projection is geometry alone, and it assumes every drop that lands soaks in.
-On a real slope some of the rain runs off instead — more as the face steepens —
-so in practice the rate applied to an inclined boundary is often reduced
-further, to a net infiltration rate the modeler judges. The full geometric values
-are kept here, which is what the source problem applies.
+The blocks take in 3.2000 × 10<sup>−7</sup> m³/s per m, exactly the rain on the 32 m
+of ground the dam covers. Entering the vertical rate on the faces would add 10% too
+much. On a real slope some rain runs off, so a net infiltration rate is often
+lower; here we keep the full rate, as the source problem does.
 
 ### Entering the flux boundary conditions
 
-Enter the three blocks in **Seep BC**, each the same way: press **Add boundary**,
-set **Type:** to `flux` and **Flux value (m/sec):**, and enter or copy-paste the
-block's two points.
+Click **Seep BC** again. Under **Snap**, tick **Grid** and set the step beside it to
+`2`. Add the three blocks.
 
-**Flux 1 — the upstream face above the waterline.** Flux value
-`8.94427191e-09`:
+**Flux 1, the upstream face above the waterline**
 
-| x | y |
-| :---: | :---: |
-| 20 | 10 |
-| 24 | 12 |
+1. Click **Add boundary**, set **Type:** to `flux`, and set **Flux value (m/sec):**
+   to `8.94427191e-09`.
+2. Click (20, 10), then (24, 12), and press `Enter`. Or copy and paste these
+   coordinates into the table:
 
-**Flux 2 — the crest.** Flux value `1e-08`:
+   | x (m) | y (m) |
+   | :---: | :---: |
+   | 20 | 10 |
+   | 24 | 12 |
 
-| x | y |
-| :---: | :---: |
-| 24 | 12 |
-| 28 | 12 |
+**Flux 2, the crest**
 
-**Flux 3 — the downstream face.** Flux value `8.94427191e-09`:
+1. Click **Add boundary**, set **Type:** to `flux`, and set **Flux value (m/sec):**
+   to `1e-08`.
+2. Click (24, 12), then (28, 12), and press `Enter`. Or copy and paste these
+   coordinates into the table:
 
-| x | y |
-| :---: | :---: |
-| 28 | 12 |
-| 52 | 0 |
+   | x (m) | y (m) |
+   | :---: | :---: |
+   | 24 | 12 |
+   | 28 | 12 |
 
-![The boundary list with Flux 1 selected](images/seep04_studio_seep_bc.png)
+**Flux 3, the downstream face**
 
-The list now reads `Head 1  (h = 10)`, the three flux blocks with their rates,
-and `Exit face 1`. Flux 1 is selected in the shot — its rate in the value box
-(displayed shortened), its two points below — and the preview draws the selected
-boundary bold over its stretch of the upstream face, dimming the others.
+1. Click **Add boundary**, set **Type:** to `flux`, and set **Flux value (m/sec):**
+   to `8.94427191e-09`.
+2. Click (28, 12), then (52, 0), and press `Enter`. Or copy and paste these
+   coordinates into the table:
 
-Those endpoints are the corners of the dam's own surface. A boundary defined on
-the geometry is applied at its stated length on any mesh. The
-[GW6 verification case](../verification/rocscience_groundwater.md#gw6) shows
-the effect of the alternative — the source problem's model picks its rain extent
-off mesh edges and ends up applying about 4% less water than falls on the
-surface.
+   | x (m) | y (m) |
+   | :---: | :---: |
+   | 28 | 12 |
+   | 52 | 0 |
+
+The numbered dots mark the clicks, in order; the blocks share their corners:
+
+![The three rain blocks, with their clicks numbered](images/seep04_studio_seep_bc.png)
+
+The list now reads `Head 1 (h = 10)`, the three flux blocks with their rates, and
+`Exit face 1`.
 
 ### Where the rain meets the reservoir and the drain {#where-the-rain-meets-the-reservoir-the-head-wins}
 
-The rain covers the surface from the waterline at (20, 10) all the way to the
-toe at (52, 0), so it shares a node with the reservoir boundary at one end and
-with the exit face at the other. A node cannot take both conditions, and the
-head takes precedence: where a flux meets a **specified head**, the flux load on the shared
-node is discarded when the head is enforced, and where it meets a **draining
-exit face**, the same happens — a draining node is held at atmospheric pressure,
-so rain landing on it simply runs off. The discarding is complete, so overlap is
-not an error to be avoided: cover the surface the rain falls on, and the
-shared nodes are handled automatically. On this model about 2.6% of the offered rain
-lands on those two nodes and is discarded there.
+The rain shares a node with the reservoir at one end and with the drain at the
+other. The head wins: on a shared node the flux is dropped, as rain landing on a
+draining node just runs off. So cover the whole surface the rain falls on and let
+the shared nodes take care of themselves; here they drop about 2.6% of the rain.
 
 ### The finished inputs
 
-Click **OK**. The Inputs plot now draws the whole boundary set:
+Click **OK**. The Inputs plot shows the whole boundary set, with the rain as the
+heavy green line labeled with its rates:
 
 ![The completed model](images/seep04_inputs.png){width=1000}
-
-The dark dashed line up the submerged face is the reservoir head boundary and the
-light line at elevation 10 with its inverted triangle is the water level that head
-stands for. The heavy green line is the rain, labeled with its rate on each of the
-three blocks — `q = 8.94427e-09` on the two faces and `q = 1e-08` on the crest —
-and it covers the exposed surface from the waterline to the toe with no gap. The
-red line along the base from x = 40 is the exit face. The hatched line at
-elevation 0 is the maximum depth, the rock the dam sits on.
 
 Save the model. The completed file calls it `xslope_dam_infiltration.xlsx`.
 
@@ -429,36 +302,27 @@ Save the model. The completed file calls it `xslope_dam_infiltration.xlsx`.
 
 ## Running it again
 
-Click **Run → Run Seep…** and **Run**, with the same two settings as before.
-There is no need to rebuild the mesh: every vertex of the three rain blocks is
-already a node of the one built earlier, so Studio keeps it. The solver reaches
-the answer in the same eight sweeps it took in dry weather, with the same 13 of
-13 exit-face nodes draining at the end.
+Click **Run → Run Seep…** and **Run**. The mesh is kept, since the rain blocks end
+on existing nodes. The solver finishes in the same eight sweeps it took in dry
+weather:
 
 ![The dam under steady rain](images/seep04_wet.png){width=1000}
 
 **The discharge is 4.916 × 10<sup>−7</sup> m³/s per m**, against
 2.808 × 10<sup>−7</sup> in dry weather — the drain is passing **75% more water**.
-The head still ranges from **0 to 10 m**: the rain lifts heads inside the dam but
-does not push any of them above the reservoir that is the model's high point.
 
 <!-- test: file=files/xslope_dam_infiltration.xlsx, type=seep, element_type=tri3, target_size=1.0, expected_flowrate=4.916e-07, tolerance=0.005 -->
 
-The two solution figures are drawn on the **same color scale**, 0 to 10 m of total
-head, so we can read them against each other directly. Everything downstream of the
-crest is warmer under rain — heads there are higher — and the phreatic surface is
-visibly higher along its whole length, meeting the drain in both cases but
-arriving from further up and landing about a meter further along it. The extra
-flow lines entering through the downstream face are the rain, water that never
-touched the reservoir.
+Both solution figures use the same color scale. Under rain the heads downstream of
+the crest are higher, the phreatic surface is higher along its length, and new flow
+lines enter through the downstream face.
 
 ---
 
 ## Where the water comes from
 
-The discharge went up by three quarters, but the rain did not simply add to what
-the reservoir was already supplying: the reservoir's inflow fell. The water
-crossing each boundary is:
+The rain didn't simply add to what the reservoir supplied. The water crossing each
+boundary is:
 
 | | dry weather | with infiltration |
 | --- | :---: | :---: |
@@ -467,33 +331,16 @@ crossing each boundary is:
 | of that, discarded on head and draining nodes | 0 | −0.0844 × 10<sup>−7</sup> |
 | out at the drain | −2.808 × 10<sup>−7</sup> | −4.916 × 10<sup>−7</sup> |
 
-The three inflow rows close on the outflow: 1.800 + 3.2000 − 0.0844 =
-4.916 × 10<sup>−7</sup> m³/s per m.
-
-**What the reservoir supplies falls by 36%** — from 2.808 × 10<sup>−7</sup> to
-1.800 × 10<sup>−7</sup> — while the drain's discharge rises by 75%. The rain
-partly replaces the reservoir rather than adding to it. The mechanism is the
-gradient: water moves from the reservoir toward the drain because the head falls
-between them, and the rate it moves at is set by how steeply the head falls. Rain landing on the
-dam's surface raises the head in the soil between them while the reservoir stays
-at 10 m, so what the reservoir has to push against is higher than it was. That
-flattens the gradient across the upstream face, and less
-water crosses the upstream face per second as a result. The drain receives all of
-it either way, which is why the total goes up while one of its two sources goes
-down.
+The inflows close on the outflow: 1.800 + 3.2000 − 0.0844 = 4.916 × 10<sup>−7</sup>.
+**The reservoir supplies 36% less**: the rain raises the heads inside the dam, which
+flattens the gradient from the reservoir, so less water crosses the upstream face.
 
 ---
 
 ## Scaling the rain
 
-The rain on this page is one steady-state assumption: infiltration held at
-1 × 10<sup>−8</sup> m/s for long enough that the flow field has stopped changing.
-Design questions arrive as a range instead — a wetter season, the same dam in a
-different climate — and the dam's response depends on the rain rate relative to
-the soil's ability to carry the water away. That ratio is **q/k**, the rain rate
-over the saturated conductivity.
-Here q = 1 × 10<sup>−8</sup> m/s and k = 1 × 10<sup>−7</sup> m/s, so
-**q/k = 0.1**: the soil can pass ten times the water landing on it.
+How the dam responds depends on the rain rate over the soil's conductivity, **q/k**.
+Here **q/k = 0.1**: the soil can pass ten times the water landing on it.
 
 ### Doubling the rain rate {#run-it-at-twice-the-rain}
 
@@ -505,11 +352,8 @@ Click **Seep BC** in the Inputs dock and double all three flux values:
 | Flux 2 — crest | `1e-08` | `2e-08` |
 | Flux 3 — downstream face | `8.94427191e-09` | `1.788854382e-08` |
 
-The three scale together because they are one vertical rain rate resolved onto
-three slopes: the faces stay at 2/√5 of the crest at every rate, so the set still
-represents rain falling straight down. Click **OK**, then
-**Run → Run Seep…** and **Run**. (Work on a copy, or set the three values back
-afterwards.)
+Click **OK**, then **Run → Run Seep…** and **Run**. (Work on a copy, or set the
+values back afterward.)
 
 The discharge comes out at **6.949 × 10<sup>−7</sup> m³/s per m**, against
 4.916 × 10<sup>−7</sup> at the file's rain rate, and the phreatic surface on
@@ -532,30 +376,15 @@ whole family on one section:
 | 0.2 | 2 × 10<sup>−8</sup> | 6.949 × 10<sup>−7</sup> | 9.55 |
 | 0.4 | 4 × 10<sup>−8</sup> | 1.246 × 10<sup>−6</sup> | none — saturated to the surface |
 
-All six runs are on the mesh we have been using, none of them takes more than
-the eight sweeps the dry run took — the two wettest close in six and five — and
-all thirteen drain nodes drain in every one of them, so none of the differences
-below come from the drain switching on or off.
+In every run all thirteen drain nodes drain. The water table rises faster than the
+rain does, while the discharge grows nearly linearly; by q/k = 0.4 the dam pushes
+water back out into the reservoir.
 
-**The water table rises faster than the rain does.** Each step of the sweep
-lifts the centerline surface more than the step before — the table above shows
-the climb. Why the rise accelerates is not something these six runs settle.
-
-**The discharge grows nearly linearly with the rain.** What drift there is runs
-the other way: the mound the rain builds stands higher at
-every rate, so the reservoir supplies less and less — the same effect the water
-budget above measures at one rate — until by q/k = 0.4 the dam is pushing water
-back out into the reservoir.
-
-**Above q/k ≈ 0.26 the solution is not physically valid.** A specified flux
-prescribes the rate water crosses the boundary whatever the head does, and if the
-soil cannot conduct that much water away, the boundary pressure rises until it is
-positive — which in the field means the
-surface ponds and the boundary becomes a specified head, a switch this model
-does not make. At the top rate there is no phreatic surface anywhere in the
-dam — the section is saturated to its own surface from the upstream shoulder to
-the drain, which is why the figure draws that case dashed and lying on the
-dam's own profile rather than inside it.
+**Above q/k ≈ 0.26 the solution isn't physically valid.** A specified flux forces
+the water in whatever the head does. If the soil can't carry it away, the surface
+pressure goes positive; in the field the surface would pond and the water would run
+off, which a flux boundary can't represent. At q/k = 0.4 the dam is saturated to its
+surface, drawn dashed in the figure.
 
 XSLOPE reports a warning on that run:
 
@@ -564,56 +393,25 @@ XSLOPE reports a warning on that run:
 > surface would pond and the boundary would become a specified head. **This
 > solution is suspect.**
 
-Below this dam's limit a specified flux is the right boundary for rain, and the
-five rates up to q/k = 0.2 all return valid solutions. Above it, the boundary puts
-in more water than the section can carry away, and the result is not a valid
-solution. In reality the excess would run off the surface, but a specified flux
-cannot represent runoff; it forces the water in. Check q/k before trusting a rain
-boundary, and read the solver's warnings for the run.
+Check q/k before trusting a rain boundary, and read the run's warnings.
 
 ---
 
 ## Rain that comes and goes
 
-Every run so far has held the rain at one rate forever. That is what a **steady**
-solve means: the flow field it returns is the one the dam settles into if the
-weather never changes. Real rain starts and stops, and the questions that matter
-in between — how long the dam takes to respond to a wet season, how high it gets before
-the rain ends, how long it stays wet afterwards — are ones a steady solve has no
-way to answer. A **transient** run can: it marches the solution forward in time
-from a starting field, so the answer is a sequence of states rather than one.
-
-The mechanism is the same one [SEEP-3](seep03_reservoir_drawdown.md) uses to lower
-a reservoir. A boundary's value cell holds a number or the **name of a time
-series**, and a series is a curve of value against time defined on the `tseep`
-sheet. SEEP-3 puts a series in a *head*; here we put one in a *flux*, and the
-boundary that has been raining at a constant rate becomes a boundary that rains on
-a schedule.
-
+A steady solve holds the rain forever. Real rain starts and stops, and a
+**transient** run follows the dam through it. As in
+[SEEP-3](seep03_reservoir_drawdown.md), a boundary follows a **time series** when its
+value cell holds the series' name; here the series drives a flux instead of a head.
 The finished model is
-[xslope_dam_infiltration_storm.xlsx](files/xslope_dam_infiltration_storm.xlsx),
-which comes with its mesh and its transient solution in the same folder —
-`xslope_dam_infiltration_storm_mesh.json`,
-`xslope_dam_infiltration_storm_tseep.csv` and
-`xslope_dam_infiltration_storm_tseep_meta.json` — so opening it in the same folder
-gives you the frames without re-solving. The sections below build it from the file
-we already have.
+[xslope_dam_infiltration_storm.xlsx](files/xslope_dam_infiltration_storm.xlsx), with
+its mesh and solution beside it.
 
 ### Storage properties {#storage-what-a-transient-run-needs-that-a-steady-one-does-not}
 
-A steady solve balances what comes in against what goes out. A transient one has a
-third term: the water the soil takes into or gives back out of storage as the head
-changes, which is what makes the dam respond over months rather than instantly.
-Two material properties set it, and both are blank on this file because the source
-problem is steady and publishes neither.
-
-**Specific storage** `Ss` is the water a unit volume of *saturated* soil releases
-per unit of head drop — the compressibility of the skeleton and the pore water. It
-has units of 1/length. **Specific yield** `Sy` is the drainable porosity: the water
-that leaves the pores *above* the water table as it falls, dimensionless, and for a
-van Genuchten material it doubles as the drainable water content θ<sub>s</sub> −
-θ<sub>r</sub>. [Storage](../seep/transient.md#storage) describes both in full, with
-tables of representative values.
+A transient run also tracks water the soil takes into or gives back out of storage.
+The file leaves the two storage properties blank, since the source problem is
+steady ([Storage](../seep/transient.md#storage)).
 
 Click **Materials**, keep the **Show parameters for:** toggles on **Seepage**, and
 fill the two columns at the right of the row:
@@ -622,30 +420,13 @@ fill the two columns at the right of the row:
 | --- | :---: | :---: |
 | `Dam fill` | 0.0003 | 0.15 |
 
-These are the compacted-silt entries from those tables — a stiff, fine-grained
-fill of the kind this dam's conductivity and retention curve describe. They are
-chosen, not measured, and they set how fast the dam responds: a smaller `Sy`
-means less water to move and a quicker rise. Click **OK**.
+These are compacted-silt values, chosen rather than measured. A smaller `Sy` means
+a quicker response. Click **OK**.
 
 ### The storm
 
-The next step is to set up the transient flux boundary. That takes two pieces:
-entering the rain as a time series, then pointing the flux boundary conditions
-at it — the same pattern [SEEP-3](seep03_reservoir_drawdown.md) uses for its
-falling pool, where a head boundary follows a series.
-
-For the time series defining how the flux changes over time, we need two
-series rather than one, because the three rain blocks do not have one rate: the crest takes the vertical rain, and the two 2:1 faces take it
-times cos θ = 2/√5 — the projection worked out in the flux section above. A
-single series driving all three would put the crest rate on the faces and take
-in 10% more water than fell on the dam. So the schedule is written twice —
-`storm` is the rain itself, `storm_face` the same curve scaled by 0.894427 —
-and the ratio between the two columns is the same as the ratio between the
-constant rates entered before.
-
-With that settled, the series can be entered. Click **Transient** in the Inputs
-dock — the row reads `off` until the sheet has something on it. The editor is one form: the run controls on the right, the time
-series on the left.
+The rain needs two series: `storm` for the crest and `storm_face`, the same curve
+times 0.894427, for the two faces. Click **Transient** in the Inputs dock:
 
 ![The Transient editor with the storm defined](images/seep04_studio_transient.png)
 
@@ -661,37 +442,18 @@ table cell by cell (this table does not take a paste):
 | 17280000 | 1e-08 | 8.94427191e-09 |
 | 19872000 | 0 | 0 |
 
-Set **Duration (sec)** to `51840000` and **Save interval (sec)** to `2160000`.
-Leave **Stage 1 time (sec)**, **Stage 2 time (sec)**, **Stability time (sec)** and
-**Extra save times** empty — the stage fields flag the rapid-drawdown states a
-stability analysis reads, and this page stops at the seepage field. Click **OK**.
+Set **Duration (sec)** to `51840000` and **Save interval (sec)** to `2160000`. Leave
+the stage times and **Extra save times** empty. Click **OK**.
 
-**The schedule times.** The times are in **seconds**, because this model's **Time** is
-`sec` — the schedule has to be in whatever unit the conductivity is in. In days
-they read 0, 30, 60, 200 and 230, and the run lasts 600 days with a frame saved
-every 25:
-
-- **Thirty dry days first.** The transient run begins from the dry-weather field,
-  and a model that starts at its steady answer should not change while nothing
-  drives it; the frames over these days check that.
-- **A thirty-day ramp to the full rate**, then a **140-day hold** at
-  1 × 10<sup>−8</sup> m/s — the rain the rest of this page uses. Between them the
-  storm spans 170 days, and with the two ramps counted at their average the whole
-  schedule delivers the volume of 170 days at the full rate.
-- **A thirty-day fall back to nothing**, then **370 days of draining**, which is
-  long enough for the dam to give back what it took in.
-
-The plot beside the table draws both series as you type them, so the shape — flat,
-ramp, hold, fall, flat — is visible before anything is run. Its y-axis is labeled
-from what the series drive: the shot above is the finished model, where the three
-flux blocks already name them, so it reads **Series value (m/sec)** rather than
-meters.
+The times are in seconds, the model's time unit. In days they are 0, 30, 60, 200,
+and 230, and the run lasts 600 days with a frame every 25: thirty dry days (which
+should not change anything), a thirty-day ramp, 140 days at the full rate, a
+thirty-day fall, and 370 days of draining.
 
 ### Binding the rain blocks to the schedule
 
-No boundary refers to the schedule yet. Click **Seep BC** in the Inputs
-dock and replace each of the three flux values with the name of the series that
-drives it:
+Click **Seep BC** and replace each of the three flux values with the name of the
+series that drives it:
 
 | block | was | becomes |
 | --- | :---: | :---: |
@@ -702,81 +464,43 @@ drives it:
 ![The boundary list with the flux values bound to series](images/seep04_studio_seep_bc_series.png)
 
 The list now reads `Flux 1  (q = storm_face)`, `Flux 2  (q = storm)` and
-`Flux 3  (q = storm_face)` where it read three rates, and the head boundary is
-still the number 10 — a model can mix constant and time-varying boundaries
-freely. Click **OK**, and save the model under a name of your own; the file
-linked at the top of this section calls it `xslope_dam_infiltration_storm.xlsx`.
+`Flux 3  (q = storm_face)`. Click **OK**, and save the model.
 
 ### Running the transient analysis
 
-Click **Run → Run Seep…** The dialog now has a **Run type** row it did not have
-before, because the file has a `tseep` sheet. Set it to **Transient
-(time-dependent)**, leave **Convergence tol** and **Max iterations** at their
-defaults, and click **Run**.
-
-The run reports **28 saved frames** — t = 0, the 24 times on the 25-day grid, and
-the three series breakpoints that do not fall on it — reached in about **130 steps**. The
-step size is chosen from how fast the field is moving, so the low count shows
-that the dam changes slowly for most of the 600 days. Counts like this one, and
-the sweep counts above, can differ by a few between computers; the discharges and
-heads do not.
+Click **Run → Run Seep…**, set **Run type** to **Transient (time-dependent)**, and
+click **Run**. The run reports **28 saved frames**, reached in about **130 steps**.
+(Step and sweep counts can differ by a few between computers; the results don't.)
 
 ### Reading the frames
 
-A transient run opens in a **Seep · Transient** tab holding every frame, with a
-play bar under the plot; [SEEP-3](seep03_reservoir_drawdown.md#reading-the-frames)
-covers its controls. Two of the 28 frames are described below. The frames open as
-line contours at 20 levels with no arrows; to see them as the two figures draw
-them, tick **Velocity vectors** in the tab's Display panel and set **Contour
-levels** to `12`.
+The run opens in a **Seep · Transient** tab with a play bar
+([SEEP-3](seep03_reservoir_drawdown.md#reading-the-frames)). Tick **Velocity
+vectors** and set **Contour levels** to `12`:
 
 ![Day 200: the last day of full-rate rain, the wettest the dam gets](images/seep04_studio_playbar_day200.png)
 
-**Day 200 (t = 1.728 × 10<sup>7</sup> sec), the last day of full-rate rain.** The subtitle
-reads **Inflow 4.95 × 10<sup>−7</sup> / Outflow 4.87 × 10<sup>−7</sup> m³/sec per
-m** — two numbers where a steady solution reports one, because the difference is
-what the soil is still taking into storage. The drain's
-**4.87 × 10<sup>−7</sup>** is 99% of the
-**4.916 × 10<sup>−7</sup>** the steady rain run gave, so 170 days of rain brings
-this dam close to the steady-rain state. The phreatic surface
-stands essentially where the steady rain run put it, and the soil above it has
-taken water in: the pressure head on the crest centerline, −4.2 m in dry weather,
-has eased to **−2.8 m** — set the Display panel's **Variable** to **Pore
-pressure** to read it, −41 kPa dry against −28 kPa here. The rain wets the
-unsaturated soil above the water table and lifts the water table through it,
-rather than arriving as a front that saturates the surface.
+**Day 200, the last day of full-rate rain.** The subtitle reads **Inflow 4.95 ×
+10<sup>−7</sup> / Outflow 4.87 × 10<sup>−7</sup> m³/sec per m**; the difference is
+going into storage. The outflow is 99% of the steady rain run's. On the crest, the
+pressure head, −4.2 m dry, has eased to **−2.8 m** (set **Variable** to **Pore
+pressure**: −41 kPa dry against −28 kPa here). The rain wets the soil and lifts the
+water table, rather than saturating the surface.
 
 ![Day 300: seventy days after the rain stopped](images/seep04_studio_playbar_day300.png)
 
-**Day 300, seventy days after the rain stopped.** The subtitle now reads **Inflow
-2.63 × 10<sup>−7</sup> / Outflow 3.08 × 10<sup>−7</sup>** — more leaving than
-arriving, which is the mound the storm built draining into the toe drain. The
-phreatic surface has dropped visibly and the velocity vectors under the downstream
-face have swung toward the drain.
+**Day 300, seventy days after the rain stopped.** The subtitle reads **Inflow
+2.63 × 10<sup>−7</sup> / Outflow 3.08 × 10<sup>−7</sup>**: the mound the storm built
+is draining.
 
-Stepping through all the frames shows that the response does not follow the shape
-of the rain. The rain reaches full rate on day 60 and the drain is still climbing a
-hundred days after that; it stops climbing only because the rain does, so day 200
-is a breakpoint in the schedule rather than a limit the dam reached. The dam's
-response time shows in the rise: measured from the moment the rain starts on day 30,
-the drain takes **104 days** to cover 90% of its climb. The fall is slower still —
-the rain stops on day 230, and two hundred days after that the drain is still 1.6%
-above its dry-weather discharge. The dam's response lags the rain by months, and
-the lag is asymmetric: the storm pushed the water table up over 170 days and gravity
-alone takes 370 to bring it back down.
+The dam lags the rain by months. From the start of the rain, the drain takes
+**104 days** to cover 90% of its rise, and two hundred days after the rain stops it
+is still 1.6% above dry weather.
 
 ### Checking the run
 
-- **It starts where it should.** The drain reads 2.808 × 10<sup>−7</sup> m³/s
-  per m at day 0 — the dry-weather discharge — and holds there until the rain.
-- **It ends where it should.** By day 600 the drain and the crest suction are
-  back within a fraction of a percent of their dry-weather values.
-- **The peak is right.** The largest discharge is 99% of the steady rain run's
-  on the same mesh — the storm ends just before the dam finishes responding.
-- **The water balances.** What the dam stores at the peak matches the net
-  inflow to within the Log's mass-balance closure for that frame. (The closure
-  printed for the last frames is not meaningful — by then both totals are near
-  zero.)
+The drain reads 2.808 × 10<sup>−7</sup> m³/s per m at day 0, the dry-weather
+discharge, and by day 600 it is back within a fraction of a percent of it.
 
 <!-- Transient regression: total head at three interior stations at the end of the storm's hold (day 200 = 1.728e7 sec), re-solved through the run_tests tseep_head path (tri3, target_size=1.0). Built by tools/build_seep04_transient.py, which asserts the same three values. -->
 <!-- test: file=files/xslope_dam_infiltration_storm.xlsx, type=tseep_head, target_size=1.0, time=17280000, points=26:8:8.4071;26:4:8.0408;34:2:5.3351, tolerance=0.05 -->
@@ -787,33 +511,11 @@ alone takes 370 to bring it back down.
 
 This tutorial covered:
 
-- The specified flux — a boundary that prescribes the rate water crosses at and
-  leaves the head to the solution, which is what rainfall infiltration needs.
-- Turning a vertical rain rate into the normal flux a boundary takes, by the
-  cosine of the face's slope, and checking it against the water that fell.
-- Drawing a flux boundary on the section's own corners rather than on mesh nodes,
-  and the collision rule where it overlaps a head or a draining exit face.
-- A drain written as an exit face rather than as a head of zero, so the solution
-  keeps a free surface to find.
-- Reading one run against another and scaling the rain by q/k: the discharge up
-  75%, the reservoir's share down 36%, and the rate above which the soil cannot
-  take what the boundary prescribes.
-- Rain on a schedule — a flux value naming a tseep series, the storage a
-  transient run needs, and a dam that lags the weather by months.
+- A flux boundary for rain, and turning a vertical rain rate into a normal flux.
+- A drain entered as an exit face.
+- How the rain changes the discharge and the water table, and the rate the soil
+  can't take.
+- Rain on a schedule, and a dam that lags the weather by months.
 
-**Where to go next:** the [tutorials index](index.md) lists the series.
-[Seepage Analysis](../seep/overview.md#specified-flux-boundary-conditions-neumann)
-gives the flux formulation, the nodal loads it assembles into, and the rest of
-the boundary condition types, and
-[Transient Seepage](../seep/transient.md) gives the storage laws, the series
-semantics and the time stepping behind a transient run;
-[GW6](../verification/rocscience_groundwater.md#gw6) lists five published cases
-for this dam, among them the dry dam solved here, the same dam under rain, and
-the same dam again with its drain replaced by a seepage face.
-In [SEEP-2](seep02_johnson_dam.md) we build the unconfined steady problem
-and its seepage face from scratch, and in
-[SEEP-3](seep03_reservoir_drawdown.md) we drive a *head* boundary from a series
-instead of a flux, on a zoned dam whose core controls the response. In
-[FEM-1](fem01_strength_reduction.md) we mesh a slope for stability
-instead of seepage and find its factor of safety by reducing the soil's
-strength until it fails.
+**Where to go next:** [FEM-1](fem01_strength_reduction.md) starts the finite element
+series.

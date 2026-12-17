@@ -1,16 +1,14 @@
 """LEM-4, Water in the Slope: built in Studio from File → New, then the page's runs.
 
-Walked: path C (Studio) — the three soils pasted with LEM and FEM ticked, the
-three profile lines, the piezometric line with the page's Add row count, the
-circle — the search and the Log line that gives its circle, the circle held
-and solved alone, the slice-base pore pressures, u set to none and the dry run
-with the strength the water removes, both rows of the methods table (each a
-single-surface run in Studio), the dry auto search, and the γsat cells cleared
-and put back with Edit → Undo. Not walked: path A (the assistant), path B (the
-template cell by cell; its workbook is the completed file the page's tags run),
-the "around 1.37 or higher" of circles kept above soil 3 (the page gives no
-run for it), the r_u section (prose only), and the factor-of-safety-by-method
-tables (tags).
+Walked: the Studio build — the three soils pasted with LEM and FEM ticked after
+Add material, the three profile lines pasted after Add line, the piezometric
+line pasted into its blank row, the circle pasted after Add circle — the search
+and the Log line that gives its circle, the circle held and solved alone, the
+slice-base pore pressures, u set to none and the dry run with the strength the
+water removes, both rows of the methods table (each a single-surface run in
+Studio), the dry auto search, and the γsat values cleared. Not walked: the "around 1.37 or higher" of circles kept above
+soil 3 (the page gives no run for it), the r_u section (prose only), and the
+factor-of-safety-by-method tables (tags).
 """
 import re
 
@@ -57,30 +55,30 @@ def _set_u(st, word):
 def walk(w):
     p = w.page
     st = w.studio()
-    mats = p.table(r"both reach the solver as zero:")
+    mats = p.table(r"The columns none of the three soils use are left empty:")
     lines = [page_rows(p.table(r"\*\*Profile Line %d — material %d" % (i, i))) for i in (1, 2, 3)]
-    piezo = page_rows(p.table(r"\*\*Water\*\* — a piezometric line of eight points"))
-    circle = page_rows(p.table(r"\*\*The starting circle\*\* — one seed"))
+    piezo = page_rows(p.table(r"Paste these eight points into the blank row:"))
+    circle = page_rows(p.table(r"paste this circle into the new row:"))
 
     with w.step("C: File → New"):
         st.trigger("File", "New")
 
     with w.step("C1: Materials"):
-        n = p.count(r"press \*\*Add row\*\* (\w+) times and enter \(or copy-paste\) the three soils")
+        n = p.count(r"Click\s+\*\*Add material\*\* (\w+) times and paste the three soils")
 
         def act(dlg):
-            show_parameters_for(dlg, {"LEM", "FEM"})
+            show_parameters_for(dlg, {"LEM"})
             press(dlg, "Table view")
             for _ in range(n):
-                press(dlg, "Add row")
+                press(dlg, "Add material")
             t = editable(dlg)
-            w.require(t.table.rowCount() == len(mats) - 1, "Add row %d times gives %d rows"
+            w.require(t.table.rowCount() == len(mats) - 1, "Add material %d times gives %d rows"
                       % (n, t.table.rowCount()))
             paste(t, page_rows(mats), 0, column(t, "name"))
         st.edit("Materials", act)
         got = [(m["name"], float(m["gamma"]), float(m["gamma_sat"]), float(m["c"]), float(m["phi"]), m["u"])
                for m in st.data["materials"]]
-        want = [(r[0], float(r[1]), float(r[2]), float(r[4]), float(r[5]), r[13]) for r in mats[1:]]
+        want = [(r[0], float(r[1]), float(r[2]), float(r[4]), float(r[5]), r[-1]) for r in mats[1:]]
         w.require(got == want, "the materials saved as %s" % got)
 
     with w.step("C1: Profile lines"):
@@ -88,24 +86,27 @@ def walk(w):
             set_field(dlg, "Max depth (bottom boundary elevation)", "0")
             for i, pts in enumerate(lines, 1):
                 press(dlg, "Add line")
-                set_field(dlg, "Material", "%d: soil %d" % (i, i))
-                paste(editable(dlg), pts)
+                w.check(value(field(dlg, "Material")) == "%d: soil %d" % (i, i),
+                        "line %d: Material reads %r" % (i, value(field(dlg, "Material"))))
+                t = editable(dlg)
+                w.require(t.table.rowCount() == 1, "Add line opens %d rows, not one blank "
+                          "row" % t.table.rowCount())
+                paste(t, pts)
         st.edit("Profile lines", act)
         got = [[tuple(map(float, xy)) for xy in l["coords"]] for l in st.data["profile_lines"]]
         w.require(got == [[tuple(map(float, r)) for r in pts] for pts in lines],
                   "the profile lines saved as %s" % got)
 
     with w.step("C2: The piezometric line"):
-        n = p.count(r"Press \*\*Add row\*\* (\w+) times and enter the points from the table above")
+        w.require(p.says("Paste these eight points into the blank row"),
+                  "the page no longer pastes the line into its blank row")
         seen = {}
 
         def act(dlg):
             seen["type"] = value(field(dlg, "Type"))
-            for _ in range(n):
-                press(dlg, "Add row")
             t = editable(dlg)
-            w.require(t.table.rowCount() == len(piezo), "Add row %d times gives %d rows for %d "
-                      "points" % (n, t.table.rowCount(), len(piezo)))
+            w.require(t.table.rowCount() == 1, "the empty line opens with %d rows, not "
+                      "one blank row" % t.table.rowCount())
             paste(t, piezo)
         st.edit("Piezometric lines", act)
         w.check(str(seen["type"]).startswith("piezo"), "Type reads %r, not piezo" % seen["type"])
@@ -114,7 +115,7 @@ def walk(w):
 
     with w.step("C3: The circle"):
         def act(dlg):
-            press(dlg, "Add row")
+            press(dlg, "Add circle")
             paste(editable(dlg), circle)
         st.edit("Circles", act)
         c = st.data["circles"]
@@ -132,7 +133,7 @@ def walk(w):
         for k, pat in (("Xo", r"\*\*Xo = (\d+\.\d+),"), ("Yo", r"Yo = (\d+\.\d+), Depth"),
                        ("Depth", r"Depth = (\d+\.\d+)\*\*")):
             w.expect("critical %s" % k, crit[k], pat)
-        quoted = p.find(r"in Studio's \*\*Log\*\* pane, as `([^`]+)`").group(1)
+        quoted = p.find(r"in the \*\*Log\*\* pane, as\s+`([^`]+)`").group(1)
         w.check(quoted in log, "the Log does not print %r" % quoted)
         held = re.search(r"x=([\d.]+), y=([\d.]+), depth=([\d.]+)", quoted).groups()
 
@@ -158,34 +159,47 @@ def walk(w):
         _set_u(st, "none")
         st.run_lem(_run(analysis="Single surface"))
         dry = _bundle(st)
-        w.expect("dry FS", dry["results"]["FS"], r"\*\*FS = (1\.\d+)\.\*\* Same circle")
-        w.expect("base length", float(dry["slice_df"]["dl"].sum()), r"same (\d+\.\d) ft of base")
-        w.expect("sliding mass", float(dry["slice_df"]["w"].sum()), r"same ([\d,]+) lb/ft of soil")
+        w.expect("dry FS", dry["results"]["FS"], r"\*\*FS = (1\.\d+)\.\*\* On the same circle")
         w.expect("cost of the water (%)", 100 * (1 - wet["results"]["FS"] / dry["results"]["FS"]),
                  r"the pore pressure costs \*\*(\d+)% of the factor of safety\*\*")
-        for label, bb in (("wet", wet), ("dry", dry)):
-            dfx = bb["slice_df"]
-            w.expect("c′Δℓ (%s)" % label, float((dfx["c"] * dfx["dl"]).sum()),
-                     r"c′ Δℓ summed over the base is \*\*([\d,]+) lb/ft\*\*")
+        w.check(abs(float((wet["slice_df"]["c"] * wet["slice_df"]["dl"]).sum())
+                    - float((dry["slice_df"]["c"] * dry["slice_df"]["dl"]).sum())) < 1e-6,
+                "the cohesion on the base differs wet and dry, so the water removes more "
+                "than friction")
         dfw = wet["slice_df"]
         lost = float((dfw["u"] * dfw["dl"] * np.tan(np.radians(dfw["phi"].astype(float)))).sum())
-        w.expect("friction the water removes", lost, r"\*\*([\d,]+) lb/ft\*\* of frictional resistance")
+        w.expect("friction the water removes", lost,
+                 r"tan φ′ over the slices is\s+\*\*([\d,]+) lb/ft\*\*")
 
     with w.step("Effect of the pore pressure: the methods table"):
-        at = p.find(r"the pattern holds everywhere:").end()
+        at = p.find(r"The other methods on both states:").end()
+        got = {}
         for state, row_label in (("none", r"u = `none`"), ("piezo", "Piezometric line")):
             _set_u(st, state)
             for i, (head, meth) in enumerate(METHODS):
                 st.run_lem(_run(meth, "Single surface"))
                 fs = _bundle(st)["results"]["FS"]
+                got[(head, state)] = fs
                 w.expect("%s, %s" % (head, state), fs,
                          r"\| %s \|" % row_label + r" [\d.]+ \|" * i + r" ([\d.]+) \|",
                          nth=0, start=at)
+        w.check(all(got[(h, "piezo")] < got[(h, "none")] for h, _m in METHODS),
+                "not every method drops with the water")
+        w.expect("OMS under Spencer, dry (%)",
+                 100 * (1 - got[("OMS", "none")] / got[("Spencer", "none")]),
+                 r"from (\d+)% under it dry")
+        w.expect("OMS under Spencer, wet (%)",
+                 100 * (1 - got[("OMS", "piezo")] / got[("Spencer", "piezo")]),
+                 r"to (\d+)% under it wet")
 
     with w.step("Effect of the pore pressure: the dry search"):
         _set_u(st, "none")
         st.run_lem(_run())
-        w.expect("dry search", _bundle(st)["results"]["FS"], r"foundation — (1\.\d+)\. Isolating")
+        bd = _bundle(st)
+        w.expect("dry search", bd["results"]["FS"], r"critical circle is shallower, at FS = (1\.\d+)\.")
+        w.check(bd["search"]["fs_cache"][0]["Depth"] > float(held[2]),
+                "the dry critical circle bottoms out at %.2f, not above the held circle's %s"
+                % (bd["search"]["fs_cache"][0]["Depth"], held[2]))
         _set_u(st, "piezo")
 
     with w.step("The two unit-weight columns"):
@@ -203,12 +217,16 @@ def walk(w):
                   "γsat did not clear: %s" % [m.get("gamma_sat") for m in st.data["materials"]])
         st.run_lem(_run(analysis="Single surface"))
         b = _bundle(st)
-        w.expect("γ only, weight", float(b["slice_df"]["w"].sum()), r"\| γ only \(gsat blank\) \| ([\d,]+) \|")
-        w.expect("γ only, FS", b["results"]["FS"], r"\| γ only \(gsat blank\) \| [\d,]+ \| (1\.\d+) \|")
-        w.expect("split, weight", float(wet["slice_df"]["w"].sum()), r"γ_sat below \| ([\d,]+) \|")
-        w.expect("split, FS", wet["results"]["FS"], r"γ_sat below \| [\d,]+ \| (1\.\d+) \|")
+        w.expect("γ only, weight", float(b["slice_df"]["w"].sum()), r"\| γ only \(γsat blank\) \| ([\d,]+) \|")
+        w.expect("γ only, FS", b["results"]["FS"], r"\| γ only \(γsat blank\) \| [\d,]+ \| (1\.\d+) \|")
+        w.expect("split, weight", float(wet["slice_df"]["w"].sum()), r"γsat below \| ([\d,]+) \|")
+        w.expect("split, FS", wet["results"]["FS"], r"γsat below \| [\d,]+ \| (1\.\d+) \|")
         w.check(np.allclose(b["slice_df"]["u"].values, wet["slice_df"]["u"].values),
                 "clearing γsat changed u")
-        st.trigger("Edit", "Undo")
-        w.require([float(m.get("gamma_sat") or 0) for m in st.data["materials"]] ==
-                  [float(r[2]) for r in mats[1:]], "Undo did not put the γsat cells back")
+        w.expect("lighter without γsat (%)",
+                 100 * (1 - float(b["slice_df"]["w"].sum()) / float(wet["slice_df"]["w"].sum())),
+                 r"the sliding mass is (\d\.\d)% lighter")
+        w.expect("FS higher without γsat (%)",
+                 100 * (b["results"]["FS"] / wet["results"]["FS"] - 1),
+                 r"the factor of safety (\d\.\d)%\s+higher")
+

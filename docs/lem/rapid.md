@@ -150,15 +150,15 @@ These samples were consolidated under equal principal stresses. Soil in a slope 
 
 ### The stress ratio K {#stress-ratio}
 
-![Triaxial samples consolidated isotropically, anisotropically, and at failure](rapid_images/rapid_stress_ratio.png){width=653px}
-
 $K_c$ is the ratio of the major to the minor principal effective stress during consolidation. $K_c = 1$ is isotropic consolidation, the usual $\overline{CU}$ test. $K_c > 1$ is anisotropic consolidation, the way soil in a slope consolidates, carrying shear stress before it is ever sheared. $K_f$ is the ratio at failure, and $K_c = K_f$ is a sample consolidated at the verge of failure.
+
+![Triaxial samples consolidated isotropically, anisotropically, and at failure](rapid_images/rapid_stress_ratio.png){width=653px}
 
 ### Why the stress ratio matters {#why-k-matters}
 
-![Three samples with the same sigma'_fc, consolidated at K_c = 1, between 1 and K_f, and at K_f, sheared undrained to three different strengths](rapid_images/rapid_three_samples.png){width=860px}
-
 Three samples with the same $\sigma'_{fc}$, each sheared undrained against the same effective stress envelope:
+
+![Three samples with the same sigma'_fc, consolidated at K_c = 1, between 1 and K_f, and at K_f, sheared undrained to three different strengths](rapid_images/rapid_three_samples.png){width=860px}
 
 - **$K_c = 1$:** the sample starts as a point, with no shear stress. It has the whole way to go to failure and builds pore pressure the whole way, so its circle drifts left and touches the envelope low.
 - **$1 < K_c < K_f$:** the sample starts as a circle, part of the way to failure. Less shearing is left, so less pore pressure builds, and $\tau_{ff}$ is higher.
@@ -168,9 +168,9 @@ The closer the soil starts to failure, the higher its undrained strength. That h
 
 ### One line for each K<sub>c</sub> {#kc-lines}
 
-![The lines of tau_ff against sigma'_fc for K_c = 1, 2, 3, 4, 5, and K_f](rapid_images/rapid_kc_lines.png){width=790px}
-
 Test a set of samples all consolidated at one $K_c$, over a range of $\sigma'_{fc}$, and $\tau_{ff}$ against $\sigma'_{fc}$ gives a line. Every $K_c$ has its own, and they all lie between two extremes: $K_c = 1$, consolidated isotropically, and $K_c = K_f$, consolidated at failure. The lines of high $K_c$ end on the $K_c = K_f$ line, because a sample can't be consolidated past failure. Each slice in a slope was consolidated at its own $K_c$, so each slice needs the line for its own $K_c$. Measuring one takes anisotropically consolidated undrained (ACU) tests at that $K_c$, which are slow and difficult, so testing every line is impractical.
+
+![The lines of tau_ff against sigma'_fc for K_c = 1, 2, 3, 4, 5, and K_f](rapid_images/rapid_kc_lines.png){width=790px}
 
 ### Two envelopes from one set of tests {#two-envelopes}
 

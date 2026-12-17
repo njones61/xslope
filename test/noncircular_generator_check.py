@@ -378,8 +378,15 @@ def _geometry_failures_common(sd, result, label):
     out += _fail(surface[0]["Movement"] == "Free" and surface[-1]["Movement"] == "Free",
                  f"{label}: the end points are not Free, so the search cannot slide "
                  f"them along the ground surface")
-    out += _fail(all(p["Movement"] == "Horiz" for p in surface[1:-1]),
-                 f"{label}: an interior track point is not Horiz")
+    # Horiz on a level stretch of the seam, Free everywhere else (Norm 1069a).
+    for i in range(1, len(surface) - 1):
+        level = any(abs(surface[j]["Y"] - surface[i]["Y"]) <= 1e-9 * max(1.0, abs(surface[i]["Y"]))
+                    for j in (i - 1, i + 1))
+        want = "Horiz" if level else "Free"
+        out += _fail(surface[i]["Movement"] == want,
+                     f"{label}: point {i} is {surface[i]['Movement']!r} but is "
+                     f"{'on' if level else 'off'} a level stretch of the seam "
+                     f"(want {want})")
 
     for i in _inert_points(surface):
         out.append(f"{label}: point {i} at x = {surface[i]['X']:.6g} is inert -- it "

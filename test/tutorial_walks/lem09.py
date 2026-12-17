@@ -1,6 +1,6 @@
 """LEM-9, A Tieback Wall: built in Studio from File → New, then the page's runs.
 
-Walked: path C (Studio) — the two soils, the two profile lines, the wedge's
+Walked: the Studio build — the two soils, the two profile lines, the wedge's
 three points, the two tiebacks (endpoint block pasted, Type set to tieback and
 what it fills, capacity block pasted at Tmax), the soldier pile — the Janbu
 search and where it left the wedge, the sliding mass, the two crossings and the
@@ -8,9 +8,8 @@ force they deliver, the pile's line in the Log, the circular comparison from a
 generated starting circle (Janbu, Spencer and Bishop), the manual's wedge solved
 alone at 60 slices, and the anchors removed and searched. Through the engine (the
 page reports the results, not the clicks): the two other rows of the
-support table, and VP85's active and passive cases. Not walked: path A (the
-assistant), path B (the template cell by cell), the five-method table (tags),
-and the List view's groups.
+support table, and VP85's active and passive cases. Not walked: the five-method
+table (tags).
 """
 import math
 
@@ -62,7 +61,7 @@ def walk(w):
     line1 = page_rows(p.table(r"\*\*Profile Line 1 — material 1"))
     line2 = page_rows(p.table(r"\*\*Profile Line 2 — material 2"))
     ends = page_rows(p.table(r"Both are declined 25°:"))
-    caps = page_rows(p.table(r"capacity values below are their own table"))
+    caps = page_rows(p.table(r"capacity values are their own table:"))
     pile = page_rows(p.table(r"because a pile resists in shear and bending"))
     wedge = page_rows(p.table(r"entered as three points:"))
 
@@ -74,7 +73,7 @@ def walk(w):
             show_parameters_for(dlg, {"LEM"})
             press(dlg, "Table view")
             for _ in range(len(mats) - 1):
-                press(dlg, "Add row")
+                press(dlg, "Add material")
             t = editable(dlg)
             paste(t, page_rows(mats), 0, column(t, "name"))
         st.edit("Materials", m_act)
@@ -82,7 +81,7 @@ def walk(w):
                for m in st.data["materials"]]
         w.require(got == [(r[0], float(r[1]), float(r[2]), float(r[4]), float(r[5])) for r in mats[1:]],
                   "the materials saved as %s" % got)
-        depth = p.number(r"Maximum depth = `(-?\d+)`, the elevation of the bottom")[0]
+        depth = p.number(r"set \*\*Max depth \(bottom boundary\s+elevation\):\*\* to\s+`(-?\d+)`")[0]
 
         def p_act(dlg):
             set_field(dlg, "Max depth (bottom boundary elevation)", depth)
@@ -152,7 +151,7 @@ def walk(w):
         w.expect("exit y", pts[2][1], r"and out at \(\d+\.\d+, (\d+\.\d+)\)\.")
         low = math.degrees(math.atan2(pts[1][1] - pts[0][1], pts[1][0] - pts[0][0]))
         up = math.degrees(math.atan2(pts[2][1] - pts[1][1], pts[2][0] - pts[1][0]))
-        w.expect("lower leg", low, r"the lower leg rises at (\d+\.\d)°")
+        w.expect("lower leg", low, r"The lower leg rises at (\d+\.\d)°")
         w.expect("upper leg", up, r"and the upper at (\d+\.\d)°")
         w.expect("exit pulled closer", float(wedge[-1][0]) - pts[2][0], r"pulled the exit point (\d+) ft closer")
         df = b["slice_df"]
@@ -185,21 +184,21 @@ def walk(w):
                 % len(st.data["circles"]))
         for meth, pat in (("Janbu", r"It gives \*\*FS = (1\.\d+), 3% above"),
                           ("Spencer", r"Spencer (1\.\d+) against 1\.414"),
-                          ("Bishop's Simplified", r"a circle restores its moment arm — (1\.\d+)\.")):
+                          ("Bishop's Simplified", r"Bishop, which works on a circle, gives (1\.\d+)\.")):
             st.run_lem(_run(meth, surface="Circular"))
             b = _bundle(st)
             w.expect("circular %s" % meth, b["results"]["FS"], pat)
             if meth == "Janbu":
                 pts = list(b["failure_surface"].coords)
                 entry = min(pts, key=lambda q: q[0])
-                w.expect("circle leaves the wall face at", entry[1], r"It leaves the wall face at elevation (\d+),")
+                w.expect("circle leaves the wall face at", entry[1], r"leaves the wall face at elevation (\d+),")
                 crossed = {round(st.data["reinforcement_lines"][r["index"]]["y1"])
                            for r in _crossings(b, st.data)["rows"]}
                 w.check(crossed == {20}, "the circle crosses the anchors at %s, not only the upper"
                         % sorted(crossed))
 
     with w.step("The wedge the reference manual gives"):
-        n = p.number(r"and raise the slice count to (\d+):")[0]
+        n = p.number(r"\*\*Number of slices\*\* to\s+`(\d+)`, and click \*\*Run\*\*:")[0]
         _s, log = st.run_lem(_run(analysis="Single surface", surface="Non-circular", slices=n))
         b = _bundle(st)
         r = b["results"]
@@ -222,7 +221,7 @@ def walk(w):
             press(dlg, "Table view")
             t = editable(dlg)
             t.table.selectAll()
-            press(dlg, "Remove selected")
+            press(dlg, "Remove line")
         st.edit("Reinforcement lines", act)
         w.require(not st.data.get("reinforcement_lines"), "the anchors are still in the model")
         st.run_lem(_run(surface="Non-circular", slices="40"))

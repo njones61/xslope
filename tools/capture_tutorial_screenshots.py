@@ -94,6 +94,31 @@ def _grab(dlg, name, settle=True):
     return out
 
 
+#: The circles editor's width in the tutorial shots: wide enough for every column
+#: of the table (Xo to R) beside a preview that shows the section.
+CIRCLES_SHOT_WIDTH = 1180
+
+
+def _circles_sized(dlg):
+    """The circles editor at a page-friendly width and the height its own content
+    asks for (its size hint: the table, the buttons and the whole Search window),
+    no taller (Norm): a taller dialog only gives the preview blank space above and
+    below the section. Resized once shown: showing it sizes it for the screen it
+    is on (the offscreen 800 x 800)."""
+    dlg.show()
+    _settle()
+    dlg.resize(CIRCLES_SHOT_WIDTH,
+               max(dlg.sizeHint().height(), dlg.minimumSizeHint().height()))
+    _settle()
+    # The preview re-fits a resize on a debounce timer; drawn now, as
+    # _size_preview does.
+    dlg._preview.refresh_now()
+    _settle()
+    dlg._preview.canvas._render_current()
+    _settle()
+    return dlg
+
+
 def _build_mesh_dialog(defaults):
     """Open Build mesh the way ``MainWindow._build_mesh`` opens it.
 
@@ -233,7 +258,28 @@ def _line_table(dlg, through):
             if len(sizes) == 2 and sp.isAncestorOf(tbl) and deficit:
                 sp.setSizes([sizes[0] + deficit, max(1, sizes[1])])
         _settle()
+    # The table's pane keeps what its rows need and no more: rows grown past it
+    # (the loop above overshoots when the deficit is measured before the pane has
+    # settled) would leave the preview, which carries its own toolbar row, a strip
+    # in which the section draws small. What is spare goes to the preview, and the
+    # preview gets at least LINE_TABLE_PREVIEW_PX.
+    for sp in dlg.findChildren(QSplitter):
+        sizes = sp.sizes()
+        if len(sizes) == 2 and sp.isAncestorOf(tbl):
+            spare = max(0, tbl.viewport().height() - want)
+            if spare:
+                sp.setSizes([sizes[0] - spare, sizes[1] + spare])
+                _settle()
+            short = LINE_TABLE_PREVIEW_PX - sp.sizes()[1]
+            if short > 0:
+                _grow_preview(dlg, short)
     return dlg
+
+
+#: The least height a line editor's section preview (its toolbar row, plot and
+#: caption) is photographed at under the table: the section's own height in it is
+#: what the reader reads the lines against.
+LINE_TABLE_PREVIEW_PX = 360
 
 
 def _grow_preview(dlg, extra):
@@ -316,13 +362,71 @@ def lem01_materials():
     return _grab(_fit_material_form(dlg, 1180, 720), "lem01_studio_materials.png")
 
 
+#: LEM-1's ground surface, the points the Studio step clicks.
+LEM01_POINTS = [(0.0, 0.0), (20.0, 20.0), (60.0, 20.0)]
+
+
+def _grid_on(dlg, step):
+    """Tick **Grid** on the editor's preview toolbar and pick ``step``, as the
+    page's step tells the reader to."""
+    bar = dlg._vertex_edit.bar
+    bar.snap_grid.setChecked(True)
+    next(a for a in bar._step_actions if float(a.text()) == float(step)).trigger()
+    _settle()
+
+
+def _preview_wheel(dlg, x, y, notches):
+    """Scroll the wheel ``notches`` notches (positive zooms in) over the preview,
+    with the pointer at model point (x, y)."""
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+    canvas = dlg._preview.canvas
+    vp = canvas.view.viewport()
+    p = canvas.data_to_viewport(x, y)
+    for _ in range(notches):
+        _app.sendEvent(vp, QWheelEvent(QPointF(p), QPointF(vp.mapToGlobal(p)),
+                                       QPoint(0, 0), QPoint(0, 120), Qt.NoButton,
+                                       Qt.NoModifier, Qt.NoScrollPhase, False))
+        _settle(30)
+
+
 def lem01_profile():
-    """The profile-lines editor on the finished geometry: three vertices, and the
-    preview drawing the section they make."""
+    """The profile-lines editor midway through LEM-1's Studio step, on a model
+    with no geometry yet: Max depth 0, the view set with View… to x -10 to 70 from
+    y -10, Grid on at step 10, **Add line** pressed, the toe
+    and the crest break clicked (each a few pixels off, as a hand lands), and the
+    pointer resting near the back of the crest with the rubber band to it."""
+    from PySide6.QtWidgets import QPushButton
     from studio.editors import ProfileEditor
 
-    dlg = ProfileEditor().build(_load(LEM01), None, select=0)
+    d = _load(LEM01)
+    d["profile_lines"] = []
+    d["circles"] = []
+    d["circular"] = False
+    dlg = ProfileEditor().build(d, None)
+    dlg.show()
+    _settle()
     dlg.resize(1180, 720)
+    for _ in range(100):
+        _settle(2)
+        if dlg._preview.canvas.scene_transform() is not None:
+            break
+    _settle(20)
+    dlg._preview.set_view_range(-10.0, 70.0, -10.0)
+    _settle(20)
+    ve = dlg._vertex_edit
+    ve.bar.snap_grid.setChecked(True)
+    next(a for a in ve.bar._step_actions if float(a.text()) == 10.0).trigger()
+    _settle()
+    next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add line").click()
+    _settle()
+    for (x, y), (dx, dy) in zip(LEM01_POINTS[:2], [(3, -2), (-3, 2)]):
+        _preview_mouse(dlg, ("move", "press", "release"), x, y, dx, dy)
+    _preview_mouse(dlg, ("move",), *LEM01_POINTS[2], 2, 3)
+    _settle(30)
+    got = [(r["x"], r["y"]) for r in dlg.table.result_rows()]
+    if got != LEM01_POINTS[:2]:
+        raise RuntimeError("lem01_profile: the clicks wrote %s" % got)
     return _grab(dlg, "lem01_studio_profile.png")
 
 
@@ -363,7 +467,7 @@ def lem01_circles():
     dlg = CirclesEditor().build(d, None)
     with contextlib.redirect_stdout(io.StringIO()):
         dlg._run_generate()
-    return _grab(dlg, "lem01_studio_circles.png")
+    return _grab(_circles_sized(dlg), "lem01_studio_circles.png")
 
 
 def lem01_run_lem():
@@ -567,7 +671,10 @@ def lem02_dloads():
     from studio.editors import DloadsEditor
 
     dlg = DloadsEditor().build(_load(LEM02), None)
-    dlg.resize(1000, 620)
+    # Wide enough that the preview's toolbar shows the Snap boxes the step ticks,
+    # not the folded Snap menu.
+    dlg.resize(1180, 720)
+    _grid_on(dlg, 5.0)
     return _grab(dlg, "lem02_studio_dloads.png")
 
 
@@ -586,6 +693,7 @@ def lem02_lloads():
                         "label": "footing"}]
     dlg = LineLoadsEditor().build(d, None)
     dlg.resize(1000, 620)
+    _grid_on(dlg, 5.0)
     return _grab(dlg, "lem02_studio_lloads.png")
 
 
@@ -655,7 +763,7 @@ def lem03_circles():
     dlg = CirclesEditor().build(d, None)
     with contextlib.redirect_stdout(io.StringIO()):
         dlg._run_generate()
-    return _grab(dlg, "lem03_studio_circles.png")
+    return _grab(_circles_sized(dlg), "lem03_studio_circles.png")
 
 
 SHOTS["lem03_materials"] = lem03_materials
@@ -666,21 +774,6 @@ SHOTS["lem03_circles"] = lem03_circles
 # LEM-5 — A Weak Layer, Non-Circular
 # --------------------------------------------------------------------------- #
 LEM05 = os.path.join(REPO_ROOT, "docs/lem/files/xslope_noncircular.xlsx")
-
-
-def lem05_noncirc():
-    """The non-circular editor holding the four points, as the step leaves it.
-
-    The model arrives with the surface already in it, because this is the state
-    the Studio path's step ends in: the vertex table, the Movement column, and the
-    preview drawing the polyline across the section so the reader can see the
-    track lying inside the clay seam before anything is run.
-    """
-    from studio.editors import NonCircEditor
-
-    dlg = NonCircEditor().build(_load(LEM05), None)
-    dlg.resize(1100, 640)
-    return _grab(dlg, "lem05_studio_noncirc.png")
 
 
 def lem05_generate():
@@ -726,7 +819,6 @@ def lem05_run_lem():
     return _grab(dlg, "lem05_studio_run_lem.png")
 
 
-SHOTS["lem05_noncirc"] = lem05_noncirc
 SHOTS["lem05_generate"] = lem05_generate
 SHOTS["lem05_run_lem"] = lem05_run_lem
 
@@ -767,21 +859,66 @@ SHOTS["lem04_piezo"] = lem04_piezo
 LEM06 = os.path.join(REPO_ROOT, "docs/lem/files/xslope_sloping_bottom.xlsx")
 
 
-def lem06_polygons():
-    """The polygons editor on the foundation zone, as LEM-6's Studio step leaves it.
+def _preview_mouse(dlg, kinds, x, y, dx=0, dy=0):
+    """Mouse events on an editor's preview at model point (x, y), ``dx``/``dy``
+    screen pixels off it: ``kinds`` from "move", "press", "release"."""
+    from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication
+    canvas = dlg._preview.canvas
+    p = canvas.data_to_viewport(x, y) + QPoint(dx, dy)
+    vp = canvas.view.viewport()
+    table = {"move": (QEvent.MouseMove, Qt.NoButton, Qt.NoButton),
+             "press": (QEvent.MouseButtonPress, Qt.LeftButton, Qt.LeftButton),
+             "release": (QEvent.MouseButtonRelease, Qt.LeftButton, Qt.NoButton)}
+    for k in kinds:
+        typ, button, buttons = table[k]
+        QApplication.sendEvent(vp, QMouseEvent(typ, QPointF(p), QPointF(vp.mapToGlobal(p)),
+                                               button, buttons, Qt.NoModifier))
+        _settle()
 
-    The second zone is selected rather than the first, because the foundation's
-    ring is the one this page is about: its four vertices are where the dipping
-    base is entered, and the preview draws that base under the section while the
-    other zone is dimmed behind it. The editor is built on a model that already
-    carries both zones — Studio edits polygons on a polygon-based project, so
-    this is the state a reader reaches by opening one, which is what the step
-    says.
+
+def lem06_polygons():
+    """The polygons editor midway through LEM-6's Studio step: the foundation
+    drawn, Grid on at step 5, and the embankment (Material 1) being drawn by
+    clicks. Three
+    corners are placed, each click a few pixels off its corner as a hand lands,
+    and the pointer rests near the foundation's corner (120, 0), its square
+    snap marker showing, with the rubber band and the dashed closing line.
+
+    Built on the completed model with the embankment taken out, so the foundation
+    is the only polygon, as the page has it when the drawing starts.
     """
+    from PySide6.QtWidgets import QComboBox, QPushButton
     from studio.editors import PolygonEditor
 
-    dlg = PolygonEditor().build(_load(LEM06), None, select=1)
-    dlg.resize(1400, 560)
+    sd = _load(LEM06)
+    sd["polygons"] = [pg for pg in sd["polygons"] if pg["mat_id"] == 1]
+    dlg = PolygonEditor().build(sd, None, select=0)
+    dlg.show()
+    _settle()
+    dlg.resize(1400, 620)
+    _settle()
+    dlg._preview.refresh_now()
+    _settle()
+    ve = dlg._vertex_edit
+    ve.bar.snap_grid.setChecked(True)
+    next(a for a in ve.bar._step_actions if float(a.text()) == 5.0).trigger()
+    _settle()
+    next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add polygon").click()
+    _settle()
+    mat = next(cb for cb in dlg.findChildren(QComboBox)
+               if any("embankment" in cb.itemText(i) for i in range(cb.count())))
+    mat.setCurrentIndex(next(i for i in range(mat.count())
+                             if "embankment" in mat.itemText(i)))
+    _settle()
+    for (x, y), (dx, dy) in zip([(0.0, 0.0), (40.0, 20.0), (120.0, 20.0)],
+                                [(3, -2), (-3, 2), (2, 3)]):
+        _preview_mouse(dlg, ("move", "press", "release"), x, y, dx, dy)
+    _preview_mouse(dlg, ("move",), 120.0, 0.0, -2, -3)
+    got = [(r["x"], r["y"]) for r in dlg.table.result_rows()]
+    if got != [(0.0, 0.0), (40.0, 20.0), (120.0, 20.0)]:
+        raise RuntimeError("lem06_polygons: the clicks wrote %s" % got)
     return _grab(dlg, "lem06_studio_polygons.png")
 
 
@@ -805,19 +942,6 @@ def _all_usages(dlg):
     14-column paste needs."""
     for tag, cb in (getattr(dlg, "_toggles", None) or {}).items():
         cb.setChecked(tag != "rel")
-    return dlg
-
-
-def _lem_and_fem(dlg):
-    """Tick LEM and FEM, untick Seepage and Reliability.
-
-    For LEM-4 and LEM-5, whose material tables carry the worksheet's empty
-    ``t_cut``, ``E`` and ``nu`` columns so that one block pastes into both the
-    sheet and the editor: the editor shows those columns only with FEM ticked,
-    and the page tells the reader to set exactly these two.
-    """
-    for tag, cb in (getattr(dlg, "_toggles", None) or {}).items():
-        cb.setChecked(tag in ("lem", "fem"))
     return dlg
 
 
@@ -1009,7 +1133,7 @@ def lem10_circles():
     shallow = dict(d["circles"][0])
     shallow.update({"Xo": 16.875, "Yo": 30.0, "Depth": 0.0, "R": None})
     dlg = CirclesEditor().build(dict(d, circles=[shallow]), None)
-    return _grab(dlg, "lem10_studio_circles.png")
+    return _grab(_circles_sized(dlg), "lem10_studio_circles.png")
 
 
 LEM10_JB = os.path.join(REPO_ROOT, "docs/lem/files/xslope_james_bay.xlsx")
@@ -1066,20 +1190,65 @@ def lem02_run_lem():
     return _run_lem(LEM02, "lem02_studio_run_lem.png")
 
 
-def lem03_profile():
-    """The profile-lines editor with both of LEM-3's lines entered, the CONTACT
-    selected.
+#: LEM-3's two profile lines as the page draws them: the ground surface, then the
+#: contact, which starts at x = -30, left of the empty preview's opening view.
+LEM03_LINES = [[(0.0, 0.0), (40.0, 20.0), (90.0, 20.0)], [(-30.0, 0.0), (90.0, 0.0)]]
 
-    The second line rather than the first: it is the one the step's paragraph is
-    about — the top of the foundation, and by the top-of-a-layer rule everything
-    beneath it down to the maximum depth — and selecting it puts its two vertices
-    in the table while the preview draws it running the full width of the section
-    under the embankment.
+
+def lem03_profile():
+    """The profile-lines editor just after LEM-3's two lines are drawn, the way the
+    page's steps draw them: View… on the empty preview (x -40 to 100, y min -20),
+    Grid on at 10, the ground surface clicked and finished with Enter, then
+    the contact clicked and finished. The contact is the line left selected, which is the one
+    the paragraph beside the figure is about.
     """
+    from PySide6.QtCore import QEvent, Qt
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtWidgets import QApplication, QPushButton
+
     from studio.editors import ProfileEditor
 
-    dlg = ProfileEditor().build(_load(LEM03), None, select=1)
+    d = _load(LEM03)
+    d["profile_lines"] = []
+    d["circles"] = []
+    d["circular"] = False
+    dlg = ProfileEditor().build(d, None)
+    dlg.show()
+    _settle()
     dlg.resize(1180, 720)
+    for _ in range(100):
+        _settle(2)
+        if dlg._preview.canvas.scene_transform() is not None:
+            break
+    _settle(20)
+    ve = dlg._vertex_edit
+    # View… on the empty preview, as the page's first step sets it: x from -40 to
+    # 100, y min -20 (Norm 1105a).
+    dlg._preview.set_view_range(-40.0, 100.0, -20.0)
+    for _ in range(20):
+        _settle(10)
+        if abs(dlg._preview.canvas.figure.axes[0].get_xlim()[0] + 40.0) < 1e-6:
+            break
+    else:
+        raise RuntimeError("lem03_profile: View… did not set x from -40")
+    ve.bar.snap_grid.setChecked(True)
+    next(a for a in ve.bar._step_actions if float(a.text()) == 10.0).trigger()
+    _settle()
+    add = next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add line")
+    vp = dlg._preview.canvas.view.viewport()
+    for pts in LEM03_LINES:
+        add.click()
+        _settle()
+        for (x, y), (dx, dy) in zip(pts, [(3, -2), (-3, 2), (2, 3)]):
+            _preview_mouse(dlg, ("move", "press", "release"), x, y, dx, dy)
+        for typ in (QEvent.KeyPress, QEvent.KeyRelease):
+            QApplication.sendEvent(vp, QKeyEvent(typ, Qt.Key_Return, Qt.NoModifier))
+        # The preview redraws on a timer after a line is finished.
+        _settle(60)
+    rows = [(r["x"], r["y"]) for r in dlg.table.result_rows()]
+    if rows != LEM03_LINES[1]:
+        raise RuntimeError("lem03_profile: the selected line holds %s" % rows)
+    _settle(30)
     return _grab(dlg, "lem03_studio_profile.png")
 
 
@@ -1098,16 +1267,16 @@ def lem04_materials():
     """
     from studio.editors import MaterialsEditor
 
-    return _grab(_mat_table(_lem_and_fem(MaterialsEditor().build(_load(LEM04), None))),
+    return _grab(_mat_table(_lem_only(MaterialsEditor().build(_load(LEM04), None))),
                  "lem04_studio_materials.png")
 
 
 def lem04_profile():
-    """The profile-lines editor on LEM-4's three lines, the first selected — the
-    ground surface, whose vertices carry the crest, the face and the toe."""
+    """The profile-lines editor on LEM-4's three lines, the third selected: the
+    state the page's steps leave, each line pasted in turn."""
     from studio.editors import ProfileEditor
 
-    dlg = ProfileEditor().build(_load(LEM04), None, select=0)
+    dlg = ProfileEditor().build(_load(LEM04), None, select=2)
     dlg.resize(1180, 720)
     return _grab(dlg, "lem04_studio_profile.png")
 
@@ -1121,7 +1290,7 @@ def lem04_circles():
     """
     from studio.editors import CirclesEditor
 
-    return _grab(CirclesEditor().build(_load(LEM04), None),
+    return _grab(_circles_sized(CirclesEditor().build(_load(LEM04), None)),
                  "lem04_studio_circles.png")
 
 
@@ -1143,21 +1312,60 @@ def lem05_materials():
     d = _load(LEM05)
     d = dict(d, materials=[dict(m, E=0.0, nu=0.0, t_cut=None)
                            for m in d["materials"]])
-    return _grab(_mat_table(_lem_and_fem(MaterialsEditor().build(d, None))),
+    return _grab(_mat_table(_lem_only(MaterialsEditor().build(d, None))),
                  "lem05_studio_materials.png")
 
 
-def lem05_profile():
-    """The profile-lines editor on LEM-5's four lines, the clay seam selected.
+#: LEM-5's four profile lines as the page draws them, top down.
+LEM05_LINES = [[(0.0, 0.0), (30.0, 10.0), (50.0, 10.0)], [(-20.0, 0.0), (50.0, 0.0)],
+               [(-20.0, -4.0), (50.0, -4.0)], [(-20.0, -6.0), (50.0, -6.0)]]
 
-    Line 3 is the top of the soft clay — the layer the whole page is about — so it
-    is the one selected: its two vertices are in the table, and the preview draws
-    the seam inside the section with the other three lines behind it.
-    """
+
+def lem05_profile():
+    """The profile-lines editor just after LEM-5's four lines are drawn, the way
+    the page's steps draw them: View… on the empty preview (x -30 to 60, y min
+    -15), Grid on at 2, then each line clicked and finished with Enter. The last
+    line drawn, the base of the clay seam, is the one left selected."""
+    from PySide6.QtCore import QEvent, Qt
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtWidgets import QApplication, QPushButton
+
     from studio.editors import ProfileEditor
 
-    dlg = ProfileEditor().build(_load(LEM05), None, select=2)
+    d = _load(LEM05)
+    d["profile_lines"] = []
+    d["non_circ"] = []
+    dlg = ProfileEditor().build(d, None)
+    dlg.show()
+    _settle()
     dlg.resize(1180, 720)
+    for _ in range(100):
+        _settle(2)
+        if dlg._preview.canvas.scene_transform() is not None:
+            break
+    _settle(20)
+    dlg._preview.set_view_range(-30.0, 60.0, -15.0)
+    for _ in range(20):
+        _settle(10)
+        if abs(dlg._preview.canvas.figure.axes[0].get_xlim()[0] + 30.0) < 1e-6:
+            break
+    else:
+        raise RuntimeError("lem05_profile: View… did not set x from -30")
+    _grid_on(dlg, 2.0)
+    add = next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add line")
+    vp = dlg._preview.canvas.view.viewport()
+    for pts in LEM05_LINES:
+        add.click()
+        _settle()
+        for (x, y), (dx, dy) in zip(pts, [(3, -2), (-3, 2), (2, 3)]):
+            _preview_mouse(dlg, ("move", "press", "release"), x, y, dx, dy)
+        for typ in (QEvent.KeyPress, QEvent.KeyRelease):
+            QApplication.sendEvent(vp, QKeyEvent(typ, Qt.Key_Return, Qt.NoModifier))
+        _settle(60)
+    rows = [(r["x"], r["y"]) for r in dlg.table.result_rows()]
+    if rows != LEM05_LINES[-1]:
+        raise RuntimeError("lem05_profile: the selected line holds %s" % rows)
+    _settle(30)
     return _grab(dlg, "lem05_studio_profile.png")
 
 
@@ -1173,6 +1381,7 @@ def lem05_piezo():
     dlg = PiezoEditor().build(_load(LEM05), None)
     dlg._tabs.setCurrentIndex(0)
     dlg.resize(1100, 560)
+    _grid_on(dlg, 2.0)               # the step ticks Grid at 2 to draw the line
     return _grab(dlg, "lem05_studio_piezo.png")
 
 
@@ -1187,7 +1396,8 @@ def lem06_materials():
 
 def lem06_circles():
     """The circles editor as LEM-6's step leaves it: the generator's pair with the
-    toe circle's Depth typed over.
+    toe circle turned into a Depth circle (its Option set to Depth, its Depth
+    typed over).
 
     The generator cannot propose the deep seed on a dipping base — there is no
     single base elevation to target — so the step presses it and then edits one
@@ -1197,7 +1407,7 @@ def lem06_circles():
     """
     from studio.editors import CirclesEditor
 
-    return _grab(CirclesEditor().build(_load(LEM06), None),
+    return _grab(_circles_sized(CirclesEditor().build(_load(LEM06), None)),
                  "lem06_studio_circles.png")
 
 
@@ -1252,7 +1462,8 @@ def lem08_circles():
 
     d = _load(LEM08)
     d = dict(d, circles=[dict(c, R=0.0) for c in d["circles"]])
-    return _grab(CirclesEditor().build(d, None), "lem08_studio_circles.png")
+    return _grab(_circles_sized(CirclesEditor().build(d, None)),
+                 "lem08_studio_circles.png")
 
 
 def lem08_run_lem():
@@ -1751,14 +1962,118 @@ def seep01_profile():
     return _grab(dlg, "seep01_studio_profile.png")
 
 
+
+#: The size the Seep BC click diagrams are taken at: wide enough that the numbered
+#: click markers on a dam section don't crowd each other.
+BC_CLICK_SIZE = (1400, 640)
+
+
+def _grab_bc_clicks(dlg, set_index, marks, name, view=None, crop=False):
+    """Grab the Seep BC editor with each boundary's clicks marked (Norm 1118a): a
+    numbered dot where the page says to click, in the order the page gives them,
+    and the boundary's name beside its first click. Two clicks on one point share
+    a dot ("2, 3"). ``marks`` is ``[(label, (x1, y1), (x2, y2)), ...]`` in model
+    coordinates, mapped through the set's own preview, so the dots sit where a
+    reader's clicks land on this very drawing. ``view`` (x min, x max, y min)
+    zooms the preview first, as **View…** does, and ``crop`` keeps only the
+    preview: a close-up of one place on the outline."""
+    from PySide6.QtCore import QPoint, QRect, Qt
+    from PySide6.QtGui import QColor, QFont, QPainter, QPen
+    from PySide6.QtWidgets import QTabWidget
+
+    dlg.resize(*BC_CLICK_SIZE)
+    dlg.show()
+    _settle()
+    tabs = dlg.findChildren(QTabWidget)[0]
+    tabs.setCurrentIndex(set_index)
+    _settle()
+    widget = tabs.widget(set_index)
+    canvas = widget._preview.canvas
+    for _ in range(200):
+        if canvas.scene_transform() is not None:
+            break
+        _settle(2)
+    widget._preview.refresh_now()
+    _settle(20)
+    if view is not None:
+        widget._preview.set_view_range(*view)
+        widget._preview.refresh_now()
+        _settle(20)
+    vp = canvas.view.viewport()
+    to_dlg = lambda x, y: vp.mapTo(dlg, canvas.data_to_viewport(x, y))
+    pix = dlg.grab()
+    dpr = pix.devicePixelRatio() or 1.0
+    paint = QPainter(pix)
+    paint.setRenderHint(QPainter.Antialiasing)
+    dots, n = {}, 0
+    names = []
+    for label, a, b in marks:
+        for q in (a, b):
+            n += 1
+            dots.setdefault((round(q[0], 6), round(q[1], 6)), []).append(n)
+        names.append((label, a))
+    font = QFont()
+    font.setBold(True)
+    font.setPointSizeF(9.5)
+    paint.setFont(font)
+    fm = paint.fontMetrics()
+    for (x, y), nums in dots.items():
+        c = to_dlg(x, y)
+        text = ", ".join(str(k) for k in nums)
+        w = max(20, fm.horizontalAdvance(text) + 12)
+        r = QRect(c.x() - w // 2, c.y() - 10, w, 20)
+        paint.setPen(QPen(QColor("white"), 2))
+        paint.setBrush(QColor("#1f3b73"))
+        paint.drawRoundedRect(r, 10, 10)
+        paint.setPen(QColor("white"))
+        paint.drawText(r, Qt.AlignCenter, text)
+    font.setBold(False)
+    font.setPointSizeF(9)
+    paint.setFont(font)
+    fm = paint.fontMetrics()
+    for label, a in names:
+        c = to_dlg(*a)
+        w = fm.horizontalAdvance(label) + 10
+        r = QRect(c.x() - w // 2, c.y() - 36, w, 18)
+        paint.setPen(QPen(QColor("#1f3b73"), 1))
+        paint.setBrush(QColor(255, 255, 255, 235))
+        paint.drawRect(r)
+        paint.setPen(QColor("#1f3b73"))
+        paint.drawText(r, Qt.AlignCenter, label)
+    paint.end()
+    if crop:
+        r = QRect(vp.mapTo(dlg, QPoint(0, 0)), vp.size())
+        pix = pix.copy(QRect(int(r.x() * dpr), int(r.y() * dpr),
+                             int(r.width() * dpr), int(r.height() * dpr)))
+    out = os.path.join(OUT_DIR, name)
+    pix.save(out)
+    dlg.close()
+    print("-> %s" % name)
+    return out
+
+
 def seep01_seep_bc():
     """The seepage boundary conditions on Set 1, upstream boundary selected — the
     head value and the two points it is held along."""
     from studio.editors import SeepBcEditor
 
     dlg = SeepBcEditor().build(_load(SEEP01), None, select=(0, 0))
-    dlg.resize(1080, 560)
-    return _grab(dlg, "seep01_studio_seep_bc.png")
+    return _grab_bc_clicks(dlg, 0, [("Head 1", (0.0, 10.0), (20.0, 10.0)),
+                                    ("Head 2", (30.1, 10.0), (50.0, 10.0))],
+                           "seep01_studio_seep_bc.png")
+
+
+def seep01_seep_bc_slot():
+    """A close-up of the sheetpile slot with the same click marks: click 3, Head 2's
+    first end, sits on the slot's right-hand corner at (30.1, 10), which the whole
+    section's view draws 3 pixels from the left-hand one (Norm, 2026-12-16)."""
+    from studio.editors import SeepBcEditor
+
+    dlg = SeepBcEditor().build(_load(SEEP01), None, select=(0, 0))
+    return _grab_bc_clicks(dlg, 0, [("Head 1", (0.0, 10.0), (20.0, 10.0)),
+                                    ("Head 2", (30.1, 10.0), (50.0, 10.0))],
+                           "seep01_studio_seep_bc_slot.png", view=(27.0, 33.0, 8.5),
+                           crop=True)
 
 
 def _seep01_build_mesh(name, **over):
@@ -1821,6 +2136,7 @@ SHOTS.update({
     "seep01_materials": seep01_materials,
     "seep01_profile": seep01_profile,
     "seep01_seep_bc": seep01_seep_bc,
+    "seep01_seep_bc_slot": seep01_seep_bc_slot,
     "seep01_build_mesh": seep01_build_mesh,
     "seep01_build_mesh_refine": seep01_build_mesh_refine,
     "seep01_run_seep": seep01_run_seep,
@@ -1843,6 +2159,10 @@ SHOTS.update({
 # selected, which is the control this page spends its length on.
 # --------------------------------------------------------------------------- #
 SEEP02 = os.path.join(REPO_ROOT, "docs/seep/files/xslope_johnson_res.xlsx")
+#: SEEP-2's (and COMBO-2's Set 1) boundary clicks, as the page gives them.
+SEEP02_BC_CLICKS = [("Head 1", (0.0, 100.0), (320.0, 160.0)),
+                    ("Exit face", (380.0, 180.0), (550.0, 100.0)),
+                    ("Head 2", (550.0, 100.0), (750.0, 100.0))]
 #: The mesh the page builds, in the Build mesh dialog's own controls: tri3,
 #: auto-sized at 120 divisions across the 750 ft section — the 6.25 ft target the
 #: sample page's discharge and its SEEP2D cross-check were both computed on.
@@ -1895,8 +2215,7 @@ def seep02_seep_bc():
     from studio.editors import SeepBcEditor
 
     dlg = SeepBcEditor().build(_load(SEEP02), None, select=(0, 2))
-    dlg.resize(1080, 560)
-    return _grab(dlg, "seep02_studio_seep_bc.png")
+    return _grab_bc_clicks(dlg, 0, SEEP02_BC_CLICKS, "seep02_studio_seep_bc.png")
 
 
 def seep02_build_mesh():
@@ -1983,8 +2302,10 @@ def seep03_seep_bc():
     head["kind"] = "head"
     head["head"] = float(data["tseep"]["series"]["pool"][0])
     dlg = SeepBcEditor().build(data, None, select=(0, 0))
-    dlg.resize(1080, 560)
-    return _grab(dlg, "seep03_studio_seep_bc.png")
+    return _grab_bc_clicks(dlg, 0, [("Head 1", (0.0, 0.0), (42.0, 18.0)),
+                                    ("Exit face", (59.0, 22.0), (105.0, 2.0)),
+                                    ("Head 2", (105.0, 2.0), (110.0, 0.0))],
+                           "seep03_studio_seep_bc.png")
 
 
 def seep03_transient_editor():
@@ -2136,8 +2457,25 @@ def seep04_seep_bc():
 
     data = _load(SEEP04)
     dlg = SeepBcEditor().build(data, None, select=(0, SEEP04_BC_ROW))
-    dlg.resize(1080, 560)
-    return _grab(dlg, "seep04_studio_seep_bc.png")
+    return _grab_bc_clicks(dlg, 0, [("Flux 1", (20.0, 10.0), (24.0, 12.0)),
+                                    ("Flux 2", (24.0, 12.0), (28.0, 12.0)),
+                                    ("Flux 3", (28.0, 12.0), (52.0, 0.0))],
+                           "seep04_studio_seep_bc.png")
+
+
+def seep04_seep_bc_dry():
+    """The boundary set before the rain: the reservoir head and the toe drain, with
+    their clicks marked. The flux blocks are dropped from the loaded dict only, as
+    the page has the set at that step."""
+    from studio.editors import SeepBcEditor
+
+    data = _load(SEEP04)
+    bc = data["seepage_bc"]
+    bc["specified_fluxes"] = []
+    dlg = SeepBcEditor().build(data, None, select=(0, 0))
+    return _grab_bc_clicks(dlg, 0, [("Head 1", (0.0, 0.0), (20.0, 10.0)),
+                                    ("Exit face", (40.0, 0.0), (52.0, 0.0))],
+                           "seep04_studio_seep_bc_dry.png")
 
 
 def seep04_run_seep():
@@ -2280,6 +2618,7 @@ def seep04_playbar():
 
 SHOTS.update({
     "seep04_seep_bc": seep04_seep_bc,
+    "seep04_seep_bc_dry": seep04_seep_bc_dry,
     "seep04_run_seep": seep04_run_seep,
     "seep04_transient_editor": seep04_transient_editor,
     "seep04_seep_bc_series": seep04_seep_bc_series,
@@ -2743,45 +3082,12 @@ def fem04_run_fem_wall():
     return _grab(dlg, "fem04_studio_run_fem_wall.png")
 
 
-def fem04_wall_details():
-    """The 1D Details panel on the wall with its tip fixed: lateral displacement,
-    shear, bending moment and soil reaction down its length.
-
-    The moment capacity the row declares draws a dashed line on the moment panel;
-    no Ito & Matsui envelope is drawn, because the row declares no diameter — which
-    is correct for a member with no gaps for soil to arch across, and is the point
-    the page reads off this shot.
-
-    The run is made HERE rather than read from a sidecar: the tutorial files ship
-    no companions, so the panel is photographed on a solve at the page's own
-    settings, which takes about a minute.
-    """
-    from studio.fem_details_dialog import FemDetailsDialog
-    from xslope.fem import build_fem_data, solve_ssrm
-
-    data = _fem04_meshed(FEM04_WALL_DONE)
-    data["pile_lines"][0]["tip_fixity"] = "fixed"
-    with contextlib.redirect_stdout(io.StringIO()):
-        fem_data = build_fem_data(data, data["mesh"])
-        result = solve_ssrm(fem_data, F_min=FEM04_BRACKET[0],
-                            F_max=FEM04_BRACKET[1], tolerance=FEM04_TOLERANCE,
-                            debug_level=0, failure_criterion=FEM04_CRITERION,
-                            max_iterations=FEM04_MAX_ITERATIONS)
-    dlg = FemDetailsDialog(fem_data, result["last_solution"], data,
-                           model_path=FEM04_WALL_DONE,
-                           failure_solution=result.get("failure_solution"))
-    dlg.resize(1140, 660)
-    dlg.list.setCurrentRow(dlg.list.count() - 1)
-    return _grab(dlg, "fem04_studio_wall_1d_details.png")
-
-
 SHOTS.update({
     "fem04_piles_table": fem04_piles_table,
     "fem04_run_fem_piles": fem04_run_fem_piles,
     "fem04_wall_row": fem04_wall_row,
     "fem04_build_mesh_1d": fem04_build_mesh_1d,
     "fem04_run_fem_wall": fem04_run_fem_wall,
-    "fem04_wall_details": fem04_wall_details,
 })
 
 
@@ -3088,12 +3394,167 @@ def combo01_run_fem():
     return _grab(dlg, "combo01_studio_run_fem.png")
 
 
+#: The solved companion of COMBO-1's workbook (tools/build_combo01_solved.py): the
+#: same model with its mesh, seepage field and strength-reduction solution beside
+#: it, under the sidecar names Studio restores on open.
+COMBO01_SOLVED = os.path.join(REPO_ROOT,
+                              "docs/tutorials/files/xslope_johnson_res_solved.xlsx")
+
+
+@studio_settings.isolated
+def combo01_fem_pore_pressure():
+    """The **FEM · Results** tab after the strength reduction, with **Plot type**
+    set to **Pore pressure**: the water the run was given, read off its elements.
+
+    The whole window, so the reader sees where the view is: the tab, and the
+    Display panel with the plot type chosen. The window is brought to the state
+    the page's own sequence leaves, in the page's order, so the tab row is the
+    reader's: the workbook opened with its mesh (and the Mesh tab Build Mesh
+    adds) and its steady seepage field; the u-column edit and its Undo, which
+    leave Redo live on the toolbar; the page's Spencer search, through the
+    Run LEM dialog's own options and Studio's own run path, which adds the LEM ·
+    Search and LEM · Solution tabs; then the strength reduction's result, which
+    adds the two FEM tabs. Every file is the solved companion's
+    (tools/build_combo01_solved.py), copied under the reader's file name into a
+    scratch folder (opening a workbook in Studio can write beside it, so never
+    the shipped one). The mesh and seepage field are the page's own; the strength
+    reduction is restored from the companion's sidecars rather than re-run, by
+    the call Studio makes on open. It is the same run the page makes (same mesh,
+    same bracket, FS 1.262), and the pore pressure this view draws is its input,
+    the same at every F and in either field state.
+
+    The display options are the panel's own defaults apart from the plot type;
+    the assistant dock is hidden and the log cleared, as in ``_main_window``; the
+    status bar reads what a finished strength reduction leaves there.
+    """
+    import glob
+    import shutil
+    import tempfile
+
+    from studio.dialogs import RunLemDialog
+    from studio.main_window import MODES, MainWindow
+
+    name = "combo01_studio_fem_pore_pressure.png"
+    modes = [m[0] for m in MODES]
+    src = os.path.splitext(COMBO01_SOLVED)[0]
+    with tempfile.TemporaryDirectory() as tmp:
+        # The reader's file name; the strength-reduction sidecars stay out of the
+        # folder until the page's FEM step, so the open restores none of them.
+        stem = os.path.join(tmp, os.path.splitext(os.path.basename(COMBO01))[0])
+        held = []
+        for f in glob.glob(src + "*"):
+            dst = stem + f[len(src):]
+            if f[len(src):].startswith("_fem"):
+                held.append((f, dst))
+            else:
+                shutil.copy(f, dst)
+        win = MainWindow()
+        win.resize(1500, 950)
+        win.open_path(stem + ".xlsx")
+        for dock in ("assistant_dock", "chat_dock", "ai_dock"):
+            d = getattr(win, dock, None)
+            if d is not None:
+                d.hide()
+        win.show()
+        _settle()
+        mesh = win.doc.slope_data.get("mesh")
+        if mesh is None or not win.doc.results.get("seep_solutions"):
+            raise RuntimeError("combo01_fem_pore_pressure: the copy opened without "
+                               "its mesh and seepage solution")
+        win._show_mesh(mesh)                  # the tab Build Mesh leaves
+        _settle()
+
+        # The page's u-column step: every material set to none (one Materials
+        # edit, as the editor commits it), then Edit → Undo. Its search with
+        # u = none is not repeated: the Undo clears that result and its tabs. What
+        # the step leaves is the toolbar's Redo, live.
+        win.doc.begin_edit("Edit Materials")
+        for m in win.doc.slope_data["materials"]:
+            m["u"] = "none"
+        win.doc.commit_edit()
+        _settle()
+        win.act_undo.trigger()
+        _settle()
+        if ([m["u"] for m in win.doc.slope_data["materials"]] != ["seep"] * 3
+                or not win.doc.results.get("seep_solutions")
+                or not win.doc.can_redo()):
+            raise RuntimeError("combo01_fem_pore_pressure: the u edit and its "
+                               "Undo did not leave the page's state")
+
+        # The page's limit equilibrium run: Run LEM's own options, Spencer and
+        # Auto search, through the path the dialog's Run button takes.
+        win.set_mode_index(modes.index("LEM"))
+        _settle()
+        dlg = RunLemDialog(win, defaults=win._file_defaults("lem"),
+                           slope_data=win.doc.slope_data, document=win.doc,
+                           transient=win.transient_solution(),
+                           current_time=win.transient_current_time())
+        dlg.method.setCurrentIndex(dlg.method.findData(COMBO01_METHOD))
+        dlg.analysis.setCurrentIndex(dlg.analysis.findData("auto_search"))
+        opts = dlg.options()
+        win._last_lem_opts = opts
+        win._lem_search_tols = dlg.search_tolerances()
+        dlg.deleteLater()
+        with contextlib.redirect_stdout(io.StringIO()):
+            win._start_lem(opts)
+            t0 = time.time()
+            while win._runner is not None:
+                _app.processEvents()
+                time.sleep(0.05)
+                if time.time() - t0 > 600:
+                    raise RuntimeError("combo01_fem_pore_pressure: the search ran "
+                                       "past 10 minutes")
+        lem = win.doc.results.get("lem_solution") or {}
+        if not lem.get("results"):
+            raise RuntimeError("combo01_fem_pore_pressure: the search left no "
+                               "solution")
+        print("   Spencer search FS %.4f" % lem["results"]["FS"])
+
+        # The page's finite element run: its result as Studio restores it, then
+        # shown the way a finished run shows it (MainWindow._on_fem_succeeded).
+        win.set_mode_index(modes.index("FEM"))
+        _settle()
+        for f, dst in held:
+            shutil.copy(f, dst)
+        win._restore_fem_sidecar(mesh, stem)
+        canvas = win.fem_results_canvas
+        if canvas is None:
+            raise RuntimeError("combo01_fem_pore_pressure: no FEM solution was "
+                               "restored")
+        win.view_tabs.setCurrentWidget(canvas)
+        _settle()
+        panel = win._display_panels[canvas]
+        panel.plot_type.setCurrentIndex(panel.plot_type.findData("pore_pressure"))
+        _settle()
+        win._rerender_fem_results()
+        _settle()
+        canvas._render_timer.stop()
+        canvas._render_current()
+        win.log.clear()
+        from xslope.fem import ssrm_fs_text
+        b = win.doc.results["fem_solution"]
+        win.statusBar().showMessage(
+            f"FEM done — SSRM "
+            f"{ssrm_fs_text(b['FS'], bool(b.get('fs_is_lower_bound')))}")
+        _settle()
+        print("   tabs: %s" % " | ".join(win.view_tabs.tabText(i)
+                                         for i in range(win.view_tabs.count())))
+        pix = win.grab()
+        out = os.path.join(OUT_DIR, name)
+        pix.save(out)
+        print("-> %s  (%dx%d, offscreen main window)" % (name, pix.width(), pix.height()))
+        win.doc._dirty = False
+        win.close()
+    return out
+
+
 SHOTS.update({
     "combo01_build_mesh": combo01_build_mesh,
     "combo01_run_seep": combo01_run_seep,
     "combo01_materials": combo01_materials,
     "combo01_run_lem": combo01_run_lem,
     "combo01_run_fem": combo01_run_fem,
+    "combo01_fem_pore_pressure": combo01_fem_pore_pressure,
 })
 
 
@@ -3183,6 +3644,16 @@ def _size_preview(dlg, slope_data, width=_PREVIEW_MAX_WIDTH):
     target = w1 if slope <= 0 else w0 + (want - v0) / slope
     dlg.resize(int(min(max(target, w0), width)), dlg.height())
     _settle()
+    # The form's sizeHint can still leave a visible table scrolling (a tab's table
+    # under the preview's toolbar row): grow until every one shows all its rows.
+    from PySide6.QtWidgets import QTableView
+    for _ in range(60):
+        clipped = [t for t in dlg.findChildren(QTableView)
+                   if t.isVisible() and t.verticalScrollBar().maximum() > 0]
+        if not clipped:
+            break
+        dlg.resize(dlg.width(), dlg.height() + 8)
+        _settle()
     dlg._preview.refresh_now()
     _settle()
     dlg._preview.canvas._render_current()
@@ -3233,8 +3704,19 @@ def combo02_seep_bc2():
     from studio.editors import SeepBcEditor
 
     dlg = SeepBcEditor().build(_load(COMBO02), None, select=(1, 0))
-    dlg.resize(1080, 560)
-    return _grab(dlg, "combo02_studio_seep_bc2.png")
+    return _grab_bc_clicks(dlg, 1, [("Head 1", (0.0, 100.0), (220.0, 110.0)),
+                                    ("Exit face", (380.0, 180.0), (550.0, 100.0)),
+                                    ("Head 2", (550.0, 100.0), (750.0, 100.0))],
+                           "combo02_studio_seep_bc2.png")
+
+
+def combo02_seep_bc1():
+    """Set 1 of the drawdown model, the full-pool boundaries, with their clicks
+    marked: the same three SEEP-2 draws."""
+    from studio.editors import SeepBcEditor
+
+    dlg = SeepBcEditor().build(_load(COMBO02), None, select=(0, 0))
+    return _grab_bc_clicks(dlg, 0, SEEP02_BC_CLICKS, "combo02_studio_seep_bc1.png")
 
 
 def combo02_transient():
@@ -3352,6 +3834,7 @@ SHOTS.update({
     "combo02_materials": combo02_materials,
     "combo02_piezo": combo02_piezo,
     "combo02_seep_bc2": combo02_seep_bc2,
+    "combo02_seep_bc1": combo02_seep_bc1,
     "combo02_transient": combo02_transient,
     "combo02_run_lem": combo02_run_lem,
     "combo02_run_lem_staged": combo02_run_lem_staged,
@@ -3470,7 +3953,7 @@ def combo03_circles():
     """
     from studio.editors import CirclesEditor
 
-    return _grab(CirclesEditor().build(_load(COMBO03), None),
+    return _grab(_circles_sized(CirclesEditor().build(_load(COMBO03), None)),
                  "combo03_studio_circles.png")
 
 
@@ -4587,6 +5070,12 @@ def main(argv=None):
         return 1
     with studio_settings.redirected(prefix="capture_tutorial"), _app_defaults():
         for name in names:
+            # Each shot from a fresh editor geometry: an editor remembers the size
+            # and splits it was left at, so a shot would otherwise open where the
+            # one before it left the same editor (the table view's split, say).
+            from PySide6.QtCore import QSettings     # the redirected store here
+            from studio.editors import _EditorGeometry
+            QSettings("XSlope", "XSlope Studio").remove(_EditorGeometry.KEY)
             SHOTS[name]()
         for name in sessions:
             SESSIONS[name](dry_run=dry_run)

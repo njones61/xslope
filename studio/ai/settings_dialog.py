@@ -13,14 +13,41 @@ including one published after this build. See :mod:`studio.ai.models`.
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QThread, Qt, Signal
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLayout,
-    QLabel, QLineEdit, QMessageBox, QPushButton, QVBoxLayout,
+    QLabel, QLineEdit, QMessageBox, QProgressDialog, QPushButton, QVBoxLayout, QWidget,
 )
 
 from . import models as model_list
 from .config import PROVIDERS, model_is_vision
+
+
+class _PlanThread(QThread):
+    """Signs in with ChatGPT, or out, off the GUI thread: the sign-in waits on the
+    browser, and both talk to OpenAI. ``done`` carries ``(ok, result)``: the
+    sign-in's "plan usage granted" or the sign-out's "revocation confirmed", or
+    the error."""
+
+    done = Signal(object)
+
+    def __init__(self, plan, action, parent=None):
+        super().__init__(parent)
+        self._plan = plan
+        self._action = action
+        self.cancelled = False
+
+    def run(self):
+        import webbrowser
+        try:
+            if self._action == "sign_in":
+                result = self._plan.sign_in(webbrowser.open,
+                                            cancelled=lambda: self.cancelled)
+            else:
+                result = self._plan.sign_out()
+            self.done.emit((True, result))
+        except Exception as exc:
+            self.done.emit((False, exc))
 
 
 class AssistantSettingsDialog(QDialog):
@@ -83,6 +110,28 @@ class AssistantSettingsDialog(QDialog):
         self.base_edit = QLineEdit()
         self.base_edit.setPlaceholderText("API base URL")
         form.addRow("Base URL", self.base_edit)
+
+        # The ChatGPT plan's credential is a sign-in, not a key: this row takes
+        # the place of the two above for it.
+        from .chatgpt_plan import ChatGPTPlan
+        self._plan = ChatGPTPlan(getattr(config, "_s", None))
+        self._plan_thread = None
+        self.signin_row = QWidget()
+        srow = QHBoxLayout(self.signin_row)
+        srow.setContentsMargins(0, 0, 0, 0)
+        self.signin_status = QLabel()
+        self.signin_status.setObjectName("signin_status")
+        self.signin_btn = QPushButton("Continue with ChatGPT")
+        self.signin_btn.setObjectName("signin_button")
+        self.signin_btn.clicked.connect(self._sign_in)
+        self.signout_btn = QPushButton("Sign out")
+        self.signout_btn.setObjectName("signout_button")
+        self.signout_btn.clicked.connect(self._sign_out)
+        srow.addWidget(self.signin_status, 1)
+        srow.addWidget(self.signin_btn)
+        srow.addWidget(self.signout_btn)
+        form.addRow("ChatGPT", self.signin_row)
+        self._form = form
 
         self.confirm = QCheckBox("Confirm before running code")
         self.confirm.setChecked(config.confirm_before_run())
@@ -184,6 +233,11 @@ class AssistantSettingsDialog(QDialog):
         has_base = spec.get("base") is not None
         self.base_edit.setEnabled(has_base)
         self.base_edit.setText(self._config.base_url(prov) or "")
+        signin = bool(spec.get("signin"))
+        self._form.setRowVisible(self.api_key, not signin)
+        self._form.setRowVisible(self.base_edit, not signin)
+        self._form.setRowVisible(self.signin_row, signin)
+        self._sync_signin()
         self._set_models_note()
         self._refresh_caps_note()
         if self._auto_refresh:
@@ -224,7 +278,9 @@ class AssistantSettingsDialog(QDialog):
         if error:
             text += f" {error}"
         elif self._source != "live" and self._needs_key_first():
-            text += " Enter the API key to list the current models."
+            text += (" Sign in to list your plan's models."
+                     if self._spec().get("signin") else
+                     " Enter the API key to list the current models.")
         if self._spec().get("vision_only"):
             # Say what the list leaves out, and why, right where the list is:
             # a user looking for a model this provider does have would otherwise
@@ -236,7 +292,109 @@ class AssistantSettingsDialog(QDialog):
         self._grow_to_fit()
 
     def _needs_key_first(self):
+        if self._spec().get("signin"):
+            return not self._plan.signed_in()
         return self._spec()["needs_key"] and not self.api_key.text().strip()
+
+    # --- the ChatGPT sign-in ----------------------------------------------
+    def _sync_signin(self):
+        """The sign-in row: who is signed in, and the button that changes it."""
+        signed = self._plan.signed_in()
+        if signed:
+            who = self._plan.account() or "your ChatGPT account"
+            text = f"Signed in as {who}"
+            if not self._plan.plan_enabled():
+                text += " (plan usage not granted)"
+        else:
+            text = "Not signed in"
+        self.signin_status.setText(text)
+        self.signin_btn.setVisible(not signed)
+        self.signout_btn.setVisible(signed)
+        busy = self._plan_thread is not None
+        self.signin_btn.setEnabled(not busy)
+        self.signout_btn.setEnabled(not busy)
+
+    def _sign_in(self):
+        if self._plan_thread is not None:
+            return
+        self._plan_thread = _PlanThread(self._plan, "sign_in", self)
+        self._progress = QProgressDialog(
+            "Finish signing in with ChatGPT in your browser.", "Cancel", 0, 0, self)
+        self._progress.setWindowTitle("Continue with ChatGPT")
+        self._progress.setMinimumDuration(0)
+        self._progress.canceled.connect(self._cancel_sign_in)
+        self._plan_thread.done.connect(self._on_signed_in)
+        self._sync_signin()
+        self._plan_thread.start()
+        self._progress.show()
+
+    def _cancel_sign_in(self):
+        if self._plan_thread is not None:
+            self._plan_thread.cancelled = True
+
+    def _on_signed_in(self, outcome):
+        ok, result = outcome
+        self._end_plan_thread()
+        if getattr(self, "_progress", None) is not None:
+            self._progress.close()
+            self._progress = None
+        self._sync_signin()
+        if not ok:
+            if getattr(result, "code", None) != "cancelled":
+                QMessageBox.warning(self, "ChatGPT sign-in", str(result))
+            return
+        if not result:
+            QMessageBox.information(
+                self, "ChatGPT sign-in",
+                "You are signed in, but ChatGPT plan usage was not granted, so the "
+                "assistant can't use your plan. Your plan or workspace may not "
+                "allow it; you can use an API key instead.")
+        elif not self._plan.welcomed():
+            box = QMessageBox(self)
+            box.setWindowTitle("You're using your ChatGPT plan")
+            box.setText("You're using your ChatGPT plan")
+            from .chatgpt_plan import USAGE_URL
+            box.setInformativeText(
+                "Eligible usage in this app uses your ChatGPT plan. Manage usage in "
+                f'your <a href="{USAGE_URL}">ChatGPT settings</a>.')
+            box.setTextFormat(Qt.RichText)
+            box.addButton("Got it", QMessageBox.AcceptRole)
+            box.exec()
+            self._plan.set_welcomed()
+        self._set_models_note()
+        self._start_refresh(manual=False)
+
+    def _sign_out(self):
+        if self._plan_thread is not None:
+            return
+        self._plan_thread = _PlanThread(self._plan, "sign_out", self)
+        self._plan_thread.done.connect(self._on_signed_out)
+        self._sync_signin()
+        self._plan_thread.start()
+
+    def _on_signed_out(self, outcome):
+        ok, confirmed = outcome
+        self._end_plan_thread()
+        self._sync_signin()
+        if ok and not confirmed:
+            QMessageBox.information(
+                self, "ChatGPT sign-out",
+                "Signed out here. OpenAI did not confirm the sign-out, so you may "
+                "also want to disconnect XSLOPE Studio in your ChatGPT settings.")
+
+    def done(self, result):
+        """Closing the dialog while a sign-in waits on the browser cancels it and
+        lets its thread end first (a QThread destroyed while running aborts)."""
+        if self._plan_thread is not None:
+            self._plan_thread.cancelled = True
+            self._plan_thread.wait(3000)
+        super().done(result)
+
+    def _end_plan_thread(self):
+        thread, self._plan_thread = self._plan_thread, None
+        if thread is not None:
+            thread.wait(2000)
+            thread.deleteLater()
 
     def _start_refresh(self, manual=False):
         """Enumerate the provider's models in the background, and — at most once
@@ -303,9 +461,13 @@ class AssistantSettingsDialog(QDialog):
         when the model changes, not just the provider."""
         spec = self._spec()
         needs_key = spec["needs_key"]
-        cost = ("Local model — no key needed; runs on your machine, free."
-                if not needs_key else
-                "Hosted model — billed per token to your API account.")
+        if spec.get("signin"):
+            cost = ("Uses your ChatGPT plan — no API key and no per-token charge; "
+                    "the plan's usage limits apply.")
+        else:
+            cost = ("Local model — no key needed; runs on your machine, free."
+                    if not needs_key else
+                    "Hosted model — billed per token to your API account.")
         tools = spec.get("tools")
         tool_note = ("Tool use (run code): supported." if tools is True else
                      "Tool use (run code): not supported — chat only." if tools is False

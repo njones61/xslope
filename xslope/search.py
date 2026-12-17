@@ -687,12 +687,12 @@ def noncirc_point_movements(non_circ):
     """How the non-circular search moves each point: ``'Free'``, ``'Horiz'`` or
     ``'Fixed'``, one per point of ``non_circ`` in its own order.
 
-    The Movement column matches in any case. A blank cell keeps its standing
-    meaning: an END point slides along the ground surface (as ``Free`` or
-    ``Horiz`` would -- that is an end point's only admissible direction) and an
-    INTERIOR point is held where it is (``Fixed``). Any other entry raises
-    ValueError rather than being read as ``Fixed``, which once froze a point
-    typed as lowercase "free" without a word.
+    The Movement column matches in any case. A blank cell is ``Free`` (Norm
+    1069a; it once held an interior point ``Fixed``): an END point slides along
+    the ground surface, its only admissible direction, and an INTERIOR point
+    moves freely between its neighbours' x. Any other entry raises ValueError
+    rather than being read as ``Fixed``, which once froze a point typed as
+    lowercase "free" without a word.
     """
     pts = list(non_circ or [])
     out = []
@@ -700,13 +700,13 @@ def noncirc_point_movements(non_circ):
         raw = p.get('Movement') if isinstance(p, dict) else None
         word = noncirc_movement(raw)
         if word is None:
-            word = 'Free' if i in (0, len(pts) - 1) else 'Fixed'
+            word = 'Free'
         elif word not in NONCIRC_MOVEMENTS:
             raise ValueError(
                 f"Point {i + 1} of the non-circular surface has Movement "
                 f"{str(raw).strip()!r}, which is not a movement. Enter Free, Horiz "
-                f"or Fixed, or leave it blank (an end point then slides along the "
-                f"ground surface and an interior point stays where it is) "
+                f"or Fixed, or leave it blank for Free (an end point then slides "
+                f"along the ground surface) "
                 f"(Non-circular surface; non-circ sheet).")
         out.append(word)
     return out

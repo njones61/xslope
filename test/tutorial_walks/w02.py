@@ -96,14 +96,14 @@ def walk(w):
 
         def mats(dlg):
             press(dlg, "Table view")
-            show_parameters_for(dlg, {"LEM", "FEM"})
+            show_parameters_for(dlg, {"LEM"})
             t = editable(dlg)
             paste(t, page_rows(tbl), 0, column(t, "name"))
         st.edit("Materials", mats)
         for m, r in zip(st.data["materials"], tbl[1:]):
             got = (m["name"], float(m["gamma"]), float(m["gamma_sat"]), m["option"], float(m["c"]),
                    float(m["phi"]), m["u"])
-            want = (r[0], float(r[1]), float(r[2]), r[3], float(r[4]), float(r[5]), r[13])
+            want = (r[0], float(r[1]), float(r[2]), r[3], float(r[4]), float(r[5]), r[-1])
             w.require(got == want, "a material saved as %s, not %s" % (got, want))
         q = p.number(r"set the surcharge to (\d+) psf at both")[0]
 
@@ -174,7 +174,7 @@ def walk(w):
         vals = dict(zip(("Xo", "Yo", "Option", "Xi", "Yi"), m.groups()))
 
         def circ(dlg):
-            press(dlg, "Add row")
+            press(dlg, "Add circle")
             t = editable(dlg)
             r = t.table.rowCount() - 1
             for k, v in vals.items():

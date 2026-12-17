@@ -1,25 +1,24 @@
 """LEM-5, A Weak Layer, Non-Circular: built in Studio from File → New, then the
 page's runs.
 
-Walked: path C (Studio) — the four soils pasted with LEM and FEM ticked, the
-four profile lines, the piezometric line with the page's Add row count, the
-four non-circular points typed with the page's Add row count and then cancelled,
-and the weak-zone generator on the empty table (its summary and its rows) — the
-Run LEM dialog's fixed Surface label and dimmed controls, the Spencer search and
-where it left each point, the base split by material, the dimmed circle methods
-and the tooltip the page quotes, the crest point pulled in to a 72.4° exit and
-the refusal, the circular search from the generated starting circles, and the
-generated surface solved alone. Through the engine (the page reports their
-results, not the clicks): the two other Movement patterns, the three fixed
-shapes of the end-ramp table, and the track elevations. Not walked: path A (the
-assistant), path B (the template cell by cell), the five-method search table
-(tags), and the ramp angles quoted for each method's surface.
+Walked: the Studio build — the four soils pasted with LEM and FEM ticked after
+Add material, the four profile lines drawn on the 2 ft grid after View…, the
+piezometric line drawn on the empty Line 1, and the weak-zone generator on the
+empty surface (its rows against the page's table, its ramps) — the Run LEM
+dialog's fixed Surface label and dimmed circle methods, the Spencer search and
+the run along the seam before and after, the base in
+the clay, the crest point pulled in past the ramp limit and the refusal, the
+circular search from the generated starting circles. Through the engine (the page reports their results, not the
+clicks): the two other Movement patterns and the track elevations. Not walked:
+the five-method search table (tags).
 """
 import re
 
-from tutorial_walks.harness import (StepFailed, button, column, editable, field,
-                                    labels, page_rows, paste, press, rows,
-                                    set_field, show_parameters_for, value)
+from tutorial_walks.harness import (StepFailed, click_preview, column, editable,
+                                    field, key_preview, labels, page_rows, paste,
+                                    preview_range, press, rows, set_field,
+                                    set_grid_step, show_parameters_for,
+                                    show_preview, tick, value, view_range)
 
 PAGE = "lem05_weak_layer_noncircular.md"
 TIMEOUT = 3600
@@ -57,149 +56,142 @@ def _base_by_mat(df, mat):
 def walk(w):
     p = w.page
     st = w.studio()
-    mats = p.table(r"each soil weighs γ both above and below the water table:")
-    lines = [page_rows(p.table(r"\*\*Profile Line %d — material %d" % (i, i))) for i in (1, 2, 3, 4)]
-    piezo = page_rows(p.table(r"\*\*Water\*\* — a piezometric line, level at elevation"))
-    surf = page_rows(p.table(r"\*\*The failure surface\*\* — four points"))
+    mats = p.table(r"γsat is left blank:")
+    lines = [page_rows(p.table(r"\*\*Line %d, material %d" % (i, i))) for i in (1, 2, 3, 4)]
+    names = [r[0] for r in mats[1:]]
 
-    with w.step("C: File → New"):
+    with w.step("File → New"):
         st.trigger("File", "New")
 
-    with w.step("C1: Materials, profile lines and water"):
-        n = p.count(r"press \*\*Add row\*\* (\w+) times and enter \(or copy-paste\) the four soils")
+    with w.step("1. Materials"):
+        n = p.count(r"Click\s+\*\*Add material\*\* (\w+) times and paste the four soils")
 
         def m_act(dlg):
-            show_parameters_for(dlg, {"LEM", "FEM"})
-            press(dlg, "Table view")
-            for _ in range(n):
-                press(dlg, "Add row")
+            show_parameters_for(dlg, {"LEM"})
             t = editable(dlg)
-            w.require(t.table.rowCount() == len(mats) - 1, "Add row %d times gives %d rows"
-                      % (n, t.table.rowCount()))
+            for _ in range(n):
+                press(dlg, "Add material")
+            w.require(t.table.rowCount() == len(mats) - 1, "Add material %d times gives "
+                      "%d rows" % (n, t.table.rowCount()))
             paste(t, page_rows(mats), 0, column(t, "name"))
         st.edit("Materials", m_act)
-        clay = [m for m in st.data["materials"] if float(m.get("c") or 0) > 0]
-        w.check([m["name"] for m in clay] == ["Soft Clay"] and clay[0]["u"] == "none",
-                "Soft Clay is not the only row with cohesion and u none")
-        depth = p.number(r"set \*\*Max depth \(bottom boundary elevation\):\*\* to `(-?\d+)`")[0]
-        names = [r[0] for r in mats[1:]]
+        got = [(m["name"], float(m["gamma"]), float(m["c"]), float(m["phi"]), m["u"])
+               for m in st.data["materials"]]
+        want = [(r[0], float(r[1]), float(r[4]), float(r[5]), r[-1]) for r in mats[1:]]
+        w.require(got == want, "the materials saved as %s" % got)
+
+    with w.step("2. Profile lines, drawn"):
+        at = p.find(r"### 2\. Profile lines").start()
+        depth = p.number(r"set \*\*Max depth \(bottom boundary elevation\):\*\* to\s+`(-?\d+)`")[0]
+        view = [float(p.number(r"\*\*%s\*\* to `(-?\d+)`" % k, start=at)[0])
+                for k in ("x min", "x max", "y min")]
+        step = p.number(r"set the step beside it to `(\d+)`", nth=0, start=at)[0]
+        want = [[(float(r[0]), float(r[1])) for r in pts] for pts in lines]
+        for i, pts in enumerate(want, 1):
+            a = p.find(r"\*\*Line %d, material %d" % (i, i)).end()
+            said = p.find(r"Click ((?:\(−?\d+, −?\d+\)(?:, | and ))+\(−?\d+, −?\d+\)), and press",
+                          nth=0, start=a).group(1)
+            said = [(_num(x), _num(y)) for x, y in re.findall(r"\((−?\d+), (−?\d+)\)", said)]
+            w.require(said == pts, "line %d: the clicks %s are not its table %s" % (i, said, pts))
+        offsets = [(3, -2), (-3, 2), (2, 3)]
 
         def p_act(dlg):
+            show_preview(dlg)
             set_field(dlg, "Max depth (bottom boundary elevation)", depth)
-            for i, pts in enumerate(lines, 1):
+            view_range(dlg, *view)
+            (x0, x1), (y0, _y1) = preview_range(dlg)
+            w.require((x0, x1, y0) == tuple(view), "View… shows x %.1f to %.1f from y %.1f"
+                      % (x0, x1, y0))
+            tick(dlg, "Grid", True)
+            set_grid_step(dlg, step)
+            for i, pts in enumerate(want, 1):
                 press(dlg, "Add line")
-                set_field(dlg, "Material", "%d: %s" % (i, names[i - 1]))
-                paste(editable(dlg), pts)
+                w.check(value(field(dlg, "Material")) == "%d: %s" % (i, names[i - 1]),
+                        "line %d: Material reads %r" % (i, value(field(dlg, "Material"))))
+                for (x, y), (dx, dy) in zip(pts, offsets):
+                    click_preview(dlg, x, y, dx, dy)
+                key_preview(dlg, "Enter")
+                got = [tuple(float(v) for v in r[:2]) for r in rows(editable(dlg))]
+                w.require(got == pts, "line %d: the clicks wrote %s, not %s" % (i, got, pts))
         st.edit("Profile lines", p_act)
         got = [[tuple(map(float, xy)) for xy in l["coords"]] for l in st.data["profile_lines"]]
-        w.require(got == [[tuple(map(float, r)) for r in pts] for pts in lines],
-                  "the profile lines saved as %s" % got)
-        n_pz = p.count(r"on the \*\*Line 1\*\* tab, \*\*Add row\*\* (\w+) for")
+        w.require(got == want, "the profile lines saved as %s" % got)
+        w.require(float(st.data["max_depth"]) == float(depth), "max depth saved as %s"
+                  % st.data["max_depth"])
+
+    with w.step("3. Water, drawn"):
+        at = p.find(r"### 3\. Water").start()
+        step = p.number(r"set the step beside it to `(\d+)`", start=at)[0]
+        m = p.find(r"Click \((−?\d+), (−?\d+)\) and \((−?\d+), (−?\d+)\), and press `Enter`", start=at)
+        pts = [(_num(m.group(1)), _num(m.group(2))), (_num(m.group(3)), _num(m.group(4)))]
 
         def z_act(dlg):
-            for _ in range(n_pz):
-                press(dlg, "Add row")
-            t = editable(dlg)
-            w.require(t.table.rowCount() == len(piezo), "Add row %d times gives %d rows"
-                      % (n_pz, t.table.rowCount()))
-            paste(t, piezo)
+            show_preview(dlg)
+            w.check(bool(dlg._vertex_edit.drawing), "the empty Line 1 does not start drawing")
+            tick(dlg, "Grid", True)
+            set_grid_step(dlg, step)
+            for (x, y), (dx, dy) in zip(pts, [(3, -2), (-3, 2)]):
+                click_preview(dlg, x, y, dx, dy)
+            key_preview(dlg, "Enter")
         st.edit("Piezometric lines", z_act)
-        w.require([tuple(map(float, xy)) for xy in st.data["piezo_line"]] ==
-                  [tuple(map(float, r)) for r in piezo], "the piezometric line saved wrong")
+        w.require([tuple(map(float, xy)) for xy in st.data["piezo_line"]] == pts,
+                  "the piezometric line saved as %s" % st.data["piezo_line"])
 
-    with w.step("C2: The failure surface, typed"):
-        n = p.count(r"Press \*\*Add row\*\* (\w+) times and fill them from the table above")
-        quoted = " ".join(p.find(r"what a blank Movement means: \*\"(Points ordered .+?)\"\*").group(1).split())
+    with w.step("4. The failure surface, generated"):
         seen = {}
 
         def act(dlg):
-            seen["help"] = [" ".join(l.text().split()) for l in labels(dlg)]
-            for _ in range(n):
-                press(dlg, "Add row")
-            t = editable(dlg)
-            w.require(t.table.rowCount() == len(surf), "Add row %d times gives %d rows"
-                      % (n, t.table.rowCount()))
-            paste(t, surf)
-            seen["rows"] = rows(t)
-            return "reject"
-        st.edit("Non-circular pts", act)
-        w.check(any(quoted in h for h in seen["help"]), "the help line does not read %r" % quoted)
-        w.check([[_num(r[0]), _num(r[1]), r[2]] for r in seen["rows"]] ==
-                [[_num(r[0]), _num(r[1]), r[2]] for r in surf],
-                "the typed rows read %s" % seen["rows"])
-
-    with w.step("C3: Generating the surface"):
-        quoted = " ".join(p.find(r"under the button: > (Generated .+?) Each part").group(1)
-                          .replace(">", " ").split())
-        seen = {}
-
-        def act(dlg):
-            w.require(editable(dlg).table.rowCount() == 0, "the table is not empty")
+            w.require(all(c in ("", None) for r in rows(editable(dlg)) for c in r[:2]),
+                      "the table holds points: %s" % rows(editable(dlg)))
             press(dlg, "Generate from the weak zone")
             st.settle(5)
-            seen["summary"] = [" ".join(l.text().split()) for l in labels(dlg)
-                               if l.text().startswith("Generated")]
+            seen["summary"] = " ".join(" ".join(l.text().split()) for l in labels(dlg)
+                                       if l.text().startswith("Generated"))
         st.edit("Non-circular pts", act)
-        w.check(any(quoted == s or quoted in s for s in seen["summary"]),
-                "the generator reports %s, not %r" % (seen["summary"], quoted))
         nc = st.data.get("non_circ") or []
-        w.require([(round(q["X"], 4), round(q["Y"], 4), q["Movement"]) for q in nc] ==
-                  [(round(_num(r[0]), 4), round(_num(r[1]), 4), r[2]) for r in surf],
-                  "the generated rows are %s, not the page's table" % nc)
+        surf = [(str(q["X"]), str(q["Y"]), q["Movement"]) for q in nc]
+        done = w.load(w.copy_model(w.page_link("xslope_noncircular.xlsx"), "done"))
+        key = lambda pts: [(round(float(q["X"]), 4), round(float(q["Y"]), 4), q["Movement"]) for q in pts]
+        w.require(key(nc) == key(done["non_circ"]),
+                  "the generated rows are %s, not the completed file's %s" % (nc, done["non_circ"]))
+        w.check("seeding on 'Soft Clay'" in seen["summary"],
+                "the generator did not pick the clay: %r" % seen["summary"])
+        toe, crest = (p.number(r"here (\d+)° at the toe and (\d+)° at\s+the crest", group=g)[0]
+                      for g in (1, 2))
+        for word, deg in (("toe", toe), ("crest", crest)):
+            w.check("a %s degree ramp to the ground at the %s" % (deg, word) in seen["summary"],
+                    "the generator's %s ramp is not %s°: %r" % (word, deg, seen["summary"]))
 
     with w.step("Running the analysis"):
         seen = {}
 
         def act(dlg):
             seen["surface"] = value(field(dlg, "Surface"))
-            for name in ("Composite surfaces (truncate circles at the base)",
-                         "Grid search (auto-seed the circular search)"):
-                seen[name] = button(dlg, name, visible=False).isEnabled()
-            seen["tol"] = dlg.tol.isEnabled()      # the Geometric tol box
-            seen["notes"] = [" ".join(l.text().split()) for l in labels(dlg)]
             m = field(dlg, "Method")
-            items = {m.itemText(i): m.model().item(i) for i in range(m.count())}
-            seen["methods"] = {k: (it.isEnabled(), " ".join(it.toolTip().split())) for k, it in items.items()}
+            seen["methods"] = {m.itemText(i): m.model().item(i).isEnabled() for i in range(m.count())}
             set_field(dlg, "Method", "Spencer")
             set_field(dlg, "Analysis", "Auto search")
         st.run_lem(act)
         w.check(seen["surface"] == "Non-circular", "Surface reads %r, not Non-circular" % seen["surface"])
-        w.check(not any(seen[k] for k in ("Composite surfaces (truncate circles at the base)",
-                                          "Grid search (auto-seed the circular search)", "tol")),
-                "composite surfaces, grid seeding or the geometric tolerance is not dimmed")
-        note = " ".join(p.find(r"The dialog's own note says what the two analyses do — \*\"(.+?)\"\*")
-                        .group(1).split())
-        w.check(any(note in n_ for n_ in seen["notes"]), "the dialog has no note %r" % note)
-        tip = " ".join(p.find(r"Hold the pointer over the OMS entry to read why: > (.+?) \*\*OMS and Bishop")
-                       .group(1).replace(">", " ").split())
-        oms = seen["methods"].get("Ordinary Method of Slices (OMS)", (True, ""))
-        bishop = seen["methods"].get("Bishop's Simplified", (True, ""))
-        w.check(not oms[0] and not bishop[0], "OMS and Bishop are not dimmed")
-        w.check(oms[1] == tip, "the OMS tooltip reads %r, not the page's %r" % (oms[1], tip))
+        w.check(not seen["methods"].get("Ordinary Method of Slices (OMS)", True)
+                and not seen["methods"].get("Bishop's Simplified", True),
+                "OMS and Bishop are not dimmed")
         b = _bundle(st)
-        w.expect("search FS", b["results"]["FS"], r"\*\*FS = (1\.\d+)\.\*\* Gray is every surface")
+        w.expect("search FS", b["results"]["FS"], r"\*\*FS = (1\.\d+)\.\*\* The search moved")
         coords = list(b["failure_surface"].coords)
         seam = [c for c in coords if abs(c[1] + 5.8) < 1e-6]
-        moved = {"toe end": coords[0], "crest end": coords[-1]}
+        if not seam:
+            w.fail("the searched surface has no vertex on the seam at y = −5.8")
         if seam:
-            moved["seam 1"] = min(seam)
-            moved["seam 2"] = max(seam)
-        for key, label, nth in (("toe end", "toe end", None), ("seam 1", "seam", 0),
-                                ("seam 2", "seam", 1), ("crest end", "crest end", None)):
-            if key not in moved:
-                w.fail("the searched surface has no vertex on the seam at y = −5.8")
-                continue
-            x, y = moved[key]
-            pat = r"\| %s \| \([^)]*\) \| \((−?\d+\.\d+), (−?\d+\.\d+)\) \|" % label
-            w.expect("%s x" % key, x, pat, nth=nth)
-            w.expect("%s y" % key, y, pat, nth=nth, group=2)
+            w.expect("run along the seam, before", _num(surf[2][0]) - _num(surf[1][0]),
+                     r"stretching the run from\s+(\d+\.\d) ft")
+            w.expect("run along the seam, after", max(seam)[0] - min(seam)[0],
+                     r"ft to (\d+\.\d) ft, and the end points")
+            run_after = max(seam)[0] - min(seam)[0]
         df = b["slice_df"]
-        w.expect("sliding mass", float(df["w"].sum()), r"surface carries ([\d,]+) lb/ft of soil")
-        w.expect("base length", float(df["dl"].sum()), r"lb/ft of soil on a (\d+\.\d) ft base")
-        w.expect("base in the clay", _base_by_mat(df, 3), r"\*\*(\d+\.\d) ft in the clay\*\*")
-        w.expect("base in the sand", _base_by_mat(df, 2), r"clay\*\*, (\d+\.\d) ft in the sand")
-        w.expect("base in the fill", _base_by_mat(df, 1), r"in the sand and (\d+\.\d) ft in the fill")
-        w.check(not b["results"].get("warnings"), "Spencer returns warnings: %s" % b["results"].get("warnings"))
+        w.expect("base in the clay", _base_by_mat(df, 3), r"\*\*(\d+\.\d) ft of the [\d.]+ ft base is in the clay\*\*")
+        w.expect("base length", float(df["dl"].sum()), r"ft of the (\d+\.\d) ft base is in the clay")
+        fs_nc = b["results"]["FS"]
 
     sd = dict(st.data)
 
@@ -210,84 +202,58 @@ def walk(w):
                 q["Movement"] = mv
             return dict(sd, non_circ=nc)
         b = w.lem(moves(["Free"] * 4), "spencer", surface="noncircular")
-        w.expect("all four Free", b["results"]["FS"], r"leave behind returns \*\*(1\.\d+)\*\*")
+        w.expect("all four Free", b["results"]["FS"], r"With all four points\s+`Free`, the search reaches only \*\*(1\.\d+)\*\*")
         b = w.lem(moves(["Free", "Fixed", "Fixed", "Free"]), "spencer", surface="noncircular")
-        w.expect("interior pair Fixed", b["results"]["FS"], r"the best the search reaches is \*\*(1\.\d+)\*\*")
+        w.expect("seam points Fixed", b["results"]["FS"], r"with the seam points `Fixed`,\s+\*\*(1\.\d+)\*\*")
 
-    with w.step("Limit on the end-ramp angle: the crest point pulled in"):
-        x_in = p.number(r"pull the crest point in from x = 39\.1 to x = (\d+)")[0]
+    with w.step("Limit on the end-ramp angle: a steeper seed is refused"):
+        # The crest point pulled in to x = 35: a 72.4° exit ramp, past the page's
+        # 65° limit. Put back with Undo afterward (walk bookkeeping).
         before = float(st.data["non_circ"][-1]["X"])
 
         def act(dlg):
             t = editable(dlg)
-            paste(t, [[x_in]], len(rows(t)) - 1, column(t, "X"))
+            paste(t, [["35"]], len(rows(t)) - 1, column(t, "X"))
         st.edit("Non-circular pts", act)
-        mark = st.mark()
         n_boxes = len(st.dialogs.boxes)
         st.run_lem(lambda dlg: (set_field(dlg, "Method", "Spencer"), set_field(dlg, "Analysis", "Auto search")))
         boxes = st.dialogs.boxes[n_boxes:]
-        refusal = p.find(r"a box titled \*\*LEM run failed\*\*: > (.+?) and the Log pane").group(1).strip()
-        w.check(any(t == "LEM run failed" and refusal in msg for _k, t, msg in boxes),
-                "no 'LEM run failed' box reading %r (boxes: %s)" % (refusal, boxes))
-        why = " ".join(p.find(r"and the Log pane shows the reason: > (.+?) Nothing was searched")
-                       .group(1).replace(">", " ").split())
-        w.check(why in " ".join(st.log_since(mark).split()), "the Log does not print %r" % why)
+        refusal = p.find(r"stops the run at once, with \*\*(.+?)\*\*").group(1).strip()
+        w.check(any(refusal in msg for _k, _t, msg in boxes),
+                "no box reading %r (boxes: %s)" % (refusal, boxes))
         st.trigger("Edit", "Undo")
         w.require(abs(float(st.data["non_circ"][-1]["X"]) - before) < 1e-9,
-                  "Undo did not put the crest point back (x = %s, was %s)"
-                  % (st.data["non_circ"][-1]["X"], before))
-
-    with w.step("Limit on the end-ramp angle: three fixed shapes (engine)"):
-        tbl = p.table(r"an 82\.4° exit:")
-        xs = (_num(surf[-1][0]), float(x_in),
-              float(p.number(r"one pulled in further to x = (\d+\.\d+)")[0]))
-        for j, x in enumerate(xs, 1):
-            nc = [dict(q) for q in sd["non_circ"]]
-            nc[-1]["X"] = x
-            shape = dict(sd, non_circ=nc)
-            for label, meth in ENGINE:
-                fs = _single(w, shape, meth)
-                row = next(r for r in tbl[1:] if r[0] == label)
-                printed = row[j]
-                if printed == "no solution":
-                    w.check(fs is None, "%s at the %s exit gives %s where the page has no solution"
-                            % (label, tbl[0][j], fs))
-                else:
-                    pat = r"\| %s \|" % re.escape(label) + r" [^|]+ \|" * (j - 1) + r" ([\d.]+) \|"
-                    w.expect("%s at the %s exit" % (label, tbl[0][j]), fs, pat)
+                  "Undo did not put the crest point back")
 
     with w.step("Where the track belongs inside the seam (engine)"):
-        tbl = p.table(r"what the depth alone changes\.")
+        tbl = p.table(r"only the elevation of the two seam points:")
+        got = {}
         for j in range(1, len(tbl[0])):
             y = _num(tbl[0][j])
             nc = [dict(q) for q in sd["non_circ"]]
             nc[1]["Y"] = nc[2]["Y"] = y
             fs = _single(w, dict(sd, non_circ=nc), "spencer")
+            got[j] = fs
             pat = r"\| Factor of safety \(Spencer\) \|" + r" [^|]+ \|" * (j - 1) + r" \**([\d.]+)\** \|"
             w.expect("track at %s" % tbl[0][j], fs, pat)
+        w.expect("top of the seam", got[1], r"from (\d\.\d+) just under the")
+        w.expect("base of the seam", got[len(tbl[0]) - 1], r"to (\d\.\d+) at its base")
 
     with w.step("Comparison with a circular search"):
         def act(dlg):
             press(dlg, "Generate starting circles")
             st.settle(10)
         st.edit("Circles", act)
-        w.check(len(st.data["circles"]) == 6, "the generator made %d circles, not six"
-                % len(st.data["circles"]))
         st.run_lem(lambda dlg: (set_field(dlg, "Method", "Spencer"), set_field(dlg, "Analysis", "Auto search"),
                                 set_field(dlg, "Surface", "Circular")))
         b = _bundle(st)
         crit = b["search"]["fs_cache"][0]
-        w.expect("circular FS", b["results"]["FS"], r"\*\*FS = (1\.\d+)\*\*, on a circle centered")
-        w.expect("circle x", crit["Xo"], r"centered at \((\d+\.\d+), \d+\.\d+\) with a radius")
-        w.expect("circle y", crit["Yo"], r"centered at \(\d+\.\d+, (\d+\.\d+)\) with a radius")
-        w.expect("circle radius", crit["Yo"] - crit["Depth"], r"with a radius of (\d+\.\d+), whose")
-        w.expect("circle lowest point", crit["Depth"], r"lowest point is at elevation \*\*(−\d\.\d+)\*\*")
+        w.expect("circular FS", b["results"]["FS"], r"\*\*FS = (1\.\d+)\*\*, [\d.]+% above")
+        w.expect("circle above the non-circular (%)", 100 * (b["results"]["FS"] / fs_nc - 1),
+                 r"(\d+\.\d)% above the non-circular")
+        w.expect("circle lowest point", crit["Depth"], r"base of the clay at elevation \*\*(−\d\.\d+)\*\*")
         df = b["slice_df"]
-        w.expect("circle base", float(df["dl"].sum()), r"of its (\d+\.\d) ft base lies inside")
         w.expect("circle base in the clay", _base_by_mat(df, 3), r"and (\d+\.\d) ft of its")
-
-    with w.step("The generated surface as a starting point"):
-        st.run_lem(lambda dlg: (set_field(dlg, "Method", "Spencer"), set_field(dlg, "Analysis", "Single surface"),
-                                set_field(dlg, "Surface", "Non-circular")))
-        w.expect("generated surface alone", _bundle(st)["results"]["FS"],
-                 r"\*\*FS = (2\.\d+)\*\* on the fixed surface")
+        w.expect("circle base", float(df["dl"].sum()), r"of its (\d+\.\d) ft base\s+lies in the seam")
+        if seam:
+            w.expect("polyline run along the seam", run_after, r"polyline runs (\d+\.\d) ft along it")

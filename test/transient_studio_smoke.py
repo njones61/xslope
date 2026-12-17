@@ -385,6 +385,173 @@ def test_editor():
     return fails
 
 
+# ------------------------------------------------ D2. series plot: one axis per kind
+STORM = os.path.join(_REPO, "docs/tutorials/files/xslope_dam_infiltration_storm.xlsx")
+SHEETS_TSEEP = os.path.join(_REPO, "docs/usage/sample_sheets/sheets_tseep.xlsx")
+
+
+def test_series_axes():
+    """Heads and fluxes on their own y-axes: a head series on the left in the length
+    unit, flux series on a right axis in the k unit when both kinds are drawn, a
+    lone kind on the left axis alone, a series no BC names guessed from its size
+    and marked "(no BC)"; each series its column's color, one legend in column
+    order that keeps off the lines of both axes."""
+    import matplotlib.pyplot as plt
+    fails = []
+
+    def draw(sd):
+        dlg = TransientDialog(sd.get("tseep"), sd, None)
+        fig = plt.figure(figsize=(8, 5))
+        ax = fig.add_subplot(111)
+        dlg._draw_plot(ax)
+        fig.tight_layout()
+        fig.canvas.draw()
+        return dlg, fig
+
+    def series_lines(a):
+        return [ln for ln in a.lines if ln.get_marker() == "o"]
+
+    # Mixed: the storm model's two flux series, plus its head boundary driven by a
+    # new head series 'pool'.
+    sd = load_slope_data(STORM)
+    sd["seepage_bc"]["specified_heads"][0]["head"] = "pool"
+    n = len(sd["tseep"]["times"])
+    sd["tseep"]["series"]["pool"] = [10.0, 10.0, 9.0, 8.0, 8.0][:n]
+    dlg, fig = draw(sd)
+    ul = dlg._unit_labels
+    axs = fig.get_axes()
+    if len(axs) != 2:
+        fails.append(f"mixed heads and fluxes: {len(axs)} axes (expected 2)")
+    else:
+        left, right = axs
+        if left.get_ylabel() != f"Head ({ul['length']})":
+            fails.append(f"mixed: left axis label {left.get_ylabel()!r}")
+        if right.get_ylabel() != f"Flux ({ul['k']})":
+            fails.append(f"mixed: right axis label {right.get_ylabel()!r}")
+        if [ln.get_label() for ln in series_lines(left)] != ["pool"]:
+            fails.append("mixed: the head series is not alone on the left axis")
+        if sorted(ln.get_label() for ln in series_lines(right)) != ["storm", "storm_face"]:
+            fails.append("mixed: the flux series are not on the right axis")
+        lines = series_lines(left) + series_lines(right)
+        if len({ln.get_color() for ln in lines}) != len(lines):
+            fails.append("mixed: two series share a color")
+        leg = right.get_legend()
+        if leg is None:
+            fails.append("mixed: no legend on the top (right) axis")
+        else:
+            if [t.get_text() for t in leg.get_texts()] != ["storm", "storm_face", "pool"]:
+                fails.append("mixed: legend not every series in column order: "
+                             f"{[t.get_text() for t in leg.get_texts()]}")
+            box = leg.get_window_extent()
+            for ln in lines:
+                xy = ln.get_transform().transform(ln.get_xydata())
+                if any(box.contains(x, y) for x, y in xy):
+                    fails.append(f"mixed: the legend covers a point of {ln.get_label()!r}")
+    plt.close(fig)
+
+    # Fluxes only: one axis, the k unit.
+    dlg, fig = draw(load_slope_data(STORM))
+    ul = dlg._unit_labels
+    axs = fig.get_axes()
+    if len(axs) != 1 or axs[0].get_ylabel() != f"Flux ({ul['k']})":
+        fails.append(f"fluxes only: {len(axs)} axes, label "
+                     f"{axs[0].get_ylabel() if axs else None!r}")
+    plt.close(fig)
+
+    # Series no BC names, guessed from their size against the model's height: the
+    # sample sheet's reservoir (100 -> 55 ft in a 180 ft section) a head, its rain
+    # (1e-6 ft/day) a flux; each marked "(no BC)".
+    dlg, fig = draw(load_slope_data(SHEETS_TSEEP))
+    ul = dlg._unit_labels
+    axs = fig.get_axes()
+    if len(axs) != 2:
+        fails.append(f"unlinked head + flux: {len(axs)} axes (expected 2)")
+    else:
+        left, right = axs
+        got = (left.get_ylabel(), [ln.get_label() for ln in series_lines(left)],
+               right.get_ylabel(), [ln.get_label() for ln in series_lines(right)])
+        want = (f"Head ({ul['length']})", ["reservoir (no BC)"],
+                f"Flux ({ul['k']})", ["rain (no BC)"])
+        if got != want:
+            fails.append(f"unlinked head + flux: {got} (expected {want})")
+    plt.close(fig)
+
+    # The storm model with its BCs unlinked: its two flux series are still guessed
+    # fluxes (1e-8 against a 12 m section), one axis, the k unit.
+    sd = load_slope_data(STORM)
+    for b in sd["seepage_bc"]["specified_fluxes"]:
+        b["flux"] = 0.0
+    dlg, fig = draw(sd)
+    ul = dlg._unit_labels
+    axs = fig.get_axes()
+    if (len(axs) != 1 or axs[0].get_ylabel() != f"Flux ({ul['k']})"
+            or [ln.get_label() for ln in series_lines(axs[0])]
+            != ["storm (no BC)", "storm_face (no BC)"]):
+        fails.append(f"unlinked fluxes: {len(axs)} axes, label "
+                     f"{axs[0].get_ylabel() if axs else None!r}")
+    plt.close(fig)
+
+    # Heads only (the earth dam's pool): one axis, Head in the length unit.
+    dlg, fig = draw(load_slope_data(DAM))
+    ul = dlg._unit_labels
+    axs = fig.get_axes()
+    if len(axs) != 1 or axs[0].get_ylabel() != f"Head ({ul['length']})":
+        fails.append(f"heads only: {len(axs)} axes, label "
+                     f"{axs[0].get_ylabel() if axs else None!r}")
+    plt.close(fig)
+    return fails
+
+
+GS2_CONS = os.path.join(_REPO, "docs/verification/files/geostudio/gs2_cons.xlsx")
+
+
+def test_series_held():
+    """The run holds a series' first value before its first breakpoint and its last
+    after its last: the plot draws those parts dotted, in the series' color, from
+    time 0 and to the Duration (or, with none, the latest time entered)."""
+    import matplotlib.pyplot as plt
+    fails = []
+
+    def held(path, edit=None):
+        sd = load_slope_data(path)
+        dlg = TransientDialog(sd.get("tseep"), sd, None)
+        if edit:
+            edit(dlg)
+        fig = plt.figure()
+        ax = fig.add_subplot(111)
+        dlg._draw_plot(ax)
+        out = {}
+        for a in fig.get_axes():
+            solid = {ln.get_color(): ln.get_label().split(" ")[0]
+                     for ln in a.lines if ln.get_marker() == "o"}
+            for ln in a.lines:
+                if ln.get_linestyle() == ":":
+                    out.setdefault(solid.get(ln.get_color()), []).append(
+                        tuple(map(tuple, ln.get_xydata().tolist())))
+        plt.close(fig)
+        return out
+
+    got = held(DAM)
+    want = {"pool": [((47.0, 2.0), (360.0, 2.0))]}
+    if got != want:
+        fails.append(f"earth dam: held parts {got} (expected {want})")
+    got = held(GS2_CONS)
+    want = {"res": [((0.0, 100.0), (1461.46, 100.0))]}
+    if got != want:
+        fails.append(f"gs2_cons: held parts {got} (expected {want})")
+    got = held(SHEETS_TSEEP)
+    want = {"reservoir": [], "rain": [((0.0, 1e-06), (10.0, 1e-06)),
+                                      ((20.0, 1e-06), (40.0, 1e-06))]}
+    if got.get("rain") != want["rain"] or got.get("reservoir"):
+        fails.append(f"sample sheet: held parts {got} (expected rain {want['rain']}, "
+                     "none for the reservoir, entered to the end of the run)")
+    # No Duration: the run's end is the latest time entered.
+    got = held(DAM, lambda d: d._duration.setText(""))
+    if got:
+        fails.append(f"earth dam, no duration: held parts {got} (expected none)")
+    return fails
+
+
 # ------------------------------------------------------- E. MainWindow integration
 def test_mainwindow():
     fails = []
@@ -571,6 +738,8 @@ def main():
               ("seep runner + progress + cancel", test_runner),
               ("transient view + playback + flow lines", test_view),
               ("transient inputs editor + live plot", test_editor),
+              ("series plot: heads left, fluxes right", test_series_axes),
+              ("series plot: held values dotted to the run's ends", test_series_held),
               ("mainwindow integration + sidecar", test_mainwindow),
               ("seep display panel (transient omits flow-net controls)", test_display_panel),
               ("transient water-level overlay", test_water_levels),

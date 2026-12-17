@@ -260,16 +260,9 @@ report on any model opens on the same letterhead. The 21-page result downloads a
 
 This tutorial covered:
 
-- A report generated from a model whose seepage and finite element solutions were
-  attached rather than re-solved, documenting four results from one run.
-- The Generate Report dialog's three groups and its contents tree, with any
-  unrun limit equilibrium method solved on the fly.
-- What the document states — the flow net and the fields beside it, and each
-  method's equation with its converged numbers in it.
-- A company template made from the shipped one: keep the style names, place the
-  metadata with the document properties the dialog fills, and put the letterhead
-  outside the paragraphs the report deletes.
+- Generating a Word report from a solved model.
+- Choosing what it contains.
+- Making a company template from the shipped one.
 
-**Where to go next:** [Analysis Report](../studio/reports.md) documents every
-section, every content option and the script route; the three analyses this
-page reports on are built and run in [COMBO-1](combo01_seepage_stability.md).
+**Where to go next:** [Analysis Report](../studio/reports.md) covers the report in
+full.

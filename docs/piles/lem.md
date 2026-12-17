@@ -123,6 +123,8 @@ discuss other limits of the formulation.
 
 ### Force per Unit Width
 
+The soil pushes on each pile with a pressure $p(z)$, from the ground surface down to the failure surface:
+
 ![The pressure p(z) on one pile from the ground surface down to the failure surface at depth zf, its resultant Fpile at Lm above the failure surface, and the force H where the pile crosses the failure surface](../lem/images/pile_ito_matsui_pressure.png){width=326}
 
 The force on one pile is $p(z)$ integrated from the ground surface down to the failure surface. In one layer,

@@ -25,9 +25,9 @@ The dialog above back-calculates the cohesion of the ACADS simple slope
 ([xslope_acads_simple.xlsx](../lem/files/xslope_acads_simple.xlsx)) over 1 to 6 kPa in
 eleven solves, with Bishop's method and 30 slices. The result opens in the **Design** tab:
 
-![The back-analysis curve, crossing FS = 1 at c = 3.246 kPa](../studio/images/analysis_sensitivity_backanalysis_curve.png)
+![The back-analysis curve, crossing FS = 1 at c = 3.244 kPa](../studio/images/analysis_sensitivity_backanalysis_curve.png)
 
-The curve crosses FS = 1 at **c = 3.246 kPa**: if this slope failed, that is the cohesion it
+The curve crosses FS = 1 at **c = 3.244 kPa**: if this slope failed, that is the cohesion it
 mobilized, given the friction angle and unit weight in the model. The model's own c = 3 kPa
 gives FS = 0.985, just below it.
 
@@ -59,7 +59,7 @@ success, result = back_analysis(
     num_slices=30,
 )
 print(result['message'])
-# Back-analysis: mat:Soil:c = 3.246 gives FS = 1 (the value consistent with the
+# Back-analysis: mat:Soil:c = 3.244 gives FS = 1 (the value consistent with the
 # observed failure).
 ```
 

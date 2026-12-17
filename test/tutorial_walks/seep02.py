@@ -1,7 +1,7 @@
 """SEEP-2, Unconfined Seepage Through a Zoned Dam: built in Studio from File → New.
 
 Walked: the units and time unit; the three material rows pasted after the page's
-Add row count; the three profile lines; the two heads and the exit face from the
+Add material count; the three profile lines; the two heads and the exit face from the
 page's tables; the built model held against the completed workbook; the mesh and
 its Log size line; the run, its quoted Log block, the iteration count, the Base
 material the Display panel opens on, the discharge, the head and pore-pressure
@@ -19,7 +19,9 @@ import numpy as np
 from tutorial_walks.harness import (column, editable, field, page_rows, paste,
                                     preflight_items, press, seep_bc_set, select_row,
                                     set_field, set_value, show_parameters_for, tick,
-                                    type_cells, value)
+                                    type_cells, value, click_preview, key_preview,
+                                    rows, show_preview, said_clicks, view_range,
+                                    preview_range, set_grid_step)
 
 PAGE = "seep02_johnson_dam.md"
 TIMEOUT = 3600
@@ -70,8 +72,9 @@ def walk(w):
     p = w.page
     st = w.studio()
     mats = p.table(r"top of the section first — and fill the three rows:")
-    lines = [page_rows(p.table(r"\*\*Line %d — `%s`\*\*" % (i, n))) for i, n in
-             ((1, "shell"), (2, "core"), (3, "foundation"))]
+    line_at = [r"\*\*Line %d, material %d \(`%s`\)\*\*" % (i, i, n) for i, n in
+               ((1, "shell"), (2, "core"), (3, "foundation"))]
+    lines = [page_rows(p.table(a)) for a in line_at]
 
     with w.step("Building the model: File → New, Seepage"):
         st.trigger("File", "New")
@@ -86,15 +89,15 @@ def walk(w):
         st.edit("Global parameters", act)
 
     with w.step("2. Materials"):
-        n = p.count(r"Press \*\*Add row\*\* (\w+) times — the zones go in the order")
+        n = p.count(r"Click \*\*Add material\*\* (\w+) times, top of the section first")
 
         def act(dlg):
             press(dlg, "Table view")
             show_parameters_for(dlg, {"Seepage"})
             for _ in range(n):
-                press(dlg, "Add row")
+                press(dlg, "Add material")
             t = editable(dlg)
-            w.require(t.table.rowCount() == len(mats) - 1, "Add row %d times gives %d rows" % (n, t.table.rowCount()))
+            w.require(t.table.rowCount() == len(mats) - 1, "Add material %d times gives %d rows" % (n, t.table.rowCount()))
             paste(t, page_rows(mats), 0, column(t, "name"))
         st.edit("Materials", act)
         got = [(m["name"], float(m["k1"]), float(m["k2"]), m["unsat"], float(m["kr0"]), float(m["h0"]))
@@ -105,34 +108,86 @@ def walk(w):
     with w.step("3. Profile lines"):
         depth = p.number(r"set \*\*Max depth \(bottom boundary elevation\):\*\* to `(\d+)`")[0]
         names = [m["name"] for m in st.data["materials"]]
+        at = p.find(r"### 3\. Profile lines").start()
+        view = [float(p.number(r"\*\*%s\*\* to\s+`(-?\d+)`" % k, start=at, nth=0)[0])
+                for k in ("x min", "x max", "y min")]
+        step = p.number(r"set the step beside it to `(\d+)`", nth=0, start=at)[0]
+        want = [[tuple(float(v) for v in r[:2]) for r in pts] for pts in lines]
+        for i, a in enumerate(line_at):
+            said = said_clicks(p, a)
+            w.require(said == want[i], "line %d: the clicks %s are not its table %s" % (i + 1, said, want[i]))
+        offsets = [(3, -2), (-3, 2), (2, 3), (-2, -3), (2, -2), (-2, 2)]
 
         def act(dlg):
+            show_preview(dlg)
             set_field(dlg, "Max depth (bottom boundary elevation)", depth)
-            for i, pts in enumerate(lines):
+            view_range(dlg, *view)
+            (x0, x1), (y0, _y1) = preview_range(dlg)
+            w.require((x0, x1, y0) == tuple(view), "View… shows x %.1f to %.1f from y %.1f" % (x0, x1, y0))
+            tick(dlg, "Grid", True)
+            set_grid_step(dlg, step)
+            for i, pts in enumerate(want):
+                if i == 2:
+                    a3 = p.find(line_at[2]).end()
+                    v3 = [float(p.number(r"\*\*%s\*\* to\s+`(-?\d+)`" % k, start=a3, nth=0)[0])
+                          for k in ("x min", "x max", "y min")]
+                    view_range(dlg, *v3)
+                    set_grid_step(dlg, p.number(r"Set the grid step to `(\d+)`", start=a3, nth=0)[0])
                 press(dlg, "Add line")
-                set_field(dlg, "Material", "%d: %s" % (i + 1, names[i]))
-                paste(editable(dlg), pts)
+                w.check(value(field(dlg, "Material")) == "%d: %s" % (i + 1, names[i]),
+                        "line %d: Material reads %r" % (i + 1, value(field(dlg, "Material"))))
+                for (x, y), (dx, dy) in zip(pts, offsets):
+                    click_preview(dlg, x, y, dx, dy)
+                key_preview(dlg, "Enter")
+                got = [tuple(float(v) for v in r[:2]) for r in rows(editable(dlg))]
+                w.require(got == pts, "line %d: the clicks wrote %s, not %s" % (i + 1, got, pts))
         st.edit("Profile lines", act)
         got = [[tuple(map(float, c)) for c in l["coords"]] for l in st.data["profile_lines"]]
         w.require(got == [[tuple(map(float, r)) for r in pts] for pts in lines],
                   "the profile lines saved as %s" % got)
 
     with w.step("4. Boundary conditions"):
-        h1 = (p.number(r"\*\*Head 1 — the reservoir\.\*\* Press \*\*Add boundary\*\*, leave \*\*Type:\*\* at `head`, set \*\*Head value \(ft\):\*\* to `(\d+)`")[0],
-              page_rows(p.table(r"\*\*Head 1 — the reservoir\.\*\*")))
-        h2 = (p.number(r"\*\*Head value \(ft\):\*\* = `(\d+)`, applied along the downstream")[0],
-              page_rows(p.table(r"\*\*Head 2 — the tailwater\.\*\*")))
-        ex = page_rows(p.table(r"\*\*Exit face\.\*\* Press \*\*Add boundary\*\*, set \*\*Type:\*\* to `exit face`"))
+        head = r", leave \*\*Type:\*\* at `head`, and set \*\*Head value \(ft\):\*\* to `(\d+)`"
+        at = {k: r"\*\*%s\*\* 1\. Click \*\*Add boundary\*\*" % k
+              for k in ("Head 1, the reservoir", "Head 2, the tailwater", "Exit face")}
+        h1 = (p.number(at["Head 1, the reservoir"] + head)[0], page_rows(p.table(at["Head 1, the reservoir"])))
+        h2 = (p.number(at["Head 2, the tailwater"] + head)[0], page_rows(p.table(at["Head 2, the tailwater"])))
+        p.find(at["Exit face"] + r" and set \*\*Type:\*\* to `exit face`")
+        ex = page_rows(p.table(at["Exit face"]))
+        order = sorted(at, key=lambda k: p.find(at[k]).start())
+        # Drawn upstream to downstream, so the clicks run left to right (Norm 1121a).
+        w.require(order == ["Head 1, the reservoir", "Exit face", "Head 2, the tailwater"],
+                  "the boundaries come in the order %s" % order)
+        ends = [said_clicks(p, at[k]) for k in order]
+        w.require(all(len(e) == 2 for e in ends), "the page gives click lists %s, not three pairs" % ends)
 
         def act(dlg):
             s1 = seep_bc_set(dlg, 0)
-            for val, pts in (h1, h2):
+            tgt = s1
+            dlg.resize(1400, 900)
+            dlg.show()
+            import time
+            from PySide6.QtWidgets import QApplication
+            t0 = time.time()
+            while s1._preview.canvas.scene_transform() is None and time.time() - t0 < 20:
+                QApplication.processEvents()
+                time.sleep(0.01)
+            w.require(s1._preview.canvas.scene_transform() is not None, "the Set 1 preview did not draw")
+            for _ in range(20):
+                QApplication.processEvents()
+                time.sleep(0.01)
+            for i, (val, pts) in enumerate(((h1[0], h1[1]), (None, ex), (h2[0], h2[1]))):
                 press(s1, "Add boundary")
-                set_field(s1, "Head value (ft)", val)
-                paste(editable(s1), pts)
-            press(s1, "Add boundary")
-            set_field(s1, "Type", "exit face")
-            paste(editable(s1), ex)
+                if val is None:
+                    set_field(s1, "Type", "exit face")
+                else:
+                    set_field(s1, "Head value (ft)", val)
+                for (x, y), (dx, dy) in zip(ends[i], ((2, -2), (-2, 2))):
+                    click_preview(tgt, x, y, dx, dy)
+                key_preview(tgt, "Enter")
+                got = [tuple(float(v) for v in r[:2]) for r in rows(editable(s1))]
+                want = [tuple(float(v) for v in r[:2]) for r in pts]
+                w.require(got == want, "the clicks wrote %s, not the page's %s" % (got, want))
         st.edit("Seep BC", act)
         done = w.load(w.copy_model(w.page_link("xslope_johnson_res.xlsx"), "done"))
         for k in ("seepage_bc", "profile_lines", "max_depth"):
@@ -142,7 +197,7 @@ def walk(w):
                     "material %s differs from the completed file's" % a["name"])
 
     with w.step("Building the mesh"):
-        div = p.number(r"Set \*\*Size divisions\*\* to `(\d+)`")[0]
+        div = p.number(r"set \*\*Size divisions\*\* to `(\d+)`")[0]
 
         def act(dlg):
             set_field(dlg, "Element type", "Linear triangles (tri3)")
@@ -209,7 +264,7 @@ def walk(w):
         h0 = p.find(r"and `h0` = `(-?\d+)` on all three materials").group(1)
         _set_cols(st, {"unsat": ["lf"] * n_rows, "kr0": [kr0] * n_rows, "h0": [h0] * n_rows})
         w.require(st.data.get("mesh") is not None, "the materials edit dropped the mesh")
-        cap = p.number(r"Set \*\*Max iterations\*\* on the \*\*Run Seepage\*\* dialog to `(\d+)`")[0]
+        cap = p.number(r"set \*\*Max iterations\*\* to `(\d+)`, and click \*\*Run\*\*")[0]
         _s, log = _run(st, max_iter=cap)
         w.check(_sol(st).get("converged") is False, "the %s-iteration run converged" % cap)
         w.check_log(p.code_block(r"uses all 50 iterations and then stops:"), log, "the run that stops")

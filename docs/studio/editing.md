@@ -1,559 +1,526 @@
 # Editing Inputs
 
-Studio is an editor for the model's inputs. Every edit you
-make updates the in-memory model and re-renders the canvas immediately. This page
-covers the editors, double-click-to-edit, undo/redo, styles, and the file
-lifecycle.
+You edit a model's inputs in Studio's editors, and each change shows on the canvas
+right away. This page covers the editors, drawing on the preview, double-click to
+edit, undo, styles, and opening and saving files.
 
 ---
 
 ## The Inputs tree and the editors
 
-The **Inputs tree** (left dock) lists every input category. Click a category to
-open its editor:
+The **Inputs tree** on the left lists the model's inputs, one row per sheet of the
+input template. Click a row to open its editor.
 
 ![Inputs tree](images/editing_inputs_tree.png)
 
-| Category | What you edit |
+| Category | Description |
 | --- | --- |
-| **Global parameters** | The project's units and time unit, unit weight of water, tension-crack depth/water, horizontal and vertical seismic coefficients, and the FEM-only tension SRF and K0 initial stress. |
-| **Materials** | The material table — name, unit weight, strength option and parameters, and (by mode) hydraulic and elastic properties. |
-| **Profile lines** | The profile-line geometry (master/detail); rebuilds the ground surface and material zones. |
-| **Polygons** | Polygon regions (for polygon-based models) — material zones, SSR overlays, mesh refinement regions, and joint-network regions. |
-| **Piezometric lines** | The two piezometric lines, each with its **Type**: *piezo* or *phreatic*. |
-| **Failure surfaces** | Circles (center, radius/depth/intercept) or the non-circular surface (vertex table). |
-| **Distributed loads** | The two distributed-load sets, each load with its direction. |
-| **Reinforcement** | Reinforcement lines (rebuilt into the engine's display format). |
-| **Joints** | Joint lines — slip surfaces with no reinforcement in them (FEM only); whole sets of them through [Build network](#build-network). |
-| **Line loads** | Concentrated line loads (force per unit width) on the ground surface. |
-| **Piles** | Pile lines. |
-| **Seepage BC** | Specified-head lines, specified-flux lines, and exit faces (two BC sets). |
-| **Transient** | The transient-seepage run controls and time series (see [Transient seepage](#transient-seepage)); the row reads *on* or *off*. |
+| **Global parameters** | Units, unit weight of water, tension crack, seismic coefficients, and two FEM settings: the tension SRF and K0 initial stress. |
+| **Materials** | The unit weight, strength, and hydraulic and elastic properties of each material. |
+| **Profile lines** | The profile lines, which set the ground surface and the material zones. |
+| **Polygons** | Material zones, SSR zones, mesh refinement regions, and joint regions. |
+| **Circles** | The starting circles and the circular search window. |
+| **Non-circular pts** | The points of the non-circular surface. |
+| **Piezometric lines** | The two piezometric lines, each *piezo* or *phreatic*. |
+| **Distributed loads** | The two sets of distributed loads. |
+| **Reinforcement lines** | Reinforcement lines. |
+| **Joints** | Joint lines: slip surfaces with no reinforcement (FEM only). |
+| **Line loads** | Forces per unit width at points on the ground surface. |
+| **Piles** | Piles. |
+| **Seep BC** | Head, flux, and exit-face boundaries, in two sets. |
+| **Transient** | Transient seepage times and time series. |
 
-Editors are forms (for scalars) or tables (for tabular data). Tabular editors let
-you add, remove, and reorder rows. Typing into a selected cell replaces its
-value, and `Delete` (`delete` on a Mac keyboard) empties the selected cells; a
-column of choices keeps its entry. `Tab` moves along the row, and from the last
-cell of the last row it adds a row and moves into its first cell.
+Most editors show their data in a table. **Materials**, **Reinforcement lines**,
+**Joints**, and **Piles** let you choose: **Table view** shows every item, and
+**List view** shows one item at a time. Both views edit the same data. The editors
+for geometry also have a preview, where you can draw and drag points (see
+[Editing geometry in the preview](#editing-geometry-in-the-preview)).
 
-**Every table takes a block from the clipboard.** Click the cell the block starts
-at and press `Ctrl+V` (`⌘V` on macOS). Columns are separated by tabs and
-rows by newlines — what a spreadsheet copies, and how the tables in the
-[tutorials](../tutorials/index.md) are laid out — and the values fill right and
-down from the cell you clicked. Rows are added when the block runs past the last
-one, so pasting into an empty table fills it in one step; columns are not,
-and a block wider than the table has its extra columns dropped. A column of
-choices (Option, Movement, Type, …) takes any spelling of one of its own entries;
-text naming none of them, and a cell the row's own settings hold read-only, are
-left as they were. A line under the table reports what was pasted, and counts
-anything that was not. `Ctrl+C` (`⌘C`) copies the selected rows back out in the same
-form, and the paste is an edit like any other — **Cancel** discards it.
+### Materials
 
-The materials editor has two interchangeable views. **Table view** mirrors the
-`mat` worksheet row-for-row, with **Show parameters for** toggles (LEM / Seepage /
-FEM / Reliability) that hide the parameters an analysis doesn't use — table
-columns here, and fields, groups and plots in the list view:
+**Table view** matches the `mat` sheet, one row per material. The **Show parameters
+for** boxes (LEM, Seepage, FEM, Reliability) hide what an analysis doesn't use.
 
 ![Materials table editor](images/editing_materials_table.png)
 
-**List view** edits one material at a time as a grouped form — Identity, Unit
-weights, Strength, Pore pressure, Conductivity — showing only the fields the
-ticked analyses and the selected strength and conductivity options use; a group
-whose every field hides disappears whole. The **Reliability** toggle reveals the
-**± σ** field next to each value, and is available when LEM or FEM is on, since
-the σ values belong to those parameters. The confirmation plots on the right — the
-strength envelope with LEM or FEM shown, the unsaturated-conductivity curve with
-Seepage — redraw as you type, so a wrong option is easy to see:
+**List view** shows one material at a time, with only the fields its options use.
+**Reliability** adds a **± σ** field beside each value. The plots on the right show
+the strength envelope and the unsaturated conductivity curve.
 
 ![Materials list view](images/editing_materials_list.png)
 
-A cell that the material's options leave unused is grayed in the table view, as on
-the `mat` sheet, and grayed or hidden in the list view. For example, `d` and `ψ`,
-which define the K<sub>c</sub> = 1 envelope for rapid drawdown and the two-stage
-seismic analysis, are used only by an `mc` material. A blank **u** reads as `none`
-and a blank **unsat** as `lf`, as they do when the file loads, so each grays what
-that choice leaves unread: `r_u`, `phi_b` and `s_cap` for a blank **u**, and the
-van Genuchten `a`, `n` and `l` for a blank **unsat**. A Gardner (`gard`) material
-keeps `h0` live, because a transient seepage run reads it. An `elastic` material
-grays its strength cells, `t_cut`, `d`, `ψ`, `phi_b` and `s_cap`, but keeps **u**
-live: the finite element analysis reads it to decide how the water loads a wall or
-rock, `none` for a sealed one and `seep` or `piezo` for one water passes through
-([Walls and other elastic materials](../fem/overview.md#pore-pressure-options)).
+A blank **u** means `none`, and a blank **unsat** means `lf`. An `elastic` material
+keeps **u**, which tells the finite element analysis how water loads it (see
+[Walls and other elastic materials](../fem/overview.md#pore-pressure-options)).
 
-On a Hoek-Brown material the strength envelope also reads out the rock-mass constants
-$m_b$, $s$ and $a$ that σci, GSI, mi and D derive to — the three numbers a published
-Hoek-Brown table quotes, so the four entered inputs can be confirmed against one.
+For a Hoek-Brown material, the strength plot also shows $m_b$, $s$, and $a$, so you
+can check your inputs against a published table.
 
-A property left blank reads as the value an empty `mat` sheet cell loads as: 0 for
-γ, c, φ, `d`, `ψ`, `E`, `ν`, `r_u` and `k₁`, and 0.5 for the van Genuchten `l`, in
-both views. A zero is a real value for most of these. Where no material can have
-one — a γ, `E`, `ν` or `k₁` of 0 — the
-[model checks](analysis.md#model-checks-before-a-run) refuse it by name before the
-run that reads it.
+A blank γ, c, φ, `d`, `ψ`, `E`, `ν`, `r_u`, or `k₁` reads as 0, and a blank `l` as
+0.5. The [model checks](analysis.md#model-checks-before-a-run) refuse a γ, `E`, `ν`,
+or `k₁` of 0 before a run.
 
-The **Display color** swatch under Identity sets the material's color on the
-plots (**Reset** returns it to the default palette); the same swatch is the first
-column of the table view. Both views edit the same rows, so switching is
-lossless.
+**Display color** sets the material's color on the plots:
 
 ![Color swatch column in table view](images/editing_materials_table_color.png)
 
-![Global parameters form](images/editing_global_form.png)
+### Global parameters
 
-The **Global parameters** form opens with two dropdowns above the numeric fields.
-**Units** declares the model's unit system — **SI**, **Imperial**, or blank
-(undeclared) — and **Time** declares the time base (`sec`, `min`, `hr`, `day`, or
-blank) that seepage conductivities and transient times are measured in. Picking a
-Units system **autofills** the unit weight of water with that system's canonical
-value (9.81 for SI, 62.4 for Imperial); it is typeable-over, so a seawater or brine
-override still stands, and a blank Units selection leaves the entered value
-untouched. xslope never converts numbers between systems — the declaration only
-drives labeling and load-time sanity checks — so it is a statement of what the
-entered numbers already mean.
+The **Global parameters** editor holds the settings that apply to the whole model:
 
-Once a system is declared, **unit suffixes** appear where a value has a natural
-unit: editor field and column headers read *Unit weight of water (pcf)*, *c (kPa)*,
-and so on, and the plots label their axes (*x (m)*, *y (ft)*). A model that declares
-no system keeps the bare, unit-less labels. The time-bearing units (conductivity,
-flow rate) stay unlabeled until a Time base is also declared, so a time unit is
-never guessed.
+![Global parameters editor](images/editing_global_form.png)
 
-Edits are validated, applied to the model, mark the document **dirty** (an asterisk
-in the title bar), and re-render the affected layers. Records preserve fields that
-aren't shown in a given editor, so editing one column never drops the others.
+**Units** declares SI, Imperial, or nothing. **Time** sets the time unit for
+conductivities and transient times. Picking Units fills in the unit weight of water
+(9.81 or 62.4), which you can type over. Studio never converts numbers between unit
+systems. Units only labels them.
 
-The geometry editors (profile lines and polygons) use a master/detail layout — pick
-a line on the left, edit its vertices on the right. A **live preview** pane redraws
-the section as you type, with the selected line highlighted, so a mistyped vertex
-is visible before you commit:
+### Profile lines and polygons
+
+The **Profile lines** editor lists the lines on the left and the selected line's
+points on the right. Edit the points in the table, or draw on the preview (see
+[Editing geometry in the preview](#editing-geometry-in-the-preview)):
 
 ![Profile lines editor](images/editing_geometry_dialog.png)
 
-The polygons editor is the same dialog for polygon-based models — the preview
-fills the selected zone and dims the rest:
+The Polygons editor works the same way:
 
 ![Polygons editor](images/editing_polygon_dialog.png)
 
-A model defines its geometry either through **profile lines** (stacked surfaces, with
-zones derived from them) or directly as **polygons** — never both. The Inputs tree
-marks **Polygons** editable only when there are no profile lines; otherwise edit the
-**Profile lines**. Both use the same master/detail geometry dialog.
+Before you draw the first line or polygon, scroll to set the size of the view.
 
-**Size** is an optional local mesh size, available on every profile line and every
-polygon. Leave it blank and the region meshes at the global target size set on the
-[Build Mesh](analysis.md#building-a-mesh) dialog; enter a value and the elements inside that
-polygon, or along that line, are built to it instead. It has no effect on a
-limit-equilibrium run, which does not mesh, and it only ever refines — a value at or
-above the global size cannot make the mesh coarser there. A declared Size shows in the
-item list, so a refinement is visible without opening each polygon in turn.
+A model's material zones come from profile lines or from polygons, never both. SSR
+zones, refinement regions, and joint regions are always polygons.
 
-**Type** (polygons only) says what kind of region a polygon is. `material` — the
-default — is a soil zone. The three `ssr` types are
-[SSR overlays](analysis.md#finite-element-fem): analysis regions that constrain a
-strength-reduction run and are never meshed or sliced. `refine` is neither: it is a
-pure meshing region that carries no material and no analysis meaning, so a `refine`
-polygon must have a Size, and the dialog will not close until it does. Choosing any
-Type other than `material` grays out **Mat ID** and the material name, because an
-overlay is not a soil zone and has no material:
+- In a model built from profile lines, the row reads **Polygons (overlay)**, and
+  that editor offers only the overlay types.
+- In a model built from polygons, **Profile lines** is grayed.
+
+**Size** sets a local mesh size for a line or polygon. Leave it blank to use the
+global size from [Build Mesh](analysis.md#building-a-mesh). Size can only make the
+mesh finer, and limit equilibrium ignores it.
+
+**Type** (polygons only) is `material` for a soil zone. The other types are overlays,
+with no material:
+
+- The three `ssr` types are [SSR zones](../usage/input_template.md#ssr-zones) for a
+  strength reduction run.
+- `refine` marks where you want a finer mesh, and needs a Size.
+- `joints` marks where a joint network from [Build network](#build-network) goes.
+
+Here the selected polygon is a refine region at the tip of a cutoff wall:
 
 ![Polygons editor on a refine region](images/editing_polygon_dialog_refine.png)
 
-Use a refine region to resolve something the geometry does not already mark out — the
-ground beneath a footing, the zone a slip surface is expected to cross, the tip of a
-cutoff wall (above). Where a Size is what you want on a layer that already exists,
-put it on that material zone or profile line instead. Refine regions may overlap
-anything, including each other; where several apply, the smallest size applies.
+Use a refine region where the geometry doesn't already mark out the area, such as
+under a footing or at the tip of a cutoff wall. Where regions overlap, the
+smallest size applies.
 
-The remaining feature editors follow the same pattern — a table (or master/detail
-list) plus a live preview of the feature on the section.
+### Circles
 
-**Failure surfaces** is one editor or the other depending on the family the model
-uses: a circle table, or the **non-circular surface** as a list of vertices ordered
-left→right, each with a **Movement** setting (*Free*, *Horiz*, *Fixed*) that
-governs what the search may do with that vertex. The entry and exit points slide
-along the ground surface under *Free* or *Horiz*, and a *Fixed* one stays where it
-is. A blank Movement shows, in gray, what the search does with the point — *Free* for
-the first and last points, *Fixed* for the points between — and a word that is none
-of the three is shown as typed and drawn as × on the preview, for the model checks to
-name. Neither is rewritten unless you change it. Clicking a vertex in the preview
-selects its row, and vice versa. The circle table has seven columns, so its preview
-sits below the table rather than beside it. Each circle's **Option** grays the size
-cells it does not read, as on the `circles` sheet: Depth reads Depth, Radius reads R,
-and Intercept reads Xi and Yi. **Depth** is the elevation of the circle's lowest
-point, not a depth below the ground.
+Each circle's **Option** sets how its size is given:
 
-The circles editor carries a **Generate starting circles…** button — the same
-generator the Run LEM model checks offer as a remedy when a model has no failure
-surface. It reads the slope's own geometry and proposes, for each significant face,
-a circle through the toe and one at the base of each layer, centered above the
-middle of the face at twice the slope height; candidates that would leave through a
-vertical edge of the section are dropped. A note under the button lists what it
-built and what it dropped, so the rows can be checked against it. With circles
-already in the table it asks first, and can add to them instead of replacing them.
-On a section with no room for a circle to daylight the button is dimmed and its
-tooltip gives the reason.
+- **Depth**: the elevation of the circle's lowest point, not a depth below the ground.
+- **Radius**: the radius, **R**.
+- **Intercept**: a point the circle passes through, **Xi** and **Yi**.
 
-Under the table, the **Search window** group holds the ten optional limits that
-confine an automated circular search — entry and exit x ranges, a center box, a
-maximum tangent depth and a minimum slip depth. They are the `circles` sheet's own
-J8:K17 block, and each is independent: a blank field is a limit that is not applied,
-a range applies only when both of its ends are filled, and an all-blank group is the
-unconstrained search. A range typed backwards is rejected when you press **OK**,
-with a message naming the pair, because it leaves a search nowhere to look; a file
-that carries one from elsewhere still opens, and the Run dialog rejects the search
-for the same reason. Whatever the group
-holds is drawn on the preview with the circles: the entry and exit ranges as bars
-lying on the ground surface, the center box as a dashed rectangle. Editing a limit
-drops any solution already computed — it changes what a search would find — but
-keeps the mesh, which the window has no bearing on.
+Here is the **Circles** editor, with the toe circle selected:
 
-The non-circular editor carries a **Generate from the weak zone…** button. Some
-slopes fail along a weak layer rather than along their own geometry, and no circle
-passes through that mechanism — the surface runs flat inside the seam and turns up
-sharply at each end — so a model with a weak seam needs a surface a circular search
-cannot produce. The button builds one: it ranks the material zones by the shear
-strength each can mobilize at the stress it actually carries, lays a track just above
-the base of the weakest, and ramps up to the ground surface at both ends. It places a
-vertex only where one is needed — where the track bends, or where the search
-could move it — so a flat seam comes out as the two ends of its track rather than a
-subdivision of a straight line. A note
-under the button gives the zone it chose and the reason, so the surface can be checked
-against it. On an empty table it simply builds the surface; where
-there are points already, it asks first. Either way the generated points land in the
-table, so you can edit them and Cancel still discards them.
+![Circles editor](images/editing_circles_editor.png)
 
-When no zone is clearly the weakest, a **Choose the weak zone** dialog lists every
-zone with its material color, its strength model and its computed strength, and the
-surface is built for the one you pick. The same list is used to override the
-automatic choice. On a model that has nothing to track — a single material zone, or
-no zones at all — the button is dimmed and its tooltip gives the reason.
+A circle drawn gray and dotted has no slip surface: it doesn't cross the ground
+surface twice. You can also draw circles on the preview (see
+[Starting circles](#starting-circles)).
 
-**Distributed loads** are pressures spread along a line on the ground surface. Each
-load is a left→right series of points carrying a stress, and each has its own
-**Direction**. *Normal* — the default — applies the stress perpendicular to the load's
-own line, which is what a pressure does. *Vertical* applies it straight down whatever
-the line's slope, which is what the dead weight of a surcharge does. The two are
-identical on level ground and diverge on a slope, where a normal load carries a
-horizontal thrust that a surcharge does not; the preview draws each load its own way,
-so the difference is visible while you set it:
+**Generate starting circles…** builds circles from the slope's geometry: one through
+the toe of each main face, and one at the base of each layer. The toe circle is an
+Intercept circle, so it stays on the toe when you move its center. The others are
+Depth circles.
+
+The **Search window** fields limit an automatic circular search: entry and exit x
+ranges, a box for the centers, a maximum tangent depth, and a minimum slip depth.
+Leave a field blank for no limit. A range needs both ends.
+
+### Non-circular surface
+
+The **Non-circular pts** editor lists the surface's points from left to right. Each
+point's **Movement** says what a search may do with it: *Free*, *Horiz*, or *Fixed*.
+A blank Movement means *Free*. The end points slide along the ground surface unless
+they are *Fixed*. A surface drawn as gray dots doesn't cross the ground surface
+twice. Here the surface runs along a weak layer:
+
+![Non-circular surface editor](images/editing_noncirc_editor.png)
+
+Some slopes fail along a weak layer. The surface runs flat in the layer and turns up
+at each end, which a circle can't follow. **Generate from the weak zone…** builds this
+surface for you. It picks the weakest zone, runs a track just above its base, and
+turns up to the ground surface at both ends. Points on a level stretch get *Horiz*,
+and the rest get *Free*.
+
+### Piezometric lines
+
+The **Piezometric lines** editor has a tab for each of the two lines. Line 2 is for
+rapid drawdown. Each line has a **Type**, *piezo* or *phreatic* (see
+[Worksheet: piezo](../usage/input_template.md#worksheet-piezo)), and its points from
+left to right:
+
+![Piezometric lines editor](images/editing_piezo_editor.png)
+
+### Distributed loads
+
+A distributed load is a pressure along the ground surface, given as points from left
+to right, each with a stress. Each load has its own **Direction**:
+
+- *Normal* (the default) acts perpendicular to the load's line, like a pressure.
+- *Vertical* acts straight down, like the weight of a surcharge.
+
+The two differ only on a slope. In the **Distributed loads** editor, the preview
+draws each load in its own direction:
 
 ![Distributed loads editor](images/editing_dloads_editor.png)
 
-Direction belongs to the load, not to the set, so a model may mix the two, and
-deleting or re-picking loads never moves a direction onto a different load. **Set 2**
-is the second rapid-drawdown stage and works the same way.
+**Set 2** is for the second stage of rapid drawdown. You can also draw loads on the
+preview (see [Seepage boundaries and distributed loads](#boundaries-and-loads)).
 
-**Line loads** are concentrated forces per unit width acting at a point on the
-ground surface (a facing plate, a crane pad). Each row is a point, a magnitude
-**P**, and an **Angle** (−90° = straight down); loads are snapped onto the ground
-surface on save:
+### Line loads
+
+A line load is a force per unit width at a point on the ground surface, such as a
+facing plate or a crane pad. In the **Line loads** editor, each row gives a point, a
+magnitude **P**, and an **Angle** (−90° is straight down):
 
 ![Line loads editor](images/editing_line_loads_editor.png)
 
-Like the materials editor, the **reinforcement** and **pile** editors each offer
-two interchangeable views. The default **List view** edits one line at a time as a
-grouped form beside the live section preview; **Table view** is available for bulk
-entry of many lines. Both views edit the same rows, so switching is lossless, and
-the **Show columns for** (LEM / FEM) toggles hide the columns an analysis doesn't
-use in the table.
+Loads are moved onto the ground surface when you click **OK**. You can also place
+them on the preview (see [Lines and line loads](#lines-and-loads)).
 
-**Reinforcement** lines are grouped as **Identity** (the line's label),
-**Geometry** (endpoints), **Capacity** (Tmax, Tres, E, Area), **Anchorage**
-(the pullout law, Tend1/Tend2 end capacities, Spacing), and **Type** —
-picking a Type (geosynthetic, nail, tieback, anchor) fills **Dir** and **Appl**
-with that support's pair, exactly as the `reinforce` worksheet's formulas do.
-Change either afterwards and the change stands; picking a Type again puts the
-preset back. A blank Type means a generic tensile line, tangent and active. The
-preview draws the lines on the section with the selected one emphasized and its
-pullout breakpoints marked:
+### Reinforcement lines
+
+In List view, the **Reinforcement lines** editor shows one line at a time beside the
+preview:
 
 ![Reinforcement editor (list view)](images/editing_reinforcement_editor.png)
 
-A line develops its pullout capacity one of two ways: over the development lengths
-**Lp1** and **Lp2**, or, when **Adhesion** and **Delta** are both filled, from the
-effective overburden along the line. The values decide which law is in force, so a
-file edited outside Studio opens on the law it actually uses. In the list view, a
-read-only **Pullout** line at the top of the Anchorage group names it:
-*Overburden (Adhesion, Delta)* when both are filled, *Development length (Lp1,
-Lp2)* otherwise. It changes as you fill or clear Adhesion and Delta, which is how a
-line moves from one law to the other; there is no selector. While Adhesion and
-Delta are both filled, Lp1 and Lp2 are grayed in both views, their values kept in
-the cells. Adhesion and Delta themselves are never grayed, and Studio never clears
-them: on a jointed line the finite element interface reads them as its strength
-whatever the pullout law. A new line
-starts with Lp1 and Lp2 blank, so the model checks ask for them before a run instead
-of reading 0, a fully anchored end. **kn**, **ks** and **Jred** are grayed unless
-**Joint** is Yes, the only case in which they are read.
+Picking a **Type** (geosynthetic, nail, tieback, anchor) fills in **Dir** and
+**Appl**, and you can change them afterward. A blank Type is a plain tensile line.
 
-Table view lays every column out at once — the bulk-entry path for the fifteen-plus
-lines of a tiered wall:
+Pullout capacity comes from the development lengths **Lp1** and **Lp2**, or, when
+**Adhesion** and **Delta** are both filled, from the overburden along the line.
+**kn**, **ks**, and **Jred** are used only when **Joint** is Yes.
+
+Table view shows every line, which helps on a wall with many layers:
 
 ![Reinforcement editor (table view)](images/editing_reinforcement_table.png)
 
-**Joints** are the lines the finite element mesh splits along that carry no
-reinforcement — a rock joint, a bedding plane, a block-on-block contact, the back
-of a wall against the soil. Their fields group as **Identity**, **Geometry**,
-**Strength** (c, phi and the tension cutoff the joint parts at) and **Stiffness**
-(kn, ks and the Jred switch that decides whether a strength reduction reduces the
-joint with the soil). The preview draws each line the way the section does, green
-and dashed with short ticks on both sides, with the selected one emphasized. Past
-a handful of lines the ticks come off and the traces go solid — on a generated
-network of hundreds of them the ticks are all you can see — but the selected line
-keeps the full mark whatever the count, so you can always find the row you are on:
+### Joints
+
+Joints are lines the finite element mesh splits along that carry no reinforcement,
+such as a rock joint, a bedding plane, or the back of a wall. They are FEM only. A
+reinforcement line that is also a slip surface belongs in the Reinforcement editor,
+with **Joint** set to Yes. A blank kn or ks is taken from the soil next to the joint.
+
+Here is the **Joints** editor in List view:
 
 ![Joints editor (list view)](images/editing_joints_editor.png)
 
-A reinforcement line that is *also* a slip surface stays in the reinforcement
-editor with its **Joint** column set, so that the sheet between the two faces is
-still there; this editor is for the lines that have nothing between them. Blank kn
-and ks are derived from the adjacent soil. Every column is FEM only — the limit
-equilibrium engines do not read the sheet, and a seepage run lets water flow across
-a joint as if it were not there — so this editor carries no engine toggle: there is
-nothing to toggle between. A whole set of joint lines at once —
-bedding at a spacing, a conjugate pair, a blocky mass — is generated by
-[Build network](#build-network), below.
+To make many joints at once, click **Build network…**. In its dialog, pick the kind,
+enter its numbers, choose where it goes, and set the joint properties:
+{: #build-network }
 
-Beside **Add** and **Remove** (which take one line), both views carry
-**Remove set** — every line of the set the selected row belongs to, which is how
-a generated network is removed: as the one set it was built as, in one step —
-and **Remove all**, which clears the list after asking. Remove set is available
-only on a generated row; a line you entered yourself belongs to no set. Nothing
-is committed until the editor's **OK**.
+![Build network dialog](images/editing_joint_network_dialog.png)
 
-**Piles** group their fields as **Identity**, **Geometry**, **Capacity / design**
-(H, D, S, Vcap, Mcap, and the FEM E/I/Area), and **Behavior** — the **Appl** dropdown chooses how
-the pile resistance enters the analysis (active = allowable force; passive =
-ultimate capacity ÷ FS), and leaving **H** blank auto-computes the Ito & Matsui
-force. A model rarely has more than a few piles, so the list view is usually all
-you need; the table is there for the exceptions:
+There are three kinds:
+
+- *Parallel set*: one dip and one spacing. Dip is counterclockwise from horizontal: 0
+  is flat, 90 is vertical, and a set dipping down to the right is negative. A trace
+  length with a gap breaks each trace into pieces.
+- *Cross-jointed*: two parallel sets with different dips.
+- *Voronoi*: a blocky mass, set by a block size and a seed.
+
+A network can cover the whole section, one material, or a joint region (a polygon of
+Type `joints`; see [joint regions](../usage/input_template.md#joint-regions)). You can
+also limit it to a band of elevations, such as the sandstone above elevation 40.
+
+The lines are named for the network, such as `bed-01` and `bed-02`:
+
+![Joints editor after a network is built](images/editing_joints_network_rows.png)
+
+**Remove set** removes every line of the selected row's network. To change a
+network, remove it and build it again.
+
+### Piles
+
+For each pile, **Appl** sets how its resistance is used: *active* as an allowable
+force, or *passive* as its ultimate capacity divided by FS. Leave **H** blank to have
+the Ito and Matsui force computed. Here is the **Piles** editor in List view and in
+Table view:
 
 ![Piles editor (list view)](images/editing_piles_editor.png)
 
 ![Piles editor (table view)](images/editing_piles_table.png)
 
-**Seep BC** is a master/detail editor over the two BC sets (Set 2 drives rapid
-drawdown). Each set is one list of boundaries: **Add boundary** adds one and
-**Remove boundary** takes the selected one out, up to ten per set, as many as the
-`seep bc` sheet has tables. Each boundary has a **Type**: a **head** or a
-**reservoir** (a head value plus its points), a **flux** (a **Flux value** plus its
-points), or an **exit face** (its points only). Set 2 has no reservoir type. The
-list keeps heads and reservoirs first, then fluxes, then exit faces, the order the
-sheet is written in, and a boundary given another type moves to its group. An exit
-face is optional, and a set may have several, such as a downstream slope and a
-drain's outlet. An exit face may be a single point, which the preview draws as a
-dot. The preview draws every boundary in the set over the section with the selected
-one highlighted, and clicking a boundary there selects it. A new boundary starts as
-a head with its value blank, and the list names it *blank* until a value is
-entered; a value cleared from its field stays blank rather than becoming 0, which is
-a real head. The model checks name a blank value before any run that
-reads it:
+### Seep BC
+
+Each of the two sets holds up to ten boundaries. Set 2 is for rapid drawdown. Each
+boundary has a **Type**:
+
+- **head** or **reservoir**: a head value and its points. Set 2 has no reservoir.
+- **flux**: a **Flux value** and its points.
+- **exit face**: points only. An exit face can be a single point.
+
+A set can have several exit faces, such as a downstream slope and a drain. You can
+also draw boundaries on the preview (see
+[Seepage boundaries and distributed loads](#boundaries-and-loads)). Here is the
+**Seep BC** editor:
 
 ![Seep BC editor](images/editing_seep_bc_editor.png)
 
-### Build network {#build-network}
-
-A jointed rock mass is entered as a **set** rather than one line at a time — bedding
-at a dip and a spacing, a conjugate set crossing it, a blocky mass with no preferred
-orientation — and **Build network…**, at the top right of
-the joints editor, is where that set is described. Pick the kind, give it its
-parameters, say where it exists, and fill in the one property set every trace in it
-gets; the preview draws the traces the description resolves to, over the model's
-existing joint lines in gray, and the line under it counts them. Nothing is written
-until OK.
-
-![Build network dialog](images/editing_joint_network_dialog.png)
-
-**The kinds.** A *parallel set* is one orientation at one spacing: a dip
-(counter-clockwise from horizontal, so 0 is flat, 90 is vertical, and a set
-descending to the right is negative), the perpendicular spacing between traces, and
-an offset that slides the whole set across its own normal. A *trace length* with a
-*gap* makes the set discontinuous — each trace exists for that length, stops for a
-rock bridge, and resumes. *Cross-jointed* is two of those crossing, each with its
-own dip, spacing and offset; the two dips must differ, because two sets at one dip
-lie on top of one another and the mesh split needs material between them.
-*Voronoi* is a blocky mass, described by its block size and a seed rather than by
-an orientation: the same two numbers reproduce the same network exactly.
-
-**Where the set exists.** The whole section, one material (every zone carrying it),
-or a **joint region** — a polygon whose Type is `joints`, drawn in the Polygons
-editor (see [joint regions](../usage/input_template.md#joint-regions)), which is how a set is confined to ground no material
-boundary draws. Any of those can be cut to an **elevation band**, which is what
-"the sandstone above elevation 40" asks for; either end may be left open. A trace
-that would run along the outside of the section is dropped, because the mesh splits
-a joint by putting material on both sides of it and there is none out there; a
-trace along a band's own edge is kept, since a band is a line drawn through
-material.
-
-**What it writes.** The dialog writes the lines. Every row is named for the set it came from and its
-place in it — `bed-01`, `bed-02`, … — which is the name the plots, the messages
-and the report show, and which is what groups the rows of one network:
-
-![Joints editor after a network is built](images/editing_joints_network_rows.png)
-
-The description itself is not stored, so nothing reopens a set: to change a
-network, select one of its rows, press **Remove set**, and build another. (Within
-a session the dialog opens on the parameters you last built with, under a fresh
-name, so that is one number to change rather than nine to re-enter.) A hand-typed
-label belongs to no set, so a line you entered yourself is never caught up in
-removing one.
-
 ### Transient seepage
 
-**Transient** edits the model's transient-seepage inputs — the data that a
-[transient run](analysis.md#transient-seepage) steps through. There is no on/off
-toggle: with no times or values entered the model stays steady (the
-steady-vs-transient *run* choice lives on the Run Seepage dialog). It gathers:
+**Transient** holds the inputs for a [transient seepage run](analysis.md#transient-seepage).
+With no times or values entered, the model stays steady.
 
-- the **run controls** — **Duration**, **Save interval**, the rapid-drawdown
-  **Stage 1** / **Stage 2** times (set both or neither; Stage 1 earlier than Stage 2),
-  the **Stability time**, which names the instant a single-time LEM or FEM run
-  reads its pore pressures from (blank means the last saved frame), and the **Max
-  suction**, the most suction the [starting state](../seep/transient.md#initial-conditions)
-  may hold (blank means no cap). The stage times
-  and the stability time can also be set at their point of use, in the
-  [Run LEM and Run FEM dialogs](analysis.md#seepage-time) — both places write the same
-  values;
-- the **time-series table** — a shared **time** axis and up to five named series
-  (the names default to **t1**–**t5**, matching the input template's tseep sheet,
-  and can be renamed). A
-  seep BC head/flux **value** cell that contains a series name is driven by that
-  series (a time-varying boundary condition). A blank cell is no breakpoint (the
-  series is linearly interpolated between its own points), and a **repeated time** is
-  an instantaneous step;
-- an **Extra save times** list — a column immediately to the right of the series
-  table — for saving frames at specific instants beyond the save-interval grid.
+The run controls are at the top right:
 
-The left column is one time-data block (series names, the series table, and the
-save-times list side by side); the run controls sit at the top of the right column
-with a live plot beneath them that draws every named series against time — markers at
-the defined breakpoints, the stage times as dashed reference lines — updating as you
-edit, so the drawdown curve is visible while you build it. Every field carries hover
-help, and the strip at the bottom explains the field you are in.
+- **Duration** and **Save interval**.
+- **Stage 1** and **Stage 2**, the rapid drawdown times. Set both or neither.
+- **Stability time**, the time an LEM or FEM run takes its pore pressures from. Blank
+  means the last saved time.
+- **Max suction**, the most suction the
+  [starting state](../seep/transient.md#initial-conditions) can hold. Blank means no
+  limit.
+
+On the left is the time-series table: a **time** column and up to five series. A Seep
+BC head or flux value that names a series follows that series over time. A series is
+interpolated between its points, and a repeated time makes a sudden step. Before its
+first point and after its last, it holds its first or last value. **Extra save
+times** adds saved times off the save interval. Here is the **Transient** editor:
 
 ![Transient editor](images/editing_transient_editor.png)
 
 ---
 
+## Editing geometry in the preview
+
+In every editor with a section preview, you can draw and edit on the preview as well
+as in the table. While you draw, a tag at the top left of the plot shows the next
+step.
+
+### Selecting, moving, and adding points
+
+Click a line or polygon on the preview to select it. These actions work on the
+selected item:
+
+| Action | Mouse and keys |
+| --- | --- |
+| Select a point | Click it. |
+| Move a point | Drag it. Press `Esc` before you let go to put it back. |
+| Nudge the selected point | Press an arrow key to move it one grid step, or ten steps with `Shift`. |
+| Add a point on an edge | Point at the edge until a **+** shows, then click. |
+| Add a point after the selected one | `Ctrl`-click (`Cmd`-click on macOS) away from the item. Use this to extend a line. |
+| Delete the selected point | Press `Delete` or `Backspace`. |
+| Delete the whole item | Click empty space so no point is selected, then press `Delete`. |
+
+Here a **+** shows where a new point will go on the edge of the selected polygon:
+
+![A + on an edge of the selected polygon](images/editing_preview_insert.png){width="973"}
+
+A point shared by two items, such as a corner where two polygons meet, moves with
+both. Hold `Shift` while you drag to move it on the selected item only. A point added
+on a shared edge goes into both polygons.
+
+The points of a profile line, a piezometric line, and the non-circular surface stay
+in order from left to right, so a line can't fold back on itself. A polygon dragged
+into a crossing turns red, and **OK** refuses it until you fix it.
+
+### Drawing a new item
+
+**Add polygon** in the Polygons editor and **Add line** in the Profile lines editor
+start drawing. You can also type or paste the points into the table instead. An empty
+piezometric line or non-circular surface starts drawing when you open it.
+
+1. Click to place each point.
+2. Press `Backspace` to take back the last point.
+3. Hold `Shift` to keep the direction at a multiple of 15°.
+4. Press `Enter` or double-click to finish. A polygon also finishes when you click its
+   first point.
+
+Press `Esc` to cancel the drawing. After you finish, **Undo** removes the whole item.
+Hold `Space` to pan while you draw.
+
+### Lines and line loads {#lines-and-loads}
+
+In the **Reinforcement**, **Piles**, and **Joints** editors, each line has two ends:
+
+| Action | Mouse and keys |
+| --- | --- |
+| Draw a new line | Click **Add line** (**Add pile**, **Add joint**), then click one end and then the other. Hold `Shift` to keep the direction at a multiple of 15°. |
+| Move an end | Drag it. |
+| Move a whole line | Drag its middle. It keeps its length and angle. |
+| Delete the selected line | Press `Delete`. |
+
+While you draw or drag, the coordinate box shows the line's length and angle. Here a
+geogrid layer is drawn level from the face:
+
+![A new reinforcement layer being drawn](images/editing_preview_segment.png){width="502"}
+
+In the **Line loads** editor, click **Add load**, then click where the load goes. It
+lands on the nearest point of the ground surface. Drag a load to slide it along the
+ground.
+
+### Starting circles
+
+In the **Circles** editor, click **Add circle**, click the circle's center, and then
+click again to set its size. What the second click snaps to sets the circle's
+**Option**:
+
+- a point, such as a corner of the section: the circle passes through it
+  (*Intercept*);
+- a horizontal line: the circle touches it (*Depth*);
+- anywhere else: the click sets the radius (*Radius*).
+
+A click below the bottom of the model makes a circle that touches the bottom. Here
+the pointer has snapped to the toe, so the circle will pass through it:
+
+![A starting circle being drawn through the toe](images/editing_preview_circle.png){width="623"}
+
+To move a circle, drag its center (+).
+
+### Seepage boundaries and distributed loads {#boundaries-and-loads}
+
+A seepage boundary lies on the model's outline: the ground surface, the sides, and
+the bottom. A distributed load lies on the ground surface. You draw both by clicking
+along that line. Each click lands on the line, and the corners between clicks are
+added for you.
+
+| Action | Mouse and keys |
+| --- | --- |
+| Draw a new boundary or load | Click **Add boundary** or **Add load**, then click along the line. Press `Enter` or double-click to finish. |
+| Take back the last click | Press `Backspace` while drawing. |
+| Slide an end | Drag it along the line. |
+| Extend from an end | Select the end and `Ctrl`-click (`Cmd`-click on macOS) farther along the line. |
+| Delete a whole boundary or load | Select it, with no point selected, and press `Delete`. |
+
+Here a levee's river-side head boundary is being drawn. It follows the ground and
+turns up the slope at the toe:
+
+![A levee's river-side head boundary being drawn](images/editing_preview_path.png){width="895"}
+
+Around the outline, a boundary goes the shorter way between two clicks. To go the
+long way, click a point partway along. Double-click at one spot for a one-point exit
+face.
+
+The points of a new load start at a stress of 0. A corner added to a load takes the
+stress interpolated from the points on either side.
+
+### Snapping
+
+A point you place or move snaps to nearby geometry. Choose the snaps under **Snap** on
+the toolbar:
+
+- **Points**: snaps to a vertex, and lines a point up with a vertex's x or y.
+- **Lines**: snaps onto a line, or to where two lines cross.
+- **Grid**: snaps to a grid at the step you choose. The arrow keys move a point by
+  this step.
+
+Here a new layer boundary is being drawn across a slope. Its right end is lined up
+with the right end of the line above, as the dashed guide shows:
+
+![A new layer boundary's end lined up with the line above](images/editing_preview_lineup.png){width="1010"}
+
+Hold `Alt` (`Option` on macOS) to place a point with no snap.
+
+Each editor snaps only to what its preview shows. In the Seep BC and Distributed
+loads editors, a point also snaps to the end of another boundary or load in the same
+set, and a load snaps to where a piezometric line meets the ground.
+
+### The preview toolbar
+
+The toolbar above the preview has **Undo** and **Redo**, the snaps, and the view
+tools: **View…**, **Fit**, zoom in, zoom out, zoom to box, and **Pan** (the hand).
+
+![The toolbar over an editor's preview](images/editing_preview_toolbar.png){width="607"}
+
+Dragging on the preview edits. To pan, drag with the middle button, hold `Space` and
+drag, or click **Pan**. The scroll wheel zooms.
+
+In the **Profile lines** and **Polygons** editors, **View…** shows a range you
+type: **x min**, **x max**, and **y min**. The scale is the same in x and y, so the
+top of the view follows from the window's shape. In an empty model, this sets where
+you start drawing.
+
+### Undo, redo, and Cancel
+
+While an editor is open, **Undo** and **Redo** step through your changes in it.
+**OK** adds them to Studio's [undo stack](#undo-and-redo) as one step.
+
+---
+
 ## Double-click to edit
 
-On the **Inputs** view, double-clicking a feature on the canvas opens the right
-editor with the picked item pre-selected — no need to find it in the tree first.
+In the **Inputs** view, double-click an item on the canvas to open its editor with
+that item selected. Here the outline of a dam's core was double-clicked, and the
+**Profile lines** editor opened with the core's line selected:
 
-![Double-click to edit a feature](images/editing_double_click.png)
+![The Profile lines editor opened at the dam's core](images/editing_double_click.png)
 
-Studio maps the click to the drawing's coordinates and hit-tests the geometry, so
-this works on:
-
-- profile and polygon lines (opens the geometry editor at that line),
-- the max-depth line, piezometric lines, distributed loads, line loads,
-  reinforcement, piles,
-- failure circles and non-circular points,
-- seepage boundary conditions (specified-head lines, specified-flux lines, and exit faces),
-- a material-zone interior — on a polygon file this opens the **Polygons** editor
-  at that zone, and on a profile file (whose zones are derived from the profile
-  lines rather than entered directly) it opens the materials editor for that zone.
-
-A feature within the pick radius always takes precedence — a line, point, or vertex
-is picked even where it lies on a zone boundary — and a zone interior is picked only
-where nothing else is near. Where zones overlap or nest, the smallest zone containing
-the click is the one that opens.
-
-The hit-test is **mode-aware** — seepage BCs are only pickable in Seepage mode,
-distributed loads only outside it — matching what the plot draws. Result views are
-view-only; double-click-to-edit is the Inputs view only.
+Double-clicking inside a material zone opens the Polygons editor at that zone. In a
+model built from profile lines, it opens the Materials editor for that zone's
+material. Seepage boundaries can be picked only in Seepage mode, and distributed
+loads only outside it.
 
 ---
 
 ## Undo and redo
 
-Every edit — whether from an editor, a canvas pick, or the [AI assistant](assistant.md)
-— is captured on a snapshot **undo stack**. Undo and redo are on the toolbar (and
-the **Edit** menu, with the usual Ctrl/Cmd+Z and Shift+Ctrl/Cmd+Z shortcuts).
-
-Each toolbar button is a **split-button**: clicking it undoes or redoes one step,
-while the **dropdown arrow** shows the labeled history — *"Edit Materials"*,
-*"Edit Profile Lines"*, *"Assistant: materials, dloads"* — and selecting an entry
-jumps straight to that point in one action (an Office/Photoshop-style history).
+Every edit goes on Studio's undo stack, including edits made by the
+[AI assistant](assistant.md). **Undo** and **Redo** are on the toolbar and the
+**Edit** menu. Click the arrow beside either button to see the history, and pick an
+entry to jump to it. Here is the **Undo** history after four edits, one of them by
+the assistant:
 
 ![Undo history dropdown](images/editing_undo_history.png)
-
-Undo and redo behave as follows:
-
-- **Assistant edits are undoable** just like manual ones — if the assistant changes
-  something you didn't want, undo reverts it. A failed assistant snippet rolls back
-  automatically and leaves nothing on the stack.
-- Undoing or redoing back to the **last-saved state** clears the dirty flag (the
-  title asterisk disappears).
-- The history is capped (the most recent 100 steps are kept).
 
 ---
 
 ## Stale results and the mesh
 
-Results are derived from the inputs, so editing an input that a result depended on
-makes that result stale. Studio handles this automatically:
+Editing an input clears the results that depended on it:
 
-- Editing any input clears a stale **LEM solution** (its tab is removed).
-- Editing the **geometry** (profile/polygon lines, max depth, the endpoints of a
-  reinforcement or pile row, or adding or removing a row) also clears the
-  **mesh**, so Seepage and FEM runs need a new **Build Mesh**. Changing a
-  row's other properties — spacing, capacities, stiffness, how its force is
-  applied — leaves the mesh in place, because a row enters the mesh only as a
-  constraint line.
-- Undo/redo apply the same rule — stale solution tabs are dropped, and the mesh
-  follows the restored geometry.
-
-Studio always leaves you on a valid picture, so an edit visibly refreshes the
-Inputs view.
+- Any edit clears the LEM solution.
+- A geometry edit also clears the mesh, so seepage and FEM runs need a new
+  **Build Mesh**. Geometry means profile lines, polygons, the max-depth line, and the
+  ends of reinforcement lines and piles.
+- Undo and redo follow the same rules.
 
 ---
 
 ## Styles
 
-**Styles** are the persistent, project-global visual identity of each feature —
-material fill color/hatch/opacity, and line color/style/width for features like
-piezo lines, circles, and reinforcement. Open the **Styles…** button at the bottom
-of the [Display dock](interface.md#the-display-dock) to edit them, with a live
-preview.
+**Styles** set how each feature looks: the color, hatching, and opacity of each
+material, and the color, style, and width of each kind of line. Click **Styles…** at
+the bottom of the [Display dock](interface.md#the-display-dock) to open this dialog:
 
 ![Styles dialog](images/editing_styles_dialog.png)
 
-- **Materials** are styled by their `mat_id`: a fill color from an earth-tone
-  palette, a soil-ish hatch, and an opacity.
-- **Features** carry a color, line style (where conventional), and width.
-- **Restore Defaults** clears all customizations in one click.
-
-Styles are saved per project in a `{stem}_styles.json` sidecar next to the Excel
-file, holding only the differences from the built-in defaults. A project with no
-customizations writes no sidecar, and opening a project loads its styles
-automatically.
-
-Styles are *how a feature looks*, and they persist with the project. The
-[Display options](interface.md#the-display-dock) in the dock are *what a plot shows* —
-per-view and not saved. Visibility toggles (show/hide a feature) are therefore a
-display concern and live with the display options, not the styles.
+Styles are saved with the project, in a `{stem}_styles.json` file next to the
+workbook.
 
 ---
 
-## File lifecycle
+## Opening and saving files
 
-Studio reads and writes the same Excel format as the `xslope` library, so files
-round-trip between Studio, scripts, and notebooks.
+Studio reads and writes the same Excel files as the `xslope` library.
 
 | Action | Result |
 | --- | --- |
-| **New** | Creates an empty project — every category present but blank, a blank canvas. Build it up with the editors (start with a material and a profile line) or the [assistant](assistant.md), then Save As. A new project takes its [water loads](../usage/input_template.md#worksheet-main) automatically, like the template it will be saved into: draw the piezometric line or the seepage boundaries and the engine supplies the weight of the standing water itself. |
-| **Open** | Loads an Excel file and renders the Inputs view. Auto-loads any `{stem}_mesh.json`, `{stem}_seep.csv`, FEM, and `{stem}_styles.json` sidecars, restoring saved seep/FEM solutions without re-solving. Open also accepts a `.xslz` [project package](../usage/packaging.md), which is unpacked to loose files first and then opened like any other project. Dropping either kind of file onto the Studio window opens it the same way. |
-| **Save** | Writes back to the same file, preserving the template formatting, and reconciles the mesh/seep/FEM/style sidecars against the current model. |
-| **Save As** | Writes a new file through the bundled blank template. |
+| **New** | Starts an empty project. Add a material and a profile line, or ask the [assistant](assistant.md), then **Save As**. A new project includes [water loads](../usage/input_template.md#worksheet-main) automatically. |
+| **Open** | Opens a workbook with its mesh, seepage and FEM results, and styles. Saved results load without solving again. Open also takes a `.xslz` [project package](../usage/packaging.md). |
+| **Save** | Writes back to the same file and updates the mesh, results, and styles files beside it. |
+| **Save As** | Writes a new file from the blank template. |
 
-Studio keeps a **Recent files** list, and prompts to save unsaved changes before
-New, Open, or closing.
+A project is the workbook plus the files beside it. **File → Export Project
+Package…** zips them into one `.xslz` file (see
+[Project Packaging](../usage/packaging.md)).
 
-A project is the workbook plus those sidecars, so moving one means moving them all.
-**File → Export Project Package…** zips the whole set into a single `.xslz` file for
-sending or archiving; see [Project Packaging](../usage/packaging.md).
-
-A model can also be started from a DXF drawing, via **File → Import DXF…** — a wizard
-maps each CAD layer to an input feature. See
-[Importing and exporting DXF](analysis.md#dxf-import-and-export).
+To start from a CAD drawing, use **File → Import DXF…** (see
+[Importing and exporting DXF](analysis.md#dxf-import-and-export)).

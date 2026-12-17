@@ -106,15 +106,15 @@ The Inputs tree counts what arrived — 3 materials, 3 polygons, 2 circles, the
 piezometric line's 3 points and 1 distributed load — and one note comes back:
 *distributed-load magnitudes and reinforcement strengths imported as 0 — set them
 in the editors*. There is no reinforcement here, so two things still have to be
-typed. We open the materials editor and fill in the three rows. Unit weights are
-pcf, cohesions psf and φ′ degrees; the columns none of the three soils use stay
-blank:
+typed. We open the materials editor, tick **LEM** alone under **Show parameters
+for:**, and fill in the three rows. Unit weights are pcf, cohesions psf and φ′
+degrees; the columns none of the three soils use stay blank:
 
-| name | γ | γsat | option | c | φ | c/p | r-elev | d | psi | t_cut | E | ν | u |
-| --- | :---: | :---: | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
-| `embankment` | 125 | 130 | `mc` | 250 | 28 |  |  |  |  |  |  |  | `piezo` |
-| `silty clay` | 118 | 123 | `mc` | 700 | 0 |  |  |  |  |  |  |  | `none` |
-| `dense sand` | 132 | 137 | `mc` | 0 | 36 |  |  |  |  |  |  |  | `piezo` |
+| name | γ | γsat | option | c | φ | c/p | r-elev | d | psi | u |
+| --- | :---: | :---: | --- | :---: | :---: | :---: | :---: | :---: | :---: | --- |
+| `embankment` | 125 | 130 | `mc` | 250 | 28 |  |  |  |  | `piezo` |
+| `silty clay` | 118 | 123 | `mc` | 700 | 0 |  |  |  |  | `none` |
+| `dense sand` | 132 | 137 | `mc` | 0 | 36 |  |  |  |  | `piezo` |
 
 Then we open the distributed loads editor and set the surcharge to 600 psf at both
 of its points. That model is available as
@@ -246,10 +246,10 @@ single surface, and the search itself does not translate. Its slope limits come
 across as a search window, which keeps both ends of a surface between x = 20 and
 70 m. Slide2 was set to run Spencer, so the import sets XSLOPE's method to
 Spencer too, and the comparison stays like-for-like. And the model is metric.
-With no surface, a starting circle has to be added before anything can solve. We
-open the circles editor and add a row: **Xo** = 40, **Yo** = 45, **Option** =
-`Intercept`, **Xi** = 30, **Yi** = 25 — the center two slope heights above the
-toe, on a circle through it, the placement
+With no surface, a starting circle has to be added before anything can solve.
+Click **Circles**, click **Add circle**, and enter **Xo** = 40, **Yo** = 45,
+**Option** = `Intercept`, **Xi** = 30, **Yi** = 25 — the center two slope heights
+above the toe, on a circle through it, the placement
 [LEM-3](lem03_layered_slope.md) explains.
 
 ![Studio after the Slide2 import, with the starting circle added: three soil layers over a horizontal base](images/w02_slide2_window.png){width=1000}
@@ -279,17 +279,7 @@ circle and reaches lower than a circular search can.
 
 This tutorial covered:
 
-- A DXF drawing imported layer by layer, then given the properties no CAD file
-  holds: Spencer 1.185.
-- A GeoStudio model imported whole, its solved circle putting both programs on one
-  surface: 1.939 against 1.934.
-- A Slide2 scenario arriving with no failure surface, because Slide2 stores a
-  search: 1.372 against 1.360 once a circle is added.
-- The notes every import reports, which name what the import could not bring across and
-  what to set before solving.
+- Importing a DXF drawing, a GeoStudio model, and a Slide2 scenario.
+- The notes each import reports about what it couldn't bring across.
 
-**Where to go next:** [DXF Import/Export](../usage/dxf.md) and
-[GeoStudio Import/Export](../usage/geostudio.md) give the full mapping tables and
-the script route; the [GeoStudio](../verification/geostudio.md) and
-[Slide2](../verification/rocscience.md) verification pages hold the corpora these
-two models come from.
+**Where to go next:** [W-3](w03_report.md) generates a report.

@@ -208,7 +208,7 @@ a model is open — in Seepage and FEM mode it additionally needs a built mesh, 
 Run — and is disabled while another analysis is running. This section lists its controls;
 [Parametric Studies](../parametric/index.md) explains what each study answers and walks
 through a worked example of each. Every version of the dialog drives the same sweep engine
-as the library and the [`/xslope` skill](../usage/claude/index.md).
+as the library and the [XSLOPE skill](../usage/agentic.md#claude-code-skill) for coding agents.
 
 One dialog covers four study modes, chosen by its **Mode** selector — **Sensitivity**,
 **Design**, **Back-Analysis**, and **Factor of safety vs time**. In **LEM** three controls
@@ -832,16 +832,16 @@ See [Transient outputs](../seep/transient.md#outputs).
 
 ## Exporting views: images and DXF
 
-Every canvas has a **Save…** button that exports the **current view**:
-
-![Save view dialog](images/analysis_save_dialog.png)
+To save a plot, right-click it and choose **Save image…**. Every plot has this
+menu: the result views, the charts, and the previews in the input editors. The file
+type is chosen in the save dialog:
 
 - **Image** — PNG, PDF, or SVG. PNG prompts for a DPI; vector formats don't. The
-  figure is saved at its true inch size, so resolution is independent of the
-  on-screen zoom.
+  whole figure is saved at its true inch size, whatever the zoom on screen.
 - **DXF (rendered view)** — the drawn picture as a layered DXF, good for dropping
-  into a CAD document. This is *lossy* as a re-import source; for that, use the
-  structured geometry export below.
+  into a CAD document. It is offered for views of the cross-section, not for charts.
+  This is *lossy* as a re-import source; for that, use the structured geometry export
+  below.
 
 ---
 

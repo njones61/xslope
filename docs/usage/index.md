@@ -23,7 +23,9 @@ paths.
 anything the interfaces don't expose: batch runs, custom plots, parameter
 studies, integration into your own tools. The
 [Installation page](../getting_started/install.md#python-package) covers setup and the
-[API reference](../api/fileio.md) documents the modules.
+[API reference](../api/fileio.md) documents the modules. An AI coding agent can
+write and run these scripts for you from a plain-language description (see
+[Agentic Coding with XSLOPE](agentic.md)).
 
 **Colab notebooks** — run analyses in the browser with nothing installed.
 Each notebook loads an input file, offers the analysis options as form

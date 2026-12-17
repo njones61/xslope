@@ -410,14 +410,6 @@ def t0_template():
 LEM02 = os.path.join(REPO_ROOT, "docs/lem/files/xslope_crest_surcharge.xlsx")
 LEM02_SLICES = 40
 
-#: The 750 psf stockpile moved off the level crest and onto the 1:1 face, between
-#: elevations 5 and 15. Direction is the whole subject there: perpendicular to a
-#: 45° face carries a horizontal component equal to the load itself, while the
-#: same stockpile's weight acts straight down. On the crest the two words describe
-#: the same force, which is why the comparison cannot be made on the built model.
-FACE_LOAD = [[{"X": 5.0, "Y": 5.0, "Normal": 750.0},
-              {"X": 15.0, "Y": 15.0, "Normal": 750.0}]]
-
 #: The same total force as the crest surcharge — 750 psf × 10 ft = 7500 lb/ft —
 #: gathered onto the single point at the middle of the strip.
 LINE_LOAD = [{"x": 30.0, "y": 20.0, "P": 7500.0, "angle": -90.0,
@@ -449,29 +441,6 @@ def _lem02_search(model, method="spencer"):
             model, method, num_slices=LEM02_SLICES, diagnostic=False,
             **file_search_window(model))
     return fs_cache, path, circles
-
-
-def lem02_sheets():
-    """The one worksheet LEM-2's Excel path fills.
-
-    Only ``dloads``: LEM-2 starts from the file LEM-1 finished, so ``main``,
-    ``mat``, ``profile`` and ``circles`` are already right and already
-    photographed on that page.
-
-    The window runs to column H — the empty gap column and the whole of the
-    still-blank Distributed Load #2 beside the filled #1, which is the sheet's
-    four-columns-per-load shape a reader adding a second load has to see. It is
-    also the narrowest window the renderer will take: #2's header is merged
-    F4:H4, and a frame ending at F sends the renderer looking for a merge anchor
-    outside it, which is a KeyError rather than a quiet crop (the same constraint
-    LEM-1's ``mat`` window documents).
-
-    Rows start at 4, the block header. Above it the sheet carries one merged
-    formula cell whose text appears only when the workbook's water loads are
-    automatic, and a freshly written file has no cached result for it — so rows
-    1-3 render as three empty bands rather than as the note they hold in Excel.
-    """
-    render("lem02_sheet_dloads.png", LEM02, "dloads", rows=(4, 10), cols="A:H")
 
 
 def lem02_plots():
@@ -507,18 +476,6 @@ def lem02_plots():
     capture("lem02_solution_lload.png", plot_solution, ll, crit_ll["slices"],
             crit_ll["failure_surface"], crit_ll["solver_result"], frame="content")
 
-    # Direction, where it bites: the same load on the 1:1 face, read both ways.
-    face = {}
-    for word in ("normal", "vertical"):
-        fd = copy.deepcopy(sd)
-        fd["dloads"] = copy.deepcopy(FACE_LOAD)
-        fd["dload_dirs"] = [word]
-        fs_f, _, _ = _lem02_search(fd)
-        face[word] = fs_f[0]
-        capture("lem02_face_%s.png" % word, plot_solution, fd, face[word]["slices"],
-                face[word]["failure_surface"], face[word]["solver_result"],
-                frame="content")
-
     # The design sweep: the cohesion that would hold the target under the load.
     # Drawn from the same run the page quotes, so the crossing on the figure is
     # the number in the sentence beside it — and drawn the way Studio's Design
@@ -540,10 +497,8 @@ def lem02_plots():
 
     capture("lem02_design.png", _design_figure, res)
 
-    print("   surcharge %.4f · line load %.4f · face normal %.4f · face vertical "
-          "%.4f · c(FS %.1f) = %.1f"
-          % (crit["FS"], crit_ll["FS"], face["normal"]["FS"], face["vertical"]["FS"],
-             LEM02_TARGET_FS, res["crossing"]))
+    print("   surcharge %.4f · line load %.4f · c(FS %.1f) = %.1f"
+          % (crit["FS"], crit_ll["FS"], LEM02_TARGET_FS, res["crossing"]))
 
 
 # --------------------------------------------------------------------------- #
@@ -565,28 +520,6 @@ def _lem03_search(model, method="spencer"):
             model, method, num_slices=LEM03_SLICES, diagnostic=False,
             **file_search_window(model))
     return fs_cache, path, circles
-
-
-def lem03_sheets():
-    """The three worksheets LEM-3's Excel path fills.
-
-    ``profile`` and ``circles`` take LEM-1's windows on the same sheets — through
-    the empty Line #3 beside the two filled lines, and through the empty rows under
-    the two circles — so a reader comparing the two pages sees the same frame
-    twice.
-
-    ``mat`` does not, and the reason is legibility at the page's width. LEM-1's
-    window starts at row 9, which forces the frame out to column Z: row 9 carries
-    the sheet's *Shear Strength/Stiffness* band header merged C9:Z9, and a frame
-    that ends inside a merge is a KeyError in the renderer rather than a quiet
-    crop. Starting at row 10 — the column-name row — drops that merge and lets the
-    frame stop at O, the ``u`` column, which is the last one this problem fills.
-    The result is 15 named columns across the figure's width instead of 26, and
-    the two material rows are readable at the size the page renders them.
-    """
-    render("lem03_sheet_mat.png", LEM03, "mat", rows=(10, 13), cols="A:O")
-    render("lem03_sheet_profile.png", LEM03, "profile", rows=(1, 12), cols="A:H")
-    render("lem03_sheet_circles.png", LEM03, "circles", rows=(1, 6), cols="A:H")
 
 
 def lem03_plots():
@@ -649,27 +582,6 @@ def _lem05_solve(model, non_circ, method="spencer"):
     return slice_df, surface, result
 
 
-def lem05_sheets():
-    """The four worksheets LEM-5's Excel path fills.
-
-    ``non-circ`` is the one this page is about, and its window runs to column F
-    rather than stopping at the three columns the reader types: E2:F5 is the
-    sheet's own legend for the Movement column — *Free / Horiz / Fixed* against
-    what each one does — which is the vocabulary the step beside the figure
-    teaches.
-
-    ``mat`` takes LEM-3's frame (row 10 down, through the ``u`` column) with one
-    column more, because this model's fourth material fills ``ru``'s neighbour
-    and a window that stopped at O would cut the pore-pressure pair in half.
-    ``profile`` runs to L: four lines at three columns each, the fourth ending
-    there.
-    """
-    render("lem05_sheet_mat.png", LEM05, "mat", rows=(10, 15), cols="A:P")
-    render("lem05_sheet_profile.png", LEM05, "profile", rows=(1, 12), cols="A:L")
-    render("lem05_sheet_piezo.png", LEM05, "piezo", rows=(1, 7), cols="A:E")
-    render("lem05_sheet_noncirc.png", LEM05, "non-circ", rows=(1, 8), cols="A:F")
-
-
 def lem05_plots():
     """LEM-5's arc: the search first, then the comparisons it frames.
 
@@ -706,18 +618,6 @@ def lem05_plots():
     capture("lem05_solution.png", plot_solution, sd, crit["slices"],
             crit["failure_surface"], crit["solver_result"], frame="content")
 
-    # The generator's proposal, solved as entered — the audit the Studio path asks
-    # the reader to make, and the page's evidence that a generated surface is a
-    # starting shape rather than an answer.
-    from xslope.generators import generate_noncircular_surface
-    gen = generate_noncircular_surface(sd, report=True)
-    if not gen["surface"]:
-        raise SystemExit("LEM-5: the weak-zone generator built nothing — %s"
-                         % (gen["reason"],))
-    gs, gsurf, gres = _lem05_solve(sd, gen["surface"])
-    capture("lem05_solution_generated.png", plot_solution, sd, gs, gsurf, gres,
-            frame="content")
-
     # What a circle gets on the same section — search against search, which is the
     # only fair pairing. The file defines no circles (it is a non-circular model),
     # so the question is asked with the starting circles the geometry itself
@@ -734,9 +634,8 @@ def lem05_plots():
     capture("lem05_solution_circle.png", plot_solution, circ, best["slices"],
             best["failure_surface"], best["solver_result"], frame="content")
 
-    print("   searched %.4f · generated as entered %.4f · best circle %.4f "
-          "(depth %.3f)"
-          % (crit["FS"], gres["FS"], best["FS"], best["Depth"]))
+    print("   searched %.4f · best circle %.4f (depth %.3f)"
+          % (crit["FS"], best["FS"], best["Depth"]))
 
 
 # --------------------------------------------------------------------------- #
@@ -776,27 +675,6 @@ def _lem04_solve(model, method="spencer", circle=None):
     if not isinstance(result, dict):
         raise SystemExit("LEM-4: %s failed — %s" % (method, result))
     return slice_df, surface, result
-
-
-def lem04_sheets():
-    """The four worksheets LEM-4's Excel path fills.
-
-    ``piezo`` is the one this page is about, and its window runs to G rather than
-    stopping at the two columns the reader types: G4:G6 is the sheet's own legend
-    for the Type cell — *piezo / phreatic* — which is the choice the step beside
-    the figure explains. The rows run to 12 because the line takes eight points.
-
-    ``mat`` takes LEM-5's frame (row 10 down, through column P) for the same
-    reason LEM-5 chose it: the u / ru pair in O:P is half the subject, and this
-    page also needs both unit-weight columns — C (**g**) and D (**gsat**), both
-    filled here — because the weight split is one of the things the page reads.
-    ``profile`` runs to I: three lines at three columns each, the third ending
-    at H with its spacer.
-    """
-    render("lem04_sheet_mat.png", LEM04, "mat", rows=(10, 13), cols="A:P")
-    render("lem04_sheet_profile.png", LEM04, "profile", rows=(1, 12), cols="A:I")
-    render("lem04_sheet_piezo.png", LEM04, "piezo", rows=(1, 12), cols="A:G")
-    render("lem04_sheet_circles.png", LEM04, "circles", rows=(1, 6), cols="A:H")
 
 
 def lem04_plots():
@@ -901,29 +779,6 @@ def _lem06_solve(model, circle, composite=False, method="spencer"):
     return (slice_df, surface, result), None
 
 
-def lem06_sheets():
-    """The three worksheets LEM-6's Excel path fills.
-
-    ``polygon`` is the one this page is about. Its window runs to H — three
-    polygon blocks at three columns each — so the two filled zones are shown
-    beside an empty third, the frame LEM-3 and LEM-4 use on the profile sheet.
-    Rows run to 14 so the last vertex row sits above a blank one rather than on
-    the frame's edge, which is what tells a reader the block is not full.
-
-    The window starts at row 3 rather than row 1: A2 carries the sheet's
-    instruction line, which is text long enough to force the frame out to column
-    AB, and 28 columns of empty grid leave the eight the reader fills unreadable
-    at the page's width. What A2 says is short enough to quote in the prose.
-
-    ``mat`` and ``circles`` take LEM-3's frames; this section carries the same
-    two soils, and its circles sheet fills the same four columns.
-    """
-    render("lem06_sheet_mat.png", LEM06, "mat", rows=(10, 13), cols="A:O")
-    render("lem06_sheet_polygon.png", LEM06, "polygon", rows=(3, 14), cols="A:H")
-    render("lem06_sheet_circles.png", LEM06, "circles", rows=(1, 6), cols="A:H")
-
-
-
 def lem06_plots():
     """The states LEM-6 reads, in the order the page walks them.
 
@@ -986,29 +841,6 @@ def _lem08_search(model, method="spencer"):
             model, method, num_slices=LEM08_SLICES, diagnostic=False,
             **file_search_window(model))
     return fs_cache, path, circles
-
-
-def lem08_sheets():
-    """The five worksheets LEM-8's Excel path fills.
-
-    ``reinforce`` is the one this page is about. Its window runs from the
-    column-name row (row 2) to column Q, the last column a limit equilibrium run
-    reads — the six lines plus two blank rows under them, so the block reads as
-    unfilled below the last line. Columns R:T (Tres, E, Area) are read only by
-    the finite element engine, and the Type preset's lookup table beyond them is
-    the sheet's own machinery rather than an input.
-
-    ``mat`` and ``profile`` take LEM-3's frames — the same two-material shape,
-    and the same window through the empty Line #3 beside the two filled ones —
-    ``dloads`` takes LEM-2's four-columns-per-load frame, and ``circles`` the
-    frame LEM-3 and LEM-6 use.
-    """
-    render("lem08_sheet_mat.png", LEM08, "mat", rows=(10, 13), cols="A:O")
-    render("lem08_sheet_profile.png", LEM08, "profile", rows=(1, 13), cols="A:H")
-    render("lem08_sheet_dloads.png", LEM08, "dloads", rows=(4, 10), cols="A:H")
-    # LEM problem: the render stops before the FEM-only columns (Tres, E, Area).
-    render("lem08_sheet_reinforce.png", LEM08, "reinforce", rows=(2, 10), cols="A:Q")
-    render("lem08_sheet_circles.png", LEM08, "circles", rows=(1, 5), cols="A:H")
 
 
 def lem08_plots():
@@ -1167,27 +999,6 @@ def _lem09_wedge(model, method=LEM09_METHOD):
         raise SystemExit("LEM-9: %s failed on the wedge — %s" % (method, result))
     return slice_df, surface, result
 
-
-
-def lem09_sheets():
-    """The five worksheets LEM-9's Excel path fills.
-
-    ``reinforce`` and ``piles`` are the two this page is about, and both windows
-    run to the last column a limit equilibrium analysis reads, so the reader sees
-    the columns they are told to leave alone or blank as well as the ones they
-    fill. ``non-circ`` runs to F for the sheet's own Movement legend, as LEM-5's
-    does. ``mat`` and ``profile`` take the two-material frames LEM-3 and LEM-8
-    use.
-    """
-    render("lem09_sheet_mat.png", LEM09, "mat", rows=(10, 13), cols="A:O")
-    render("lem09_sheet_profile.png", LEM09, "profile", rows=(1, 14), cols="A:H")
-    render("lem09_sheet_noncirc.png", LEM09, "non-circ", rows=(1, 6), cols="A:F")
-    # LEM problem: run to Spacing (Q), stopping before the FEM-only reinforce
-    # columns (Tres, E, Area).
-    render("lem09_sheet_reinforce.png", LEM09, "reinforce", rows=(2, 6), cols="A:Q")
-    # LEM problem: run to Mcap (L), stopping before the FEM-only pile columns
-    # (E, I, Area, Head, Tip).
-    render("lem09_sheet_piles.png", LEM09, "piles", rows=(2, 6), cols="A:L")
 
 
 def lem09_plots():
@@ -2230,52 +2041,6 @@ SEEP01_UPSTREAM_HEADS = (11.0, 12.0, 13.0, 14.0, 15.0)
 #: re-entrant corners, and the two places the gradient is measured.
 SEEP01_TIP = (30.0, 7.0)
 SEEP01_BLANKET_EDGE = (20.0, 10.0)
-
-
-def seep01_sheets():
-    """The four worksheets SEEP-1's Excel path fills.
-
-    ``main`` and ``profile`` take LEM-1's own windows on those sheets, so a reader
-    coming from that page sees the same frame twice — through the Surface-family row
-    on one, and through the empty Profile Line #2 beside the filled #1 on the other.
-
-    ``mat`` cannot: this problem fills the seepage band at columns AG–AQ and nothing
-    in the strength band at all, and a window wide enough to hold both would be forty
-    columns across. It is rendered as the split view the input-template manifest uses
-    for the same band — the seepage columns, with the mat ID and name re-shown at the
-    left so the row is identifiable. Row 10 rather than 9 starts the window under the
-    sheet's merged *Seepage* band header, which a frame ending inside would raise on.
-
-    ``profile`` renders from a copy whose name row reads as Excel shows it (see
-    ``_profile_names_shown``): the shipped file holds the name as a lookup with no
-    cached result.
-
-    ``seep bc`` is filled on the blank template, as ``main`` is, with the page's two
-    head tables (Seep BC #1 and #2), the cells the shipped model holds: the figure is
-    the sheet the reader builds. It runs through the
-    empty Seep BC #3 beside them, for the reason LEM-1's profile window does: the
-    empty neighbor is what the sheet looks like, and cropping it makes the capture
-    read as a table rather than a worksheet.
-    """
-    # main from the blank template with the page's three edits, for the reason
-    # lem01_sheets gives: the cells the page leaves alone must read as the
-    # reader's copy of today's template does.
-    render("seep01_sheet_main.png",
-           _filled_template("seep01_main.xlsx", {
-               "main!D8": "SI", "main!D9": "yr", "main!D10": 9.81}),
-           "main", rows=(1, 26), cols="A:D")
-    render("seep01_sheet_mat.png", SEEP01, "mat", rows=(10, 12), cols="AG:AQ",
-           identity_cols="A:B")
-    render("seep01_sheet_profile.png",
-           _profile_names_shown(SEEP01, "seep01_profile.xlsx"), "profile",
-           rows=(1, 15), cols="A:H")
-    render("seep01_sheet_seep_bc.png",
-           _filled_template("seep01_seep_bc.xlsx", {
-               "seep bc!B3": "head", "seep bc!C3": 13,
-               "seep bc!B5": 0, "seep bc!C5": 10, "seep bc!B6": 20, "seep bc!C6": 10,
-               "seep bc!E3": "head", "seep bc!F3": 10,
-               "seep bc!E5": 30.1, "seep bc!F5": 10, "seep bc!E6": 50, "seep bc!F6": 10}),
-           "seep bc", rows=(1, 8), cols="A:I")
 
 
 def _seep01_mesh(model, size=SEEP01_SIZE, element_type=SEEP01_ELEMENT, **kwargs):
@@ -7721,21 +7486,14 @@ GROUPS = {
     "lem01_plots": lem01_plots,
     "lem01_crack_water": lem01_crack_water,
     "lem01_placeholders": lem01_placeholders,
-    "lem02_sheets": lem02_sheets,
     "lem02_plots": lem02_plots,
-    "lem03_sheets": lem03_sheets,
     "lem03_plots": lem03_plots,
-    "lem05_sheets": lem05_sheets,
     "lem05_plots": lem05_plots,
-    "lem04_sheets": lem04_sheets,
     "lem04_plots": lem04_plots,
-    "lem06_sheets": lem06_sheets,
     "lem06_plots": lem06_plots,
     "lem07_plots": lem07_plots,
-    "lem08_sheets": lem08_sheets,
     "lem08_plots": lem08_plots,
     "lem08_lengths": lem08_lengths,
-    "lem09_sheets": lem09_sheets,
     "lem09_plots": lem09_plots,
     "lem10_plots": lem10_plots,
     "lem11_plots": lem11_plots,
@@ -7746,7 +7504,6 @@ GROUPS = {
     "lem14_plots": lem14_plots,
     "lem14_ssrm": lem14_ssrm,
     "lem15_plots": lem15_plots,
-    "seep01_sheets": seep01_sheets,
     "seep01_plots": seep01_plots,
     "seep02_plots": seep02_plots,
     "seep03_plots": seep03_plots,

@@ -156,6 +156,24 @@ def walk(w):
     crit = base["search"]["fs_cache"][0]
     held = _held(sd, crit)
 
+    with w.step("Contribution of each pile row: the rows taken out in Studio and put back"):
+        w.require(p.says("click **Table view**, select both rows, click **Remove pile**"),
+                  "the page no longer removes the piles from Table view")
+        w.require(p.says("Put both rows back with **Edit → Undo** before going on."),
+                  "the page no longer puts the piles back")
+        n0 = len(st.data.get("pile_lines") or [])
+
+        def act(dlg):
+            press(dlg, "Table view")
+            t = editable(dlg)
+            t.table.selectAll()
+            press(dlg, "Remove pile")
+        st.edit("Piles", act)
+        w.require(not st.data.get("pile_lines"), "the pile rows are still in the model")
+        st.trigger("Edit", "Undo")
+        w.require(len(st.data.get("pile_lines") or []) == n0 == 2,
+                  "Edit → Undo left %d pile rows, not the two" % len(st.data.get("pile_lines") or []))
+
     with w.step("Contribution of each pile row"):
         b0 = w.lem(dict(copy.deepcopy(sd), pile_lines=[]), "spencer")
         c0 = b0["search"]["fs_cache"][0]

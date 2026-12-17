@@ -479,6 +479,8 @@ trial surface from $D$, $S$ and the soil above that surface at the pile.
 
 #### Unreinforced (FS = 1.105)
 
+Without piles, the search finds this critical surface:
+
 ![hassiotis_results.png](sample_images/hassiotis_results.png){width=1000}
 
 Bishop's method gives 1.106 against the 1.12 Hull & Poulos (1999) report with the
@@ -489,12 +491,16 @@ both by the friction-circle method, which XSLOPE does not implement.
 
 #### Pile row 13.7 m from the toe (FS = 1.857)
 
+With a row of piles 13.7 m from the toe, the search finds this critical surface:
+
 ![hassiotis_p1_results.png](sample_images/hassiotis_p1_results.png){width=1000}
 
 Bishop's method gives 1.860 against 1.82 (Hassiotis et al., friction circle, +2.2%).
 The row raises the factor of safety by 68%.
 
 #### Pile row 23.1 m from the toe (FS = 1.281)
+
+With the row 23.1 m from the toe, the search finds this critical surface:
 
 ![hassiotis_p2_results.png](sample_images/hassiotis_p2_results.png){width=1000}
 

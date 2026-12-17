@@ -11,8 +11,8 @@ search used to read as something else, without a word.
      any case; a blank is lf.
   C. NON-CIRC MOVEMENT. Free / Horiz / Fixed match in any case (a lowercase
      "free" on an interior point used to freeze it as Fixed, and a lowercase
-     "fixed" on an end point let it slide). A blank keeps its meaning: an end
-     point slides along the ground surface, an interior point stays where it is.
+     "fixed" on an end point let it slide). A blank is Free (Norm 1069a): an end
+     point slides along the ground surface, an interior point moves freely.
      Any other word is refused, by preflight and by the search itself, before a
      single surface is solved.
   D. CIRCLES OPTION. Depth / Radius / Intercept match in any case, as the
@@ -225,8 +225,8 @@ def check_movement_meaning():
     pts = lambda *words: [{"X": float(i), "Y": 0.0, "Movement": w}
                           for i, w in enumerate(words)]
     cases = [
-        # blank: an end point slides along the ground, an interior point stays
-        ((None, None, float("nan"), ""), ["Free", "Fixed", "Fixed", "Free"]),
+        # blank: Free, end and interior alike (Norm 1069a)
+        ((None, None, float("nan"), ""), ["Free", "Free", "Free", "Free"]),
         # any case
         (("fixed", "free", "HORIZ", "Fixed"), ["Fixed", "Free", "Horiz", "Fixed"]),
     ]

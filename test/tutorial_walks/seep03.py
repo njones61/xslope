@@ -17,7 +17,7 @@ import re
 
 import numpy as np
 
-from tutorial_walks.harness import (StepFailed, editable, field, page_rows, paste,
+from tutorial_walks.harness import (draw_on_outline, bc_block, show_set, StepFailed, editable, field, page_rows, paste,
                                     preflight_items, press, rows, seep_bc_set,
                                     select_row, set_field, set_value,
                                     show_parameters_for, tick, value)
@@ -74,26 +74,30 @@ def walk(w):
                     "a material row reads %s, not the page's %s" % (b, a))
 
     with w.step("Building the boundary conditions"):
-        h1 = (p.number(r"\*\*Head 1 — the reservoir\.\*\* Leave \*\*Type:\*\* at `head` and set \*\*Head value \(m\):\*\* to `(\d+)`")[0],
-              page_rows(p.table(r"\*\*Head 1 — the reservoir\.\*\*")))
-        h2 = (p.number(r"\*\*Head 2 — the tailwater\.\*\* Press \*\*Add boundary\*\* again, leave \*\*Type:\*\* at `head`, set \*\*Head value \(m\):\*\* to `(\d+)`")[0],
-              page_rows(p.table(r"\*\*Head 2 — the tailwater\.\*\*")))
-        ex = page_rows(p.table(r"\*\*Exit face\.\*\* An exit face is the boundary"))
+        blocks = sorted((bc_block(p, n) for n in ("Head 1, the reservoir", "Head 2, the tailwater", "Exit face")),
+                        key=lambda b: b["pos"])
+        # Drawn upstream to downstream, so the clicks run left to right (Norm 1121a).
+        w.require([b["type"] for b in blocks] == ["head", "exit face", "head"],
+                  "the boundaries come in the order %s" % [b["type"] for b in blocks])
+        for b in blocks:
+            w.require(b["clicks"] == [b["rows"][0], b["rows"][-1]],
+                      "the clicks %s are not the ends of the table %s" % (b["clicks"], b["rows"]))
 
         def act(dlg):
             s1 = seep_bc_set(dlg, 0)
-            press(s1, "Add boundary")
-            press(s1, "Add boundary")
-            for i, (val, pts) in enumerate((h1, h2), 1):
-                select_row(s1.list, "Head %d" % i)
-                set_field(s1, "Head value (m)", val)
-                paste(editable(s1), pts)
-            press(s1, "Add boundary")
-            set_field(s1, "Type", "exit face")
-            paste(editable(s1), ex)
+            show_set(dlg, s1)
+            for b in blocks:
+                press(s1, "Add boundary")
+                if b["type"] == "exit face":
+                    set_field(s1, "Type", "exit face")
+                else:
+                    set_field(s1, "Head value (m)", b["value"])
+                got = draw_on_outline(s1, b["clicks"])
+                want = b["rows"]
+                w.require(got == want, "the clicks wrote %s, not the page's %s" % (got, want))
         st.edit("Seep BC", act)
         sb = st.data["seepage_bc"]
-        w.require([float(h["head"]) for h in sb["specified_heads"]] == [float(h1[0]), float(h2[0])],
+        w.require([float(h["head"]) for h in sb["specified_heads"]] == [float(b["value"]) for b in blocks if b["type"] == "head"],
                   "the heads saved as %s" % sb["specified_heads"])
 
     with w.step("Building the mesh"):
@@ -143,7 +147,7 @@ def walk(w):
         sched = p.table(r"\*\*The breakpoints\.\*\* Fill the first three rows")
         dur = p.number(r"\*\*Duration \(day\)\.\*\* Set it to `(\d+)`")[0]
         save = p.number(r"\*\*Save interval \(day\)\.\*\* Set it to `(\d+)`")[0]
-        extra = re.findall(r"`(\d+)`", p.find(r"Press \*\*Add\*\* under the list and enter (.+?)\. These are").group(1))
+        extra = re.findall(r"`(\d+)`", p.find(r"Click \*\*Add\*\* under the list and enter (.+?)\. These are").group(1))
 
         def act(dlg):
             from PySide6.QtWidgets import QTableWidgetItem

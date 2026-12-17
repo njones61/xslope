@@ -7,9 +7,11 @@ the reader). Not walked: path A (the assistant: a provider call, see W-1) and
 path B (the Excel template cell by cell; the completed workbook it produces is
 the one the page's tags run).
 """
-from tutorial_walks.harness import (StepFailed, editable, field, press, rows,
-                                    set_field, show_parameters_for, type_cells,
-                                    value)
+from tutorial_walks.harness import (StepFailed, click_preview, editable, field,
+                                    key_preview, press, preview_range, rows,
+                                    set_field, set_grid_step,
+                                    show_parameters_for, show_preview, tick, value,
+                                    view_range)
 
 PAGE = "lem01_simple_embankment.md"
 TIMEOUT = 1800
@@ -60,7 +62,7 @@ def walk(w):
                     "the Materials editor does not open on Table view")
             show_parameters_for(dlg, {"LEM"})
             press(dlg, "List view")
-            press(dlg, "Add")
+            press(dlg, "Add material")
             set_field(dlg, "Name", "soil")
             set_field(dlg, "γ", "125")
             set_field(dlg, "Model (option)", "mc")
@@ -76,49 +78,65 @@ def walk(w):
                   "the material saved as %r" % ({k: m.get(k) for k in
                                                  ("name", "gamma", "option", "c", "phi", "u")},))
 
-    with w.step("C3: Profile lines, Add line, Add row, three points"):
-        n_rows = p.count(r"\*\*Add row\*\* (\w+)(?: times?)?(?:, for \w+ rows,)? and enter `0, 0`")
-        pts = [(0, 0), (20, 20), (60, 20)]
+    with w.step("C3: Profile lines, the ground surface drawn on the grid"):
+        at = p.find(r"### 3\. Profile lines").start()
+        pts = [tuple(float(v) for v in r[:2])
+               for r in p.table(r"The table fills as you click\. It should read:")[1:]]
+        said = [tuple(float(p.number(r"%s at\s+\((-?\d+), (-?\d+)\)" % what,
+                                     group=g, start=at)[0]) for g in (1, 2))
+                for what in ("the toe", "the crest break", r"the back of the\s+crest")]
+        w.require(said == pts, "the points the page clicks %s are not the geometry "
+                  "table %s" % (said, pts))
+        step = p.number(r"set the step beside\s+it to `(\d+)`", start=at)[0]
+        view = [float(p.number(r"\*\*%s\*\* to `(-?\d+)`" % k, start=at)[0])
+                for k in ("x min", "x max", "y min")]
+        # A hand never lands on the exact pixel: each click is a few pixels off.
+        offsets = [(3, -2), (-3, 2), (2, 3)]
 
         def prof(dlg):
-            press(dlg, "Add line")
+            show_preview(dlg)
             set_field(dlg, "Max depth (bottom boundary elevation)", "0")
-            set_field(dlg, "Material", "1: soil")
-            for _ in range(n_rows):
-                press(dlg, "Add row")
-            t = editable(dlg)
-            w.require(t.table.rowCount() == len(pts),
-                      "Add row %d time(s) on a new line gives %d rows for the page's %d "
-                      "points" % (n_rows, t.table.rowCount(), len(pts)))
-            type_cells(t, pts)
+            view_range(dlg, *view)
+            (x0, x1), (y0, _y1) = preview_range(dlg)
+            w.require((x0, x1, y0) == tuple(view), "View… shows x %.1f to %.1f from "
+                      "y %.1f, not the page's %s" % (x0, x1, y0, view))
+            tick(dlg, "Grid", True)
+            set_grid_step(dlg, step)
+            press(dlg, "Add line")
+            w.require(dlg._vertex_edit.drawing, "Add line did not start drawing")
+            w.check(value(field(dlg, "Material")) == "1: soil",
+                    "Material reads %r, not 1: soil" % value(field(dlg, "Material")))
+            for (x, y), (dx, dy) in zip(said, offsets):
+                click_preview(dlg, x, y, dx, dy)
+            key_preview(dlg, "Enter")
+            w.require(not dlg._vertex_edit.drawing, "Enter did not finish the line")
+            got = [tuple(float(v) for v in r[:2]) for r in rows(editable(dlg))]
+            w.require(got == pts, "the clicks wrote %s, not the table's %s" % (got, pts))
         st.edit("Profile lines", prof)
         lines = st.data.get("profile_lines") or []
         w.require(len(lines) == 1, "%d profile lines saved" % len(lines))
         got = [tuple(map(float, xy)) for xy in lines[0]["coords"]]
-        w.require(got == [tuple(map(float, xy)) for xy in pts],
-                  "the profile line saved as %s" % (got,))
+        w.require(got == pts, "the profile line saved as %s" % (got,))
         w.require(float(st.data.get("max_depth")) == 0.0, "Max depth did not save as 0")
 
     with w.step("C4: Circles, Generate starting circles"):
-        seen = {}
+        said = [float(p.number(r"It makes a circle\s+centered at \((\d+), (\d+)\) with "
+                               r"R = (\d+)", group=g)[0]) for g in (1, 2, 3)]
 
         def circ(dlg):
             press(dlg, "Generate starting circles")
             st.settle(10)
-            from PySide6.QtWidgets import QLabel
-            seen["summary"] = [l.text() for l in dlg.findChildren(QLabel)
-                               if l.text().startswith("Generated")]
         st.edit("Circles", circ)
-        w.check(any("not daylighting inside the model" in s for s in seen["summary"]),
-                "the generator does not report the candidate it dropped for not "
-                "daylighting inside the model: %s" % seen["summary"])
         c = st.data.get("circles") or []
-        w.require(len(c) == 1, "the generator left %d circles" % len(c))
+        w.require(len(c) == 1, "the generator left %d circles, not one" % len(c))
         c = c[0]
-        w.check((float(c["Xo"]), float(c["Yo"])) == (10.0, 40.0),
-                "the generated center is (%s, %s), not (10, 40)" % (c["Xo"], c["Yo"]))
-        w.check(abs(float(c.get("R") or (float(c["Yo"]) - float(c["Depth"]))) - 40.0) < 1e-6,
-                "the generated circle is not R = 40")
+        got = [float(c["Xo"]), float(c["Yo"]),
+               float(c.get("R") or (float(c["Yo"]) - float(c["Depth"])))]
+        w.check(all(abs(a - b) < 1e-6 for a, b in zip(got, said)),
+                "the generated circle is center (%g, %g), R %g, not the page's "
+                "(%g, %g), R %g" % tuple(got + said))
+        w.check(abs(float(c["Yo"]) - float(c["R"]) - float(st.data["max_depth"])) < 1e-6,
+                "the generated circle does not touch the rigid base")
 
     with w.step("Running the analysis: Spencer, Auto search"):
         def run_dlg(dlg):
@@ -154,7 +172,7 @@ def walk(w):
         w.expect("Bishop's exit x", max(xs), r"crest at x = (\d+) rather")
 
     with w.step("Adding a tension crack (dry, 8 ft)"):
-        depth = p.number(r"set \*\*Tension crack depth\*\* = `(\d+)`")[0]
+        depth = p.number(r"set \*\*Tension crack depth\*\* to\s+`(\d+)`")[0]
 
         def crack(dlg):
             set_field(dlg, "Tension crack depth", depth)
@@ -174,7 +192,7 @@ def walk(w):
             w.expect("cracked %s FS" % meth, fs2, r"\*\*FS = (1\.\d+)\*\*, and this time the solution is clean")
 
     with w.step("Filling the crack with water"):
-        wd = p.number(r"set \*\*Water in crack\*\* = `(\d+)`")[0]
+        wd = p.number(r"set \*\*Water in crack\*\*\s+to `(\d+)`")[0]
         st.edit("Global parameters", lambda dlg: set_field(dlg, "Water in crack", wd))
         st.run_lem(_lem("Spencer"))
         fs, b = _fs(st)

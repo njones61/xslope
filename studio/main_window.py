@@ -20,7 +20,7 @@ from urllib.parse import urlparse
 
 from PySide6.QtCore import (Qt, QEvent, QObject, QSettings, QSize, QStandardPaths, QThread,
                             QTimer, Signal)
-from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtGui import QAction, QKeySequence, QPalette
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QButtonGroup, QDialog, QDockWidget, QFileDialog,
     QHBoxLayout, QInputDialog, QLabel, QMainWindow, QMenu, QMessageBox,
@@ -484,10 +484,12 @@ class SweepCanvas(MplCanvas):
     """Result canvas for sensitivity / design sweeps.
 
     A thin MplCanvas subclass that renders the three sweep plots through the base
-    canvas's ``_draw`` — so the Save… button, zoom/pan, and the pick machinery all
-    come for free. It reuses the engine's ``plot_tornado`` / ``plot_sensitivity``
-    as-is; the design view adds the target-FS crossing annotation on top (the
-    engine plot draws the target line but not the interpolated crossing).
+    canvas's ``_draw`` — so the right-click Save image… menu and the pick
+    machinery come for free. Every sweep view builds it as a chart
+    (``nav=False``): no toolbar, zoom or pan. It reuses the engine's
+    ``plot_tornado`` / ``plot_sensitivity`` as-is; the design view adds the
+    target-FS crossing annotation on top (the engine plot draws the target line
+    but not the interpolated crossing).
     """
 
     def render_tornado(self, result):
@@ -2076,7 +2078,7 @@ class MainWindow(QMainWindow):
         self.inputs_tree.clear()
         font_editable = None
 
-        def add(name, value, category=None):
+        def add(name, value, category=None, why=None):
             item = QTreeWidgetItem(self.inputs_tree, [name, str(value)])
             if category is not None:
                 item.setData(0, CATEGORY_ROLE, category)
@@ -2084,6 +2086,13 @@ class MainWindow(QMainWindow):
                 f.setUnderline(True)
                 item.setFont(0, f)
                 item.setToolTip(0, "Click to edit")
+            elif why:
+                # A row that cannot be opened is greyed, and says why.
+                grey = self.inputs_tree.palette().color(QPalette.Disabled,
+                                                        QPalette.Text)
+                for col in (0, 1):
+                    item.setForeground(col, grey)
+                    item.setToolTip(col, why)
             return item
 
         sbc = d.get("seepage_bc") or {}
@@ -2098,20 +2107,25 @@ class MainWindow(QMainWindow):
         profile_based = bool(profile_lines) or not polygons
         empty_geometry = not profile_lines and not polygons
         add("Profile lines", len(profile_lines),
-            category="profile" if profile_based else None)
+            category="profile" if profile_based else None,
+            why=None if profile_based else (
+                "This model's material zones are polygons. A model's material zones "
+                "come from either profile lines or polygons."))
         # Polygons are derived from profile lines for profile-based files (edit them
         # via the profile editor); polygon-based files — and an empty project —
         # edit polygons directly.
-        add("Polygons", len(polygons),
-            category="polygons" if (not profile_based or empty_geometry) else None)
-        # SSR zones are polygon-sheet rows with sentinel Mat IDs, edited in the same
-        # dialog as the material zones (appended after them). Listed separately
-        # because they are analysis overlays, not geometry — the Polygons count must
-        # keep meaning "material zones". Shown only when the file has some.
-        _ssr_zones = d.get("ssr_zones") or []
-        if _ssr_zones:
-            add("SSR zones", len(_ssr_zones),
-                category="polygons" if not profile_based else None)
+        # A profile-based file's polygon sheet holds only overlays (SSR zones,
+        # refine and joint regions: its material zones are the profile lines'), so
+        # its row says so, counts those, and opens the polygon editor limited to
+        # them. One row per sheet either way.
+        _overlays = sum(len(d.get(k) or []) for k in ("ssr_zones", "refine_zones",
+                                                     "joint_zones"))
+        # Otherwise the row counts every polygon on the sheet, material zones and
+        # overlays together (no separate SSR zones row: one row per sheet).
+        if profile_based and not empty_geometry:
+            add("Polygons (overlay)", _overlays, category="polygons")
+        else:
+            add("Polygons", len(polygons) + _overlays, category="polygons")
         add("Circles", len(d.get("circles") or []), category="circles")
         add("Non-circular pts", len(d.get("non_circ") or []), category="non_circ")
         add("Piezometric lines", len(d.get("piezo_line") or []), category="piezo")
@@ -3864,10 +3878,13 @@ class MainWindow(QMainWindow):
 
     def _show_reliability_histogram(self):
         if self.reliability_hist_canvas is None:
-            self.reliability_hist_canvas = SweepResultView(MplCanvas(self), self)
+            # Charts (nav=False): no toolbar, zoom or pan.
+            self.reliability_hist_canvas = SweepResultView(
+                MplCanvas(self, nav=False), self)
             # Monte Carlo's running P_f against realization count, beside the
             # histogram; a response-surface result hides it (_rerender_…).
-            self.reliability_hist_canvas.add_plot_tab(MplCanvas(self), "Convergence")
+            self.reliability_hist_canvas.add_plot_tab(MplCanvas(self, nav=False),
+                                                      "Convergence")
             self.view_tabs.insertTab(1, self.reliability_hist_canvas,
                                      "Reliability · MC")
             panel = ReliabilityMcDisplayPanel()
@@ -3982,7 +3999,7 @@ class MainWindow(QMainWindow):
 
     def _show_newmark(self):
         if self.newmark_canvas is None:
-            self.newmark_canvas = SweepResultView(SweepCanvas(self), self)
+            self.newmark_canvas = SweepResultView(SweepCanvas(self, nav=False), self)
             self.view_tabs.addTab(self.newmark_canvas, "LEM · Newmark")
         self._rerender_newmark()
 
@@ -4326,7 +4343,7 @@ class MainWindow(QMainWindow):
 
     def _show_fs_vs_time(self):
         if self.fs_time_canvas is None:
-            self.fs_time_canvas = SweepResultView(SweepCanvas(self), self)
+            self.fs_time_canvas = SweepResultView(SweepCanvas(self, nav=False), self)
             self.view_tabs.addTab(self.fs_time_canvas, "FS vs Time")
         # The tab says which curve it is holding: a drawdown curve and a
         # single-stage curve are different analyses of the same march, and the tab
@@ -4353,7 +4370,7 @@ class MainWindow(QMainWindow):
 
     def _show_design(self):
         if self.design_canvas is None:
-            self.design_canvas = SweepResultView(SweepCanvas(self), self)
+            self.design_canvas = SweepResultView(SweepCanvas(self, nav=False), self)
             self.view_tabs.addTab(self.design_canvas, "Design")
             # No display-option panel: the curve/target are set at run time. The
             # Display dock tracks the tab (shows the placeholder), like other views.
@@ -4380,7 +4397,7 @@ class MainWindow(QMainWindow):
             self.sens_curve_canvas.deleteLater()
             self.sens_curve_canvas = None
         if self.sens_canvas is None:
-            self.sens_canvas = SweepResultView(SweepCanvas(self), self)
+            self.sens_canvas = SweepResultView(SweepCanvas(self, nav=False), self)
             self.view_tabs.addTab(self.sens_canvas, "Sensitivity")
             # Double-click a bar to open that parameter's FS-vs-value curve (tornado
             # only; enabled per-render below).
@@ -4389,8 +4406,6 @@ class MainWindow(QMainWindow):
         bundle = self.doc.results.get("sensitivity") or {}
         tornado_like = bundle.get("plot_type", "tornado") == "tornado"
         self.sens_canvas.set_pick_enabled(tornado_like)
-        self.sens_canvas._hint_label.setText(
-            "(double-click a bar to see its FS curve)" if tornado_like else "")
         self._rerender_sensitivity()
 
     def _rerender_sensitivity(self):
@@ -4432,7 +4447,8 @@ class MainWindow(QMainWindow):
         if df is None:
             return
         if self.sens_curve_canvas is None:
-            self.sens_curve_canvas = SweepResultView(SweepCanvas(self), self)
+            self.sens_curve_canvas = SweepResultView(SweepCanvas(self, nav=False),
+                                                     self)
             self.view_tabs.addTab(self.sens_curve_canvas, "Sensitivity · Curve")
         self.sens_curve_canvas.render_curve(df, target_fs=bundle.get("target_fs"))
         self._fill_result_table(

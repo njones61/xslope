@@ -47,7 +47,36 @@ v21 input captures:
   * ``editing_dloads_editor.png`` — the Distributed loads editor showing two loads
     with different Directions, one normal and one vertical (the preview draws the
     vertical one's arrows straight up).
+  * ``editing_line_loads_editor.png`` — the Line loads editor with two loads on the
+    embankment's crest, the first selected and its arrow emphasized.
   * ``analysis_run_fem_dialog.png`` — the Run FEM dialog, now carrying Side BC.
+
+Editing geometry in the preview:
+
+  * ``editing_preview_toolbar.png`` — the row of tools over an editor's preview.
+  * ``editing_preview_insert.png`` — the Polygons editor on the levee: the + on an
+    edge of the selected polygon.
+  * ``editing_preview_lineup.png`` — the Profile lines editor drawing a new layer
+    boundary across a layered slope: the right end lined up with the other lines'
+    right ends, with the dashed guide showing.
+  * ``interface_view_tools.png`` — the main window's view tools over the Inputs view.
+  * ``editing_preview_segment.png`` — the Reinforcement editor drawing a new
+    layer: one end placed on the face, the pointer at the other with Shift held.
+  * ``editing_preview_path.png`` — the Seep BC editor drawing the levee's
+    river-side head boundary on a levee with none yet: the rubber band follows the
+    ground and turns up the slope at the toe.
+
+  These four are cropped from the preview at the size an editor opens at, never
+  zoomed, and driven by mouse events sent to the preview, as a hand would.
+  * ``editing_preview_circle.png`` — the Circles editor drawing a starting circle:
+    the center placed above the slope and the pointer snapped to the toe, so the
+    circle is an Intercept one; the drawing tag on the shot.
+  * ``editing_double_click.png`` — the Profile lines editor a double-click on the
+    dam's core outline opens, found by Studio's own hit-test, the core selected.
+  * ``editing_undo_history.png`` — the Undo button's history list after four real
+    edits, one labeled as the assistant's.
+  * ``editing_styles_dialog.png`` — the Styles dialog on the dam, tall enough to
+    show every feature style.
 
 Stability-time captures (the Run dialogs' transient controls):
 
@@ -98,6 +127,7 @@ show anything about) whoever runs it, and it must never touch the real keychain.
 Run:  python tools/capture_studio_screenshots.py              # regenerate every PNG
       python tools/capture_studio_screenshots.py parametric   # the Parametric set only
       python tools/capture_studio_screenshots.py crossings    # the crossing tables only
+      python tools/capture_studio_screenshots.py preview      # the preview-editing images only
       python tools/capture_studio_screenshots.py imports      # the import pickers only
 
 Exits 0 with a note if PySide6 is not installed (engine-only install — no Studio
@@ -320,6 +350,331 @@ def capture_profile_editor():
                  "editing_geometry_dialog.png")
 
 
+# --------------------------------------------------------------------------- #
+# Editing geometry in the preview: the toolbar row, the + on an edge, a point
+# lined up with a vertex, and the main window's view tools
+# --------------------------------------------------------------------------- #
+# The Polygons editor on the levee model, as in the shots above. The two preview
+# shots are the preview's viewport alone, zoomed in on the levee so the gesture
+# fills it; the toolbar shot is the row alone, at a width that shows it whole.
+
+#: The editor's size for these shots: wide enough that the toolbar row is whole
+#: (narrower, its snap settings fold into a menu), and small enough that the
+#: preview's viewport, about 635 x 414 px, is a page-sized picture.
+PREVIEW_EDITOR_SIZE = (1200, 640)
+#: The levee's right slope, (30.8, 14.5) to (38, 10): its middle is where the +
+#: is shown. No other vertex lines up with it there.
+LEVEE_RIGHT_SLOPE = ((30.8, 14.5), (38.0, 10.0))
+#: The line-up shot draws a new, gently dipping layer boundary across the
+#: three-layer slope, below the foundation's top: its left end under the other
+#: lines' left ends, and the pointer at the right end (model units).
+LINEUP_LEFT = (-30.0, -4.0)
+LINEUP_RIGHT = (90.0, -9.0)
+#: The max depth for the shot, deeper than the sample's, so the right end lines up
+#: with the lines above it (a long guide) rather than the max-depth line's corner
+#: just under it.
+LINEUP_MAX_DEPTH = -25.0
+#: How far off the lined-up x and y the pointer rests, in screen pixels: inside the
+#: 8 px reach of lining up (studio.vertex_edit.TOL_PX), so the guides show.
+LINEUP_OFFSET_PX = 4
+
+
+def _preview_mouse(dlg, kind, p, mods=None):
+    """One mouse event on the preview's viewport at viewport point ``p``, as a
+    person's hand sends it (the vertex editor reads the viewport's events)."""
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+
+    mods = Qt.NoModifier if mods is None else mods
+    w = dlg._preview.canvas.view.viewport()
+    typ, button, buttons = {
+        "press": (QEvent.MouseButtonPress, Qt.LeftButton, Qt.LeftButton),
+        "release": (QEvent.MouseButtonRelease, Qt.LeftButton, Qt.NoButton),
+        "move": (QEvent.MouseMove, Qt.NoButton, Qt.NoButton),
+    }[kind]
+    _app.sendEvent(w, QMouseEvent(typ, QPointF(p), QPointF(w.mapToGlobal(p)),
+                                  button, buttons, mods))
+
+
+def _preview_editor():
+    """The levee's Polygons editor with the levee zone selected, shown at
+    :data:`PREVIEW_EDITOR_SIZE` and rendered."""
+    dlg = _polygon_dialog(select=0)
+    dlg.resize(*PREVIEW_EDITOR_SIZE)
+    dlg.show()
+    for _ in range(100):
+        _settle(2)
+        if dlg._preview.canvas.scene_transform() is not None:
+            break
+    _settle()
+    return dlg
+
+
+#: The size an editor with a preview opens at (studio.editors), so the gesture shots
+#: show the preview at the scale a person first sees it, with no zoom (Norm 1087a).
+OPEN_EDITOR_SIZE = (1600, 1000)
+
+
+def _open_preview(dlg, preview):
+    """Show ``dlg`` at :data:`OPEN_EDITOR_SIZE` (sized after show(), which holds a
+    dialog to the small offscreen screen) and let ``preview`` render at Fit."""
+    dlg.show()
+    dlg.resize(*OPEN_EDITOR_SIZE)
+    for _ in range(100):
+        _settle(2)
+        if preview.canvas.scene_transform() is not None:
+            break
+    _settle(40)
+    preview.canvas.fit()
+    _settle()
+
+
+def _grab_box(preview, name, x0, y0, x1, y1, pad=10):
+    """Grab the part of the preview's viewport over the model box (x0, y0)-(x1, y1),
+    at the view the editor opens with: cropped, never zoomed, so lines and marks are
+    drawn at the size the editor draws them."""
+    from PySide6.QtCore import QRect
+
+    canvas = preview.canvas
+    vp = canvas.view.viewport()
+    a = canvas.data_to_viewport(x0, y1)
+    b = canvas.data_to_viewport(x1, y0)
+    rect = QRect(a, b).normalized().adjusted(-pad, -pad, pad, pad) & vp.rect()
+    out = os.path.join(OUT_DIR, name)
+    vp.grab(rect).save(out)
+    return out
+
+
+def _grab_preview_viewport(dlg, name, top_y=None):
+    """Grab the preview's viewport, from the model elevation ``top_y`` (the empty
+    sky above it left out) down to the bottom edge, where the coordinate box is."""
+    from PySide6.QtCore import QRect
+
+    vp = dlg._preview.canvas.view.viewport()
+    top = 0
+    if top_y is not None:
+        top = max(0, dlg._preview.canvas.data_to_viewport(0.0, top_y).y())
+    out = os.path.join(OUT_DIR, name)
+    vp.grab(QRect(0, top, vp.width(), vp.height() - top)).save(out)
+    dlg.close()
+    return out
+
+
+def capture_preview_toolbar():
+    """The row of tools over an editor's preview — Delete, Undo, Redo; the snap
+    settings; Fit, the zoom magnifiers and the hand — cut at its last control (the
+    row's stretch is empty space)."""
+    from PySide6.QtCore import QRect, Qt
+    from PySide6.QtWidgets import QWidget
+
+    dlg = _preview_editor()
+    bar = dlg._vertex_edit.bar
+    right = max(w.geometry().right()
+                for w in bar.findChildren(QWidget, options=Qt.FindDirectChildrenOnly)
+                if w.isVisible())
+    out = os.path.join(OUT_DIR, "editing_preview_toolbar.png")
+    bar.grab(QRect(0, 0, right + 1, bar.height())).save(out)
+    dlg.close()
+    return out
+
+
+def capture_preview_insert():
+    """The + on an edge of the selected polygon: the pointer on the middle of the
+    levee's right slope, the edge lit, the coordinate box showing the point."""
+    dlg = _polygon_dialog(select=0)
+    _open_preview(dlg, dlg._preview)
+    (xa, ya), (xb, yb) = LEVEE_RIGHT_SLOPE
+    p = dlg._preview.canvas.data_to_viewport((xa + xb) / 2, (ya + yb) / 2)
+    _preview_mouse(dlg, "move", p)
+    _settle()
+    out = _grab_box(dlg._preview, "editing_preview_insert.png", 0.0, 8.0, 58.0, 16.5)
+    dlg.close()
+    return out
+
+
+def capture_preview_lineup():
+    """A new layer boundary being drawn across a layered slope in the Profile lines
+    editor: the left end placed a few pixels off the other lines' left ends, so it
+    lines up under them, and the pointer a few pixels off their right ends, so the
+    point takes that x exactly and the dashed green guide shows: a line spanning
+    the model, end to end."""
+    from PySide6.QtWidgets import QPushButton
+    from xslope.fileio import load_slope_data
+    from studio.editors import ProfileEditor
+
+    d = _quiet(load_slope_data, MULT_LAYERS)
+    d["max_depth"] = LINEUP_MAX_DEPTH
+    dlg = ProfileEditor().build(d, None)
+    _open_preview(dlg, dlg._preview)
+    add = next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add line")
+    add.click()
+    _settle()
+    canvas = dlg._preview.canvas
+    q = canvas.data_to_viewport(*LINEUP_LEFT)
+    q.setX(q.x() + LINEUP_OFFSET_PX)
+    for kind in ("move", "press", "release"):
+        _preview_mouse(dlg, kind, q)
+    _settle()
+    p = canvas.data_to_viewport(*LINEUP_RIGHT)
+    p.setX(p.x() - LINEUP_OFFSET_PX)
+    _preview_mouse(dlg, "move", p)
+    _settle()
+    out = _grab_box(dlg._preview, "editing_preview_lineup.png", -30.0, -12.0, 90.0, 20.0)
+    dlg.close()
+    return out
+
+
+def capture_view_tools():
+    """The main window's view tools over the Inputs view — Fit, zoom in, zoom out,
+    zoom to box — and the double-click hint beside them, cut at the hint."""
+    from PySide6.QtCore import QRect
+
+    mw = _main_window()
+    canvas = mw.canvas
+    mw.view_tabs.setCurrentWidget(canvas)
+    _settle()
+    hint = canvas._hint_label
+    top = min(b.geometry().top() for b in canvas.tool_buttons().values())
+    bottom = max(b.geometry().bottom() for b in canvas.tool_buttons().values())
+    right = hint.geometry().right() if hint.isVisible() else max(
+        b.geometry().right() for b in canvas.tool_buttons().values())
+    out = os.path.join(OUT_DIR, "interface_view_tools.png")
+    pad = 4
+    # Down to the plot's frame but not onto it: the row alone.
+    low = min(bottom + pad, canvas.view.geometry().top() - 1)
+    canvas.grab(QRect(0, max(0, top - pad), right + 2 * pad,
+                      low - max(0, top - pad) + 1)).save(out)
+    return out
+
+
+#: The new geogrid layer drawn in the segment shot: from the face (y = 0.8 x on the
+#: reinforced-wall sample) out level to the other layers' length, between the top
+#: layer (y = 20) and the crest (y = 24).
+SEGMENT_NEW_LAYER = ((27.5, 22.0), (47.5, 22.0))
+
+
+def capture_preview_segment():
+    """A new reinforcement layer being drawn, in the list view: Add, one end placed
+    on the face, and the pointer at the other end with Shift held (a few pixels of
+    a hand's wobble, which the lock takes out), so the rubber band runs level and
+    the coordinate box gives the length and angle."""
+    from types import SimpleNamespace
+    from PySide6.QtCore import QRect, Qt
+    from PySide6.QtWidgets import QPushButton
+    from xslope.fileio import load_slope_data
+    from studio.editors import ReinforcementEditor
+
+    dlg = ReinforcementEditor().build(_quiet(load_slope_data, REINFORCE), None)
+    dlg.set_view_mode("list")
+    lv = dlg._list_view
+    view = SimpleNamespace(_preview=lv._preview)
+    _open_preview(dlg, lv._preview)
+    add = next(b for b in lv.findChildren(QPushButton) if b.text() == "Add line")
+    add.click()
+    _settle()
+    canvas = view._preview.canvas
+    a, b = SEGMENT_NEW_LAYER
+    pa = canvas.data_to_viewport(*a)
+    for kind in ("move", "press", "release"):
+        _preview_mouse(view, kind, pa)
+    _settle()
+    pb = canvas.data_to_viewport(*b)
+    pb.setY(pb.y() + 3)
+    _preview_mouse(view, "move", pb, Qt.ShiftModifier)
+    _settle()
+    out = _grab_box(lv._preview, "editing_preview_segment.png", -10.0, -2.0, 70.0, 27.0)
+    dlg.close()
+    return out
+
+
+#: The seepage boundary drawn in the path shot: the levee's river-side head, on a
+#: levee with no boundaries yet. The first point is on the river-side ground and the
+#: pointer partway up the river-side slope, so the rubber band runs along the ground
+#: and turns the corner at the toe (the boundary the levee model itself has).
+PATH_FIRST_POINT = (5.0, 10.0)
+PATH_POINTER = (24.0, 12.5)
+
+
+def capture_preview_path():
+    """A new seepage boundary being drawn along the model's outline: Add boundary,
+    one point placed on the river-side ground, and the pointer partway up the
+    river-side slope, so the rubber band follows the ground round the toe."""
+    from types import SimpleNamespace
+    from PySide6.QtWidgets import QPushButton
+    from xslope.fileio import load_slope_data
+    from studio.editors import SeepBcEditor
+
+    data = _quiet(load_slope_data, LEVEE_POLY)
+    data["seepage_bc"] = {"specified_heads": [], "specified_fluxes": [],
+                          "exit_face": []}
+    dlg = SeepBcEditor().build(data, None)
+    w = dlg._sets[0]
+    view = SimpleNamespace(_preview=w._preview)
+    _open_preview(dlg, w._preview)
+    add = next(b for b in w.findChildren(QPushButton) if b.text() == "Add boundary")
+    add.click()
+    _settle()
+    canvas = view._preview.canvas
+    pa = canvas.data_to_viewport(*PATH_FIRST_POINT)
+    for kind in ("move", "press", "release"):
+        _preview_mouse(view, kind, pa)
+    _settle()
+    _preview_mouse(view, "move", canvas.data_to_viewport(*PATH_POINTER))
+    _settle()
+    out = _grab_box(w._preview, "editing_preview_path.png", 0.0, 8.0, 58.0, 16.5)
+    dlg.close()
+    return out
+
+
+CIRCLE_CENTER = (10.0, 40.0)
+CIRCLE_POINTER = (0.4, 0.5)        # a few pixels off the toe: the point snap takes it
+
+
+def capture_preview_circle():
+    """A starting circle being drawn in the Circles editor: Add circle, the center
+    placed above the slope, and the pointer on the toe, where the point snap makes
+    it an Intercept circle. The whole circle follows the pointer, and the drawing
+    tag names the step. Grabbed from the view, so the tag is on the shot."""
+    from types import SimpleNamespace
+    from PySide6.QtWidgets import QPushButton
+    from xslope.fileio import load_slope_data
+    from studio.editors import CirclesEditor
+
+    d = _quiet(load_slope_data, PILES)
+    d["piles"] = []                    # the section alone under the circle
+    d["circles"] = []
+    dlg = CirclesEditor().build(d, None)
+    # Wide enough that the preview beside the circle table is a real plot; sized
+    # after show(), which holds a dialog to the (small) offscreen screen.
+    dlg.show()
+    dlg.resize(1200, 720)
+    view = SimpleNamespace(_preview=dlg._preview)
+    for _ in range(100):
+        _settle(2)
+        if view._preview.canvas.scene_transform() is not None:
+            break
+    _settle(40)                        # the render at the new size lands
+    add = next(b for b in dlg.findChildren(QPushButton) if b.text() == "Add circle")
+    add.click()
+    _settle()
+    canvas = view._preview.canvas
+    pc = canvas.data_to_viewport(*CIRCLE_CENTER)
+    for kind in ("move", "press", "release"):
+        _preview_mouse(view, kind, pc)
+    _settle()
+    _preview_mouse(view, "move", canvas.data_to_viewport(*CIRCLE_POINTER))
+    _settle()
+    out = os.path.join(OUT_DIR, "editing_preview_circle.png")
+    canvas.view.grab().save(out)
+    dlg.close()
+    return out
+
+
+PREVIEW_SHOTS = (capture_preview_toolbar, capture_preview_insert,
+                 capture_preview_lineup, capture_view_tools, capture_preview_segment,
+                 capture_preview_path, capture_preview_circle)
+
+
 def capture_dloads_editor():
     """Distributed loads editor with one normal load and one vertical."""
     from xslope.fileio import load_slope_data
@@ -340,6 +695,97 @@ def capture_dloads_editor():
     dlg.grab().save(out)
     dlg.close()
     return out
+
+
+def capture_line_loads_editor():
+    """Line loads editor with two loads on the embankment's crest — a facing plate
+    straight down and a crane pad leaning out — the first selected, so the preview
+    draws its arrow emphasized beside the other's dimmed one."""
+    from xslope.fileio import load_slope_data
+    from studio.editors import LineLoadsEditor
+
+    d = _quiet(load_slope_data, EMBANKMENT)
+    d["line_loads"] = [
+        {"label": "Facing plate", "x": 30.0, "y": 20.0, "P": 500.0, "angle": -90.0},
+        {"label": "Crane pad", "x": 50.0, "y": 20.0, "P": 250.0, "angle": -75.0}]
+    dlg = LineLoadsEditor().build(d, None)
+    dlg.resize(1100, 560)
+    dlg.show()
+    _settle()
+    dlg._editable.select_row(0)
+    dlg._preview.refresh_now()
+    _settle()
+    out = os.path.join(OUT_DIR, "editing_line_loads_editor.png")
+    dlg.grab().save(out)
+    dlg.close()
+    return out
+
+
+MULT_LAYERS = os.path.join(REPO_ROOT, "docs/lem/files/xslope_simple_mult_layers.xlsx")
+WEAK_LAYER = os.path.join(REPO_ROOT, "docs/lem/files/xslope_acads_weak_layer.xlsx")
+
+
+def _grab_wide(dlg, name, size, preview=None):
+    """Show a dialog, size it (after show(), which holds a dialog to the small
+    offscreen screen), let its preview render at that size, and grab it."""
+    dlg.show()
+    dlg.resize(*size)
+    if preview is not None:
+        for _ in range(100):
+            _settle(2)
+            if preview.canvas.scene_transform() is not None:
+                break
+    _settle(40)
+    if preview is not None:
+        preview.refresh_now()
+        _settle()
+    out = os.path.join(OUT_DIR, name)
+    dlg.grab().save(out)
+    dlg.close()
+    return out
+
+
+def capture_circles_editor():
+    """Circles editor on a three-layer slope, holding the circles Generate starting
+    circles builds (a toe Intercept circle and two Depth circles), with entry and exit
+    ranges in the search window. The toe circle is selected, so its Depth and R cells
+    are grayed and the preview emphasizes it."""
+    from xslope.fileio import load_slope_data
+    from xslope.generators import generate_starting_circles
+    from studio.editors import CirclesEditor
+
+    d = _quiet(load_slope_data, MULT_LAYERS)
+    d["circles"] = _quiet(generate_starting_circles, d)
+    d["search_window"] = {"entry_x_min": 45.0, "entry_x_max": 70.0,
+                          "exit_x_min": -10.0, "exit_x_max": 5.0}
+    dlg = CirclesEditor().build(d, None)
+    dlg._editable.select_row(0)
+    return _grab_wide(dlg, "editing_circles_editor.png", (1200, 760), dlg._preview)
+
+
+def capture_noncirc_editor():
+    """Non-circular surface editor on the weak-layer model: four points, the two in
+    the weak layer Horiz and the two ends Free, with one of the Horiz points
+    selected."""
+    from xslope.fileio import load_slope_data
+    from studio.editors import NonCircEditor
+
+    d = _quiet(load_slope_data, WEAK_LAYER)
+    dlg = NonCircEditor().build(d, None)
+    dlg._editable.select_row(1)
+    return _grab_wide(dlg, "editing_noncirc_editor.png", (1100, 600), dlg._preview)
+
+
+def capture_piezo_editor():
+    """Piezometric lines editor on the earth dam: Line 1 (the dam's phreatic line)
+    in its tab, with the Line 2 tab beside it for rapid drawdown."""
+    from xslope.fileio import load_slope_data
+    from studio.editors import PiezoEditor
+
+    d = _quiet(load_slope_data, DAM_LEM)
+    dlg = PiezoEditor().build(d, None)
+    return _grab_wide(dlg, "editing_piezo_editor.png", (1100, 600),
+                      getattr(dlg, "_preview", None))
 
 
 def capture_run_fem_dialog():
@@ -623,16 +1069,17 @@ def _line_editor(editor_cls, path, mode, size):
             cb.setChecked(True)
     dlg.resize(*size)
     if mode == "table":
-        # Collapse the preview: the table's columns are the subject here, and the
-        # section beside them is already on the list-view shot. The dialog is then
-        # widened to whatever the columns need, measured — every column has to be on
-        # the shot, and which columns there are is the point of it.
+        # The table's columns are the subject here. The dialog is widened to
+        # whatever the columns need, measured — every column has to be on the shot,
+        # and which columns there are is the point of it — and the table gets the
+        # height of all its rows, the preview (which no longer collapses: the
+        # splitter's grip only shares the height) the rest.
         #
         # The column widths are the editor's own (studio.editors fits every table to
         # its content when it builds it), not a width imposed for the photograph:
         # what the reader is shown is what the dialog does.
-        dlg._table_split.setSizes([size[0], 0])
         table = dlg._table.table
+        split = dlg._table_split
         # Shown before measuring, and measured twice: an unshown dialog's viewport
         # has not been laid out yet, and the difference it reports between the dialog
         # and the viewport is a couple of hundred pixels of chrome that do not exist
@@ -643,7 +1090,12 @@ def _line_editor(editor_cls, path, mode, size):
             _settle()
             chrome = dlg.width() - table.viewport().width()  # all but the columns
             dlg.resize(table.horizontalHeader().length() + chrome, size[1])
-            dlg._table_split.setSizes([dlg.height(), 0])
+            _settle()
+            top = split.widget(0)
+            rows = sum(table.rowHeight(r) for r in range(table.rowCount()))
+            need = top.height() - table.viewport().height() + rows + 2
+            total = sum(split.sizes())
+            split.setSizes([need, max(0, total - need)])
     else:
         dlg._list_view.list.setCurrentRow(0)
         # Tall enough for the whole form: the groups are the shot's subject, and the
@@ -670,7 +1122,7 @@ def capture_reinforcement_table():
     order, Label first."""
     from studio.editors import ReinforcementEditor
 
-    return _grab(_line_editor(ReinforcementEditor, REINFORCE, "table", (930, 460)),
+    return _grab(_line_editor(ReinforcementEditor, REINFORCE, "table", (930, 720)),
                  "editing_reinforcement_table.png")
 
 
@@ -795,19 +1247,24 @@ def capture_joints_editor_network():
     d["joint_lines"] = typed + jset.generate(d)
     dlg = JointsEditor().build(d, None)
     dlg.set_view_mode("table")
-    dlg.resize(1000, 520)
+    dlg.resize(1000, 760)
     dlg.show()
-    # The preview is collapsed and the dialog widened to whatever the columns
-    # need, measured: the generated rows and their Label column are the subject,
-    # and a column cut off at the right edge is the one thing the shot must not
-    # do. Two passes, as the two-view editor shots take.
+    # The dialog widened to whatever the columns need, measured: the generated
+    # rows and their Label column are the subject, and a column cut off at the
+    # right edge is the one thing the shot must not do. Two passes, as the
+    # two-view editor shots take. The table gets ten rows' height, the preview
+    # (which no longer collapses) the rest.
     table = dlg._table.table
+    split = dlg._table_split
     for _ in range(2):
-        dlg._table_split.setSizes([dlg.height(), 0])
         _settle()
         chrome = dlg.width() - table.viewport().width()
         dlg.resize(table.horizontalHeader().length() + chrome, dlg.height())
-    dlg._table_split.setSizes([dlg.height(), 0])
+        _settle()
+        top = split.widget(0)
+        rows = sum(table.rowHeight(r) for r in range(min(10, table.rowCount())))
+        need = top.height() - table.viewport().height() + rows + 2
+        split.setSizes([need, max(0, sum(split.sizes()) - need)])
     # On one of the generated rows: Remove set acts on the set the selection
     # belongs to, so a shot of it grayed would show the one state the button is
     # not in when a network is what you are looking at.
@@ -828,7 +1285,7 @@ def capture_piles_table():
     """Piles editor, table view: every column, in the piles sheet's order."""
     from studio.editors import PilesEditor
 
-    return _grab(_line_editor(PilesEditor, PILES, "table", (830, 460)),
+    return _grab(_line_editor(PilesEditor, PILES, "table", (830, 660)),
                  "editing_piles_table.png")
 
 
@@ -956,6 +1413,30 @@ def capture_assistant_settings():
         dlg = AssistantSettingsDialog(_CaptureConfig(settings), auto_refresh=False)
         dlg.resize(dlg.sizeHint())
         return _grab(dlg, "assistant_settings.png")
+
+
+def capture_assistant_signin():
+    """The Assistant settings dialog with the ChatGPT plan chosen, before signing
+    in: the Continue with ChatGPT button where the key field is for the other
+    providers. A throwaway settings file, no keychain and no model listing, as
+    for :func:`capture_assistant_settings`."""
+    import tempfile
+    from PySide6.QtCore import QSettings
+    import studio.ai.chatgpt_plan as cp
+    from studio.ai.config import AssistantConfig
+    from studio.ai.settings_dialog import AssistantSettingsDialog
+
+    saved = cp._keyring
+    cp._keyring = lambda: None               # never read anyone's sign-in
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = QSettings(os.path.join(tmp, "capture.ini"), QSettings.IniFormat)
+            settings.setValue("ai/provider", "chatgpt")
+            dlg = AssistantSettingsDialog(AssistantConfig(settings), auto_refresh=False)
+            dlg.resize(dlg.sizeHint())
+            return _grab(dlg, "assistant_signin.png")
+    finally:
+        cp._keyring = saved
 
 
 def capture_assistant_confirm():
@@ -1128,6 +1609,111 @@ def capture_display_dock_fem():
     return _grab_display_dock(mw, panel, "interface_display_dock.png")
 
 
+#: A point on the dam's core outline (its crest), where a user double-clicks.
+DOUBLE_CLICK_POINT = (291.0, 309.0)
+
+
+def capture_double_click():
+    """The editor a double-click on the canvas opens: the dam's core outline
+    double-clicked, so the Profile lines editor opens with the core's line selected.
+
+    The editor is found by Studio's own hit-test (``studio.picking.pick_category``,
+    which ``MainWindow._on_canvas_pick`` runs) and built the way
+    ``MainWindow.edit_category`` builds it, with the picked index as ``select``; only
+    ``exec()``, which would block, is left out."""
+    from xslope.fileio import load_slope_data
+    from studio.editors import CATEGORY_EDITORS
+    from studio.picking import pick_category
+
+    d = _quiet(load_slope_data, DAM_LEM)
+    category, index = pick_category(d, *DOUBLE_CLICK_POINT, 0.5, mode="lem")
+    dlg = CATEGORY_EDITORS[category].build(d, None, select=index)
+    return _grab_wide(dlg, "editing_double_click.png", (1100, 600),
+                      getattr(dlg, "_preview", None))
+
+
+def _undo_edits(mw):
+    """Four real edits to the dam, oldest first, each between the document's own
+    ``begin_edit`` and ``commit_edit`` under the label Studio gives it: an editor's
+    ``EDIT_LABELS`` entry, or the assistant's label for the keys it changed."""
+    from studio.ai.assistant import _assistant_edit_label
+
+    doc, d = mw.doc, mw.doc.slope_data
+
+    def edit(label, change):
+        doc.begin_edit(label)
+        change()
+        doc.commit_edit()
+
+    def move_core_crest():
+        pts = d["profile_lines"][1]["coords"]
+        pts[1], pts[2] = (pts[1][0], pts[1][1] + 2.0), (pts[2][0], pts[2][1] + 2.0)
+
+    def assistant_change():
+        d["materials"][0]["phi"] = d["materials"][0]["phi"] + 2.0
+        d["piezo_line"] = [(x, y - 1.0) for x, y in d["piezo_line"]]
+
+    edit(f"Edit {mw.EDIT_LABELS['profile']}", move_core_crest)
+    edit(f"Edit {mw.EDIT_LABELS['materials']}",
+         lambda: d["materials"][1].update(c=d["materials"][1]["c"] + 50.0))
+    edit(_assistant_edit_label(["materials", "piezo_line"]), assistant_change)
+    edit(f"Edit {mw.EDIT_LABELS['circles']}",
+         lambda: d["circles"][0].update(R=d["circles"][0]["R"] + 5.0))
+    _settle()
+
+
+def capture_undo_history():
+    """The Undo button's history list after four edits, one of them the assistant's.
+
+    The list is the button's own menu, filled by the window's own code. It is shown
+    under the button, grabbed, and laid on a grab of the window's top-left corner
+    where the screen shows it (an offscreen grab of the window leaves popups out)."""
+    from PySide6.QtCore import QPoint, QRect
+    from PySide6.QtGui import QPainter
+
+    mw = _main_window(DAM_LEM)
+    _undo_edits(mw)
+    btn, menu = mw.undo_btn, mw.undo_btn.menu()
+    mw._populate_history_menu(menu, False)
+    at = btn.mapTo(mw, QPoint(0, btn.height()))
+    menu.popup(btn.mapToGlobal(QPoint(0, btn.height())))
+    _settle()
+    shot = menu.grab()
+    menu.hide()
+    # Cropped just before the Run button (always shown; Build Mesh is hidden in
+    # LEM), so the mode switch shows whole.
+    run = btn.parentWidget().widgetForAction(mw.act_run)
+    right = max(at.x() + shot.width(), run.mapTo(mw, QPoint(0, 0)).x() - 4)
+    bottom = at.y() + shot.height() + 12
+    img = mw.grab(QRect(0, 0, right, bottom))
+    painter = QPainter(img)
+    painter.drawPixmap(at, shot)
+    painter.end()
+    out = os.path.join(OUT_DIR, "editing_undo_history.png")
+    img.save(out)
+    _main_window(DAM_LEM)              # reload: the next shot starts unedited
+    return out
+
+
+def capture_styles_dialog():
+    """The Styles dialog on the dam: its four materials, then every feature style."""
+    from studio.styles_dialog import StylesDialog
+
+    mw = _main_window(DAM_LEM)
+    dlg = StylesDialog(mw.doc.slope_data.get("materials") or [], mw.doc.style,
+                       lambda style: None, mw)
+    # Taller than it opens, by what the feature list would otherwise scroll:
+    # every style it sets is on the shot. Measured from the list itself.
+    dlg.show()
+    _settle()
+    table = dlg.ftable
+    rows = sum(table.rowHeight(r) for r in range(table.rowCount()))
+    hidden = rows + table.horizontalHeader().height() + 2 * table.frameWidth() \
+        - table.height()
+    dlg.resize(dlg.width(), dlg.height() + max(0, hidden))
+    return _grab(dlg, "editing_styles_dialog.png")
+
+
 
 def analysis_reliability_dialog_lem():
     """The LEM Reliability dialog for the Studio docs — engine, MC controls
@@ -1223,7 +1809,7 @@ def capture_sensitivity_fs_time_result():
     _quiet(runner._run_fs_vs_time)
     if err or not bundle:
         raise RuntimeError("FS-vs-time run failed: %s" % err.get("msg", "no result"))
-    canvas = SweepCanvas()
+    canvas = SweepCanvas(nav=False)        # as the app builds it: a chart
     canvas.resize(1000, 620)
     canvas.show()
     _settle()
@@ -1295,7 +1881,7 @@ def _grab_result(name, render, table, size=(760, 540)):
     from studio.main_window import SweepCanvas
     from studio.sweep_table import SweepResultView
 
-    view = SweepResultView(SweepCanvas())
+    view = SweepResultView(SweepCanvas(nav=False))   # as the app builds it
     view.resize(*size)
     view.show()
     _settle()
@@ -1734,6 +2320,11 @@ def _main():
             if path:
                 print(f"  wrote {os.path.relpath(path, REPO_ROOT)}")
         return
+    if len(sys.argv) > 1 and sys.argv[1] == "preview":
+        print("capture_studio_screenshots: regenerating the preview-editing images")
+        for fn in PREVIEW_SHOTS:
+            print(f"  wrote {os.path.relpath(fn(), REPO_ROOT)}")
+        return
     if len(sys.argv) > 1 and sys.argv[1] == "crossings":
         print("capture_studio_screenshots: regenerating the crossing tables")
         for fn in CROSSING_SHOTS:
@@ -1750,7 +2341,9 @@ def _main():
     analysis_reliability_dialog_lem()
     for fn in (capture_run_dialog, capture_playbar, capture_transient_editor,
                capture_polygon_editor, capture_polygon_editor_refine,
-               capture_profile_editor, capture_dloads_editor,
+               capture_profile_editor, capture_circles_editor, capture_noncirc_editor,
+               capture_piezo_editor, capture_dloads_editor,
+               capture_line_loads_editor,
                capture_run_fem_dialog, capture_run_lem_preflight,
                capture_run_lem_methods, capture_run_lem_dialog,
                capture_sensitivity_fs_time_dialog,
@@ -1767,10 +2360,12 @@ def _main():
                capture_materials_table, capture_materials_list,
                capture_materials_table_color,
                capture_dxf_wizard, capture_global_form,
-               capture_assistant_settings, capture_assistant_confirm,
+               capture_assistant_settings, capture_assistant_signin,
+               capture_assistant_confirm,
                capture_inputs_tree, capture_display_panel_seep,
-               capture_display_dock_fem, capture_seep_data_view,
-               capture_seep_solution_view, capture_seep_flow_trace) + PARAMETRIC_SHOTS + CROSSING_SHOTS + SEISMIC_SHOTS + IMPORT_SHOTS:
+               capture_display_dock_fem, capture_double_click,
+               capture_undo_history, capture_styles_dialog, capture_seep_data_view,
+               capture_seep_solution_view, capture_seep_flow_trace) + PREVIEW_SHOTS + PARAMETRIC_SHOTS + CROSSING_SHOTS + SEISMIC_SHOTS + IMPORT_SHOTS:
         path = fn()                 # None: a shot that needs a vendor file skipped
         if path:
             print(f"  wrote {os.path.relpath(path, REPO_ROOT)}")

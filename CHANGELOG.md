@@ -6,6 +6,8 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
 
 ## Unreleased
 
+## 1.2.0 — 2026-12-17
+
 ### New
 
 - Studio: points can be clicked into the input editors' previews as well as typed.

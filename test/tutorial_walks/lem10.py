@@ -137,7 +137,8 @@ def walk(w):
         w.expect("below the single seed (%)", 100 * (1 - b["results"]["FS"] / single),
                  r"daylights beyond it — (\d+)% below")
         w.expect("single seed above (%)", 100 * (single / b["results"]["FS"] - 1),
-                 r"single reasonable starting circle converged (\d+)% high")
+                 r"reasonable starting circle gives a factor of safety (\d+)% too high",
+                 nth=1)   # the opening paragraph; nth 0 is the page description
 
         def gen(dlg):
             press(dlg, "Generate starting circles")

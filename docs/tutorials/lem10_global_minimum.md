@@ -83,7 +83,8 @@ top of the foundation instead of the bottom of the clay:
 
 ![The circles editor holding the embankment circle](images/lem10_studio_circles.png)
 
-Click **OK** and run the same Spencer auto search again:
+Click **OK**. Then click **Run LEM…**, set **Method** to `Spencer` and **Analysis**
+to `Auto search`, and click **Run**:
 
 ![The search from the embankment circle](images/lem10_search_shallow.png){width=1000}
 
@@ -163,12 +164,11 @@ needs checking.
 ### Grid search
 
 **Grid search (auto-seed the circular search)** sweeps a grid of circle centers
-and tangent elevations before refining, and ignores the circles sheet. In
-**Run LEM…**, tick it:
+and tangent elevations before refining, and ignores the circles sheet. Click **Run LEM…** and tick it:
 
 ![The Run LEM dialog with grid search on](images/lem10_jb_run_lem_grid.png)
 
-Run again:
+Click **Run**:
 
 ![Spencer with grid seeding](images/lem10_vp75_grid.png){width=1000}
 

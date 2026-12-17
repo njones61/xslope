@@ -133,6 +133,10 @@ The sections below explain those lines.
 
 To see what the piles contribute, take them out and search again:
 
+1. Click **Piles**, click **Table view**, select both rows, click **Remove pile**,
+   and click **OK**.
+2. Click **Run LEM…**, set **Analysis** to `Auto search`, and click **Run**:
+
 ![Spencer on the same slope with no piles](images/lem12_solution_nopiles.png){width=1000}
 
 **FS = 1.149** on a shallower circle from the toe, tangent at elevation −0.04,
@@ -151,6 +155,8 @@ solved alone, we remove each row on its own:
 
 The lower row contributes slightly more on this surface, though it is the
 shallower: its crossing sits nearer the toe, where the base is flatter.
+
+Put both rows back with **Edit → Undo** before going on.
 
 ---
 
@@ -197,8 +203,8 @@ critical surface, bending governs both shafts:
 
 The caps cut the delivered force by 65% and 86%. The deeper upper pile delivers
 *less*, because its pressure centroid sits higher and the same moment capacity
-gives a smaller force at a longer arm. To see how much the caps matter, solve the
-same circle with only the two capacity cells changing:
+gives a smaller force at a longer arm. To see how much the caps matter, here is the same circle solved with only the two
+capacity cells changing:
 
 | Capacities given | ΣH (lb/ft) | Spencer FS |
 | --- | :---: | :---: |
@@ -278,8 +284,8 @@ printed:
 ![The piles editor with the force stated on both rows](images/lem12_studio_piles_h.png)
 
 On the search's critical circle, solved alone, both give 1.845: a stated force
-and a computed one enter the equations the same way. They differ when the surface
-moves. Search with the stated forces:
+and a computed one enter the equations the same way. They differ when the surface moves. Click **Run LEM…**, set **Analysis** to
+`Auto search`, and click **Run** to search with the stated forces:
 
 ![Spencer with the force stated instead of computed](images/lem12_solution_statedh.png){width=1000}
 
@@ -309,11 +315,11 @@ the force was derived for.
 
 Every search so far started from the file's circle, which reaches the rigid base.
 **Grid search (auto-seed the circular search)** sweeps the section without it
-([LEM-10](lem10_global_minimum.md#grid-search)). In **Run LEM…**, tick it:
+([LEM-10](lem10_global_minimum.md#grid-search)). Click **Run LEM…** and tick it:
 
 ![The Run LEM dialog with grid search on](images/lem12_studio_run_lem_grid.png)
 
-Run again:
+Click **Run**:
 
 ![Spencer with grid seeding](images/lem12_solution_bypass.png){width=1000}
 

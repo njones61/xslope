@@ -198,7 +198,7 @@ def walk(w):
                         % sorted(crossed))
 
     with w.step("The wedge the reference manual gives"):
-        n = p.number(r"and raise the slice count to (\d+):")[0]
+        n = p.number(r"\*\*Number of slices\*\* to\s+`(\d+)`, and click \*\*Run\*\*:")[0]
         _s, log = st.run_lem(_run(analysis="Single surface", surface="Non-circular", slices=n))
         b = _bundle(st)
         r = b["results"]

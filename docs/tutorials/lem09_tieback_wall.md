@@ -259,8 +259,9 @@ they can't be run.
 ### Comparison with a circular search {#why-not-a-circle}
 
 Click **Circles** and click **Generate starting circles…**. The model now has both
-surface types, so **Run LEM…** offers a **Surface** choice. Run the same Janbu
-search with **Surface** = `Circular`:
+surface types, so **Run LEM…** offers a **Surface** choice. Click **Run LEM…**, set **Method** to
+`Janbu (Corrected)`, **Analysis** to `Auto search`, and **Surface** to
+`Circular`, and click **Run**:
 
 ![Janbu on the best circle](images/lem09_solution_circle.png){width=1000}
 
@@ -271,8 +272,9 @@ so it crosses only the upper anchor. It gives **FS = 1.474, 3% above the wedge's
 
 ### The wedge the reference manual gives
 
-Solve the three points as entered: set **Analysis** to `Single surface`,
-**Surface** to `Non-circular`, and raise the slice count to 60:
+Solve the three points as entered: click **Run LEM…**, set **Analysis** to
+`Single surface`, **Surface** to `Non-circular`, and **Number of slices** to
+`60`, and click **Run**:
 
 ![Janbu on the manual's wedge](images/lem09_solution_wedge.png){width=1000}
 
@@ -288,8 +290,8 @@ necessarily the critical one.
 ### Effect of the tiebacks {#what-the-tiebacks-are-worth}
 
 Take both anchors out: in **Reinforcement lines**, click **Table view**, select both
-rows, and click **Remove line**. Then run **Run LEM…** with **Analysis** back to
-`Auto search` and the slice count back to 40:
+rows, and click **Remove line**. Then click **Run LEM…**, set **Analysis** back to `Auto search` and **Number of
+slices** back to `40`, and click **Run**:
 
 ![Janbu on the wall with no tiebacks](images/lem09_solution_bare.png){width=1000}
 

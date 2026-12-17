@@ -159,7 +159,8 @@ def walk(w):
                           ("xslope_liner_jointed.xlsx", r"\(files/xslope_liner_jointed\.xlsx\):(?: <!--.*?-->)? >>\*\*FS = (\d\.\d+)\*\*")):
             st.open(w.copy_model(w.page_link(name), name[:-5]))
             st.set_mode("FEM")
-            said = p.finditer(r"Mesh each file at \*\*tri6, (\d+\.\d+) m\*\*")
+            said = p.finditer(r"set\s+\*\*Target element size\*\* to `(\d+\.\d+)`, and click \*\*Build\*\*")
+            w.require(len(said) == 1, "the page says the Part 3 mesh size %d times" % len(said))
 
             def mesh(dlg, said=said):
                 if said:

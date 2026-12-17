@@ -146,7 +146,7 @@ def walk(w):
         w.expect("smallest pore pressure", float(np.min(s["u"])), r"Pore pressure runs from \*\*(\d+) to")
 
     with w.step("How fine the mesh has to be"):
-        tbl = p.table(r"type each size into \*\*Target element size\*\* — and run each one:")
+        tbl = p.table(r"The results at each size:")
         for r in tbl[1:]:
             st.build_mesh(mesh(auto=False, size=r[0], refine=False))
             m = st.data["mesh"]

@@ -257,8 +257,9 @@ through the frictional sands are shorter. That is why the generator runs the tra
 
 ### Comparison with a circular search {#what-a-circle-gets-on-the-same-section}
 
-Click **Circles**, then click **Generate starting circles…**. Run the search again
-with **Surface** = `Circular`:
+1. Click **Circles**, then click **Generate starting circles…**.
+2. Click **Run LEM…**, set **Method** to `Spencer`, **Analysis** to `Auto search`,
+   and **Surface** to `Circular`, and click **Run**:
 
 ![Spencer's critical circle on the same section](images/lem05_solution_circle.png){width=1000}
 

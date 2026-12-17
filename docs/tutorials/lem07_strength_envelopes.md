@@ -113,7 +113,8 @@ the two fields `mc` uses:
 ![The Mohr-Coulomb material](images/lem07_studio_materials_mc.png)
 
 The plot is now a straight line, meeting the strength axis at c′ = 11.64 kPa.
-Click **OK**, then run the same Spencer auto search again:
+Click **OK**. Then click **Run LEM…**, set **Method** to `Spencer` and **Analysis**
+to `Auto search`, and click **Run**:
 
 ![Spencer on the Mohr-Coulomb envelope](images/lem07_baker_mc.png){width=1000}
 
@@ -144,8 +145,12 @@ envelope c′ = 6.0 kPa, φ′ = 32°.
 Each fit is its own model in the verification corpus:
 [vp061a.xlsx](../verification/files/rocscience/vp061a.xlsx) has the power curve
 and [vp061b.xlsx](../verification/files/rocscience/vp061b.xlsx) the straight line.
-Open the first. It carries a mesh, so Studio opens it on **FEM**: switch the mode
-strip to **LEM** (`Ctrl+1`) and run Spencer's search:
+Open the first and run Spencer's search on it:
+
+1. Open the file. It carries a mesh, so Studio opens it on **FEM**.
+2. Switch the mode strip to **LEM** (`Ctrl+1`).
+3. Click **Run LEM…**, set **Method** to `Spencer` and **Analysis** to
+   `Auto search`, and click **Run**:
 
 ![Spencer on the London clay power curve](images/lem07_london_pow.png){width=1000}
 
@@ -230,7 +235,8 @@ The plot flattens to a horizontal line:
 
 ![The constant-strength material](images/lem07_studio_low_materials_const.png)
 
-Click **OK** and run the same Bishop auto search at 50 slices:
+Click **OK**. Then click **Run LEM…**, set **Method** to `Bishop's Simplified`,
+**Analysis** to `Auto search`, and **Number of slices** to `50`, and click **Run**:
 
 ![Bishop on a constant undrained strength](images/lem07_low_const.png){width=1000}
 
@@ -309,7 +315,8 @@ two to three times stronger.
 
 ### Searching with both clays as ratios
 
-Click **OK** and run the same Bishop auto search at 50 slices:
+Click **OK**. Then click **Run LEM…**, set **Method** to `Bishop's Simplified`,
+**Analysis** to `Auto search`, and **Number of slices** to `50`, and click **Run**:
 
 ![Bishop with both clays as strength ratios](images/lem07_low_ratio_both.png){width=1000}
 

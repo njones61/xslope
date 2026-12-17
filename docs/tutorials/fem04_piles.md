@@ -224,8 +224,9 @@ The shaft swings about its pin as a rigid bar. The moment peaks 16 ft below the 
 4,427 lb·ft per foot of slope, 26,562 lb·ft per shaft, 44% of the 60,000 lb·ft
 capacity.
 
-Open **Piles**, set `Tip` to `fixed` on both rows, and **OK**. Run the same
-bracket again.
+Click **Piles**, set `Tip` to `fixed` on both rows, and click **OK**. Then click
+**Run → Run FEM…**, leave **F min (SSRM)** at `1.00` and **F max (SSRM)** at
+`2.00`, and click **Run**.
 
 **FS = 1.410**. Holding both toes adds 0.047, and the shafts' own capacity
 limits the gain: six of the 18 beam elements now stand at their moment capacity.
@@ -410,7 +411,7 @@ on the Build Mesh dialog refines the wall without refining the whole model:
 ![Build Mesh with a 1D element size of 0.5 ft](images/fem04_studio_build_mesh_1d.png)
 
 Enter `0.5` in **1D element size** and **Build**: **40 beam elements**, with the soil
-mesh refined along the wall to **2,418 triangles**. Run again (it takes longer):
+mesh refined along the wall to **2,418 triangles**. Then click **Run → Run FEM…** and click **Run**. It takes longer:
 **FS = 1.684**, with the toe moment at 76,055 lb·ft/ft, 50% of capacity. The curves
 are now smooth:
 

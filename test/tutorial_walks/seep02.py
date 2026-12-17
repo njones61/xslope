@@ -264,7 +264,7 @@ def walk(w):
         h0 = p.find(r"and `h0` = `(-?\d+)` on all three materials").group(1)
         _set_cols(st, {"unsat": ["lf"] * n_rows, "kr0": [kr0] * n_rows, "h0": [h0] * n_rows})
         w.require(st.data.get("mesh") is not None, "the materials edit dropped the mesh")
-        cap = p.number(r"Set \*\*Max iterations\*\* on the \*\*Run Seepage\*\* dialog to `(\d+)`")[0]
+        cap = p.number(r"set \*\*Max iterations\*\* to `(\d+)`, and click \*\*Run\*\*")[0]
         _s, log = _run(st, max_iter=cap)
         w.check(_sol(st).get("converged") is False, "the %s-iteration run converged" % cap)
         w.check_log(p.code_block(r"uses all 50 iterations and then stops:"), log, "the run that stops")

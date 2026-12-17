@@ -173,8 +173,12 @@ search to the same surface, tangent to the contact.
 
 ### A weak foundation {#when-the-deep-circle-is-the-answer}
 
-Which layer controls depends on the soils. Click **Materials**, change the
-foundation's **c** to `300`, below the fill's 400, and run the search again:
+Which layer controls depends on the soils:
+
+1. Click **Materials**, change the foundation's **c** to `300`, below the fill's
+   400, and click **OK**.
+2. Click **Run LEM…**, set **Method** to `Spencer` and **Analysis** to
+   `Auto search`, and click **Run**:
 
 ![Spencer on the same section with a weak foundation](images/lem03_solution_weak.png){width=1000}
 

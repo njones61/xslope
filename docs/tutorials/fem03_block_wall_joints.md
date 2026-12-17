@@ -288,14 +288,15 @@ The three layers on the Inputs plot:
 
 ### What the geogrid adds
 
-Rebuild the mesh at the same settings as Part 1.
+Click **Run → Build Mesh…**, keep **tri6** at a target size of **0.8 m** with
+**Refine thin zones** unticked, and click **Build**.
 The mesh grows to **2,139 nodes, 927 elements and 90 joint elements on 10 jointed
 lines**; each sheet splits the mesh above and below it:
 
 ![The mesh with the three geogrid layers in place: ten jointed lines, the seven wall contacts and the three sheets](images/fem03_mesh_grid.png){width=1000}
 
-Run it exactly as in Part 1, with **Max iterations per trial** at 100,000. It takes
-about twice as long, and reports
+Click **Run → Run FEM…**, set **Max iterations per trial** to `100,000`, and click
+**Run**. It takes about twice as long, and reports
 
 <!-- test: file=files/xslope_block_wall_grid.xlsx, type=fem_ssrm, expected_fs=1.515625, fs_bound=lower, element_type=tri6, target_size=0.8, tolerance=0.01, f_min=1.0, f_max=2.0, criterion=hybrid, max_iter=100000, benchmark=FEM-3-grid-ssrm, expected_elements=927, expected_nodes=2139 -->
 <!-- The prose below prints the default solver path's run (fast_kernel='auto', what a reader's Studio does): FS ≥ 1.50, the trial at F = 1.5156 still creeping at the 100,000-iteration limit. This tag keeps the reference-path lock (fast_kernel=False), FS ≥ 1.51 at 1.515625, which is how the suite decides it. The bound sits on the iteration limit, so the two paths land one bisection cell apart. -->
@@ -403,8 +404,14 @@ the answer can differ a lot.
 Which is right depends on whether the failure runs **across** the sheet or **along**
 it. A simpler problem shows both: a 5 m embankment on 2:1 slopes with a 12 m crest, on
 a 4 m foundation, with one 32 m sheet under it, each version built twice with only
-`Joint` changed. Mesh each file at **tri6, 1.2 m** (the dialog keeps 0.8 m until you
-change it), and run at this page's settings.
+`Joint` changed. Run each of the four files the same way:
+
+1. Open the file with **File → Open…** and switch the mode strip to **FEM**.
+2. Click **Run → Build Mesh…**, set **Element type** to
+   `Quadratic triangles (tri6)`, untick **Auto-size from geometry**, set
+   **Target element size** to `1.2`, and click **Build**.
+3. Click **Run → Run FEM…**, set **Max iterations per trial** to `100,000`, and
+   click **Run**.
 
 ![The Part 3 embankment: 5 m high on 2:1 slopes with a 12 m crest, on a 4 m foundation, with one 32 m sheet under it](images/fem03_sheet_problem_sketch.png){width=1000}
 
@@ -416,7 +423,7 @@ Here the embankment sits on soft clay (c = 20 kPa, φ = 0), the weak part of the
 section. The sheet is a base geotextile with Tmax = 100 kN/m and an interface of
 5 kPa and 20°.
 
-Run it first with `Joint` at `No`, the sheet as a bonded bar,
+First, `Joint` at `No`, the sheet as a bonded bar,
 [xslope_base_geotextile_bonded.xlsx](files/xslope_base_geotextile_bonded.xlsx):
 
 <!-- test: file=files/xslope_base_geotextile_bonded.xlsx, type=fem_ssrm, expected_fs=1.566, element_type=tri6, target_size=1.2, tolerance=0.01, f_min=1.0, f_max=2.0, criterion=hybrid, max_iter=100000, benchmark=FEM-3-sheet-bonded-ssrm, expected_elements=610, expected_nodes=1333 -->
@@ -449,7 +456,7 @@ Now the foundation is firm (c′ = 30 kPa, φ′ = 32°) and the sheet is a smoo
 geomembrane liner, Tmax = 50 kN/m, with the weakest interface in the section:
 0.5 kPa and 10°. If the fill can slide along it, it will.
 
-Run it the same two ways. First `Joint` at `No`, the liner as a bonded bar,
+Again there are two versions, each run as above. First, `Joint` at `No`, the liner as a bonded bar,
 [xslope_liner_bonded.xlsx](files/xslope_liner_bonded.xlsx):
 
 <!-- test: file=files/xslope_liner_bonded.xlsx, type=fem_ssrm, expected_fs=2.167, element_type=tri6, target_size=1.2, tolerance=0.01, f_min=1.0, f_max=2.0, criterion=hybrid, max_iter=100000, benchmark=FEM-3-liner-bonded-ssrm, expected_elements=610, expected_nodes=1333 -->

@@ -149,7 +149,8 @@ safety of the two-stage analysis:
 
 <!-- test: file=files/xslope_pseudostatic_start.xlsx, type=circular_search, method=spencer, num_slices=40, k_seismic=0.15, mat_c=0, mat_phi=45, mat_d=64, mat_psi=24.4, seismic2=kc1, expected_fs=1.068, tolerance=0.005, benchmark=LEM-14-dry-two-stage-kc1 -->
 
-Now run it once more with **Stage 2 strength** set to `Interpolated (as in rapid drawdown)`. The Log reports:
+Click **Run → Run LEM…** again, set **Stage 2 strength** to `Interpolated (as in rapid drawdown)`, and click
+**Run**. The Log reports:
 
 ```text
 Critical FS = 1.282
@@ -163,8 +164,8 @@ Two-stage seismic stages on the critical circle: Stage 1 (static) FS = 2.2825, S
 A seismic coefficient usually comes from a screening method, a published procedure that pairs the coefficient with a
 minimum factor of safety and, in most methods, a reduction of the soil's strength, most often by 15 to 20 percent (see
 [Choosing the Seismic Coefficient](../seismic/overview.md#choosing-k)). In a two-stage analysis, the **Strength factor**
-applies that reduction: it multiplies the undrained strengths in stage 2. To see its effect, set **Stage 2 strength**
-back to `Kc = 1 envelope`, set **Strength factor** to `0.8`, a 20 percent reduction, and run again. The Log reports:
+applies that reduction: it multiplies the undrained strengths in stage 2. To see its effect, click **Run → Run LEM…** again, set **Stage 2 strength**
+back to `Kc = 1 envelope` and **Strength factor** to `0.8`, a 20 percent reduction, and click **Run**. The Log reports:
 
 ```text
 Critical FS = 0.855

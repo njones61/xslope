@@ -222,7 +222,7 @@ def walk(w):
         _first_circle(st, held)
         st.run_lem(_run("Single surface"))
         w.expect("single surface, file's lengths", _bundle(st)["results"]["FS"],
-                 r"run it once as it stands: it returns the search's (1\.\d+)")
+                 r"set \*\*Analysis\*\* to `Single surface`, and click\s+\*\*Run\*\*: it returns the search's (1\.\d+)")
         _set_lp(st, "0")
         st.run_lem(_run("Single surface"))
         w.expect("single surface, Lp 0", _bundle(st)["results"]["FS"],
@@ -245,6 +245,22 @@ def walk(w):
 
     sd = dict(st.data)
 
+    with w.step("Effect of the reinforcement: the lines taken out in Studio and put back"):
+        w.require(p.says("click **Table view**, select all six rows, click **Remove line**"),
+                  "the page no longer removes the lines from Table view")
+        n0 = len(st.data.get("reinforcement_lines") or [])
+
+        def act(dlg):
+            press(dlg, "Table view")
+            t = editable(dlg)
+            t.table.selectAll()
+            press(dlg, "Remove line")
+        st.edit("Reinforcement lines", act)
+        w.require(not st.data.get("reinforcement_lines"), "the six lines are still in the model")
+        st.trigger("Edit", "Undo")
+        w.require(len(st.data.get("reinforcement_lines") or []) == n0 == 6,
+                  "Edit → Undo left %d lines, not the six" % len(st.data.get("reinforcement_lines") or []))
+
     with w.step("Effect of the reinforcement (engine)"):
         bare = w.lem(dict(sd, reinforcement_lines=[]), "spencer")
         w.expect("unreinforced FS", bare["results"]["FS"],
@@ -259,7 +275,7 @@ def walk(w):
                  r"the unreinforced section returns (1\.\d+)\.")
 
     with w.step("Effect of the reinforcement length (engine)"):
-        tbl = p.table(r"Every length gets its own search and its own critical circle:")
+        tbl = p.table(r"every length\s+gets its own search and its own critical circle:")
         for r in tbl[1:]:
             L = float(r[0])
             lines = [dict(ln, x2=ln["x1"] + L) for ln in sd["reinforcement_lines"]]

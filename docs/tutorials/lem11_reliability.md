@@ -318,8 +318,12 @@ Open **Materials**, select the clay, and change the **± σ** beside **c** from
 
 ![The clay with its cohesion σ halved](images/lem11_studio_materials_edit.png)
 
-Click **OK** and run **Reliability…** again on the Taylor series, then a second
-time on Monte Carlo, with everything else as before:
+Click **OK**. Then run both methods again:
+
+1. Click **Run → Reliability…**, set **Method** to `Taylor series (TSPM)`, and
+   click **Run**.
+2. Click **Run → Reliability…** again, set **Method** to `Monte Carlo`, and click
+   **Run**:
 
 ![The Monte Carlo histogram after the edit](images/lem11_mc_tightened.png){width=1000}
 

@@ -240,9 +240,10 @@ Click **OK**. The Inputs plot shows the base plane and the five columns on it:
 
 ### Running the toppling stack
 
-Rebuild the mesh at the same settings. The Log pane reports **947 nodes, 402
-elements, and 41 joint elements on 6 jointed lines**. Run it as in Part 1. It takes
-about two minutes and reports
+Click **Run → Build Mesh…**, keep **tri6** at a target size of **1.5 m**, and click
+**Build**. The Log pane reports **947 nodes, 402
+elements, and 41 joint elements on 6 jointed lines**. Click **Run → Run FEM…**, set **Max iterations per trial** to `100,000`, and click
+**Run**. It takes about two minutes and reports
 
 <!-- test: file=files/xslope_rock_toppling.xlsx, type=fem_ssrm, expected_fs=1.105, element_type=tri6, target_size=1.5, tolerance=0.01, f_min=1.0, f_max=2.0, criterion=hybrid, max_iter=100000, benchmark=FEM-5-topple-ssrm, expected_elements=402, expected_nodes=947, f_stand=1.1015625, f_fail=1.109375, check=edges -->
 

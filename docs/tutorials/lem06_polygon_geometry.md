@@ -185,10 +185,11 @@ crack.
 
 1. Click **Circles** and change the first circle's **Depth** to `-12`, 1.2 ft
    deeper. Click **OK**.
-2. Click **Run LEM…** with **Analysis** = `Single surface`, which solves the first
-   circle. The run fails with *Failure surface extends outside the domain
+2. Click **Run LEM…**, set **Analysis** to `Single surface`, which solves the
+   first circle, and click **Run**. The run fails with *Failure surface extends outside the domain
    polygon*: the arc leaves the model between about x = 12 and x = 34.
-3. Run it again with **Composite surfaces (truncate circles at the base)** ticked:
+3. Click **Run LEM…** again, tick **Composite surfaces (truncate circles at the
+   base)**, and click **Run**:
 
 ![Spencer on the truncated circle](images/lem06_solution_composite.png){width=1000}
 
@@ -210,7 +211,8 @@ Which layer controls depends on the soils:
 1. Click **Materials** and change the foundation's **c** to `300`, below the fill's
    400.
 2. Click **Circles** and set the first circle's **Depth** back to `-10.7887`.
-3. Run the search with **Composite surfaces** unticked:
+3. Click **Run LEM…**, set **Analysis** to `Auto search`, untick **Composite
+   surfaces**, and click **Run**:
 
 ![Spencer on the same section with a weak foundation](images/lem06_solution_weak.png){width=1000}
 

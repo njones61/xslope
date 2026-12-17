@@ -203,8 +203,8 @@ The search prints the circle it found in the **Log** pane, as
 
 1. Click **Circles** and set the row to **Xo** `182.37`, **Yo** `90.37` and
    **Depth** `27.04`. Click **OK**.
-2. Click **Run LEM…** with **Analysis** = `Single surface`, which solves the
-   circle as entered:
+2. Click **Run LEM…**, set **Analysis** to `Single surface`, which solves the
+   circle as entered, and click **Run**:
 
 ![Spencer on the held circle, wet](images/lem04_solution_wet.png){width=1000}
 
@@ -222,7 +222,7 @@ Now we take the water out of the strength calculation, and leave everything else
 as it is:
 
 1. Click **Materials** and set each row's **u** to `none`. Click **OK**.
-2. Run the single surface again:
+2. Click **Run LEM…**, set **Analysis** to `Single surface`, and click **Run**:
 
 ![Spencer on the held circle, dry](images/lem04_solution_dry.png){width=1000}
 
@@ -244,10 +244,11 @@ computed from the weight alone, which removes too much normal force under high
 pore pressure.
 
 The held circle isolates the water's effect, but it is not the dry slope's
-critical circle. With every **u** still `none`, run **Auto search**: the dry
-critical circle is shallower, at FS = 1.658.
+critical circle. With every **u** still `none`, click **Run LEM…**, set **Analysis** to
+`Auto search`, and click **Run**: the dry critical circle is shallower, at
+FS = 1.658.
 
-Set each **u** back to `piezo` before going on.
+Click **Materials** and set each **u** back to `piezo` before going on.
 
 ### The two unit-weight columns {#the-two-unit-weight-columns}
 
@@ -256,8 +257,12 @@ water table, and **γsat** the total unit weight below it, with the voids full.
 XSLOPE splits each slice at the piezometric line, γ above and γsat below. With
 **γsat** blank, it uses **γ** throughout.
 
-To see the split's effect, clear the three **γsat** values in **Materials** and
-run the held circle again:
+To see the split's effect, solve the held circle without γsat:
+
+1. Click **Materials**, clear the three **γsat** values, and click **OK**.
+2. Click **Run LEM…**, set **Analysis** to `Single surface`, and click **Run**.
+
+The held circle with and without γsat:
 
 | | ΣW (lb/ft) | FS (Spencer) |
 | --- | :---: | :---: |

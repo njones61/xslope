@@ -476,7 +476,13 @@ found in this dam.
 
 ### Running all three
 
-Change `unsat` and its parameters on all three materials, and run again:
+Run `vg` and then `gard`. For each:
+
+1. Click **Materials**, set `unsat` to the model on all three materials, enter
+   its `a` and `n` from the table above, and click **OK**.
+2. Click **Run Seep…** and click **Run**.
+
+With the `lf` run from before, the three models give:
 
 | Model | q (ft³/day per ft) | Iterations | Flow above the phreatic surface at x = 500 |
 | --- | :---: | :---: | :---: |
@@ -524,8 +530,7 @@ of the conductivity curve.
 ### A run that does not converge {#the-run-that-does-not-finish}
 
 Try a steeper linear front: set `unsat` to `lf` with `kr0` = `0.0001` and
-`h0` = `-10` on all three materials. Set **Max iterations** on the **Run Seepage**
-dialog to `50` and run it. The solver uses all 50 iterations and then stops:
+`h0` = `-10` on all three materials. Click **Run Seep…**, set **Max iterations** to `50`, and click **Run**. The solver uses all 50 iterations and then stops:
 
 ```text
 Iteration 50: residual = 1.965940e+00, closure = 7.708e+00, relax = 0.200, 1/31 exit face active

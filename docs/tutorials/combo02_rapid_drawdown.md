@@ -706,9 +706,9 @@ day-50 pore pressures go straight into the answer.
 
 ### The drawdown run on the transient frames {#the-third-answer}
 
-We switch to **LEM** and run
-**Run → Run LEM…** once more — Spencer, Auto search, 40 slices, Rapid drawdown
-ticked. The form now has the group the schedule adds:
+Switch the mode strip to **LEM** and click **Run → Run LEM…**. Set **Method** to
+`Spencer`, **Analysis** to `Auto search`, and **Number of slices** to `40`, with
+**Rapid drawdown** ticked. The form now has the group the schedule adds:
 
 ![Run LEM on the model with a schedule, showing the stage times](images/combo02_studio_run_lem_staged.png)
 

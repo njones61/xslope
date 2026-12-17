@@ -96,7 +96,7 @@ def walk(w):
         check_block(log, "Critical FS = 1.282", "two stages, interpolated")
 
     with w.step("Reducing the undrained strength"):
-        f = p.number(r"set \*\*Strength factor\*\* to `(\d\.\d+)`")[0]
+        f = p.number(r"\*\*Strength factor\*\* to `(\d\.\d+)`")[0]
         _s, log = _run(st, True, "Kc = 1 envelope", f)
         check_block(log, "Critical FS = 0.855", "strength factor %s" % f)
 

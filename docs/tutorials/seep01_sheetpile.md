@@ -336,9 +336,14 @@ is infinite, so every mesh reports whatever its own spacing can reach.
 
 ## How fine the mesh has to be {#how-fine-the-mesh-has-to-be}
 
-To measure how much the mesh affects the answer, rebuild it at a range of element
-sizes — untick **Auto-size from geometry** and type each size into **Target element
-size** — and run each one:
+To measure how much the mesh affects the answer, solve it at a range of element
+sizes. For each size in the table:
+
+1. Click **Build Mesh…**, untick **Auto-size from geometry**, type the size into
+   **Target element size**, and click **Build**.
+2. Click **Run Seep…** and click **Run**.
+
+The results at each size:
 
 | Target size (m) | Nodes | Triangles | q (m³/yr per m) |
 | :---: | :---: | :---: | :---: |
@@ -402,7 +407,7 @@ grew from 2,490 nodes to 2,753, because everything a few meters from the toe is
 untouched. The blanket edge isn't refined: the detector works from the geometry,
 and that singularity comes only from the boundary conditions.
 
-Run it again:
+Click **Run Seep…** and click **Run**:
 
 ![The seepage solution on the refined mesh](images/seep01_solution_refined.png){width=1000}
 
@@ -439,8 +444,9 @@ q = 100 at seep:soil:k1 = 126.1 (interpolated between solves).
 The orange series isn't a straight line, because the sweep changes `k1` alone: by
 the end, k₁ is ten times k₂, and the soil is **anisotropic**, a different flow
 problem. Scale **both** conductivities together and the discharge is exactly
-proportional, the blue series. Set both to `300` in **Materials** and re-run, and
-the discharge comes back exactly ten times the k = 30 value: 401.11 against
+proportional, the blue series. To check, click **Materials**, set both to `300`, and click **OK**. Then click
+**Run Seep…** and click **Run**: the discharge comes back exactly ten times the
+k = 30 value: 401.11 against
 40.111.
 
 With one soil and specified heads, scaling the conductivity doesn't change the head

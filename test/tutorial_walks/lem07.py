@@ -134,7 +134,7 @@ def walk(w):
             st.open(w.copy_model(w.page_link(name)))
             if st.mode != "lem":
                 # The page has to say so: Run LEM is not on the Run menu in another mode.
-                w.require(p.finditer(r"switch the mode strip to \*\*LEM\*\*"),
+                w.require(p.finditer(r"[Ss]witch the mode strip to \*\*LEM\*\*"),
                           "%s opens in %s mode and the page does not say to switch to LEM" % (name, st.mode))
                 st.set_mode("LEM")
             st.run_lem(_run("Spencer"))

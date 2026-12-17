@@ -265,8 +265,8 @@ To see the pullout lengths at work, solve this same circle with other values. Op
 | :---: | :---: | --- | :---: |
 | -5.1309 | 46.6518 | Depth | -0.2803 |
 
-Click **OK**. In **Run LEM…**, set **Analysis** to `Single surface` and run it
-once as it stands: it returns the search's 1.588. With `Lp1` = `Lp2` = 0, fully
+Click **OK**. Click **Run LEM…**, set **Analysis** to `Single surface`, and click
+**Run**: it returns the search's 1.588. With `Lp1` = `Lp2` = 0, fully
 anchored, the answer stays **1.588**. At 10 ft, the five crossings fall inside
 their development zones and mobilize 3,563 lb/ft between them rather than 4,000,
 and the factor of safety drops to **1.541**. The table's last column then names
@@ -279,6 +279,10 @@ circle back to `0`, `40`, `Depth`, `0`, and set **Analysis** back to
 ### Effect of the reinforcement {#what-the-reinforcement-is-worth}
 
 Now take the six lines out and search again:
+
+1. Click **Reinforcement lines**, click **Table view**, select all six rows, click
+   **Remove line**, and click **OK**.
+2. Click **Run LEM…**, set **Analysis** to `Auto search`, and click **Run**:
 
 ![Spencer on the unreinforced section](images/lem08_solution_bare.png){width=1000}
 
@@ -295,8 +299,8 @@ Put the six lines back with **Edit → Undo** before going on.
 
 ### Effect of the reinforcement length {#how-long-the-lines-have-to-be}
 
-Re-cut all six layers to other lengths, holding each line's face end, and search
-again. Every length gets its own search and its own critical circle:
+With all six layers cut to other lengths, each holding its face end, every length
+gets its own search and its own critical circle:
 
 | Line length (ft) | FS | Tension mobilized (lb/ft) | Lines crossed |
 | :---: | :---: | :---: | :---: |

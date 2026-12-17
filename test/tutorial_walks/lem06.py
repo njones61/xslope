@@ -36,8 +36,11 @@ def walk(w):
     p = w.page
     st = w.studio()
     mats = p.table(r"so the table ends at φ:")
-    ring2 = page_rows(p.table(r"\*\*Polygon 2, material 2"))
-    ring1_table = page_rows(p.table(r"\*\*Polygon 1, material 1"))
+    ring2 = page_rows(p.table(r"\*\*Polygon 1, material 2"))
+    ring1_table = page_rows(p.table(r"\*\*Polygon 2, material 1"))
+    # The bold names, in the order drawn, as Studio's list should read them.
+    heads = ["Polygon %s (mat %s: %s)" % m.groups() for m in p.finditer(
+        r"\*\*Polygon (\d+), material (\d+) \(`([^`]+)`\)\*\*")]
     circles = p.table(r"The two \*\*Starting circles\*\* are then:")
 
     with w.step("C: File → New"):
@@ -114,6 +117,11 @@ def walk(w):
             w.require(got == corners, "the clicks wrote %s, not the table's %s" % (got, corners))
             w.require(not dlg._vertex_edit.drawing, "the click on the toe did not close the ring")
             w.check(field(dlg, "Type").currentText() == "material", "Type does not read material")
+            from PySide6.QtWidgets import QListWidget
+            lst = dlg.findChildren(QListWidget)[0]
+            labels = [" ".join(lst.item(i).text().split()) for i in range(lst.count())]
+            w.check(labels == heads, "the list reads %s; the page names them %s"
+                    % (labels, heads))
         st.edit("Polygons", act)
         polys = st.data.get("polygons") or []
         w.require(len(polys) == 2, "%d polygons saved" % len(polys))

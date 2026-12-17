@@ -82,7 +82,7 @@ the preview to draw on it:
 Then add the two polygons, the foundation first, so the embankment's corners snap
 to the foundation's.
 
-**Polygon 2, material 2 (`foundation`)**
+**Polygon 1, material 2 (`foundation`)**
 
 1. Click **Add polygon** and set **Material:** to `2: foundation`.
 2. Click (−50, 0), (120, 0), (120, −5) and (−50, −15), then click (−50, 0) again
@@ -95,7 +95,7 @@ to the foundation's.
    | 120 | -5 |
    | -50 | -15 |
 
-**Polygon 1, material 1 (`embankment`)**
+**Polygon 2, material 1 (`embankment`)**
 
 1. Click **Add polygon** and set **Material:** to `1: embankment`.
 2. Click the toe at (0, 0), the crest break at (40, 20), the back of the crest at

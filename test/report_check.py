@@ -12633,7 +12633,7 @@ def _figure_gids(seep_data, solution, kwargs):
 _FLOW_LINE_PAGES = [
     os.path.join(_REPO, "docs", "verification", "seep.md"),
     os.path.join(_REPO, "docs", "studio", "interface.md"),
-    os.path.join(_REPO, "docs", "usage", "claude", "index.md"),
+    os.path.join(_REPO, "docs", "usage", "agentic.md"),
     os.path.join(_REPO, "docs", "usage", "claude", "xslope.md"),
 ]
 

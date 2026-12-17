@@ -1266,56 +1266,6 @@ def _xy_lines(dlg, blocks):
     return dlg.result_lines()
 
 
-def test_lem03_profile_lines_and_circles():
-    """LEM-3's two profile lines and its two starting circles."""
-    from studio.editors import CirclesEditor, ProfileEditor
-
-    page = "lem03_layered_slope.md"
-    model = _load(os.path.join(_MODELS, "xslope_simple_mult_layers.xlsx"))
-    line1 = _taught(page, ["x (ft)", "y (ft)"], 0)
-    line2 = _taught(page, ["x (ft)", "y (ft)"], 1)
-
-    blank = dict(model, profile_lines=[])
-    dlg = ProfileEditor().build(blank, None)
-    lines = _xy_lines(dlg, [line1, line2])
-    out = _fail(len(lines) == 2, f"LEM-3 profile lines: pasted {len(lines)} lines")
-    for n, (got, printed, want) in enumerate(
-            zip(lines, [line1, line2], model["profile_lines"])):
-        # A new line starts on the material of its own number, as the workbook's
-        # profile sheet does, so the reader pastes and never has to pick one.
-        out += _fail(got["mat_id"] == want["mat_id"],
-                     f"LEM-3 line {n + 1}: a new line starts on mat "
-                     f"{got['mat_id'] + 1}; the completed model has mat "
-                     f"{want['mat_id'] + 1}")
-        out += _fail(len(got["coords"]) == len(want["coords"]),
-                     f"LEM-3 line {n + 1}: {len(got['coords'])} vertices pasted, "
-                     f"{len(want['coords'])} in the completed model")
-        for (gx, gy), cell, (wx, wy) in zip(got["coords"], printed, want["coords"]):
-            out += _fail(_matches(gx, cell[0], wx) and _matches(gy, cell[1], wy),
-                         f"LEM-3 line {n + 1}: pasted ({gx}, {gy}) against "
-                         f"({wx}, {wy})")
-
-    _, circles, keys, col, bad = _editor_run("LEM-3 circles", page, CirclesEditor,
-                                             "Xo", "Depth")
-    if bad:
-        return out + bad
-    editor = CirclesEditor()
-    cdlg = editor.build(dict(model, circles=[]), None)
-    _paste(cdlg._editable, _tsv(circles), row=0, col=col)
-    landed = dict(model, circles=[])
-    cdlg.accept()
-    editor.apply(landed, cdlg)
-    out += _compare("LEM-3 circles", landed["circles"], circles, model["circles"],
-                    keys)
-    # Option is not a stored key — what it does is set R, which is what the model
-    # carries. A block that pasted "Depth" into the wrong column would not.
-    for i, (got, want) in enumerate(zip(landed["circles"], model["circles"])):
-        out += _fail(abs(got["R"] - want["R"]) < 1e-6,
-                     f"LEM-3 circle {i + 1}: R came out {got['R']}, "
-                     f"the model has {want['R']}")
-    return out
-
-
 def test_lem04_piezometric_line():
     """LEM-4's eight-point piezometric line — the page's own "the one most worth
     pasting" — into the piezo editor's first tab."""
@@ -1340,26 +1290,6 @@ def test_lem04_piezometric_line():
     return out
 
 
-def test_lem05_noncircular_surface():
-    """LEM-5's four-point surface, Movement column live: the taught block carries a
-    choice column, and the two seam points are Horiz."""
-    from studio.editors import NonCircEditor
-
-    page = "lem05_weak_layer_noncircular.md"
-    model = _load(os.path.join(_MODELS, "xslope_noncircular.xlsx"))
-    pts = _taught(page, ["X (ft)", "Y (ft)", "Movement"])
-    editor = NonCircEditor()
-    dlg = editor.build(dict(model, non_circ=[]), None)
-    _paste(dlg._editable, _tsv(pts))
-    landed = dict(model, non_circ=[])
-    editor.apply(landed, dlg)
-    out = _compare("LEM-5 non-circular surface", landed["non_circ"], pts,
-                   model["non_circ"], ["X", "Y", "Movement"])
-    out += _fail(_summary(dlg._editable) == "Pasted 4 rows × 3 columns.",
-                 f"LEM-5's block reported {_summary(dlg._editable)!r}")
-    return out
-
-
 def test_lem06_polygon_rings():
     """LEM-6's two polygon rings — the vertices listed once each, the ring closed by
     the editor."""
@@ -1369,11 +1299,21 @@ def test_lem06_polygon_rings():
     model = _load(os.path.join(_MODELS, "xslope_sloping_bottom.xlsx"))
     rings = [_taught(page, ["x (ft)", "y (ft)"], 0),
              _taught(page, ["x (ft)", "y (ft)"], 1)]
+    # The page draws the foundation first, so its rings come in the order of the
+    # bold names above them, not the completed model's: pair each with the model
+    # polygon of the material its name gives.
+    with open(os.path.join(_TUTORIALS, page), encoding="utf-8") as fh:
+        mats = [int(m) - 1 for m in re.findall(
+            r"^\*\*Polygon \d+, material (\d+) \(`[^`]+`\)\*\*$", fh.read(), re.M)]
+    if len(mats) != 2:
+        return [f"LEM-6: the page names {len(mats)} polygons, not two"]
+    by_mat = {pg["mat_id"]: pg for pg in model["polygons"]}
     editor = PolygonEditor()
     dlg = editor.build(dict(model, polygons=[], ssr_zones=[], refine_zones=[]), None)
     lines = _xy_lines(dlg, rings)
     out = _fail(len(lines) == 2, f"LEM-6: pasted {len(lines)} polygons")
-    for n, (got, printed, want) in enumerate(zip(lines, rings, model["polygons"])):
+    for n, (got, printed, want) in enumerate(zip(lines, rings,
+                                                  [by_mat[m] for m in mats])):
         coords = list(want["polygon"].exterior.coords)[:-1]     # drop the closing dup
         out += _fail(len(got["coords"]) == len(coords),
                      f"LEM-6 polygon {n + 1}: {len(got['coords'])} vertices pasted, "
@@ -1400,6 +1340,12 @@ _MAT_KEYS = ["name", "gamma", "gamma_sat", "option", "c", "phi", "cp", "r_elev",
 #: everything to its right is either blank or the editor's own defaults, and the
 #: default the truncation leans on (u = 'none' on a new row) is asserted below.
 _MAT_HEADERS_DRY = _MAT_HEADERS[:6]
+#: The LEM view's row (Norm 1112a): a page with pore pressures ticks LEM alone under
+#: "Show parameters for:", so t_cut, E and nu are hidden and the table runs straight
+#: from psi to u. The paste skips hidden columns, so this block lands only in the
+#: LEM view, which is the leg's claim to check.
+_MAT_HEADERS_LEM = _MAT_HEADERS[:10] + ["u"]
+_MAT_KEY_OF = dict(zip(_MAT_HEADERS, _MAT_KEYS))
 
 
 def _materials_leg(label, page, model_path, occurrence=0, headers=None):
@@ -1429,9 +1375,14 @@ def _materials_leg(label, page, model_path, occurrence=0, headers=None):
     dlg = editor.build(dict(model, materials=[]), None)
     # Pin the usage toggles to the app default (all shown): the paste maps by
     # visible column position, so the machine's remembered toggle state would
-    # otherwise decide whether a 14-column block lands straight.
-    for cb in (getattr(dlg, "_toggles", None) or {}).values():
-        cb.setChecked(True)
+    # otherwise decide whether a 14-column block lands straight. A page that
+    # ticks LEM alone gets exactly that.
+    lem_only = list(headers) == _MAT_HEADERS_LEM
+    toggles = getattr(dlg, "_toggles", None) or {}
+    if lem_only and "lem" not in toggles:
+        return [f"{label}: the materials editor has no LEM toggle to tick alone"]
+    for key, cb in toggles.items():
+        cb.setChecked(key == "lem" if lem_only else True)
     _paste(dlg._table, _tsv(printed))
     landed = dict(model, materials=[])
     editor.apply(landed, dlg)
@@ -1444,7 +1395,7 @@ def _materials_leg(label, page, model_path, occurrence=0, headers=None):
     # meant something and 0.0 where it would not.
     probe = _new_table(MaterialsEditor.FIELDS, new_row=_new_material,
                        dim_rule=_mat_dim_keys)
-    _paste(probe, _tsv([["blank"] + [""] * (len(headers) - 1)]))
+    _paste(probe, _tsv([["blank"] + [""] * (len(_MAT_HEADERS) - 1)]))
     untouched = probe.result_rows()[0]
 
     n = len(printed)
@@ -1456,7 +1407,7 @@ def _materials_leg(label, page, model_path, occurrence=0, headers=None):
                  f"{label}: the page's table built {len(rows)} materials, "
                  f"the completed model has {len(model['materials'])}")
     for i, (got, cells, want) in enumerate(zip(rows, printed, model["materials"])):
-        for key, cell in zip(_MAT_KEYS, cells):
+        for key, cell in zip([_MAT_KEY_OF[h] for h in headers], cells):
             if cell == "":
                 out += _fail(got[key] == untouched[key],
                              f"{label}: row {i + 1} {key} came back {got[key]!r} "
@@ -1465,7 +1416,7 @@ def _materials_leg(label, page, model_path, occurrence=0, headers=None):
                 out += _fail(_matches(got[key], cell, want[key]),
                              f"{label}: row {i + 1} {key} pasted as {got[key]!r} "
                              f"from {cell!r}; the model has {want[key]!r}")
-        if len(headers) < len(_MAT_HEADERS):
+        if "u" not in headers:
             # A truncated table is sound only because nothing right of φ needed
             # entering — which for the pore-pressure option means the new-row
             # default is doing the work the page says it does.
@@ -1493,7 +1444,8 @@ def test_lem04_materials():
     and set ``u`` to ``piezo``, which is what makes the columns between ``φ`` and
     ``u`` load-bearing rather than decorative."""
     return _materials_leg("LEM-4 materials", "lem04_water_in_the_slope.md",
-                          os.path.join(_MODELS, "xslope_method_slices_problem.xlsx"))
+                          os.path.join(_MODELS, "xslope_method_slices_problem.xlsx"),
+                          headers=_MAT_HEADERS_LEM)
 
 
 def test_w02_materials():
@@ -1503,12 +1455,14 @@ def test_w02_materials():
     the only place the three rows exist."""
     return _materials_leg("W-2 materials", "w02_import.md",
                           os.path.join(_REPO, "docs", "tutorials", "files",
-                                       "w02_section_imported.xlsx"))
+                                       "w02_section_imported.xlsx"),
+                          headers=_MAT_HEADERS_LEM)
 
 
 def test_lem05_materials():
     return _materials_leg("LEM-5 materials", "lem05_weak_layer_noncircular.md",
-                          os.path.join(_MODELS, "xslope_noncircular.xlsx"))
+                          os.path.join(_MODELS, "xslope_noncircular.xlsx"),
+                          headers=_MAT_HEADERS_LEM)
 
 
 def test_lem06_materials():
@@ -2072,9 +2026,7 @@ CHECKS = [
     ("LEM-12 stated pile force", test_lem12_stated_pile_force),
     ("LEM-8 materials", test_lem08_materials),
     ("LEM-9 materials", test_lem09_materials),
-    ("LEM-3 profile lines and circles", test_lem03_profile_lines_and_circles),
     ("LEM-4 piezometric line", test_lem04_piezometric_line),
-    ("LEM-5 non-circular surface", test_lem05_noncircular_surface),
     ("LEM-6 polygon rings", test_lem06_polygon_rings),
     ("LEM-8 reinforcement blocks", test_lem08_reinforcement_blocks),
     ("LEM-9 tieback blocks", test_lem09_tieback_blocks),

@@ -4878,9 +4878,12 @@ def check_empty_view(tmp):
     poly = _load(POLY_FILE, tmp)
     dlg = _open(PolygonEditor().build(poly, None))
     try:
-        (a0, a1), (b0, b1) = lims(dlg)
         # From the top of the list, so the last one left is a small zone: the
-        # view once shrank to it (Norm).
+        # view once shrank to it (Norm). One at a time, each deletion drawn
+        # before the next, as a reader deletes: while zones remain the view fits
+        # them, so the view to keep is the one on screen as the last one goes.
+        # (Compared with the full model's view instead, the check passed only
+        # when the redraws between quick deletions were skipped.)
         from PySide6.QtWidgets import QListWidget
         lst = dlg.findChildren(QListWidget)[0]
         rem = next(b for b in dlg.findChildren(QPushButton)
@@ -4888,7 +4891,10 @@ def check_empty_view(tmp):
         for _ in range(len(poly["polygons"]) + 2):
             if lst.count():
                 lst.setCurrentRow(0)
-                _settle(5)
+                for _ in range(40):
+                    _settle(2)
+                if lst.count() == 1:
+                    (a0, a1), (b0, b1) = lims(dlg)
                 rem.click()
                 _settle(5)
         for _ in range(40):

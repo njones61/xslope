@@ -337,7 +337,7 @@ as soon as it has.
 
 When a run stops short, the closing summary in the Log reports it: it gives the factor of safety
 as "at least" some value, or states that the answer depends on the iteration limit. There are two ways
-to give the run more iterations. On the FEM · Results toolbar, press
+to give the run more iterations. On the FEM · Solution toolbar, press
 **Continue with a higher limit…**, enter a new **Max iterations per trial** (the dialog offers
 five times the limit the run stopped at), and the search picks up where its trials stopped,
 keeping every trial it has already decided. Or open **Run → Run FEM…**, raise **Max iterations

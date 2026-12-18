@@ -24,8 +24,8 @@ Click **Run → Parametric…** and leave **Mode** on **Sensitivity**:
 
 The dialog above is set up on the ACADS simple slope
 ([xslope_acads_simple.xlsx](../lem/files/xslope_acads_simple.xlsx), one c–φ soil):
-c, φ, and γ, each ±25%, with Bishop's method and 30 slices. The result opens in a
-**Sensitivity** tab:
+c, φ, and γ, each ±25%, with Bishop's method and 30 slices. The result opens in an
+**LEM · Sensitivity** tab:
 
 ![The tornado: one bar per parameter, widest on top](../studio/images/analysis_sensitivity_tornado.png)
 
@@ -34,7 +34,7 @@ line is the base case, the model as it stands (FS = 0.985). The friction angle c
 slope: its ±25% band alone swings FS from 0.77 to 1.21, across FS = 1, while the bars for c
 and γ each span about 0.1.
 
-**Double-click a bar** to see that parameter's whole curve in a **Sensitivity · Curve** tab:
+**Double-click a bar** to see that parameter's whole curve in an **LEM · Sensitivity Curve** tab:
 
 ![The FS-versus-φ curve behind the top bar](../studio/images/analysis_sensitivity_curve.png)
 
@@ -191,7 +191,7 @@ checklist of every instant the run stored, all ticked:
 - **Rapid drawdown at each time** turns every instant into a three-stage rapid drawdown
   (see [Each instant as a rapid drawdown](#each-instant-as-a-rapid-drawdown)).
 
-The result opens in an **FS vs Time** tab:
+The result opens in an **LEM · FS vs Time** tab:
 
 ![The FS vs Time result tab](../studio/images/analysis_sensitivity_fs_time.png)
 
@@ -218,7 +218,7 @@ Stage 2 is the frame at *t*, and stage 3 re-checks the drawn-down section agains
 strengths where they are the lower. The reported value is the drawdown's own, the lower of
 stages 2 and 3, so each point is the factor of safety of the slope if the pool falls to its
 level at that instant, computed with the transient run's pore pressures rather than a single
-assumed drawn-down state. The tab is then named **Drawdown vs Time**; it draws the reported
+assumed drawn-down state. The tab is then named **LEM · Drawdown vs Time**; it draws the reported
 curve, and its table carries the three stage values and which stage governed.
 
 - Every point is searched from the model's starting circle, so **Re-search** is held on: a

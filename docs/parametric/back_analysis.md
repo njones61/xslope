@@ -23,7 +23,7 @@ The controls are the same as in [Design mode](design.md#in-studio), and **Target
 
 The dialog above back-calculates the cohesion of the ACADS simple slope
 ([xslope_acads_simple.xlsx](../lem/files/xslope_acads_simple.xlsx)) over 1 to 6 kPa in
-eleven solves, with Bishop's method and 30 slices. The result opens in the **Design** tab:
+eleven solves, with Bishop's method and 30 slices. The result opens in the **LEM · Design** tab:
 
 ![The back-analysis curve, crossing FS = 1 at c = 3.244 kPa](../studio/images/analysis_sensitivity_backanalysis_curve.png)
 

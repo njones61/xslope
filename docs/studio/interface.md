@@ -16,8 +16,8 @@ The window is organized around a central **canvas** with docks on each side:
 | --- | --- |
 | **Toolbar** (top) | New / Open, Undo / Redo, the analysis-mode switch, Build Mesh, Run, and Parametric. |
 | **Inputs tree** (left, top) | A list of every input category; click one to edit it. |
-| **Display dock** (left, bottom) | Per-view plot options for the active result tab, plus the **Styles…** button. |
-| **Canvas + view tabs** (center) | The plots. The **Inputs** tab is always present; result tabs are added as you run analyses. |
+| **Display dock** (left, bottom) | Per-view plot options for the active tab, plus the **Styles…** button. |
+| **Canvas + view tabs** (center) | The plots. Each analysis mode has its own tabs; its **Inputs** tab is always present, and result tabs are added as you run analyses. |
 | **Log pane** (bottom) | Live engine output — convergence traces, search progress, warnings. |
 | **Assistant dock** (right) | The [AI chat panel](assistant.md). |
 
@@ -28,7 +28,7 @@ one back on.
 
 ## The canvas
 
-Every view — Inputs and all result tabs — is an image of a Matplotlib figure. A view
+Every view, the Inputs view and every other tab, is an image of a Matplotlib figure. A view
 of the cross-section can be zoomed and panned, and has a row of view tools over it:
 
 ![View tools](images/interface_view_tools.png){width="346"}
@@ -40,7 +40,7 @@ of the cross-section can be zoomed and panned, and has a row of view tools over 
 | **Zoom to box** (magnifier in a frame) | A checkable mode: drag a rectangle to zoom into it. It stays on, for several zooms in a row, until it is clicked again. |
 
 A few views add buttons of their own at the right end of the row, such as
-**1D Details…** on **FEM · Results**.
+**1D Details…** on **FEM · Solution**.
 
 In the main window, drag the view to pan. (In an input editor's preview a drag
 edits the geometry instead; see
@@ -79,12 +79,14 @@ buttons, one per type, with the current mode highlighted — one click switches:
 - **Seepage** — finite-element groundwater flow. `Ctrl+2` (`⌘2`).
 - **FEM** — finite-element slope stability (SSRM). `Ctrl+3` (`⌘3`).
 
-The mode controls two things:
+The mode controls three things:
 
 1. **What the Inputs view emphasizes** — the material table shows the columns
    relevant to that mode (strength columns for LEM, hydraulic for seepage, elastic
    for FEM).
-2. **What Run does** — the **Run** button is mode-driven, reading **Run LEM…**,
+2. **Which view tabs show** — each mode has its own tabs (see
+   [The view tabs](#the-view-tabs)).
+3. **What Run does** — the **Run** button is mode-driven, reading **Run LEM…**,
    **Run Seep…**, or **Run FEM…**. **Build Mesh** appears only in Seepage and FEM
    mode, and Seep/FEM runs stay disabled until a mesh has been built.
 
@@ -92,41 +94,53 @@ The mode controls two things:
 
 ## The view tabs
 
-The central area is a tab strip. The **Inputs** tab is always first; running an
-analysis adds the relevant result tab(s) and switches to them:
+The central area is a tab strip. Each tab belongs to one analysis mode and is
+named for it, and only the mode in force shows its tabs. Each mode's **Inputs** tab
+is always first; the **Mesh** tabs appear when a mesh is built, and running an
+analysis adds its result tabs and switches to them:
 
 ![View tabs](images/interface_view_tabs.png)
 
 | Tab | Shown after | Content |
 | --- | --- | --- |
-| **Inputs** | always | The model geometry and inputs. |
+| **LEM · Inputs**, **Seep · Inputs**, **FEM · Inputs** | always | The model geometry and inputs, as each mode draws them. |
 | **LEM · Search** | an automated search | All trial surfaces, the critical surface, and the search path. |
 | **LEM · Solution** | any LEM solve | The critical surface with slices, base stresses, and thrust line. |
 | **LEM · Reliability** | a reliability run | The reliability results, plus the MLV surface in the Solution tab. |
-| **Mesh** | Build Mesh | The finite-element mesh. |
-| **Seep · Data** / **Seep · Solution** | a seepage run | Mesh + boundary conditions, and the head/flow solution. |
+| **Seep · Mesh** | Build Mesh | The mesh and the seepage boundary conditions. |
+| **Seep · Solution** | a seepage run | The head and flow solution. |
 | **Seep · Transient** | a transient seepage run | The saved-frame sequence with a play bar (see [Transient seepage](analysis.md#transient-seepage)). |
-| **FEM · Data** / **FEM · Results** | an FEM run | Mesh + BCs + reinforcement, and the deformation / shear-strain results. |
+| **FEM · Mesh** | Build Mesh | The mesh with its supports, loads and members, and the pore pressure each element is given. |
+| **FEM · Solution** | an FEM run | The deformation and shear strain results. |
+
+The other result tabs are named the same way: **LEM · Newmark**, **LEM · Reliability
+MC**, and a Parametric study's **Sensitivity**, **Design** and **FS vs Time** tabs,
+which belong to the mode the study ran in (**FEM · Sensitivity**, for example).
+
+Switching modes shows that mode's tabs and opens the one you last viewed there, or
+its Inputs tab the first time. Results are kept when you switch: switching back
+shows them again.
 
 Opening or creating a project clears the result tabs. Editing an input that
-invalidates a result removes the now-stale tab (see
-[Stale results](editing.md#stale-results-and-the-mesh)).
+invalidates a result removes the now-stale tab, and the Mesh tabs are redrawn with
+the change (see [Stale results](editing.md#stale-results-and-the-mesh)).
 
-For rapid-drawdown seepage, each boundary-condition set keeps its own tab pair
-(**Seep · Data 2** / **Seep · Solution 2**), so you can compare BC 1 and BC 2 side by
-side.
+A model with a second boundary set, for rapid drawdown, has a second pair of seepage
+tabs (**Seep · Mesh 2** / **Seep · Solution 2**), so you can compare BC 1 and BC 2
+side by side.
 
 ---
 
 ## The Display dock
 
 The **Display** dock (under the Inputs tree) holds *per-view* plot options that
-follow the active result tab — what to show, not how to solve. Examples:
+follow the active tab — what to show, not how to solve. Examples:
 coordinate labels and legend columns on the Inputs view; slice numbers and seep
 contours on the LEM · Solution view; the variable to plot, contour levels, and
-flow lines/vectors on the Seep · Solution view; plot type, deformation controls, and
-the converged/at-failure field-state switch on FEM · Results. Changing an option
-re-renders the cached result immediately — no re-solve.
+flow lines/vectors on the Seep · Solution view; the pore pressure on FEM · Mesh;
+plot type, deformation controls, and the converged/at-failure field-state switch on
+FEM · Solution. Changing an option re-renders the cached result immediately — no
+re-solve.
 
 ![Display dock](images/interface_display_dock.png)
 

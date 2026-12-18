@@ -308,13 +308,15 @@ sweep stops and the app is left consistent, with no partial result stored.
 
 ### Results
 
-**Sensitivity** opens a **Sensitivity** tab with the selected plot. For the default
+**Sensitivity** opens a **Sensitivity** tab with the selected plot, named for the mode the
+study ran in (**LEM · Sensitivity**, **Seep · Sensitivity** or **FEM · Sensitivity**); the
+other result tabs below are named the same way. For the default
 **tornado** — one horizontal bar per parameter, widest on top, with the base-case FS drawn as
 a labeled vertical reference line:
 
 ![Sensitivity tornado](images/analysis_sensitivity_tornado.png)
 
-On the tornado, **double-click a bar** to open a companion **Sensitivity · Curve** tab
+On the tornado, **double-click a bar** to open a companion **Sensitivity Curve** tab
 showing that parameter's full FS-vs-value curve (the base case marked, and any
 critical-surface jump drawn as an open circle):
 
@@ -446,9 +448,9 @@ table is in the Log pane. The result view follows the engine:
 | Engine | Result tab |
 | --- | --- |
 | **Taylor series (LEM)** | **LEM · Reliability** — the most-likely-value surface with the F⁺/F⁻ perturbation surfaces. |
-| **Monte Carlo (LEM)** | **Reliability · MC** — the FS histogram with the FS = 1 line, the mean, and fitted normal / lognormal overlays (a display-panel toggle). β in both conventions and the probability of failure are in the title. The **Convergence** sub-tab plots the running probability of failure against the number of realizations, with its 95% confidence band and, when the run had one, the stop's target. |
-| **Response surface (LEM)** | **Reliability · RS** — the same FS histogram, drawn from a 10,000-realization subsample of the surrogate draws. The fit and accuracy-check summary — design solves, $R^2$, RMS error, the failure-region check — is in the Log pane and the run summary. |
-| **Taylor series (FEM)** | **FEM · Results** — the deformation at the most-likely values; β and the probability of failure, normal and lognormal, are in the run summary. |
+| **Monte Carlo (LEM)** | **LEM · Reliability MC** — the FS histogram with the FS = 1 line, the mean, and fitted normal / lognormal overlays (a display-panel toggle). β in both conventions and the probability of failure are in the title. The **Convergence** sub-tab plots the running probability of failure against the number of realizations, with its 95% confidence band and, when the run had one, the stop's target. |
+| **Response surface (LEM)** | **LEM · Reliability RS** — the same FS histogram, drawn from a 10,000-realization subsample of the surrogate draws. The fit and accuracy-check summary — design solves, $R^2$, RMS error, the failure-region check — is in the Log pane and the run summary. |
+| **Taylor series (FEM)** | **FEM · Solution** — the deformation at the most-likely values; β and the probability of failure, normal and lognormal, are in the run summary. |
 
 ![LEM Reliability view](images/analysis_lem_reliability.png)
 
@@ -518,11 +520,13 @@ Seepage and FEM run on a finite-element mesh, which you build explicitly. In
   thickness. See [Thin material zones](../fem/mesh.md#thin-material-zones).
 
 The mesh is built on a background thread (it includes reinforcement and pile
-constraint lines, so it serves FEM too), shown in a **Mesh** tab, and written to a
-`{stem}_mesh.json` sidecar. Seep/FEM **Run** stays disabled until a mesh exists; a
-geometry edit that invalidates the mesh clears it and disables Run again.
+constraint lines, so it serves FEM too) and written to a `{stem}_mesh.json` sidecar.
+It is shown at once, before any run, in the **Seep · Mesh** and **FEM · Mesh** tabs,
+each with that engine's boundary conditions on it, and both are redrawn when an input
+they draw changes. Seep/FEM **Run** stays disabled until a mesh exists; a geometry
+edit that invalidates the mesh clears it, with its Mesh tabs, and disables Run again.
 
-![Mesh view](images/analysis_mesh_view.png)
+![Seep · Mesh view](images/analysis_seep_mesh.png)
 
 Mesh generation uses **gmsh**, which is installed by the `fem` extra
 (`pip install "xslope[gui,fem]"`) — see [Installation](index.md#installation).
@@ -545,13 +549,12 @@ the cached solution without re-solving.
 
 ![Run Seep dialog](images/analysis_run_seep_dialog.png)
 
-The run produces two tabs — **Seep · Data** (mesh + boundary conditions) and
-**Seep · Solution** (the chosen variable, contours, phreatic surface, flow lines /
-vectors) — and writes the solution to `{stem}_seep.csv` (`_seep2.csv` for BC 2).
-The convergence trace streams to the Log pane. Each BC set keeps its own tab pair,
-so rapid-drawdown problems show BC 1 and BC 2 together.
-
-![Seep Data view](images/analysis_seep_data.png)
+The run adds a **Seep · Solution** tab (the chosen variable, contours, phreatic
+surface, flow lines / vectors) beside **Seep · Mesh**, which shows the mesh and its
+boundary conditions from Build Mesh on, and writes the solution to `{stem}_seep.csv`
+(`_seep2.csv` for BC 2). The convergence trace streams to the Log pane. A model with a
+second boundary set has a second pair of tabs for it, **Seep · Mesh 2** and **Seep ·
+Solution 2**, so rapid-drawdown problems show BC 1 and BC 2 together.
 
 ![Seep Solution view](images/analysis_seep_solution.png)
 
@@ -730,7 +733,6 @@ argument that set it.
 - **Max iterations per trial** — the trial's iteration limit.
 - **Iteration ceiling** — the upper limit on trial extensions.
 - **Accelerate convergence** — enable accelerated iteration steps.
-- **Side BC** — Rollers or Fixed side restraints.
 - **K0 initial stress / K0** — enable at-rest initialization and set its coefficient.
 - **Reduce the tensile cap with F (Tension SRF)** — reduce positive tensile caps; dimmed for single trials or no positive cap (tooltip gives the reason).
 - **Failure criterion** — the rule used to classify trials.
@@ -740,7 +742,7 @@ argument that set it.
 - **Set capture iteration budget / Capture max iterations** — override the automatic capture budget (SSRM only).
 - **Seepage time** — select the transient pore-pressure instant, when a solution is loaded; see [Seepage time](#seepage-time).
 
-Options start from the open file and are remembered while it stays open, not written back to the file.
+Options start from the open file and are remembered while it stays open, not written back to the file. How the sides of the model are held is part of the model, not a run option: it is **Side BC** in [Global parameters](editing.md#global-parameters).
 
 Check the **Model checks** column for missing Poisson's ratio, zero modulus, undefined mesh materials and missing tensile caps; resolve errors before running (see [Model checks](#model-checks-before-a-run)).
 
@@ -754,23 +756,27 @@ During a run, follow progress and the Log or press **Cancel**. The closing summa
 
 **Continue with a higher limit…** appears for an SSRM run made in this session when the top trial ended undecided at the iteration limit, or was counted failed while still slowing. Choose a new limit (initially five times the old one); progress, Cancel and the Log continue, results are replaced and the Run dialog keeps the new limit (see [Continuation](../fem/solver.md#creep-trend)). For sweeps, use [Parametric study](#sweeps-in-fem-and-seepage-mode).
 
-The run opens **FEM · Data** (mesh, boundary conditions and reinforcement) and **FEM · Results**, shown below.
+**FEM · Mesh** shows the mesh from Build Mesh on, before any run: its supports (a fixed base, and the sides held as **Side BC** sets them), the loads on its nodes, and its reinforcement, piles and joints. It is redrawn when any of them changes, and it does not need the strength and stiffness inputs a run checks, so the restraint and the loads can be checked first.
 
-![FEM Data view](images/analysis_fem_data.png)
+![FEM · Mesh view](images/analysis_fem_mesh.png)
 
-The FEM · Results view displays the solved field and its plot controls:
+The **Pore pressure** box on its Display panel fills the elements with the pore pressure each one is given, from the piezometric line, the seepage solution or a pore pressure ratio, in place of the material colors, so you can check the water a run will rest on. Each material is contoured on its own, ground with no pore pressure is white (the **Dry** end of the color bar), and the piezometric line (blue) or the phreatic surface (black) is drawn over it. Pick the color ramp and a **Contour interval** (Auto draws twenty levels). A material whose water is not there yet, with no seepage solution or no piezometric line, is named under the title, and the box is dimmed on a model where no material takes a pore pressure. See [Pore pressure](../fem/overview.md#pore-pressure).
 
-![FEM Results view](images/analysis_fem_results.png)
+![FEM · Mesh view with the pore pressure](images/analysis_fem_mesh_pore_pressure.png)
+
+The run opens **FEM · Solution**, which displays the solved field and its plot controls:
+
+![FEM · Solution view](images/analysis_fem_solution.png)
 
 Results, captured mechanisms and reinforcement/pile profiles are saved beside the model and restored on Open without re-solving; see [Exported files](../fem/overview.md#exported-files).
 
-The Results [Display panel](#display-options-per-view) redraws the saved solution without solving again, using the controls below; controls that do not apply to the selected plot are dimmed.
+The FEM · Solution [Display panel](#display-options-per-view) redraws the saved solution without solving again, using the controls below; controls that do not apply to the selected plot are dimmed.
 
 | Control | Description |
 |---|---|
 | Title | Show or hide the plot title. |
-| Plot type | Choose Deformed mesh, Viscoplastic shear strain, Displacement vectors, Displacement vs F or Pore pressure. |
-| Color ramp | Choose the colors for the shear strain or the pore pressure; each keeps its own. |
+| Plot type | Choose Deformed mesh, Viscoplastic shear strain, Displacement vectors or Displacement vs F. |
+| Color ramp | Choose the colors for the shear strain. |
 | Field state | Choose At failure (default when captured) or Last converged for deformation, shear strain and vectors. |
 | Original mesh | Draw the undeformed reference as a dashed Outline, Full mesh or Off. |
 | Deformed color | Choose Black or Blue for the displaced grid. |
@@ -790,8 +796,6 @@ The Results [Display panel](#display-options-per-view) redraws the saved solutio
 
 **Displacement vs F** shows the run's trials, with filled markers for equilibrium, open markers for stopped trials, and the factor of safety over the shaded bracket; section controls are dimmed. A single trial or older results without displacement records show a note instead; see [Displacement vs F](../fem/overview.md#displacement-vs-f).
 
-**Pore pressure** shows the pore pressure each element was given, from the piezometric line, the seepage solution or a pore pressure ratio, so you can check the water the result rests on. Each material is contoured on its own, ground with no pore pressure is white, and the piezometric line (blue) or the phreatic surface (black) is drawn over it. It is the same in either field state; see [Pore pressure](../fem/overview.md#pore-pressure).
-
 On a jointed model the deformation plot draws the blocks and their joints colored by slip. **Show joints**, **Joint width** and **Color by block** shape that drawing; see [What the results show](../fem/joints.md#what-the-results-show).
 
 **1D Details…** opens a non-modal member panel:
@@ -810,10 +814,11 @@ Reinforcement rows and the plot label show *within capacity*, *near capacity*, *
 
 Each result view has its own **Display** panel (in the left dock) exposing the
 options the underlying plot accepts — slice numbers and seep contours on the LEM
-solution; nodes / labels / padding on the mesh; variable, levels, vector scale,
+solution; nodes, labels and boundary conditions on the Mesh tabs, and the pore
+pressure on FEM · Mesh; variable, levels, vector scale,
 contour-line and flow-line toggles, and a **Water levels** overlay (each head/reservoir boundary's
 level for the shown frame) on the seep solution; plot type, deformation controls, and
-the converged/at-failure **Field state** switch on FEM results; legend column layout
+the converged/at-failure **Field state** switch on FEM · Solution; legend column layout
 on every view. Changing an option re-renders the
 **cached** result instantly — there's no re-solve. See
 [The Display dock](interface.md#the-display-dock).

@@ -23,7 +23,7 @@ Click **Run → Parametric…** and set **Mode** to **Design (FS target)**:
 The dialog above asks the ACADS simple slope
 ([xslope_acads_simple.xlsx](../lem/files/xslope_acads_simple.xlsx), base cohesion c = 3 kPa,
 base Bishop FS = 0.985) what cohesion it needs for FS = 1.5, solving at seven values of c from
-6 to 18 kPa with Bishop's method and 30 slices. The result opens in a **Design** tab:
+6 to 18 kPa with Bishop's method and 30 slices. The result opens in an **LEM · Design** tab:
 
 ![The design curve, with the crossing at c = 13.39 kPa](../studio/images/analysis_sensitivity_design_curve.png)
 

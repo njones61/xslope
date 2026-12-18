@@ -3403,18 +3403,18 @@ COMBO01_SOLVED = os.path.join(REPO_ROOT,
 
 @studio_settings.isolated
 def combo01_fem_pore_pressure():
-    """The **FEM · Results** tab after the strength reduction, with **Plot type**
-    set to **Pore pressure**: the water the run was given, read off its elements.
+    """The **FEM · Mesh** tab after the strength reduction, with **Pore pressure**
+    ticked: the water the run was given, read off its elements.
 
     The whole window, so the reader sees where the view is: the tab, and the
-    Display panel with the plot type chosen. The window is brought to the state
-    the page's own sequence leaves, in the page's order, so the tab row is the
-    reader's: the workbook opened with its mesh (and the Mesh tab Build Mesh
-    adds) and its steady seepage field; the u-column edit and its Undo, which
-    leave Redo live on the toolbar; the page's Spencer search, through the
-    Run LEM dialog's own options and Studio's own run path, which adds the LEM ·
-    Search and LEM · Solution tabs; then the strength reduction's result, which
-    adds the two FEM tabs. Every file is the solved companion's
+    Display panel with the box ticked. The window is brought to the state the
+    page's own sequence leaves, in the page's order, so the tab row is the
+    reader's: the workbook opened with its mesh (and the Mesh tabs it brings) and
+    its steady seepage field; the u-column edit and its Undo, which leave Redo
+    live on the toolbar; the page's Spencer search, through the Run LEM dialog's
+    own options and Studio's own run path, which adds the LEM · Search and LEM ·
+    Solution tabs; then the strength reduction's result, which adds FEM ·
+    Solution. Every file is the solved companion's
     (tools/build_combo01_solved.py), copied under the reader's file name into a
     scratch folder (opening a workbook in Studio can write beside it, so never
     the shipped one). The mesh and seepage field are the page's own; the strength
@@ -3423,7 +3423,7 @@ def combo01_fem_pore_pressure():
     same bracket, FS 1.262), and the pore pressure this view draws is its input,
     the same at every F and in either field state.
 
-    The display options are the panel's own defaults apart from the plot type;
+    The display options are the panel's own defaults apart from the box;
     the assistant dock is hidden and the log cleared, as in ``_main_window``; the
     status bar reads what a finished strength reduction leaves there.
     """
@@ -3461,7 +3461,6 @@ def combo01_fem_pore_pressure():
         if mesh is None or not win.doc.results.get("seep_solutions"):
             raise RuntimeError("combo01_fem_pore_pressure: the copy opened without "
                                "its mesh and seepage solution")
-        win._show_mesh(mesh)                  # the tab Build Mesh leaves
         _settle()
 
         # The page's u-column step: every material set to none (one Materials
@@ -3517,16 +3516,14 @@ def combo01_fem_pore_pressure():
         for f, dst in held:
             shutil.copy(f, dst)
         win._restore_fem_sidecar(mesh, stem)
-        canvas = win.fem_results_canvas
-        if canvas is None:
+        if win.fem_results_canvas is None:
             raise RuntimeError("combo01_fem_pore_pressure: no FEM solution was "
                                "restored")
+        canvas = win.fem_data_canvas
         win.view_tabs.setCurrentWidget(canvas)
         _settle()
         panel = win._display_panels[canvas]
-        panel.plot_type.setCurrentIndex(panel.plot_type.findData("pore_pressure"))
-        _settle()
-        win._rerender_fem_results()
+        panel.pore_pressure.setChecked(True)
         _settle()
         canvas._render_timer.stop()
         canvas._render_current()

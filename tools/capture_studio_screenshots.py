@@ -2082,18 +2082,15 @@ JOHNSON_SEEP = os.path.join(REPO_ROOT, "docs/seep/files/xslope_johnson_res.xlsx"
 
 
 def _seep_view(kind, name):
-    """The Seep · Data or Seep · Solution view of a real Studio window in Seepage
+    """The Seep · Mesh or Seep · Solution view of a real Studio window in Seepage
     mode, on the Johnson Reservoir sample, whose committed mesh and seepage solution
     restore with it (so the flow net is the one the shipped solution carries). The
-    sample's saved FEM solution is restored too; its tabs are removed, so the bar
-    shows the views this page describes. Grabbed off the view tabs, bar included."""
+    bar shows the Seepage mode's own views. Grabbed off the view tabs, bar
+    included."""
     mw = _main_window(JOHNSON_SEEP)
     mw.set_mode_index(1)
     _settle()
-    for i in reversed(range(mw.view_tabs.count())):
-        if mw.view_tabs.tabText(i).startswith("FEM"):
-            mw.view_tabs.removeTab(i)
-    canvas = (mw.seep_data_canvas if kind == "data" else mw.seep_solution_canvas)[1]
+    canvas = (mw.seep_data_canvas if kind == "mesh" else mw.seep_solution_canvas)[1]
     mw.view_tabs.setCurrentWidget(canvas)
     _settle()
     canvas.render_now()
@@ -2103,12 +2100,64 @@ def _seep_view(kind, name):
     return out
 
 
-def capture_seep_data_view():
-    return _seep_view("data", "analysis_seep_data.png")
+def capture_seep_mesh_view():
+    return _seep_view("mesh", "analysis_seep_mesh.png")
 
 
 def capture_seep_solution_view():
     return _seep_view("solution", "analysis_seep_solution.png")
+
+
+def _fem_view(kind, name, pore_pressure=False):
+    """The FEM · Mesh or FEM · Solution view of a real Studio window in FEM mode,
+    on the Johnson Reservoir sample, whose committed mesh, seepage solution and FEM
+    solution restore with it. ``pore_pressure`` ticks the FEM · Mesh view's Pore
+    pressure box for the shot (the sample's materials take their water from the
+    seepage solution). Grabbed off the view tabs, bar included."""
+    mw = _main_window(JOHNSON_SEEP)
+    mw.set_mode_index(2)
+    _settle()
+    canvas = mw.fem_data_canvas if kind == "mesh" else mw.fem_results_canvas
+    if canvas is None:
+        raise RuntimeError(f"the Johnson sample opened no FEM {kind} view")
+    mw.view_tabs.setCurrentWidget(canvas)
+    panel = mw._display_panels.get(canvas)
+    if kind == "mesh":
+        panel.pore_pressure.setChecked(pore_pressure)
+    _settle()
+    canvas.render_now()
+    _settle()
+    out = os.path.join(OUT_DIR, name)
+    mw.view_tabs.grab().save(out)
+    if kind == "mesh" and pore_pressure:
+        panel.pore_pressure.setChecked(False)
+        _settle()
+    return out
+
+
+def capture_fem_mesh_view():
+    return _fem_view("mesh", "analysis_fem_mesh.png")
+
+
+def capture_fem_mesh_pore_pressure():
+    return _fem_view("mesh", "analysis_fem_mesh_pore_pressure.png", pore_pressure=True)
+
+
+def capture_fem_solution_view():
+    return _fem_view("solution", "analysis_fem_solution.png")
+
+
+def capture_view_tabs():
+    """The view tabs of the Seepage mode on the Johnson Reservoir sample, its
+    solution showing: each mode's own tabs, named for it."""
+    mw = _main_window(JOHNSON_SEEP)
+    mw.set_mode_index(1)
+    _settle()
+    mw.view_tabs.setCurrentWidget(mw.seep_solution_canvas[1])
+    _settle()
+    out = os.path.join(OUT_DIR, "interface_view_tabs.png")
+    mw.view_tabs.tabBar().grab().save(out)
+    return out
 
 
 EARTH_DAM2 = os.path.join(REPO_ROOT, "docs/seep/files/xslope_earth_dam2.xlsx")
@@ -2364,8 +2413,11 @@ def _main():
                capture_assistant_confirm,
                capture_inputs_tree, capture_display_panel_seep,
                capture_display_dock_fem, capture_double_click,
-               capture_undo_history, capture_styles_dialog, capture_seep_data_view,
-               capture_seep_solution_view, capture_seep_flow_trace) + PREVIEW_SHOTS + PARAMETRIC_SHOTS + CROSSING_SHOTS + SEISMIC_SHOTS + IMPORT_SHOTS:
+               capture_undo_history, capture_styles_dialog,
+               capture_seep_mesh_view, capture_seep_solution_view,
+               capture_seep_flow_trace, capture_fem_mesh_view,
+               capture_fem_mesh_pore_pressure, capture_fem_solution_view,
+               capture_view_tabs) + PREVIEW_SHOTS + PARAMETRIC_SHOTS + CROSSING_SHOTS + SEISMIC_SHOTS + IMPORT_SHOTS:
         path = fn()                 # None: a shot that needs a vendor file skipped
         if path:
             print(f"  wrote {os.path.relpath(path, REPO_ROOT)}")

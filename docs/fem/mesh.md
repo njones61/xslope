@@ -31,7 +31,7 @@ quadrilateral style, and refinement near features and in thin zones:
 ![Build Mesh dialog](../studio/images/analysis_build_mesh_dialog.png){width=389}
 
 Auto-sizing divides the width of the section by a number of divisions, 100 by default. The
-mesh is built on a background thread and appears in a **Mesh** tab; **Run** stays disabled
+mesh is built on a background thread and appears in the **Seep · Mesh** and **FEM · Mesh** tabs; **Run** stays disabled
 until a mesh exists, and a geometry edit that invalidates the mesh clears it. The dialog is
 described control by control under
 [Studio → Building a mesh](../studio/analysis.md#building-a-mesh).

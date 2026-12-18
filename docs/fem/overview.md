@@ -292,7 +292,8 @@ the boundary that is neither ground surface nor a side edge, along its whole len
 or not. On a flat-bottomed domain these are the nodes at the minimum $y$.
 
 The sides are found as the boundary edges reaching the extreme $x$, so a slightly off-plumb
-truncation is still restrained along its whole face. The main sheet's **Side BC** cell chooses
+truncation is still restrained along its whole face. The main sheet's **Side BC** cell (in Studio,
+**Side BC** in Global parameters) chooses
 **roller supports** ($u = 0$, $v$ free), the default, or fixed supports in both directions.
 Rollers let ground continuing beyond the model settle under its own weight; fixed sides match
 RS2's setting, but add shear restraint and stiffen a domain truncated close to the slope. Corner
@@ -838,15 +839,19 @@ A top trial still slowing when the iteration limit comes is left undecided, and 
 
 ### Pore pressure
 
-The `pore_pressure` panel shows the pore pressure each element is given, so the water can be
-checked before the result is trusted. It is also available as
-`xslope.plot_fem.plot_pore_pressure(ax, fem_data)`, and needs no solution.
+The pore pressure each element is given can be drawn so the water can be checked before a run,
+and before the result is trusted. It is an input, not a result, and needs no solution: in Studio it
+is the **Pore pressure** option of the [FEM · Mesh view](../studio/analysis.md#finite-element-fem),
+and in Python it is `plot_fem_data(fem_data, pore_pressure=True)`, which draws it on the mesh with
+the supports and loads, or `xslope.plot_fem.plot_pore_pressure(ax, fem_data)` on its own. The
+`pore_pressure` plot type of `plot_fem_results` draws it too.
 
 Each material takes its pore pressure from its own source: the piezometric line, the seepage
 solution or a pore pressure ratio $r_u$, or it carries none. The plot contours each material on its
 own, so where a material with water meets one without, the plot shows the step instead of a ramp
 across the boundary. Pressures below zero are used as zero, and ground with no pore pressure is
-white. The default color ramp is BGYR.
+white, marked **Dry** at the low end of the color bar. The default color ramp is BGYR, and a
+contour interval can be set in place of the default twenty levels.
 
 In the [non-circular sample](samples.md) the soft clay is analyzed with its undrained strength, so it
 carries no pore pressure, between two sand layers below the piezometric line (blue):

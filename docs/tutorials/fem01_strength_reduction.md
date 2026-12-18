@@ -286,7 +286,7 @@ non-circular mechanism, strength reduction is the better check.
 
 ## Reading the failed state
 
-The results open on the **FEM · Results** tab. **Plot type** chooses the plot, and
+The results open on the **FEM · Solution** tab. **Plot type** chooses the plot, and
 **Field state** switches the slope plots between **At failure** and **Last
 converged**.
 

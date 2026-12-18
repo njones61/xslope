@@ -75,6 +75,11 @@ conductivities and transient times. Picking Units fills in the unit weight of wa
 (9.81 or 62.4), which you can type over. Studio never converts numbers between unit
 systems. Units only labels them.
 
+**Side BC (FEM)** sets how the left and right edges of the finite element model are
+held. **Rollers**, the default, fixes the horizontal movement and leaves the vertical
+free, so the ground can settle under its own weight; **Fixed** clamps both. The
+**FEM · Mesh** tab draws the choice.
+
 ### Profile lines and polygons
 
 The **Profile lines** editor lists the lines on the left and the selected line's
@@ -490,6 +495,8 @@ Editing an input clears the results that depended on it:
 - A geometry edit also clears the mesh, so seepage and FEM runs need a new
   **Build Mesh**. Geometry means profile lines, polygons, the max-depth line, and the
   ends of reinforcement lines and piles.
+- The **Seep · Mesh** and **FEM · Mesh** tabs are not results: they are redrawn with
+  every edit, and go only with the mesh.
 - Undo and redo follow the same rules.
 
 ---

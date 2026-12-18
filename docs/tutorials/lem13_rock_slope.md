@@ -172,7 +172,7 @@ fit.
 
 ![The mechanism at failure](images/lem13_shear_strain.png){width=1000}
 
-The **FEM · Results** tab opens on **At failure**. The shear-strain band runs from
+The **FEM · Solution** tab opens on **At failure**. The shear-strain band runs from
 the toe up through the face to the crest: the same mechanism as Spencer's circle,
 found without assuming a surface shape.
 

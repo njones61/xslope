@@ -998,7 +998,8 @@ def plot_fem_results(fem_data, solution, plot_type=['deformation', 'shear_strain
                     show_original='outline', deformed_color='k', deform_scale=None,
                     field_state=None, strain_state=None, color_by_magnitude=False, vector_cmap='viridis',
                     vmin=None, vmax=None, vector_max=None, show_joints=None,
-                    ssrm_record=None, fs_is_lower_bound=None):
+                    ssrm_record=None, fs_is_lower_bound=None,
+                    material_boundaries=False):
     """
     Plot FEM results with various visualization options.
 
@@ -1120,7 +1121,13 @@ def plot_fem_results(fem_data, solution, plot_type=['deformation', 'shear_strain
             drawn at ONE state wants. A caller drawing the SAME run at two states
             resolves one set of them from both fields (:func:`shared_panel_scales`)
             and passes it to both calls, so a color, an exaggeration and an arrow
-            length mean the same thing in both pictures.
+            length mean the same thing in both pictures. They are also the user's
+            own limits for the shear-strain color scale: a field beyond them is
+            drawn in the end color, and the colorbar carries an arrow at that end.
+        material_boundaries: Draw the material zone boundaries (and the outside
+            of the mesh) as thin dark lines over every section panel, so a
+            mechanism can be read against the layers it runs through. The
+            deformation panel draws them on the deformed mesh. Off by default.
     """
 
     nodes = fem_data["nodes"]
@@ -1387,7 +1394,8 @@ def plot_fem_results(fem_data, solution, plot_type=['deformation', 'shear_strain
                              at_failure=deform_field.get("_at_failure", False),
                              joint_faces=show_joints, block_grid=block_grid,
                              joint_linewidth=joint_linewidth,
-                             color_blocks=color_blocks) or []
+                             color_blocks=color_blocks,
+                             material_boundaries=material_boundaries) or []
             if single:
                 reinf_cbar_specs = deform_cbar_specs
         elif pt == 'stress':
@@ -1415,6 +1423,12 @@ def plot_fem_results(fem_data, solution, plot_type=['deformation', 'shear_strain
                 single_mappable = mappable
                 single_cbar_label = _fem_cbar_label(fem_data, PORE_PRESSURE_LABEL, "stress")
             ax.set_title(PORE_PRESSURE_LABEL)
+
+        # Material boundaries over the undeformed section panels (the deformation
+        # panel drew them on its deformed mesh; the pore pressure panel always
+        # draws them).
+        if material_boundaries and pt not in ('deformation', 'pore_pressure'):
+            draw_material_boundaries(ax, fem_data)
 
         # Set consistent axis limits for all plots (including single plots)
         ax.set_xlim(x_min - x_margin, x_max + x_margin)
@@ -2023,9 +2037,12 @@ def plot_deformed_mesh(ax, fem_data, solution, deform_scale=1.0,
                        cbar_shrink=0.8, cbar_labelpad=20, label_elements=False,
                        single_panel=False, at_failure=False, show_mesh=None,
                        joint_faces=False, block_grid=None, joint_linewidth=None,
-                       color_blocks=False):
+                       color_blocks=False, material_boundaries=False):
     """
     Plot deformed mesh overlay on original mesh.
+
+    ``material_boundaries`` draws the material zone boundaries on the deformed
+    mesh (see :func:`draw_material_boundaries`).
 
     Draws the deformed mesh in ``deformed_color`` (default paper black 'k') over an
     original-mesh reference governed by ``show_original``. Uses VP displacement
@@ -2151,6 +2168,9 @@ def plot_deformed_mesh(ax, fem_data, solution, deform_scale=1.0,
                         color=_DEFORMED_GRID_UNDER_JOINTS if block_look
                         else deformed_color,
                         alpha=1.0, linewidth=lw, label='Deformed')
+    if material_boundaries:
+        draw_material_boundaries(ax, fem_data_deformed,
+                                 linewidth=MATERIAL_BOUNDARY_WIDTH_OVER_GRID)
     if block_look:
         # The outside of the deformed mesh, as a line of its own: what moved,
         # against the dashed outline of where it was.
@@ -3779,6 +3799,23 @@ def _material_edges(fem_data):
     segs = [nodes[list(k)] for k, mats in seen.items()
             if len(mats) == 1 or len(set(mats)) > 1]
     return np.array(segs) if segs else np.zeros((0, 2, 2))
+
+
+#: Material boundaries over a result: thin and neutral, so they read against any
+#: color ramp without competing with it, under the members and joints. Over the
+#: deformed grid, whose lines are as dark, they are told apart by weight.
+MATERIAL_BOUNDARY_COLOR = "0.15"
+MATERIAL_BOUNDARY_WIDTH = 0.9
+MATERIAL_BOUNDARY_WIDTH_OVER_GRID = 2.2
+
+
+def draw_material_boundaries(ax, fem_data, linewidth=MATERIAL_BOUNDARY_WIDTH):
+    """Draw the material zone boundaries and the outside of the mesh on ``ax``
+    as dark lines, at the positions ``fem_data["nodes"]`` gives (pass a copy
+    with displaced nodes to draw them on a deformed mesh)."""
+    ax.add_collection(LineCollection(
+        _material_edges(fem_data), colors=MATERIAL_BOUNDARY_COLOR,
+        linewidths=linewidth, zorder=3, gid="MATERIAL_BOUNDARIES"))
 
 
 def plot_pore_pressure(ax, fem_data, show_mesh=False, show_water_table=True,

@@ -573,6 +573,8 @@ class MplCanvas(QWidget):
             scale_vectors=opts.get("scale_vectors", True),
             displacement_tolerance=opts.get("displacement_tolerance", 0.5),
             color_by_magnitude=opts.get("color_by_magnitude", False),
+            material_boundaries=opts.get("material_boundaries", False),
+            vmin=opts.get("vmin"), vmax=opts.get("vmax"),
             fs=opts.get("fs"),
             fs_is_lower_bound=opts.get("fs_is_lower_bound"),
             ssrm_record=opts.get("ssrm_record"),

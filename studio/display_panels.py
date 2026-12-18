@@ -668,6 +668,21 @@ class FemResultsDisplayPanel(QWidget):
         # The contoured plot keeps its own ramp, the way Element edges keeps its
         # own state per plot type.
         self._cmap_state = {"shear_strain": "coolwarm"}
+        # The shear strain color scale's own limits. Auto (0, the minimum) takes
+        # the field's own end; a value fixes that end, and strains beyond it draw
+        # in the end color, with an arrow on the colorbar. A local concentration
+        # then no longer pales the mechanism that matters.
+        self.strain_min = _dspin(0.0, 1.0e6, 0.0, 0.05, decimals=4)
+        self.strain_min.setSpecialValueText("Auto")
+        self.strain_min.setToolTip(
+            "Lower end of the shear strain color scale. Auto uses the smallest "
+            "strain in the field; lower strains draw in the bottom color.")
+        self.strain_max = _dspin(0.0, 1.0e6, 0.0, 0.05, decimals=4)
+        self.strain_max.setSpecialValueText("Auto")
+        self.strain_max.setToolTip(
+            "Upper end of the shear strain color scale. Auto uses the largest "
+            "strain in the field; higher strains draw in the top color, with an "
+            "arrow on the colorbar.")
         # (No "Colorbar size" control: the colorbar now tracks the plot height
         # automatically via make_axes_locatable, so there's nothing to tune.)
 
@@ -708,6 +723,10 @@ class FemResultsDisplayPanel(QWidget):
             "default up to eight jointed lines and off past that; set it either way.")
         self.show_reinforcement = QCheckBox("Reinforcement")
         self.show_reinforcement.setChecked(True)
+        self.material_boundaries = QCheckBox("Material boundaries")
+        self.material_boundaries.setToolTip(
+            "Draw the boundaries between material zones as thin dark lines, on "
+            "the deformed mesh on the deformation plot.")
         # The interface (joint) elements' own reading, on a model whose mesh was
         # split along a line. A joint carries no strain, so it does not appear in
         # the strain field at all; this draws its state on the line itself.
@@ -773,12 +792,15 @@ class FemResultsDisplayPanel(QWidget):
 
         form.addRow("Plot type", self.plot_type)
         form.addRow("Color ramp", self.cmap)
+        form.addRow("Strain min", self.strain_min)
+        form.addRow("Strain max", self.strain_max)
         form.addRow("Field state", self.field_state)
         form.addRow("Auto size", self.deform_percent)
         form.addRow("Scale ×", self.deform_scale)
         form.addRow("Original mesh", self.show_original)
         form.addRow("Deformed color", self.deformed_color)
         form.addRow("", self.element_edges)
+        form.addRow("", self.material_boundaries)
         form.addRow("", self.show_reinforcement)
         form.addRow("", self.show_joints)
         form.addRow("", self.color_blocks)
@@ -816,7 +838,10 @@ class FemResultsDisplayPanel(QWidget):
         self.show_original.currentIndexChanged.connect(self._emit)
         self.deformed_color.currentIndexChanged.connect(self._emit)
         self.displacement_tolerance.valueChanged.connect(self._emit)
-        for c in (self.element_edges, self.show_reinforcement, self.show_joints,
+        self.strain_min.valueChanged.connect(self._emit)
+        self.strain_max.valueChanged.connect(self._emit)
+        for c in (self.element_edges, self.material_boundaries,
+                  self.show_reinforcement, self.show_joints,
                   self.label_elements,
                   self.plot_boundary, self.plot_nodes, self.scale_vectors,
                   self.color_by_magnitude, self.color_blocks):
@@ -910,12 +935,15 @@ class FemResultsDisplayPanel(QWidget):
         # same at-failure/converged switch. Deformation-only controls: percent, explicit
         # multiplier, original-mesh tri-state, and deformed-grid color.
         self.cmap.setEnabled(pt in self._cmap_state)
+        for w in (self.strain_min, self.strain_max):
+            w.setEnabled(pt == "shear_strain")
         self.field_state.setEnabled(
             pt in ("shear_strain", "deformation", "displace_vector"))
         # The displacement curve draws the run's trials, not the section: none of
         # the mesh, member or joint overlays has anything to draw on it.
         section = pt != "ssrm_curve"
-        for w in (self.element_edges, self.show_reinforcement, self.show_joints,
+        for w in (self.element_edges, self.material_boundaries,
+                  self.show_reinforcement, self.show_joints,
                   self.joint_width, self.label_elements):
             w.setEnabled(section)
         for w in (self.deform_percent, self.deform_scale,
@@ -941,6 +969,12 @@ class FemResultsDisplayPanel(QWidget):
         # color, and the explicit multiplier ("Auto"/0 -> None, i.e. use deform_percent).
         orig = self.show_original.currentData()
         scale = self.deform_scale.value()
+        # The strain scale's ends: 0 is Auto. A minimum at or above the maximum
+        # bounds nothing, so it is left to the field.
+        smin = self.strain_min.value() or None
+        smax = self.strain_max.value() or None
+        if smin is not None and smax is not None and smin >= smax:
+            smin = None
         return {
             "plot_type": self.plot_type.currentData(),
             "cmap": self.cmap.currentData(),
@@ -956,6 +990,9 @@ class FemResultsDisplayPanel(QWidget):
             # grid under its blocks; the plotter ignores it everywhere else.
             "block_grid": edges,
             "show_reinforcement": self.show_reinforcement.isChecked(),
+            "material_boundaries": self.material_boundaries.isChecked(),
+            "vmin": smin,
+            "vmax": smax,
             # The current plot's own Show joints state (the box shows it).
             "show_joints": self.show_joints.isChecked(),
             # Per-block fill on a jointed model only; an unjointed model keeps

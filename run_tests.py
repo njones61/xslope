@@ -11734,6 +11734,14 @@ MODULE_CHECKS = {
         "is the water table; the plot draws dry ground white in the BGYR ramp "
         "with the water table over it; and Studio's FEM results panel offers "
         "it last with a ramp of its own."),
+    'fem_result_display': (
+        'fem_result_display_check.py',
+        "Two display options on the finite element result plots (issue #17): "
+        "the shear strain color scale's own minimum and maximum, with an arrow "
+        "on the colorbar at an end the field runs past, and the material zone "
+        "boundaries over the strain, vector and deformation plots, checked "
+        "against the input's material polygons; Studio's FEM · Solution panel "
+        "offers both and the view passes them to the plot."),
     'ssrm_resume': (
         'ssrm_resume_check.py',
         "Continuing a strength reduction run with a higher iteration limit: "

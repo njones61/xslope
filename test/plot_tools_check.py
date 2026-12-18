@@ -68,6 +68,13 @@ person would press. What is guarded:
      for the tornado and the profile with macOS's kind of bar, transient (a
      QProxyStyle), beside the chart and drawn over it: vertical range, never a
      sideways one, the chart exactly the viewport's width.
+  I. A VIEW SHOWN AGAIN stands where it stood when another tab was chosen. Every
+     cross-section view of E, fitted, is left for another tab and chosen again
+     three times, the third with the pointer over the pane (Qt re-centers a view
+     it shows on the point last under the pointer, or on the middle it last
+     recorded, and the fitted view's corner used to land in the middle of the
+     pane on a view drawn while hidden): still fitted, the figure at the corner.
+     A zoomed and panned view comes back zoomed and panned the same.
 
 Models are copies of shipped samples in a temp folder; Studio's settings store is
 a scratch file for the length of the run (tools/studio_settings). One FEM solve
@@ -598,6 +605,9 @@ def check_main_window(tmp, fem):
                 canvas.render_axes(lambda ax: ax.plot([0, 100], [0, 40]), dxf=True)
             _check_nav_view(canvas, name)
             _menu_saves(canvas, name, dxf=canvas._dxf_supported)
+        # --- I: a view shown again stands where it stood ---------------------
+        for name, view in views:
+            _check_shown_again(mw, view, name)
         sv = mw.transient_seep_view
         check("E (Seep · Transient): the play bar and Save animation… are still there",
               sv._bar.isVisibleTo(sv) and sv._btn_save.text().startswith("Save animation"),
@@ -674,6 +684,54 @@ def _check_nav_view(canvas, where, hand=False):
     canvas.fit()
     _settle(3)
     _check_wheel_and_middle(canvas, where, hand)
+
+
+def _check_shown_again(mw, view, where):
+    """I on one view: left for another tab and chosen again, it stands where it
+    stood, fitted or zoomed and panned, with the pointer away from the pane or
+    over it."""
+    from PySide6.QtCore import QPoint, Qt
+    canvas = _canvas_of(view)
+    other = mw.mesh_canvas if view is mw.canvas else mw.canvas
+
+    def choose(w, over=False):
+        targets = (canvas.view, canvas.view.viewport())
+        for t in targets:
+            t.setAttribute(Qt.WA_UnderMouse, over)
+        mw.view_tabs.setCurrentWidget(w)
+        if hasattr(w, "show_plot"):
+            w.show_plot()
+        if w is view:
+            _rendered(canvas)
+        else:
+            _settle(10)
+        for t in targets:
+            t.setAttribute(Qt.WA_UnderMouse, False)
+
+    choose(view)
+    canvas.fit()
+    _rendered(canvas)
+    s0 = _state(canvas)
+    again = []
+    for over in (False, False, True):
+        choose(other)
+        choose(view, over)
+        again.append(_state(canvas))
+    check(f"I ({where}): chosen again three times (the last with the pointer over "
+          f"it), it is still fitted with the figure at the corner",
+          all(s == s0 for s in again) and canvas._at_fit() and s0[4:] == (0, 0),
+          f"{s0} -> {again}")
+    canvas.tool_buttons()["zoom_in"].click()
+    _settle(5)
+    _left_drag(canvas, _middle(canvas), QPoint(-60, -40))
+    s1 = _state(canvas)
+    choose(other)
+    choose(view, True)
+    s2 = _state(canvas)
+    check(f"I ({where}): zoomed and panned, chosen again with the pointer over it, "
+          f"it is zoomed and panned the same", s2 == s1 and s1 != s0, f"{s1} -> {s2}")
+    canvas.fit()
+    _rendered(canvas)
 
 
 def _check_wheel_and_middle(canvas, where, hand):

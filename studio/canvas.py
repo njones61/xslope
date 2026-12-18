@@ -333,6 +333,9 @@ class MplCanvas(QWidget):
         # of them: None (nothing to keep: re-fit) or the data anchor to put back.
         self._resize_anchor = None
         self._resize_noted = False
+        # The scroll position noted as the view was hidden, put back as it is
+        # shown again (hideEvent, showEvent).
+        self._hidden_scroll = None
         # A chart's scroll position at its next render (see _render_chart): "top"
         # for new content, "keep" for content redrawn in place, None (a resize)
         # for the same part of the chart at the top of the pane.
@@ -1644,8 +1647,26 @@ class MplCanvas(QWidget):
         self._schedule_refine()
         self._restore_pan_cursor()
 
+    def hideEvent(self, event):
+        # Where the view stands as it is hidden (another tab chosen): put back
+        # when it is shown again (showEvent).
+        if self._rendered_vp is not None:
+            self._hidden_scroll = (self.view.horizontalScrollBar().value(),
+                                   self.view.verticalScrollBar().value())
+        super().hideEvent(event)
+
     def showEvent(self, event):
         super().showEvent(event)
+        # Shown again: Qt re-centers a view as it is shown, on the point it last
+        # recorded as the middle or, with the pointer over it, on the point last
+        # under the pointer. The fitted view is set by its scroll bars, which Qt
+        # does not record, so a tab first drawn while hidden came back with the
+        # figure's corner in the middle of the pane. Put the view back where it
+        # stood when hidden: the fitted view, or the user's zoom and pan.
+        saved, self._hidden_scroll = self._hidden_scroll, None
+        if saved is not None:
+            self.view.horizontalScrollBar().setValue(saved[0])
+            self.view.verticalScrollBar().setValue(saved[1])
         # First time shown (hidden result tab) or shown at a new size: schedule a
         # (debounced) render. _render_current no-ops if the size is unchanged, so
         # switching to an already-rendered tab keeps its pixmap and any zoom.

@@ -17896,12 +17896,16 @@ def _ssrm_capture_failure(result, fem_data_trials, prep, init_state, *,
                 # The line the corpus is read from: one per capture, on every model
                 # the suite captures, so the thresholds can be checked against the
                 # whole distribution instead of the handful they were set on.
+                # A capture with no step above the ratio has no run to end
+                # anywhere: it says so rather than printing an iteration of None.
+                _run_at = sol.get('capture_growth_longest_run_at')
+                _run = (f"longest run above {_CAPTURE_RUNAWAY_RATIO:.2f}x = "
+                        f"{sol.get('capture_growth_longest_run')} ending at "
+                        f"iteration {_run_at}" if _run_at is not None
+                        else f"no step above {_CAPTURE_RUNAWAY_RATIO:.2f}x")
                 print(f"    capture growth: largest single step "
                       f"{sol.get('capture_growth_max_step') or 0.0:.4f} at iteration "
-                      f"{sol.get('capture_growth_max_step_at')}, longest run above "
-                      f"{_CAPTURE_RUNAWAY_RATIO:.2f}x = "
-                      f"{sol.get('capture_growth_longest_run')} ending at iteration "
-                      f"{sol.get('capture_growth_longest_run_at')} "
+                      f"{sol.get('capture_growth_max_step_at')}, {_run} "
                       f"(stops at {_CAPTURE_RUNAWAY_WINDOW} steps, or one step past "
                       f"{_CAPTURE_JUMP_FACTOR:.2f}x)")
                 if sol.get("capture_truncated"):

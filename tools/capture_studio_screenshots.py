@@ -6,8 +6,9 @@ This is the same offscreen-grab practice the reliability / parametric dialog
 images were captured with: build the real Studio widget, ``.show()`` it under the
 ``offscreen`` QPA platform, let the layout settle, then ``QWidget.grab()`` the
 widget to a PNG. Nothing here touches a live display or the user's window. Every
-dialog image is generated here, and so are the LEM result views and The Interface's
-annotated window; the remaining full main-window shots are captured by hand.
+dialog image is generated here, and so are the LEM result views, The Interface's
+annotated window and the main-window picture on the home page; the remaining full
+main-window shots are captured by hand.
 
 The v21 input captures — the polygon Type/Size row, the profile Size, the
 distributed-load Direction and the Run FEM Side BC — run on real sample models with
@@ -103,6 +104,10 @@ Parametric captures:
 
 The main window and the LEM result views:
 
+  * ``studio_main_window.png`` — the home page's and the Studio overview's
+    picture of the whole window: FEM mode on RS2 sample 51, meshed and run
+    through Build Mesh and Run FEM on their defaults, FEM · Solution in front on
+    the shear strain at failure.
   * ``interface_overview.png`` — The Interface's opening figure: the whole window
     after a Spencer search on the dam sample, each part named in red with the
     labels the hand-made figure had. Each label sits on the clearest patch of its
@@ -2289,6 +2294,102 @@ def _blank_spot(arr, region, size, pad):
     return x0 + int(bx) + pad, y0 + int(by) + pad
 
 
+RS2_51 = os.path.join(REPO_ROOT, "docs/verification/files/rocscience/rs2_51.xlsx")
+
+
+def _pinned_assistant():
+    """Pin the Assistant's caption to the shipped default provider and model (as
+    Tutorial 0's window is), so a figure does not show whatever the machine running
+    this has chosen. Returns a function that puts the stored values back."""
+    from PySide6.QtCore import QSettings
+    from studio.ai.config import PROVIDERS
+
+    settings = QSettings("XSlope", "XSlope Studio")
+    pinned = {"ai/provider": "anthropic",
+              "ai/model/anthropic": PROVIDERS["anthropic"]["models"][0]}
+    stashed = {k: (settings.value(k) if settings.contains(k) else None) for k in pinned}
+    for key, value in pinned.items():
+        settings.setValue(key, value)
+    settings.sync()
+
+    def restore():
+        for key, value in stashed.items():
+            if value is None:
+                settings.remove(key)
+            else:
+                settings.setValue(key, value)
+        settings.sync()
+    return restore
+
+
+def capture_main_window():
+    """The whole Studio window, as the home page and the Studio overview show it.
+
+    A real window, built offscreen at 1600 by 1050 (about the size the hand shot
+    was taken at, which gives the Inputs list room above the FEM Display panel),
+    in FEM mode on RS2 sample 51.
+    The mesh is built and the strength reduction run through the window's own
+    Build Mesh and Run FEM, each dialog accepted on its defaults, so the mesh is
+    the tri6 one a reader gets (the sample's committed mesh is a linear one) and
+    the toolbar, the FEM view tabs, the Display panel, the Log and the status line
+    are the ones a reader sees after a run. FEM · Solution is in front, on the
+    shear strain at failure.
+
+    The model is a copy in a scratch folder, because a run writes its mesh and
+    results beside the model and the shipped sample stays as it is. The result
+    files are not written at all: the Log would otherwise end on lines naming the
+    scratch folder. The Assistant's caption is pinned (:func:`_pinned_assistant`)."""
+    import shutil
+    import tempfile
+    from unittest.mock import patch
+
+    import xslope.fem as fem_mod
+    from studio.dialogs import BuildMeshDialog, RunFemDialog
+    from studio.main_window import MainWindow
+
+    def wait(busy, what, limit):
+        start = time.time()
+        while busy():
+            _app.processEvents()
+            time.sleep(0.05)
+            if time.time() - start > limit:
+                raise RuntimeError(f"{what} did not finish in {limit} s")
+        _settle()
+
+    restore = _pinned_assistant()
+    win = None
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            model = os.path.join(tmp, "rs2_51.xlsx")
+            shutil.copy(RS2_51, model)
+            win = MainWindow()
+            win.resize(1600, 1050)
+            win.show()
+            _settle()
+            _quiet(win.doc.load, model)
+            win._populate_inputs_tree()
+            win.set_mode_index(2)
+            _settle()
+            with patch.object(BuildMeshDialog, "exec", lambda self: 1):
+                win.build_mesh()
+            wait(lambda: win._mesh_busy, "Build Mesh", 300)
+            if win.doc.slope_data.get("mesh") is None:
+                raise RuntimeError("Build Mesh left the model without a mesh")
+            with patch.object(RunFemDialog, "exec", lambda self: 1), \
+                    patch.object(fem_mod, "export_fem_solution", lambda *a, **k: None):
+                win.run_fem()
+                wait(lambda: win._fem_runner is not None, "the FEM run", 900)
+            if win.fem_results_canvas is None:
+                raise RuntimeError("the FEM run opened no FEM · Solution view")
+            _show_view(win, win.fem_results_canvas)
+            out = os.path.join(OUT_DIR, "studio_main_window.png")
+            win.grab().save(out)
+            win.close()
+            return out
+    finally:
+        restore()
+
+
 def capture_interface_overview():
     """The Interface page's opening figure: the whole Studio window, each part of it
     named in red, as the region table under it lists them.
@@ -2682,7 +2783,7 @@ def _main():
                capture_view_tabs, capture_lem_search_view,
                capture_lem_solution_view, capture_solution_warnings,
                capture_lem_reliability_view,
-               capture_interface_overview) + PREVIEW_SHOTS + PARAMETRIC_SHOTS + CROSSING_SHOTS + SEISMIC_SHOTS + IMPORT_SHOTS:
+               capture_interface_overview, capture_main_window) + PREVIEW_SHOTS + PARAMETRIC_SHOTS + CROSSING_SHOTS + SEISMIC_SHOTS + IMPORT_SHOTS:
         path = fn()                 # None: a shot that needs a vendor file skipped
         if path:
             print(f"  wrote {os.path.relpath(path, REPO_ROOT)}")

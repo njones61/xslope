@@ -5,8 +5,9 @@
 This is the same offscreen-grab practice the reliability / parametric dialog
 images were captured with: build the real Studio widget, ``.show()`` it under the
 ``offscreen`` QPA platform, let the layout settle, then ``QWidget.grab()`` the
-widget to a PNG. Nothing here touches a live display or the user's window. Only the
-full main-window shots are captured by hand; every dialog image is generated here.
+widget to a PNG. Nothing here touches a live display or the user's window. Every
+dialog image is generated here, and so are the LEM result views and The Interface's
+annotated window; the remaining full main-window shots are captured by hand.
 
 The v21 input captures — the polygon Type/Size row, the profile Size, the
 distributed-load Direction and the Run FEM Side BC — run on real sample models with
@@ -99,6 +100,19 @@ Parametric captures:
     the result each one opens, all on the ACADS simple slope and set up as the
     Parametric pages' worked examples are, so a shot shows the numbers its text
     quotes. The FEM and Seepage versions of the dialog are grabbed unrun.
+
+The main window and the LEM result views:
+
+  * ``interface_overview.png`` — The Interface's opening figure: the whole window
+    after a Spencer search on the dam sample, each part named in red with the
+    labels the hand-made figure had. Each label sits on the clearest patch of its
+    part, so the figure follows the model and the window's layout.
+  * ``analysis_lem_search.png`` / ``analysis_lem_solution.png`` — LEM · Search and
+    LEM · Solution after that search, run through the Run LEM path.
+  * ``analysis_solution_warnings.png`` — LEM · Solution with its amber
+    admissibility strip, Spencer on LEM-1's circle.
+  * ``analysis_lem_reliability.png`` — LEM · Reliability after a Taylor series
+    run, searched, on the ACADS simple slope.
 
 Crossing-table captures (the LEM Solution view's reinforcement forces):
 
@@ -2160,6 +2174,277 @@ def capture_view_tabs():
     return out
 
 
+#: The admissibility-warnings shot's model: LEM-1's embankment, whose own circle
+#: Spencer solves with interslice tension, a line of thrust outside the slices and
+#: tension at the crest, three of the four defects the strip reports.
+LEM01_EMBANKMENT = os.path.join(REPO_ROOT, "docs/lem/files/xslope_simple_embankment.xlsx")
+#: The LEM · Reliability shot's model: the ACADS simple slope (the Parametric
+#: pages' example), whose c, φ and γ each carry a σ. Searched at every perturbed
+#: value, it moves the critical circle, so the F+ and F- surfaces stand apart from
+#: the most-likely-value one (on the reliability sample they all fall on one
+#: circle, as LEM-11 shows).
+RELIABILITY_LEM = os.path.join(REPO_ROOT, "docs/lem/files/xslope_acads_simple.xlsx")
+
+
+def _lem_run(mw, method="spencer", analysis="auto_search"):
+    """Run LEM on the window's model the way the Run LEM button does: the dialog's
+    options for this model, with ``method`` and ``analysis`` set, started through
+    the window's own runner and waited for. The Log pane and the status line get
+    what a reader's run gives them."""
+    from studio.dialogs import RunLemDialog
+
+    dlg = RunLemDialog(mw, defaults=mw._file_defaults("lem"),
+                       slope_data=mw.doc.slope_data, document=mw.doc)
+    opts = dlg.options()
+    opts.update(method=method, analysis=analysis)
+    mw._last_lem_opts = opts
+    mw._lem_search_tols = dlg.search_tolerances()
+    dlg.deleteLater()
+    mw._start_lem(opts)
+    start = time.time()
+    while mw._runner is not None:
+        _app.processEvents()
+        time.sleep(0.02)
+        if time.time() - start > 300:
+            raise RuntimeError("the LEM run did not finish in 5 minutes")
+    _settle()
+    if mw.solution_canvas is None:
+        raise RuntimeError("the LEM run opened no Solution view")
+
+
+def _show_view(mw, view):
+    """Bring ``view`` to the front and draw it now (offscreen, nothing paints)."""
+    mw._select_view(view)
+    _settle()
+    getattr(view, "canvas", view).render_now()
+    _settle()
+
+
+def _lem_view(path, attr, name, analysis="auto_search"):
+    """One LEM result view of a real Studio window in LEM mode, after a Spencer
+    run on ``path``, grabbed off the view tabs, bar included (as the Seepage and
+    FEM views are)."""
+    mw = _main_window(path)
+    mw.set_mode_index(0)
+    _settle()
+    _lem_run(mw, analysis=analysis)
+    view = getattr(mw, attr)
+    _show_view(mw, view)
+    out = os.path.join(OUT_DIR, name)
+    mw.view_tabs.grab().save(out)
+    return out
+
+
+def capture_lem_search_view():
+    """LEM · Search after the dam's search: every circle tried, the critical one
+    and the path the search took."""
+    return _lem_view(DAM_LEM, "search_canvas", "analysis_lem_search.png")
+
+
+def capture_lem_solution_view():
+    """LEM · Solution on the dam's critical circle: slices, base stresses and the
+    line of thrust."""
+    return _lem_view(DAM_LEM, "solution_canvas", "analysis_lem_solution.png")
+
+
+def capture_solution_warnings():
+    """LEM · Solution with its amber admissibility strip, on LEM-1's circle."""
+    return _lem_view(LEM01_EMBANKMENT, "solution_canvas",
+                     "analysis_solution_warnings.png", analysis="single_surface")
+
+
+def capture_lem_reliability_view():
+    """LEM · Reliability after a Taylor series run with the search on: the
+    most-likely-value surface with the F+ and F- surfaces. Run through Studio's
+    own reliability runner, its result handed to the window as the Run button's
+    path hands it."""
+    from studio.runners import ReliabilityRunner
+
+    mw = _main_window(RELIABILITY_LEM)
+    mw.set_mode_index(0)
+    _settle()
+    got = []
+    runner = ReliabilityRunner(mw.doc.slope_data, {
+        "app_mode": "lem", "engine": "taylor", "method": "bishop", "search": True,
+        "num_slices": 40})
+    runner.succeeded.connect(got.append)
+    runner.failed.connect(lambda m: got.append(RuntimeError(m)))
+    _quiet(runner.run)
+    if not got or isinstance(got[0], Exception):
+        raise RuntimeError(f"the Taylor series run failed: {got}")
+    _quiet(mw._on_rel_succeeded, got[0])
+    _settle()
+    _show_view(mw, mw.reliability_canvas)
+    out = os.path.join(OUT_DIR, "analysis_lem_reliability.png")
+    mw.view_tabs.grab().save(out)
+    return out
+
+
+#: The annotated overview's labels: the red, size and weight of the hand-made
+#: labels this capture replaced, so the figure reads as it always has.
+OVERVIEW_RED = "#e11920"
+OVERVIEW_LABEL_PX = 25
+
+
+def _blank_spot(arr, region, size, pad):
+    """The top-left corner of the ``size`` box inside ``region`` (x0, y0, x1, y1,
+    window pixels) that covers the fewest drawn pixels, nearest the region's middle
+    among equals. "Drawn" is any pixel unlike the region's commonest color, so a
+    label lands on the background beside a plot or a list rather than on it; ``pad``
+    keeps that much clear space round the box too."""
+    import numpy as np
+
+    x0, y0, x1, y1 = region
+    sub = arr[y0:y1, x0:x1].reshape(-1, 3)
+    colors, counts = np.unique(sub, axis=0, return_counts=True)
+    background = colors[counts.argmax()]
+    drawn = np.any(arr[y0:y1, x0:x1] != background, axis=2).astype(np.int32)
+    total = np.pad(drawn.cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+    w, h = size[0] + 2 * pad, size[1] + 2 * pad
+    if w > x1 - x0 or h > y1 - y0:
+        raise RuntimeError(f"no room for a {size} label in {region}")
+    ys, xs = np.mgrid[0:y1 - y0 - h + 1, 0:x1 - x0 - w + 1]
+    covered = (total[ys + h, xs + w] - total[ys, xs + w]
+               - total[ys + h, xs] + total[ys, xs])
+    middle = np.hypot(xs + w / 2 - (x1 - x0) / 2, ys + h / 2 - (y1 - y0) / 2)
+    best = np.lexsort((middle.ravel(), covered.ravel()))[0]
+    by, bx = np.unravel_index(best, covered.shape)
+    return x0 + int(bx) + pad, y0 + int(by) + pad
+
+
+def capture_interface_overview():
+    """The Interface page's opening figure: the whole Studio window, each part of it
+    named in red, as the region table under it lists them.
+
+    A real window, built offscreen at the size the hand-made figure was (1400 by
+    900), on the dam sample, with Studio's own Spencer search run through the Run
+    LEM path, so the toolbar, the LEM view tabs, the Log and the status line are
+    the ones a reader sees after a search. The Solution view is in front.
+
+    The labels are drawn on the grab. A region's label goes on the clearest patch of
+    it, nearest its middle (:func:`_blank_spot`), so it sits on background rather
+    than on the plot or the list whatever the model draws; the Toolbar and View Tabs
+    labels sit in the empty end of their row with an arrow back to the last button
+    or tab. The Assistant's caption is pinned to the shipped default provider and
+    model (as Tutorial 0's window is), so the figure does not show whatever the
+    machine running this has chosen."""
+    import numpy as np
+    from PySide6.QtCore import QPoint, QPointF, QRect, QSettings, Qt
+    from PySide6.QtGui import QColor, QFont, QFontMetrics, QImage, QPainter, QPen, QPolygonF
+    from PySide6.QtWidgets import QToolBar
+
+    from studio.ai.config import PROVIDERS
+    from studio.main_window import MainWindow
+
+    settings = QSettings("XSlope", "XSlope Studio")
+    pinned = {"ai/provider": "anthropic",
+              "ai/model/anthropic": PROVIDERS["anthropic"]["models"][0]}
+    stashed = {k: (settings.value(k) if settings.contains(k) else None) for k in pinned}
+    win = None
+    try:
+        for key, value in pinned.items():
+            settings.setValue(key, value)
+        settings.sync()
+        win = MainWindow()
+        win.resize(1400, 900)
+        win.show()
+        _settle()
+        _quiet(win.doc.load, DAM_LEM)
+        win._populate_inputs_tree()
+        _settle()
+
+        _lem_run(win)
+        _show_view(win, win.solution_canvas)
+
+        pix = win.grab()
+        img = pix.toImage().convertToFormat(QImage.Format_RGB888)
+        arr = np.frombuffer(img.constBits(), np.uint8, img.sizeInBytes()).reshape(
+            img.height(), img.bytesPerLine())[:, :img.width() * 3].reshape(
+            img.height(), img.width(), 3)
+
+        def rect_of(widget):
+            top_left = widget.mapTo(win, QPoint(0, 0))
+            return QRect(top_left, widget.size())
+
+        font = QFont()
+        font.setBold(True)
+        font.setUnderline(True)
+        font.setPixelSize(OVERVIEW_LABEL_PX)
+        fm = QFontMetrics(font)
+        em = fm.height()
+        red = QColor(OVERVIEW_RED)
+
+        painter = QPainter(pix)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setRenderHint(QPainter.TextAntialiasing)
+        painter.setFont(font)
+
+        def label(text, x, y):
+            painter.setPen(red)
+            painter.drawText(QRect(x, y, fm.horizontalAdvance(text), em),
+                             Qt.AlignLeft | Qt.AlignTop, text)
+
+        def in_region(text, widget):
+            r = rect_of(widget)
+            size = (fm.horizontalAdvance(text), em)
+            x, y = _blank_spot(arr, (r.left(), r.top(), r.right() + 1, r.bottom() + 1),
+                               size, pad=em // 3)
+            label(text, x, y)
+
+        def after(text, target_right, row):
+            """``text`` in the empty end of ``row`` (a window rect), an arrow from
+            it back to ``target_right``, the right edge of the last item in the
+            row."""
+            gap, length = em // 3, 3 * em
+            mid = row.center().y()
+            x = target_right + gap + length + gap
+            label(text, x, mid - em // 2)
+            tip = QPointF(target_right + gap, mid)
+            tail = QPointF(target_right + gap + length, mid)
+            head = em / 2
+            painter.setPen(QPen(red, max(2, em // 8), Qt.SolidLine, Qt.FlatCap))
+            painter.drawLine(QPointF(tip.x() + head, mid), tail)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(red)
+            painter.drawPolygon(QPolygonF([tip, QPointF(tip.x() + head, mid - head / 2),
+                                           QPointF(tip.x() + head, mid + head / 2)]))
+            painter.setBrush(Qt.NoBrush)
+
+        bar = next(tb for tb in win.findChildren(QToolBar)
+                   if tb.objectName() == "main_toolbar")
+        shown = [bar.widgetForAction(a) for a in bar.actions() if a.isVisible()]
+        last = max((w for w in shown if w is not None and w.isVisible()),
+                   key=lambda w: rect_of(w).right())
+        after("Toolbar", rect_of(last).right(), rect_of(bar))
+
+        tabs = win.view_tabs.tabBar()
+        last_tab = max(i for i in range(tabs.count()) if tabs.isTabVisible(i))
+        tab_rect = tabs.tabRect(last_tab).translated(rect_of(tabs).topLeft())
+        after("View Tabs", tab_rect.right(), tab_rect)
+
+        view = win.solution_canvas
+        plot = getattr(getattr(view, "canvas", view), "view", view)
+        in_region("Canvas Window", plot)
+        in_region("Inputs Tree", win.inputs_tree)
+        in_region("Display Dock", win.display_dock)
+        in_region("Log Pane", win.log.viewport())
+        in_region("Assistant Dock", win.chat_dock.widget().transcript.viewport())
+        painter.end()
+
+        out = os.path.join(OUT_DIR, "interface_overview.png")
+        pix.save(out)
+        return out
+    finally:
+        for key, value in stashed.items():
+            if value is None:
+                settings.remove(key)
+            else:
+                settings.setValue(key, value)
+        settings.sync()
+        if win is not None:
+            win.close()
+
+
 EARTH_DAM2 = os.path.join(REPO_ROOT, "docs/seep/files/xslope_earth_dam2.xlsx")
 #: The loop time the flow trace still is taken at (display seconds): any time
 #: gives the same picture on every run (the trace's particles are seeded).
@@ -2417,7 +2702,10 @@ def _main():
                capture_seep_mesh_view, capture_seep_solution_view,
                capture_seep_flow_trace, capture_fem_mesh_view,
                capture_fem_mesh_pore_pressure, capture_fem_solution_view,
-               capture_view_tabs) + PREVIEW_SHOTS + PARAMETRIC_SHOTS + CROSSING_SHOTS + SEISMIC_SHOTS + IMPORT_SHOTS:
+               capture_view_tabs, capture_lem_search_view,
+               capture_lem_solution_view, capture_solution_warnings,
+               capture_lem_reliability_view,
+               capture_interface_overview) + PREVIEW_SHOTS + PARAMETRIC_SHOTS + CROSSING_SHOTS + SEISMIC_SHOTS + IMPORT_SHOTS:
         path = fn()                 # None: a shot that needs a vendor file skipped
         if path:
             print(f"  wrote {os.path.relpath(path, REPO_ROOT)}")

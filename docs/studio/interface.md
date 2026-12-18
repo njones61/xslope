@@ -14,7 +14,7 @@ The window is organized around a central **canvas** with docks on each side:
 
 | Region | Purpose |
 | --- | --- |
-| **Toolbar** (top) | New / Open, Undo / Redo, the analysis-mode switch, Build Mesh, Run, and Parametric. |
+| **Toolbar** (top) | New / Open, Undo / Redo, the analysis-mode switch, Build Mesh, Run, Parametric, Reliability, Newmark, and Generate Report. |
 | **Inputs tree** (left, top) | A list of every input category; click one to edit it. |
 | **Display dock** (left, bottom) | Per-view plot options for the active tab, plus the **Styles…** button. |
 | **Canvas + view tabs** (center) | The plots. Each analysis mode has its own tabs; its **Inputs** tab is always present, and result tabs are added as you run analyses. |
@@ -106,7 +106,7 @@ analysis adds its result tabs and switches to them:
 | **LEM · Inputs**, **Seep · Inputs**, **FEM · Inputs** | always | The model geometry and inputs, as each mode draws them. |
 | **LEM · Search** | an automated search | All trial surfaces, the critical surface, and the search path. |
 | **LEM · Solution** | any LEM solve | The critical surface with slices, base stresses, and thrust line. |
-| **LEM · Reliability** | a reliability run | The reliability results, plus the MLV surface in the Solution tab. |
+| **LEM · Reliability** | a Taylor series reliability run | The most-likely-value surface with the F⁺ and F⁻ surfaces. |
 | **Seep · Mesh** | Build Mesh | The mesh and the seepage boundary conditions. |
 | **Seep · Solution** | a seepage run | The head and flow solution. |
 | **Seep · Transient** | a transient seepage run | The saved-frame sequence with a play bar (see [Transient seepage](analysis.md#transient-seepage)). |

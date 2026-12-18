@@ -403,8 +403,9 @@ to **F max** and narrows it until it is smaller than **Tolerance**. The other op
 control how each trial is run and decided, and most can be left at their defaults. The
 [Solver page](../fem/solver.md#run-settings) explains each one and when to change it.
 
-How the sides of the model are held is part of the model, not a run option. It is set by
-**Side BC** in [Global parameters](editing.md#global-parameters).
+**K0 initial stress** and **Tension SRF** are saved with the model. A change made here
+goes into the model when the run starts. How the sides of the model are held is part of
+the model too, and is set by **Side BC** in [Global parameters](editing.md#global-parameters).
 
 **SSR exclusions…** opens a list of the material zones. Untick a zone to keep it at full
 strength during the search; see [SSR exclusion zones](../fem/solver.md#ssr-exclusion-zones).

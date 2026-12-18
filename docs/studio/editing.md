@@ -15,7 +15,7 @@ input template. Click a row to open its editor.
 
 | Category | Description |
 | --- | --- |
-| **Global parameters** | Units, unit weight of water, tension crack, seismic coefficients, and two FEM settings: the tension SRF and K0 initial stress. |
+| **Global parameters** | Units, unit weight of water, tension crack, seismic coefficients, and how the sides of the finite element model are held. |
 | **Materials** | The unit weight, strength, and hydraulic and elastic properties of each material. |
 | **Profile lines** | The profile lines, which set the ground surface and the material zones. |
 | **Polygons** | Material zones, SSR zones, mesh refinement regions, and joint regions. |

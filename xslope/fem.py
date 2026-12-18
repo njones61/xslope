@@ -12059,32 +12059,44 @@ def mc_return_map(sig_tr4, c, snph, csph, mu, t_cap=None, lam=None):
         branch[take_main] = _NR_MAIN
 
         # --- corners ----------------------------------------------------------
+        # Solved only at the points that take a corner. Solving at every point and
+        # keeping these few would put a point held elastic (cohesion inf, so f and
+        # fb are both -inf) through -inf - (-inf): a NaN that is thrown away, but a
+        # floating-point warning on every model with an elastic zone.
         bad = yid & ~ok
         right = np.zeros_like(bad)
         if np.any(bad):
-            fa = f
+            A_ = np.broadcast_to(A, f.shape)
+            Bc_ = np.broadcast_to(Bc, f.shape)
+            ccp_ = np.broadcast_to(ccp, f.shape)
             # right corner (sigma_1 collides with sigma_2): planes (1,3) and (2,3)
             right = bad & (m1 < s2 - scale)
             if np.any(right):
-                fb = A * s2 - Bc * s3 - ccp
-                det = 1.0 - Bc * Bc
-                ga = (fa - Bc * fb) / det          # = mu * dgamma_a
-                gb = (fb - Bc * fa) / det
-                n1 = np.where(right, s1 - ga, n1)
-                n2 = np.where(right, s2 - gb, n2)
-                n3 = np.where(right, s3 + ga + gb, n3)
-                branch[right] = _NR_RIGHT
+                k = right
+                a, b = A_[k], Bc_[k]
+                fa = f[k]
+                fb = a * s2[k] - b * s3[k] - ccp_[k]
+                det = 1.0 - b * b
+                ga = (fa - b * fb) / det           # = mu * dgamma_a
+                gb = (fb - b * fa) / det
+                n1[k] = s1[k] - ga
+                n2[k] = s2[k] - gb
+                n3[k] = s3[k] + ga + gb
+                branch[k] = _NR_RIGHT
             # left corner (sigma_2 collides with sigma_3): planes (1,3) and (1,2)
             left = bad & ~right
             if np.any(left):
-                fb = A * s1 - Bc * s2 - ccp
-                det = 1.0 - A * A
-                ga = (fa - A * fb) / det
-                gb = (fb - A * fa) / det
-                n1 = np.where(left, s1 - ga - gb, n1)
-                n2 = np.where(left, s2 + gb, n2)
-                n3 = np.where(left, s3 + ga, n3)
-                branch[left] = _NR_LEFT
+                k = left
+                a, b = A_[k], Bc_[k]
+                fa = f[k]
+                fb = a * s1[k] - b * s2[k] - ccp_[k]
+                det = 1.0 - a * a
+                ga = (fa - a * fb) / det
+                gb = (fb - a * fa) / det
+                n1[k] = s1[k] - ga - gb
+                n2[k] = s2[k] + gb
+                n3[k] = s3[k] + ga
+                branch[k] = _NR_LEFT
 
         # --- apex -------------------------------------------------------------
         # With psi = 0 every return direction above is purely deviatoric, so none

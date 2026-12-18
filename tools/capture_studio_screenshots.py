@@ -220,9 +220,11 @@ def capture_run_dialog():
     return out
 
 
-def _solve_transient(path=None):
-    """Smallest viable transient solve: a reservoir-drawdown fixture on a coarse tri3
-    mesh. Returns (slope_data, runner bundle {seep_data, frames, transient, ...})."""
+def _solve_transient(path=None, divisions=16):
+    """A transient solve of a reservoir-drawdown fixture on a tri3 mesh sized as the
+    slope width over ``divisions``: coarse (16) where only the saved times matter, as
+    in the Run LEM dialog; Studio's Build Mesh default (100) where the field is drawn.
+    Returns (slope_data, runner bundle {seep_data, frames, transient, ...})."""
     from xslope.fileio import load_slope_data
     from xslope.mesh import get_material_polygons, build_mesh_from_polygons
     from studio.runners import SeepRunner
@@ -230,7 +232,7 @@ def _solve_transient(path=None):
     d = load_slope_data(path or DAM)
     polys = get_material_polygons(d)
     xs = [x for x, _ in d["ground_surface"].coords]
-    mesh = _quiet(build_mesh_from_polygons, polys, (max(xs) - min(xs)) / 16.0, "tri3")
+    mesh = _quiet(build_mesh_from_polygons, polys, (max(xs) - min(xs)) / divisions, "tri3")
     d["mesh"] = mesh
     runner = SeepRunner(d, {"mode": "transient"})
     bundle, err = {}, {}
@@ -246,7 +248,7 @@ def capture_playbar():
     """Seep · Transient results view with the play bar under a through-flow frame."""
     from studio.transient import TransientSeepView
 
-    _d, bundle = _solve_transient()
+    _d, bundle = _solve_transient(divisions=100)     # Build Mesh's default mesh
     seep_data, frames = bundle["seep_data"], bundle["frames"]
     # Match the transient display panel's defaults: NO flow lines (a transient state
     # has no flow net), the instantaneous water levels on, and velocity vectors to read
@@ -254,7 +256,7 @@ def capture_playbar():
     opts = {"variable": "head", "levels": 20, "flowlines": False,
             "vectors": True, "phreatic": True, "show_bc_levels": True}
     view = TransientSeepView()
-    view.resize(1000, 780)               # ~ the neighboring result-view footprint
+    view.resize(1000, 560)               # the dam's 5:1 section, without empty bands
     view.set_frames(seep_data, frames, opts_getter=lambda: opts,
                     style_getter=lambda: None, keep_index=False)
     view.show()
@@ -299,12 +301,10 @@ def capture_transient_editor():
 LEVEE_POLY = os.path.join(REPO_ROOT, "docs/seep/files/xslope_levee_poly.xlsx")
 LAYERS = os.path.join(REPO_ROOT, "docs/lem/files/xslope_eight_layers.xlsx")
 EMBANKMENT = os.path.join(REPO_ROOT, "docs/lem/files/xslope_simple_embankment_mods.xlsx")
-# A finite element sample (E/nu set), an LEM sample, and one carrying BOTH surface
-# families — the three models the preflight/Run-dialog captures are taken on.
+# A finite element sample (E/nu set) and an LEM sample: the models the
+# preflight/Run-dialog captures are taken on.
 GRIFFITHS = os.path.join(REPO_ROOT, "docs/fem/files/xslope_griffiths2.xlsx")
 DAM_LEM = os.path.join(REPO_ROOT, "docs/inputs/slope/xslope_dam.xlsx")
-BOTH_FAMILIES = os.path.join(REPO_ROOT,
-                             "docs/verification/files/rocscience/vp042.xlsx")
 
 
 def _grab(dlg, name, settle=True):
@@ -840,29 +840,6 @@ def capture_run_lem_preflight():
     dlg = RunLemDialog(defaults={}, slope_data=d)
     dlg.resize(dlg.sizeHint())
     return _grab(dlg, "analysis_run_lem_preflight.png")
-
-
-def capture_run_lem_methods():
-    """The method list on a non-circular surface: OMS and Bishop dimmed, with why.
-
-    VP42 carries both a circular and a non-circular surface, so the dialog offers
-    the family choice; picking the non-circular one re-filters the method list on
-    the spot. The popup is a window of its own, which is what is grabbed here."""
-    from xslope.fileio import load_slope_data
-    from studio.dialogs import RunLemDialog
-
-    d = load_slope_data(BOTH_FAMILIES)
-    dlg = RunLemDialog(defaults={}, slope_data=d)
-    dlg.surface.setCurrentIndex(1)                 # non-circular
-    dlg.resize(dlg.sizeHint())
-    dlg.show()
-    _settle()
-    dlg.method.showPopup()
-    _settle()
-    out = os.path.join(OUT_DIR, "analysis_run_lem_methods.png")
-    dlg.method.view().window().grab().save(out)
-    dlg.close()
-    return out
 
 
 # --------------------------------------------------------------------------- #
@@ -2679,7 +2656,7 @@ def _main():
                capture_piezo_editor, capture_dloads_editor,
                capture_line_loads_editor,
                capture_run_fem_dialog, capture_run_lem_preflight,
-               capture_run_lem_methods, capture_run_lem_dialog,
+               capture_run_lem_dialog,
                capture_sensitivity_fs_time_dialog,
                capture_sensitivity_fs_time_result,
                capture_build_mesh_dialog, capture_build_mesh_dialog_refine,

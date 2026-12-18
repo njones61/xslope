@@ -26,15 +26,22 @@ What this file locks:
      "under" color), defaults to the BGYR ramp, draws the piezometric line where
      a material reads it and the phreatic surface where a material takes its
      water from seepage, and ``plot_fem_results`` offers it as the
-     ``pore_pressure`` plot type with the view's name as its title.
+     ``pore_pressure`` plot type with the view's name as its title (the Python
+     call 1.2.0 published). ``plot_fem_data`` draws it in place of the material
+     colors (Studio's FEM · Mesh view, 1137a): its title says so, its color bar
+     stands beside the plot as tall as the plot, a contour interval sets the
+     levels at its multiples, and no color bar tick names a value past the
+     largest one drawn. Every pore pressure color bar (FEM · Mesh, the
+     solution-type plot, the report's) says "Dry" just under its low-end
+     triangle, the key to the white dry ground, clear of the "0" (1139a).
 
-  5. STUDIO. The FEM results panel offers "Pore pressure" last, enables the
-     color ramp on it, and keeps one ramp per contoured plot: the strain field
-     opens in coolwarm and the pore pressure in BGYR, and a ramp picked on one
-     survives a visit to the other.
+  5. STUDIO. The FEM · Solution panel no longer offers the pore pressure: it is
+     an input, drawn on FEM · Mesh. The FEM · Mesh panel has a Pore pressure box
+     whose ramp (BGYR), contour interval (Auto) and water table controls are
+     live only while it is ticked, and its options carry them.
 
-The report side (the figure drawn once per run, its row and its sentence) is held
-by report_check.py's test_fem_panels_mirror_the_fem_view.
+The report side (the figure drawn once, with the inputs, its row and its sentence)
+is held by report_check.py's test_fem_panels_mirror_the_fem_view.
 
 Run directly:  PYTHONPATH=. python3 test/pore_pressure_check.py
 Exits non-zero on any failure.
@@ -165,9 +172,34 @@ def check_water_table():
           np.array_equal(p["u_signed"], raw) and float(raw.min()) < 0.0)
 
 
+def _check_dry_label(fig, cax, where):
+    """The "Dry" label: present once, under the bar's low-end triangle, clear of
+    every tick label."""
+    from xslope.plot_fem import DRY_LABEL
+    fig.canvas.draw()
+    r = fig.canvas.get_renderer()
+    dry = [t for t in cax.texts if t.get_gid() == "PORE_PRESSURE_DRY"]
+    check(f"{where}: the low-end triangle is labeled {DRY_LABEL!r}",
+          len(dry) == 1 and dry[0].get_text() == DRY_LABEL, str(len(dry)))
+    if len(dry) != 1:
+        return
+    box = dry[0].get_window_extent(r)
+    bar = cax.get_window_extent(r)
+    # Below the triangle, which hangs below the bar by its extension length.
+    tip = bar.y0 - 0.05 * bar.height
+    clash = [t.get_text() for t in cax.get_yticklabels()
+             if t.get_visible() and t.get_text()
+             and t.get_window_extent(r).overlaps(box)]
+    check(f"{where}: it sits just under the triangle's point, centered on the "
+          f"bar, clear of the tick labels",
+          box.y1 <= tip + 0.5 and abs((box.x0 + box.x1) / 2 - (bar.x0 + bar.x1) / 2)
+          < 1.0 and not clash, f"label top {box.y1:.1f}, tip {tip:.1f}, {clash}")
+
+
 def check_plot():
     import matplotlib.colors as mcolors
     import matplotlib.pyplot as plt
+    from xslope.fem import pore_pressure_by_material
     from xslope.plot_fem import (PORE_PRESSURE_CMAP, PORE_PRESSURE_LABEL,
                                  plot_fem_results, plot_pore_pressure)
     check("the default ramp is BGYR", PORE_PRESSURE_CMAP == "BGYR")
@@ -188,6 +220,61 @@ def check_plot():
     titles = [a.get_title() for a in fig.axes]
     check("plot_fem_results draws the pore_pressure type under the view's name",
           PORE_PRESSURE_LABEL in titles, str(titles))
+    fig.canvas.draw()
+    bars = [a for a in fig.axes
+            if any(t.get_gid() == "PORE_PRESSURE_DRY" for t in a.texts)] or \
+        [a for a in fig.axes if a.get_label() == "<colorbar>"]
+    if bars:
+        _check_dry_label(fig, bars[0], "plot_fem_results")
+    else:
+        check("plot_fem_results: the pore pressure has a color bar", False)
+    plt.close(fig)
+
+    # The FEM · Mesh drawing: plot_fem_data with the pore pressure in place of
+    # the material colors.
+    from xslope.plot_fem import plot_fem_data
+    _sd, fd = _model("piezo")
+    top = max(float(p["u"].max()) for p in pore_pressure_by_material(fd))
+    for interval in (None, 25.0):
+        fig = plt.figure(figsize=(9.6, 6.9), dpi=100)
+        with contextlib.redirect_stdout(io.StringIO()):
+            plot_fem_data(fd, pore_pressure=True, pp_interval=interval, fig=fig)
+        fig.canvas.draw()
+        ax, others = fig.axes[0], fig.axes[1:]
+        check(f"plot_fem_data (interval {interval}): titled for the pore pressure",
+              ax.get_title().startswith("FEM Mesh with Pore Pressure"),
+              ax.get_title())
+        cax = others[0] if others else None
+        tall = (cax is not None and abs(cax.get_position().height
+                                        - ax.get_position().height) < 0.02)
+        check(f"plot_fem_data (interval {interval}): one color bar, as tall as "
+              f"the plot", len(others) == 1 and tall,
+              f"{len(others)} extra axes")
+        if cax is not None:
+            lo, hi = cax.get_ylim()
+            tol = 1e-6 * (hi - lo)
+            ticks = [t for t in cax.get_yticks() if lo - tol <= t <= hi + tol]
+            check(f"plot_fem_data (interval {interval}): no color bar tick "
+                  f"past the largest pressure ({top:.1f})",
+                  list(cax.get_yticks()) == ticks and max(ticks) <= top + 1e-6,
+                  str(list(cax.get_yticks())))
+        if cax is not None:
+            _check_dry_label(fig, cax, f"plot_fem_data (interval {interval})")
+        cs = [c for c in ax.collections if c.get_gid() == "PORE_PRESSURE_CONTOURS"]
+        if interval is not None:
+            levels = list(cs[0].levels) if cs else []
+            check("the contour interval sets the levels at its multiples, up "
+                  "past the largest pressure",
+                  bool(levels) and all(abs(v / interval - round(v / interval))
+                                       < 1e-6 for v in levels[1:])
+                  and levels[-1] >= top, str(levels[:6]))
+        plt.close(fig)
+    fig = plt.figure()
+    with contextlib.redirect_stdout(io.StringIO()):
+        plot_fem_data(fd, pore_pressure=True, fig=fig,
+                      note="No seepage solution yet for clay.")
+    check("a note is the title's second line",
+          fig.axes[0].get_title().endswith("\nNo seepage solution yet for clay."))
     plt.close(fig)
 
 
@@ -198,26 +285,44 @@ def check_studio_panel():
         print("  [SKIP] Studio panel: PySide6 is not installed")
         return
     app = QApplication.instance() or QApplication([])  # noqa: F841
-    from studio.display_panels import FEM_PLOT_TYPES, FemResultsDisplayPanel
-    check("the FEM results view offers Pore pressure last",
-          FEM_PLOT_TYPES[-1] == ("pore_pressure", "Pore pressure"))
-    panel = FemResultsDisplayPanel()
-    panel.plot_type.setCurrentIndex(panel.plot_type.findData("shear_strain"))
-    check("the strain field opens in coolwarm",
-          panel.cmap.currentData() == "coolwarm")
-    panel.plot_type.setCurrentIndex(panel.plot_type.findData("pore_pressure"))
-    check("the pore pressure opens in BGYR with the ramp enabled",
-          panel.cmap.currentData() == "BGYR" and panel.cmap.isEnabled())
-    check("and without the field-state switch, which it does not read",
-          not panel.field_state.isEnabled())
-    panel.cmap.setCurrentIndex(panel.cmap.findData("turbo"))
-    panel.plot_type.setCurrentIndex(panel.plot_type.findData("shear_strain"))
-    check("the strain field keeps its own ramp",
-          panel.cmap.currentData() == "coolwarm")
-    panel.plot_type.setCurrentIndex(panel.plot_type.findData("pore_pressure"))
-    check("and the pore pressure keeps the one picked for it",
-          panel.cmap.currentData() == "turbo"
-          and panel.options()["cmap"] == "turbo")
+    from studio.display_panels import (FEM_PLOT_TYPES, FeDataDisplayPanel,
+                                       FemResultsDisplayPanel)
+    check("the FEM · Solution view does not offer the pore pressure, an input",
+          "pore_pressure" not in dict(FEM_PLOT_TYPES)
+          and FemResultsDisplayPanel().plot_type.findData("pore_pressure") < 0)
+    panel = FeDataDisplayPanel(include_bc_symbol=True, include_pore_pressure=True)
+    opts = panel.options()
+    controls = (panel.pp_cmap, panel.pp_interval, panel.water_table)
+    check("FEM · Mesh: Pore pressure off at first, its controls dormant",
+          opts["pore_pressure"] is False and not any(w.isEnabled() for w in controls))
+    panel.pore_pressure.setChecked(True)
+    opts = panel.options()
+    check("ticked: BGYR, Auto interval, water table on, the controls live",
+          opts["pore_pressure"] is True and opts["pp_cmap"] == "BGYR"
+          and opts["pp_interval"] is None and opts["show_water_table"] is True
+          and all(w.isEnabled() for w in controls)
+          and not panel.alpha.isEnabled())
+    panel.pp_interval.setValue(20.0)
+    panel.pp_cmap.setCurrentIndex(panel.pp_cmap.findData("turbo"))
+    panel.water_table.setChecked(False)
+    opts = panel.options()
+    check("and its options carry the interval, the ramp and the water table",
+          opts["pp_interval"] == 20.0 and opts["pp_cmap"] == "turbo"
+          and opts["show_water_table"] is False)
+    panel.set_pore_pressure_available(False)
+    check("no material takes a pore pressure: the box and its controls dimmed, "
+          "the option off, the tick kept",
+          not panel.pore_pressure.isEnabled()
+          and not any(w.isEnabled() for w in controls)
+          and panel.options()["pore_pressure"] is False
+          and panel.pore_pressure.isChecked() and panel.alpha.isEnabled())
+    panel.set_pore_pressure_available(True)
+    check("and live again when one does",
+          panel.pore_pressure.isEnabled() and panel.options()["pore_pressure"] is True)
+    seep = FeDataDisplayPanel()
+    check("Seep · Mesh has no pore pressure box (the seepage answer is the "
+          "solution)", seep.pore_pressure is None
+          and "pore_pressure" not in seep.options())
 
 
 def run():

@@ -5130,6 +5130,18 @@ _TIME_UNIT_ITEMS = ["", "sec", "min", "hr", "day", "yr"]
 # not the same as NO. Blank leaves the engine default (reduce the cap) in force and
 # keeps the saved file silent on the question; NO pins the static cap.
 _TENSION_SRF_ITEMS = [("", None), ("YES", True), ("NO", False)]
+# main!D22. 'rollers' first: it is the template's shipped value, what every file
+# that declares nothing means, and the historical behavior.
+SIDE_BC_ITEMS = [("rollers", "Rollers (vertical movement free)"),
+                 ("fixed", "Fixed (both components clamped)")]
+SIDE_BC_HELP = (
+    "What holds the left and right edges of the finite element model.\n\n"
+    "Rollers (the default, and every file that declares nothing) fixes the "
+    "horizontal component and leaves the vertical free, so the truncated ground "
+    "can still settle under its own weight.\n\n"
+    "Fixed clamps both components, which is what RS2 does on its side boundaries. "
+    "Fixing the sides adds shear restraint the real ground does not have, and "
+    "stiffens a domain truncated close to the slope.")
 
 WATER_LOADS_HELP = (
     "Who supplies the weight of water standing on the slope. auto derives the "
@@ -5240,6 +5252,19 @@ class GlobalParamsDialog(QDialog):
             self._edits[f.key] = edit
             form.addRow(f.display_header(unit_labels), edit)
 
+        # Side BC (main!D22), under K0: how the finite element model's left and
+        # right edges are held. A file that declares nothing reads as rollers, and
+        # is saved back as it came unless the choice is changed.
+        self._side_bc = QComboBox()
+        for key, label in SIDE_BC_ITEMS:
+            self._side_bc.addItem(label, key)
+        self._side_bc_stored = values.get("side_bc")
+        i = self._side_bc.findData(str(self._side_bc_stored or "rollers").lower())
+        self._side_bc.setCurrentIndex(i if i >= 0 else 0)
+        self._side_bc_shown = self._side_bc.currentData()
+        self._side_bc.setToolTip(SIDE_BC_HELP)
+        form.addRow("Side BC (FEM)", self._side_bc)
+
         layout.addLayout(form)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         bb.accepted.connect(self.accept)
@@ -5283,6 +5308,9 @@ class GlobalParamsDialog(QDialog):
         out["time_unit"] = t or None
         out["tension_srf"] = _TENSION_SRF_ITEMS[self._tension_srf.currentIndex()][1]
         out["water_loads"] = self._water_loads.currentText()
+        side = self._side_bc.currentData()
+        out["side_bc"] = (self._side_bc_stored if side == self._side_bc_shown
+                          else side)
         return out
 
 

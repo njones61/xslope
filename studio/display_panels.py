@@ -21,14 +21,14 @@ from PySide6.QtWidgets import (
 )
 
 from xslope.colormaps import RAMP_CHOICES
-from xslope.plot_fem import (PORE_PRESSURE_CMAP, PORE_PRESSURE_LABEL,
+from xslope.plot_fem import (PORE_PRESSURE_CMAP,
                               SHEAR_STRAIN_LABEL, SSRM_CURVE_LABEL)
 from .dialogs import SEEP_VARIABLES
 
 # Size of the gradient preview swatch shown beside each colormap name.
 _CMAP_ICON_SIZE = QSize(72, 14)
 
-# FEM Results plot types (one shown at a time). plot_fem_results also supports
+# FEM · Solution plot types (one shown at a time). plot_fem_results also supports
 # displace_mag / stress / strain / yield, but those are diagnostic and omitted here.
 # The strain entry is named from SHEAR_STRAIN_LABEL, the one name the colorbar
 # beside it and the report's caption for the same figure also carry: this list
@@ -37,9 +37,9 @@ _CMAP_ICON_SIZE = QSize(72, 14)
 # The fourth is not a field: it is the strength reduction run's own trials, the
 # maximum displacement of each against its F, drawn from the run record
 # (SSRM_CURVE_LABEL, the one name the plot, this list and the report use).
-# The fifth is not a result either: the pore pressure each element is given, an
-# input the same at every F (PORE_PRESSURE_LABEL), last so the results lead.
-# The report prints these same five plots, under these same names, in this same
+# The pore pressure each element is given is not here: it is an input, the same
+# at every F, and is drawn on the FEM · Mesh view (FeDataDisplayPanel).
+# The report prints these same four plots, under these same names, in this same
 # order (xslope.report.FEM_PANELS) — held together by
 # test_fem_panels_mirror_the_fem_view. The deformation entry read "Deformation"
 # while the report captioned the same plot "Deformed mesh".
@@ -48,7 +48,6 @@ FEM_PLOT_TYPES = [
     ("deformation", "Deformed mesh"),
     ("displace_vector", "Displacement vectors"),
     ("ssrm_curve", SSRM_CURVE_LABEL),
-    ("pore_pressure", PORE_PRESSURE_LABEL),
 ]
 
 
@@ -290,52 +289,20 @@ class InputsDisplayPanel(QWidget):
         }
 
 
-class MeshDisplayPanel(QWidget):
-    """Display options for a mesh plot (no boundary conditions)."""
-
-    changed = Signal()
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        form = QFormLayout(self)
-        _add_title_toggle(self, form)
-        self.show_nodes = QCheckBox("Show nodes")
-        self.show_nodes.setChecked(True)
-        self.label_elements = QCheckBox("Element numbers")
-        self.label_nodes = QCheckBox("Node numbers")
-        self.pad_frac = _dspin(0.0, 1.0, 0.05, 0.01)
-
-        for c in (self.show_nodes, self.label_elements, self.label_nodes):
-            form.addRow("", c)
-            c.toggled.connect(self._emit)
-        form.addRow("Padding", self.pad_frac)
-        self.pad_frac.valueChanged.connect(self._emit)
-        _add_legend_controls(self, form)
-
-    def _emit(self, *_):
-        self.changed.emit()
-
-    def options(self):
-        return {
-            "show_nodes": self.show_nodes.isChecked(),
-            "label_elements": self.label_elements.isChecked(),
-            "label_nodes": self.label_nodes.isChecked(),
-            "pad_frac": self.pad_frac.value(),
-            "legend_ncol": _legend_option(self),
-            "legend_frame": _legend_frame_option(self),
-            "show_title": _show_title_option(self),
-            "show_legend": _show_legend_option(self),
-        }
-
-
 class FeDataDisplayPanel(QWidget):
-    """Display options for a seep/FEM data plot (mesh + boundary conditions).
-    ``include_bc_symbol`` adds the BC symbol-size control (FEM data only — the
-    seepage data plot has no such parameter)."""
+    """Display options for a Seep · Mesh or FEM · Mesh view (the mesh and that
+    engine's boundary conditions). ``include_bc_symbol`` adds the BC symbol-size
+    control (FEM only: the seepage plot has no such parameter).
+    ``include_pore_pressure`` (FEM only) adds the pore pressure each element is
+    given: a box that fills the elements with it in place of the material colors,
+    its color ramp, its contour interval (Auto: twenty levels) and the water table
+    line. The pore pressure is an input of the finite element run, so it is drawn
+    here rather than on the solution."""
 
     changed = Signal()
 
-    def __init__(self, include_bc_symbol=False, parent=None):
+    def __init__(self, include_bc_symbol=False, include_pore_pressure=False,
+                 parent=None):
         super().__init__(parent)
         form = QFormLayout(self)
         _add_title_toggle(self, form)
@@ -358,7 +325,63 @@ class FeDataDisplayPanel(QWidget):
             form.addRow("BC symbol size", self.bc_symbol_size)
             self.bc_symbol_size.valueChanged.connect(self._emit)
 
+        self.pore_pressure = None
+        self._pp_available = True
+        if include_pore_pressure:
+            self.pore_pressure = QCheckBox("Pore pressure")
+            self._pp_tip = (
+                "Fill the elements with the pore pressure each one is given, from "
+                "its material's u (piezometric line, seepage solution or pore "
+                "pressure ratio), in place of the material colors.")
+            self.pore_pressure.setToolTip(self._pp_tip)
+            self.pp_cmap = _make_cmap_combo(PORE_PRESSURE_CMAP)
+            self.pp_cmap.setToolTip("Color ramp for the pore pressure. Dry ground "
+                                    "is white.")
+            self.pp_interval = _dspin(0.0, 1.0e6, 0.0, 1.0, decimals=2)
+            self.pp_interval.setSpecialValueText("Auto")
+            self.pp_interval.setToolTip("Contour interval, in the model's pressure "
+                                        "units. Auto draws twenty levels.")
+            self.water_table = QCheckBox("Water table")
+            self.water_table.setChecked(True)
+            self.water_table.setToolTip("The piezometric line, or a seepage "
+                                        "solution's phreatic surface.")
+            form.addRow("", self.pore_pressure)
+            form.addRow("Color ramp", self.pp_cmap)
+            form.addRow("Contour interval", self.pp_interval)
+            form.addRow("", self.water_table)
+            self.pore_pressure.toggled.connect(self._emit)
+            self.pore_pressure.toggled.connect(self._sync_pore_pressure)
+            self.pp_cmap.currentIndexChanged.connect(self._emit)
+            self.pp_interval.valueChanged.connect(self._emit)
+            self.water_table.toggled.connect(self._emit)
+            self._sync_pore_pressure()
+
         _add_legend_controls(self, form)
+
+    def set_pore_pressure_available(self, available):
+        """Dim the Pore pressure box and its controls on a model where no
+        material takes a pore pressure (every u is none), where the plot would be
+        a white mesh (1138a); live again as soon as one does. The box keeps its
+        tick for then."""
+        if self.pore_pressure is None:
+            return
+        self._pp_available = bool(available)
+        self.pore_pressure.setEnabled(self._pp_available)
+        self.pore_pressure.setToolTip(
+            self._pp_tip if self._pp_available else
+            "No material takes a pore pressure: every material's u is none.")
+        self._sync_pore_pressure()
+
+    def _pp_on(self):
+        return (self.pore_pressure is not None and self._pp_available
+                and self.pore_pressure.isChecked())
+
+    def _sync_pore_pressure(self, *_):
+        on = self._pp_on()
+        for w in (self.pp_cmap, self.pp_interval, self.water_table):
+            w.setEnabled(on)
+        # The material colors are not drawn under the pore pressure.
+        self.alpha.setEnabled(not on)
 
     def _emit(self, *_):
         self.changed.emit()
@@ -377,6 +400,11 @@ class FeDataDisplayPanel(QWidget):
         }
         if self.bc_symbol_size is not None:
             d["bc_symbol_size"] = self.bc_symbol_size.value()
+        if self.pore_pressure is not None:
+            d["pore_pressure"] = self._pp_on()
+            d["pp_cmap"] = self.pp_cmap.currentData()
+            d["pp_interval"] = self.pp_interval.value() or None
+            d["show_water_table"] = self.water_table.isChecked()
         return d
 
 
@@ -590,7 +618,7 @@ class SeepDisplayPanel(QWidget):
 class FemResultsDisplayPanel(QWidget):
     """Display options for an FEM results plot: plot type, deformation scale, and
     the mesh/reinforcement/vector toggles. Controls dim to the active plot type —
-    color ramp + colorbar for shear strain and pore pressure, deform scale for
+    color ramp + colorbar for shear strain, deform scale for
     deformation, the boundary/node/vector controls for displacement vectors, and
     every section control for the displacement-vs-F curve, which draws the run's
     trials rather than the mesh. A single "Element edges" toggle drives the mesh overlay in
@@ -636,13 +664,10 @@ class FemResultsDisplayPanel(QWidget):
             "percent of mesh height; a value pins it explicitly.")
 
         self.cmap = _make_cmap_combo("coolwarm")
-        self.cmap.setToolTip("Color ramp for the shear-strain or pore-pressure "
-                             "contours. Each of the two plots keeps its own.")
-        # Each contoured plot keeps its own ramp, starting from its own default,
-        # the way Element edges keeps its own state: the strain field opens in
-        # coolwarm and the pore pressure in BGYR (dry ground is white in it).
-        self._cmap_state = {"shear_strain": "coolwarm",
-                            "pore_pressure": PORE_PRESSURE_CMAP}
+        self.cmap.setToolTip("Color ramp for the shear-strain contours.")
+        # The contoured plot keeps its own ramp, the way Element edges keeps its
+        # own state per plot type.
+        self._cmap_state = {"shear_strain": "coolwarm"}
         # (No "Colorbar size" control: the colorbar now tracks the plot height
         # automatically via make_axes_locatable, so there's nothing to tune.)
 
@@ -672,8 +697,7 @@ class FemResultsDisplayPanel(QWidget):
         # of the user's choice): off for the contour/vector plots (keep them
         # clean), on for the deformation plot (the undeformed reference).
         self._edges_state = {"shear_strain": False, "deformation": True,
-                               "displace_vector": False, "ssrm_curve": False,
-                               "pore_pressure": False}
+                               "displace_vector": False, "ssrm_curve": False}
         self._current_pt = self.plot_type.currentData()
         self.element_edges = QCheckBox("Element edges")
         self.element_edges.setChecked(self._edges_state.get(self._current_pt, False))
@@ -881,10 +905,9 @@ class FemResultsDisplayPanel(QWidget):
         # Vector-only controls.
         for w in self._vector_widgets:
             w.setEnabled(pt == "displace_vector")
-        # Color ramp: the two contoured plots, shear strain and pore pressure.
+        # Color ramp: the contoured plot, shear strain.
         # Field state: deformation, shear-strain AND displace_vector all read the
-        # same at-failure/converged switch; the pore pressure is an input, the
-        # same in either state. Deformation-only controls: percent, explicit
+        # same at-failure/converged switch. Deformation-only controls: percent, explicit
         # multiplier, original-mesh tri-state, and deformed-grid color.
         self.cmap.setEnabled(pt in self._cmap_state)
         self.field_state.setEnabled(
@@ -895,12 +918,6 @@ class FemResultsDisplayPanel(QWidget):
         for w in (self.element_edges, self.show_reinforcement, self.show_joints,
                   self.joint_width, self.label_elements):
             w.setEnabled(section)
-        # The pore-pressure plot draws the water on the section: the element
-        # edges are its only overlay (no members, joints or numbers on it).
-        if pt == "pore_pressure":
-            for w in (self.show_reinforcement, self.show_joints,
-                      self.joint_width, self.label_elements):
-                w.setEnabled(False)
         for w in (self.deform_percent, self.deform_scale,
                   self.show_original, self.deformed_color):
             w.setEnabled(pt == "deformation")

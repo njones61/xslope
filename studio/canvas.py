@@ -33,11 +33,11 @@ from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 
 from xslope.plot import (
-    plot_circular_search_results, plot_inputs, plot_mesh,
+    plot_circular_search_results, plot_inputs,
     plot_noncircular_search_results, plot_reliability_results, plot_solution,
 )
-from xslope.plot_seep import plot_seep_data, plot_seep_solution, seep_solution_plot_kwargs
-from xslope.plot_fem import plot_fem_data, plot_fem_results
+from xslope.plot_seep import plot_seep_solution, seep_solution_plot_kwargs
+from xslope.plot_fem import plot_fem_results
 
 ZOOM_STEP = 1.25
 
@@ -518,24 +518,13 @@ class MplCanvas(QWidget):
             show_legend=opts.get("show_legend", True), fig=fig,
             converge_rel=converge_rel), dxf=False)
 
-    def render_mesh(self, mesh, materials=None, opts=None, style=None):
-        opts = opts or {}
-        self._draw(lambda fig: plot_mesh(
-            mesh, materials=materials, show_nodes=opts.get("show_nodes", True),
-            label_elements=opts.get("label_elements", False),
-            label_nodes=opts.get("label_nodes", False),
-            pad_frac=opts.get("pad_frac", 0.05),
-            legend_ncol=opts.get("legend_ncol", "auto"), legend_frame=opts.get("legend_frame", False), show_title=opts.get("show_title", True), show_legend=opts.get("show_legend", True), fig=fig, style=style))
-
-    def render_seep_data(self, seep_data, opts=None, style=None):
-        opts = opts or {}
-        self._draw(lambda fig: plot_seep_data(
-            seep_data, show_nodes=opts.get("show_nodes", False),
-            show_bc=opts.get("show_bc", True),
-            label_elements=opts.get("label_elements", False),
-            label_nodes=opts.get("label_nodes", False),
-            alpha=opts.get("alpha", 0.6),
-            legend_ncol=opts.get("legend_ncol", "auto"), legend_frame=opts.get("legend_frame", False), show_title=opts.get("show_title", True), show_legend=opts.get("show_legend", True), fig=fig, style=style))
+    def render_drawing(self, draw_fn, dxf=True):
+        """Draw ``draw_fn(fig)`` as this view's content when the view is next drawn,
+        keeping the user's zoom and pan (a view still fitted re-fits). For a view
+        of the inputs redrawn after every change (the Seep · Mesh and FEM · Mesh
+        views): the function builds what it draws, so a hidden view builds
+        nothing until it is shown."""
+        self._draw(draw_fn, dxf=dxf, keep_view=True)
 
     def render_seep_solution(self, seep_data, solution, opts, style=None):
         opts = opts or {}
@@ -544,17 +533,6 @@ class MplCanvas(QWidget):
         kw = seep_solution_plot_kwargs(opts)
         self._draw(lambda fig: plot_seep_solution(
             seep_data, solution, fig=fig, style=style, **kw))
-
-    def render_fem_data(self, fem_data, opts=None, style=None):
-        opts = opts or {}
-        self._draw(lambda fig: plot_fem_data(
-            fem_data, show_nodes=opts.get("show_nodes", False),
-            show_bc=opts.get("show_bc", True),
-            label_elements=opts.get("label_elements", False),
-            label_nodes=opts.get("label_nodes", False),
-            alpha=opts.get("alpha", 0.6),
-            bc_symbol_size=opts.get("bc_symbol_size", 0.03),
-            legend_ncol=opts.get("legend_ncol", "auto"), legend_frame=opts.get("legend_frame", False), show_title=opts.get("show_title", True), show_legend=opts.get("show_legend", True), fig=fig, style=style))
 
     def render_fem_results(self, fem_data, solution, opts):
         opts = opts or {}

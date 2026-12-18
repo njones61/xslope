@@ -24,17 +24,19 @@ person would press. What is guarded:
      right drag each open the menu and leave the drawing exactly as it was (still
      drawing, the same points, the same view), and the next left click goes on
      drawing.
-  D. CHARTS. Reliability · MC (and its Convergence sub-tab), LEM · Newmark, FS vs
-     Time, Design, Sensitivity and Sensitivity · Curve in the main window, the
+  D. CHARTS. LEM · Reliability MC (and its Convergence sub-tab), LEM · Newmark,
+     and the Parametric views LEM · FS vs Time, LEM · Design, LEM · Sensitivity
+     and LEM · Sensitivity Curve in the main window, the
      member profile of the FEM details window, the transient series preview and
      the Materials list view's strength and kr plots: no toolbar row, no tool
      buttons; a drag, a mouse wheel, a trackpad scroll, a pinch, the scrolling
      keys and the zoom keys leave the view exactly as it was, fitted; a resize
      re-fits.
-  E. CROSS-SECTION VIEWS keep their tools: Inputs, Mesh, LEM · Search, LEM ·
-     Solution, LEM · Reliability, Seep · Data, Seep · Solution, Seep · Transient
-     (its play bar and Save animation… still there), FEM · Data, FEM · Results
-     (its own buttons at the right of the row), the FEM details locator map,
+  E. CROSS-SECTION VIEWS keep their tools, each shown in its own mode: LEM ·
+     Inputs, LEM · Search, LEM · Solution, LEM · Reliability, Seep · Mesh (on a
+     coarse mesh built for the run), Seep · Solution, Seep · Transient (its play
+     bar and Save animation… still there), FEM · Mesh, FEM · Solution (its own
+     buttons at the right of the row), the FEM details locator map,
      every editor's preview and Build joint network: Fit, zoom in, zoom out and
      zoom box in the row, zoom in zooms, Fit re-fits, and a drag pans (with the
      hand on, in a preview that has one). The wheel always zooms (1021a): a
@@ -513,7 +515,17 @@ def _chart_bundles(tmp):
     }
 
 
+def _set_mode(mw, mode):
+    """Put ``mw`` in ``mode`` ("lem" | "seep" | "fem"): each view is shown only
+    in its own mode (1137a)."""
+    from studio.main_window import MODES
+    if mode is not None and mode != mw._mode:
+        mw.set_mode_index([m for _l, m in MODES].index(mode))
+        _settle(5)
+
+
 def _show_tab(mw, view, sub=None):
+    _set_mode(mw, mw._view_meta.get(view, (None,))[0])
     mw.view_tabs.setCurrentWidget(view)
     if sub is not None:
         view.tabs.setCurrentWidget(sub)
@@ -555,13 +567,13 @@ def check_main_window(tmp, fem):
         mw._on_tornado_pick(0.0, 0.0, 0.1)
         hist = mw.reliability_hist_canvas
         charts = [
-            ("Reliability · MC", hist, hist.canvas),
-            ("Reliability · MC, Convergence", hist, hist.plot_tab("Convergence")),
+            ("LEM · Reliability MC", hist, hist.canvas),
+            ("LEM · Reliability MC, Convergence", hist, hist.plot_tab("Convergence")),
             ("LEM · Newmark", mw.newmark_canvas, mw.newmark_canvas.canvas),
-            ("FS vs Time", mw.fs_time_canvas, mw.fs_time_canvas.canvas),
-            ("Design", mw.design_canvas, mw.design_canvas.canvas),
-            ("Sensitivity", mw.sens_canvas, mw.sens_canvas.canvas),
-            ("Sensitivity · Curve", mw.sens_curve_canvas,
+            ("LEM · FS vs Time", mw.fs_time_canvas, mw.fs_time_canvas.canvas),
+            ("LEM · Design", mw.design_canvas, mw.design_canvas.canvas),
+            ("LEM · Sensitivity", mw.sens_canvas, mw.sens_canvas.canvas),
+            ("LEM · Sensitivity Curve", mw.sens_curve_canvas,
              None if mw.sens_curve_canvas is None else mw.sens_curve_canvas.canvas),
         ]
         for name, view, canvas in charts:
@@ -571,12 +583,21 @@ def check_main_window(tmp, fem):
             _show_tab(mw, view, canvas)
             _check_chart(canvas, name)
         _show_tab(mw, mw.design_canvas, mw.design_canvas.canvas)
-        _check_refit(mw.design_canvas.canvas, mw, "Design", (1250, 820))
+        _check_refit(mw.design_canvas.canvas, mw, "LEM · Design", (1250, 820))
         mw.resize(1400, 900)
         _settle(10)
 
         # --- the cross-section views ----------------------------------------
-        mw._show_mesh(None)
+        # The Mesh views follow the model's mesh: a coarse one, built here.
+        from xslope.mesh import build_mesh_from_polygons, get_material_polygons
+        polys = get_material_polygons(mw.doc.slope_data)
+        xs = [x for p in polys for x, _y in p["coords"]]
+        with contextlib.redirect_stdout(io.StringIO()):
+            mesh = build_mesh_from_polygons(polys, target_size=(max(xs) - min(xs)) / 40,
+                                            element_type="tri3")
+        mw.doc.slope_data["mesh"] = mesh
+        mw.doc.results["mesh"] = mesh
+        mw._sync_mesh_views()
         mw._show_search(None)
         mw._show_solution(None)
         mw._show_reliability(None)
@@ -585,17 +606,21 @@ def check_main_window(tmp, fem):
         mw._show_transient_seep({"seep_data": None, "frames": []})
         mw._show_fem_data(None)
         mw._show_fem_results()
-        views = [("Inputs", mw.canvas), ("Mesh", mw.mesh_canvas),
+        views = [("LEM · Inputs", mw.canvas),
                  ("LEM · Search", mw.search_canvas),
                  ("LEM · Solution", mw.solution_canvas),
                  ("LEM · Reliability", mw.reliability_canvas),
-                 ("Seep · Data", mw.seep_data_canvas[1]),
+                 ("Seep · Mesh", mw.seep_data_canvas.get(1)),
                  ("Seep · Solution", mw.seep_solution_canvas[1]),
                  ("Seep · Transient", mw.transient_seep_view),
-                 ("FEM · Data", mw.fem_data_canvas),
-                 ("FEM · Results", mw.fem_results_canvas)]
+                 ("FEM · Mesh", mw.fem_data_canvas),
+                 ("FEM · Solution", mw.fem_results_canvas)]
+        _set_mode(mw, "lem")
         for name, view in views:
-            mw.view_tabs.setCurrentWidget(view)
+            if view is None:
+                check(f"E ({name}): the view was built", False)
+                continue
+            _show_tab(mw, view)
             if hasattr(view, "tabs"):
                 view.show_plot()
             _settle(5)
@@ -607,23 +632,27 @@ def check_main_window(tmp, fem):
             _menu_saves(canvas, name, dxf=canvas._dxf_supported)
         # --- I: a view shown again stands where it stood ---------------------
         for name, view in views:
-            _check_shown_again(mw, view, name)
+            if view is not None:
+                _check_shown_again(mw, view, name)
         sv = mw.transient_seep_view
+        _show_tab(mw, sv)
         check("E (Seep · Transient): the play bar and Save animation… are still there",
               sv._bar.isVisibleTo(sv) and sv._btn_save.text().startswith("Save animation"),
               sv._btn_save.text())
         fr = mw.fem_results_canvas
+        _show_tab(mw, fr)
         row = fr._toolbar
         order = [row.itemAt(i).widget() for i in range(row.count())]
         stretch = next(i for i in range(row.count()) if row.itemAt(i).spacerItem()
                        and row.itemAt(i).spacerItem().expandingDirections())
-        check("E (FEM · Results): 1D Details… and Continue… sit at the right end of "
+        check("E (FEM · Solution): 1D Details… and Continue… sit at the right end of "
               "the row, after the stretch, in that order",
               order.index(mw.fem_details_btn) > stretch
               and order.index(mw.fem_continue_btn) == order.index(mw.fem_details_btn) + 1
               and order.index(mw.fem_continue_btn) == row.count() - 1)
 
         # --- B: what a right-click must not do ------------------------------
+        _set_mode(mw, "lem")
         mw.view_tabs.setCurrentWidget(mw.canvas)
         _rendered(mw.canvas)
         # A pick here opens the picked feature's editor, modally: the picks are
@@ -692,7 +721,10 @@ def _check_shown_again(mw, view, where):
     over it."""
     from PySide6.QtCore import QPoint, Qt
     canvas = _canvas_of(view)
-    other = mw.mesh_canvas if view is mw.canvas else mw.canvas
+    mode = mw._view_meta.get(view, (None,))[0] or "lem"
+    _set_mode(mw, mode)
+    other = (mw.canvas if view is not mw.canvas else
+             next(w for w, (m, _v) in mw._view_meta.items() if m == mode))
 
     def choose(w, over=False):
         targets = (canvas.view, canvas.view.viewport())

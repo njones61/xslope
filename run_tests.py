@@ -4908,21 +4908,31 @@ def run_editor_roundtrip_test(test):
     dlg.deleteLater()
     app.processEvents()
 
-    # (5) The Run FEM dialog's v21 Side BC. It is a RUN option, not an editor-managed
-    #     input, so it has no CategoryEditor to round-trip — but it is the one v21
-    #     addition whose only Studio surface is a dialog, and a seeding bug there
-    #     would silently run every model on the default restraint. Checked here
-    #     because this is the suite's Qt-layer slot.
+    # (5) The v21 Side BC (main!D22) is a model input edited in Global parameters,
+    #     under K0 (1137a; it was a Run FEM option before). Opened and closed
+    #     unchanged it gives back the value the model had (a blank stays blank, so
+    #     an untouched OK is no edit); a choice made is what it returns. A seeding
+    #     bug here would silently run every model on the default restraint.
     from studio.dialogs import RunFemDialog
-    for _seed, _want in (({}, "rollers"),                    # dialog's own default
-                         ({"side_bc": "rollers"}, "rollers"),
-                         ({"side_bc": "fixed"}, "fixed")):   # seeded from the file
-        _fd = RunFemDialog(defaults=_seed)
-        _got = _fd.options().get("side_bc")
-        if _got != _want:
-            problems.append(f"RunFemDialog side_bc: seeded {_seed!r} -> {_got!r}, "
-                            f"expected {_want!r}")
-        _fd.deleteLater()
+    from studio.editors import GlobalEditor
+    for _stored, _pick in ((None, "fixed"), ("rollers", "fixed"),
+                           ("fixed", "rollers")):
+        _sd = {"gamma_water": 9.81, "k0": None, "side_bc": _stored}
+        _gd = GlobalEditor().build(_sd, None)
+        _got = _gd.result_values().get("side_bc")
+        if _got != _stored:
+            problems.append(f"Global parameters side_bc: stored {_stored!r}, an "
+                            f"unchanged dialog gave back {_got!r}")
+        _gd._side_bc.setCurrentIndex(_gd._side_bc.findData(_pick))
+        _got = _gd.result_values().get("side_bc")
+        if _got != _pick:
+            problems.append(f"Global parameters side_bc: {_pick!r} chosen, "
+                            f"{_got!r} returned")
+        _gd.deleteLater()
+    _fd = RunFemDialog(defaults={"side_bc": "fixed"})
+    if "side_bc" in _fd.options():
+        problems.append("the Run FEM dialog still returns a side_bc option")
+    _fd.deleteLater()
     app.processEvents()
 
     # (5b) The Tension SRF checkbox is offered only where the trial factor has a
@@ -13166,6 +13176,11 @@ AUDIT_CHECK_MODULES = {
     # pan, the cross-section views keeping theirs; the Materials editor's opening
     # height and the Transient seepage editor's series table shown in full.
     'plot_tools': ('plot_tools_check.py', 'roundtrip'),
+    # Studio's views by mode (1137a): every view named "<mode> · <view>" and shown
+    # only in its mode, each mode opening where it was left; Seep · Mesh (2) and
+    # FEM · Mesh drawn from the inputs from Build Mesh on and redrawn after every
+    # edit; Side BC in Global parameters; the pore pressure on FEM · Mesh.
+    'mode_tabs': ('mode_tabs_check.py', 'roundtrip'),
     # Editing geometry in the input editors' previews (GitHub #14): selecting,
     # dragging, inserting, drawing, snapping and lining up, undo/redo/Cancel, the
     # preview toolbar and hand, axis labels, and Generate ending a drawing.

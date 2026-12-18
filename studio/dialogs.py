@@ -122,10 +122,6 @@ FEM_ANALYSIS_TYPES = [("single", "Single (fixed F)"), ("ssrm", "SSRM (find FS)")
 #: The largest Max iterations per trial (and Iteration ceiling) the Run FEM dialog
 #: and "Continue with a higher limit…" accept.
 MAX_ITERATIONS_LIMIT = 10_000_000
-# v21 main!D22. 'rollers' first — it is the template's shipped value, what every
-# file that declares nothing means, and the historical hardwired behaviour.
-FEM_SIDE_BC = [("rollers", "Rollers (vertical movement free)"),
-               ("fixed", "Fixed (both components clamped)")]
 FEM_FAILURE_CRITERIA = [
     ("non_convergence", "Non-convergence"),
     ("hybrid", "Hybrid (non-convergence + displacement)"),
@@ -532,7 +528,7 @@ class SsrExcludeDialog(QDialog):
 
 class RunFemDialog(QDialog):
     """Solve parameters for an FEM run (single trial or SSRM). Display options
-    (plot type, deformation scale) live on the FEM Results view.
+    (plot type, deformation scale) live on the FEM · Solution view.
 
     Like the other Run dialogs it carries the model checks in a column beside the
     controls (:func:`studio.preflight_panel.two_pane`), so an input the finite
@@ -654,25 +650,6 @@ class RunFemDialog(QDialog):
             "Checked by default on a model with joints, where trials settle "
             "slowly; the closing summary says when it was on.")
         form.addRow("", self.accelerate)
-
-        # Side boundary condition (v21 main!D22). Applies to both a single trial and
-        # the SSRM — it is part of how the model is restrained, not part of the
-        # reduction — so it is never gated by the analysis type.
-        self.side_bc = QComboBox()
-        for key, label in FEM_SIDE_BC:
-            self.side_bc.addItem(label, key)
-        sidx = self.side_bc.findData(str(defaults.get("side_bc") or "rollers").lower())
-        self.side_bc.setCurrentIndex(sidx if sidx >= 0 else 0)
-        self.side_bc.setToolTip(
-            "What holds the left and right edges of the model.\n\n"
-            "Rollers (the default, and every file that declares nothing) fixes the "
-            "horizontal component and leaves the vertical free, so the truncated "
-            "ground can still settle under its own weight.\n\n"
-            "Fixed clamps both components, which is what RS2 does on its side "
-            "boundaries. It matches the vendor's setting. Fixing the "
-            "sides adds shear restraint the real ground does not have, and stiffens a "
-            "domain truncated close to the slope.")
-        form.addRow("Side BC", self.side_bc)
 
         # K0 initial stress (v19). Off = the historical gravity turn-on, where the
         # initial lateral stress is whatever plane-strain elasticity gives
@@ -1016,7 +993,6 @@ class RunFemDialog(QDialog):
                                if self.min_slip_on.isChecked()
                                and self.min_slip_depth.value() > 0 else None),
             "ssr_exclude": list(self._ssr_exclude) or None,
-            "side_bc": self.side_bc.currentData(),
             "k0": self.k0.value() if self.k0_on.isChecked() else None,
             "tension_srf": self.tension_srf.isChecked(),
             "capture_failure_state": self.capture_failure_state.isChecked(),

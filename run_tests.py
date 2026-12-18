@@ -4596,7 +4596,8 @@ def _editor_fixture():
         # Units/Time selectors; locking them here catches a future drop (matches the
         # fixture's Imperial gamma_water 62.4 and its ~120 pcf material gammas).
         "unit_system": "imperial", "time_unit": "day",
-        # v19 main-sheet globals the Global parameters dialog now edits. Distinct
+        # v19 main-sheet inputs set in the Run FEM dialog (1144a), not in Global
+        # parameters, so its apply must leave them exactly as they were. Distinct
         # non-default values (tension_srf False is the interesting one — the tri-state
         # must not collapse to None or to the shipped YES).
         "k0": 0.65, "tension_srf": False,
@@ -4908,8 +4909,8 @@ def run_editor_roundtrip_test(test):
     dlg.deleteLater()
     app.processEvents()
 
-    # (5) The v21 Side BC (main!D22) is a model input edited in Global parameters,
-    #     under K0 (1137a; it was a Run FEM option before). Opened and closed
+    # (5) The v21 Side BC (main!D24) is a model input edited in Global parameters
+    #     (1137a; it was a Run FEM option before). Opened and closed
     #     unchanged it gives back the value the model had (a blank stays blank, so
     #     an untouched OK is no edit); a choice made is what it returns. A seeding
     #     bug here would silently run every model on the default restraint.

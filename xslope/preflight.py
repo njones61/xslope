@@ -157,6 +157,11 @@ def _at_global(cell):
     return f"(Global parameters; main {cell})"
 
 
+def _at_run_fem(cell):
+    """The locator for a main-sheet option set in Studio's Run FEM dialog."""
+    return f"(Run FEM; main {cell})"
+
+
 def _at_dloads(stage):
     """The locator for a distributed-load block of ``stage``."""
     return _AT_DLOADS if stage == 1 else _AT_DLOADS2
@@ -1429,6 +1434,24 @@ class _Ctx:
         except (TypeError, ValueError):
             return None
         return any(seg.intersects(s) for s in surf)
+
+    @property
+    def k0(self):
+        """The run's K0 initial stress coefficient, or ``None`` for the gravity
+        turn-on. Studio's Run FEM dialog, where K0 is set, names the value it will
+        run with in the selection; everyone else reads the model's own."""
+        if "k0" in self.selection:
+            return _num(self.selection["k0"])
+        return _num(self.sd.get("k0"))
+
+    @property
+    def tension_srf(self):
+        """The run's Tension SRF setting: ``True``, ``False``, or ``None`` when the
+        model leaves it blank. Named in the selection by Studio's Run FEM dialog,
+        like :attr:`k0`."""
+        if "tension_srf" in self.selection:
+            return self.selection["tension_srf"]
+        return self.sd.get("tension_srf")
 
     @property
     def slope_height(self):
@@ -4116,10 +4139,10 @@ def _mat_tensile_cap_missing(ctx):
 
 
 @rule("main.tension_srf_unset", INFO, ("fem",),
-      "A blank Tension SRF (main!D17) means the tensile cap IS reduced by the "
+      "A blank Tension SRF (main!D18) means the tensile cap IS reduced by the "
       "trial factor.")
 def _tension_srf_unset(ctx):
-    if ctx.sd.get("tension_srf") is not None:
+    if ctx.tension_srf is not None:
         return None
     # Only a POSITIVE cutoff is something the setting decides. On a model whose
     # every t_cut is blank there is no cap, and on one whose every t_cut is 0
@@ -4136,11 +4159,11 @@ def _tension_srf_unset(ctx):
         part for part in (
             f"{len(capped)} material(s)" if capped else "",
             f"{len(joints)} joint line(s)" if joints else "") if part)
-    return (f"Tension SRF (FEM) is blank, so the engine default applies: the "
+    return (f"Tension SRF (FEM) is not set, so the engine default applies: the "
             f"tensile cap is divided by the trial strength-reduction factor "
             f"alongside c and tan(φ). {what} carry a tensile "
-            f"cutoff above zero. Set it to NO to hold the cap at its entered "
-            f"value instead {_at_global(_main_cell(ctx, 'tension_srf'))}.")
+            f"cutoff above zero. Turn it off to hold the cap at its entered "
+            f"value instead {_at_run_fem(_main_cell(ctx, 'tension_srf'))}.")
 
 
 # ---------------------------------------------------------------------------
@@ -4150,7 +4173,7 @@ def _tension_srf_unset(ctx):
 @rule("fem.k0_without_zone_geometry", ERROR, ("fem",),
       "K0 initialization integrates the overburden through the material zones.")
 def _k0_without_zones(ctx):
-    if _num(ctx.sd.get("k0")) is None:
+    if ctx.k0 is None:
         return None
     from .mesh import get_material_polygons
     try:
@@ -4163,13 +4186,13 @@ def _k0_without_zones(ctx):
             "material-zone geometry for the engine to integrate the overburden "
             "through, so the initial stress state cannot be built. Supply the "
             "profile lines or polygons, or leave K0 blank for the gravity turn-on "
-            f"initialization (Global parameters; main {_main_cell(ctx, 'k0')}).")
+            f"initialization {_at_run_fem(_main_cell(ctx, 'k0'))}.")
 
 
 @rule("fem.k0_pre_equilibration", INFO, ("fem",),
       "A K0 run on non-level ground adds a full-strength pre-equilibration solve.")
 def _k0_pre_equilibration(ctx):
-    k0 = _num(ctx.sd.get("k0"))
+    k0 = ctx.k0
     if k0 is None:
         return None
     h = ctx.slope_height
@@ -4179,7 +4202,7 @@ def _k0_pre_equilibration(ctx):
             f"(relief {h:.4g}). The K0 stress field does not equilibrate itself "
             f"there, so the engine runs one extra full-strength solve first and "
             f"hands the settled state to every trial. The factor of safety moves "
-            f"with K0 without any further notice {_at_global(_main_cell(ctx, 'k0'))}.")
+            f"with K0 without any further notice {_at_run_fem(_main_cell(ctx, 'k0'))}.")
 
 
 @rule("ssr.zone_contains_no_elements", ERROR, ("fem",),
@@ -7772,13 +7795,13 @@ def _num_slices_few(ctx):
 @rule("fem.k0_nonpositive", ERROR, ("fem",),
       "K0 initial stress must be greater than zero where it is given.")
 def _k0_nonpositive(ctx):
-    k0 = _num(ctx.sd.get("k0"))
+    k0 = ctx.k0
     if k0 is None or k0 > 0:
         return None
     return (f"K0 initial stress (FEM) is {k0:g}. Enter a positive at-rest "
             f"coefficient (about 1 − sin φ′ for a normally consolidated soil, 1.0 to "
             f"reproduce an RS2 model), or leave it blank for the gravity turn-on "
-            f"initialization {_at_global(_main_cell(ctx, 'k0'))}.")
+            f"initialization {_at_run_fem(_main_cell(ctx, 'k0'))}.")
 
 
 def _main_cell(ctx, key):

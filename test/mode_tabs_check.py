@@ -4,9 +4,10 @@ Every view tab belongs to one mode and is named "<mode> · <view>"; only the mod
 force shows its views. Seep · Mesh (and Seep · Mesh 2 on a model with a second
 boundary set) and FEM · Mesh draw the mesh with that engine's boundary conditions
 from the current inputs, from Build Mesh on, before any run, and are redrawn after
-every change. Side BC is a model input in Global parameters, under K0, and the Run
-FEM dialog no longer carries it. The pore pressure each element is given is drawn
-on FEM · Mesh, not on the solution. What is guarded:
+every change. Side BC is a model input in Global parameters, and the Run FEM
+dialog no longer carries it; K0 and Tension SRF went the other way (1144a): set in
+Run FEM only, which writes them back to the model. The pore pressure each element
+is given is drawn on FEM · Mesh, not on the solution. What is guarded:
 
   A. NAMES AND MODES. On a rapid-drawdown model with a mesh and both sets solved:
      LEM shows LEM · Inputs alone; Seepage shows Seep · Inputs, Seep · Mesh, Seep
@@ -18,10 +19,10 @@ on FEM · Mesh, not on the solution. What is guarded:
   C. MESH VIEWS FOLLOW THE INPUTS. An edit of Side BC redraws FEM · Mesh (the
      side supports change from rollers to fixed); a geometry edit that clears the
      mesh takes both Mesh views away, and a new mesh brings them back.
-  D. SIDE BC. Global parameters has a Side BC row directly under K0; opened and
-     closed unchanged it returns the value the model had (blank stays blank);
-     choosing Fixed returns "fixed". The Run FEM dialog has no Side BC row, and the
-     FEM run reads the model's own.
+  D. SIDE BC. Global parameters has a Side BC row, and no K0 or Tension SRF row;
+     opened and closed unchanged it returns the value the model had (blank stays
+     blank) and leaves K0 and Tension SRF out; choosing Fixed returns "fixed". The
+     Run FEM dialog has no Side BC row, and the FEM run reads the model's own.
   E. FEM · MESH BEFORE THE FEM INPUTS ARE COMPLETE. A model whose material names
      no FEM strength option still draws its mesh with the supports
      (build_fem_data(strict=False)), and data built that way is refused by
@@ -32,6 +33,15 @@ on FEM · Mesh, not on the solution. What is guarded:
      with no seepage solution yet. On a model where no material takes a pore
      pressure (every u none) the box and its controls are dimmed and the mesh is
      drawn in its material colors (1138a); live again when a material takes one.
+  G. K0 AND TENSION SRF IN RUN FEM (1144a). Run with the dialog as it opens: no
+     edit is recorded and the file stays unchanged. Run with K0 0.8 and Tension
+     SRF off: the model holds 0.8 and NO, as one undoable edit named for both,
+     and the run is given them. The next dialog opens on them; after an undo it
+     opens on the model's blank K0 and default Tension SRF, not the last run's.
+     A K0 the box rounds (0.4286 shown as 0.429) runs as the model's own value
+     and records nothing. The dialog's model checks follow the K0 box (the
+     pre-equilibration note on sloping ground comes and goes with it) and name
+     Run FEM as the place to set it.
 
 Models are copies of shipped samples in a temp folder; Studio's settings store is a
 scratch file for the run (tools/studio_settings).
@@ -248,14 +258,18 @@ def check_side_bc_dialogs():
             rows.append((label.widget().text() if label and label.widget() else "",
                          field.widget() if field else None))
         names = [n for n, _w in rows]
-        k0 = next((i for i, n in enumerate(names) if n.startswith("K0")), None)
         side = next((i for i, n in enumerate(names) if n.startswith("Side BC")), None)
-        check(f"D ({stored}): Side BC is the row directly under K0",
-              k0 is not None and side == k0 + 1
-              and isinstance(rows[side][1], QComboBox), str(names))
+        check(f"D ({stored}): Global parameters has a Side BC row",
+              side is not None and isinstance(rows[side][1], QComboBox), str(names))
+        check(f"D ({stored}): and no K0 or Tension SRF row (1144a)",
+              not any(n.startswith(("K0", "Tension SRF")) for n in names),
+              str(names))
         check(f"D ({stored}): unchanged, it returns the value the model had",
               dlg.result_values().get("side_bc") == stored,
               repr(dlg.result_values().get("side_bc")))
+        check(f"D ({stored}): and leaves K0 and Tension SRF out",
+              not {"k0", "tension_srf"} & set(dlg.result_values()),
+              str(sorted(dlg.result_values())))
         combo = rows[side][1]
         combo.setCurrentIndex(combo.findData("fixed" if stored != "fixed" else "rollers"))
         got = dlg.result_values().get("side_bc")
@@ -365,6 +379,108 @@ def check_fem_mesh(tmp):
         _close(mw)
 
 
+# --------------------------------------------------------------------------- #
+# G
+# --------------------------------------------------------------------------- #
+def check_k0_in_run_fem(tmp):
+    from unittest.mock import patch
+    from studio.dialogs import RunFemDialog
+    mw = _window(_copy_model(SEEP_FEM, tmp))
+    seen, started = [], []
+
+    def fake_exec(dlg, act):
+        dlg.analysis.setCurrentIndex(dlg.analysis.findData("ssrm"))
+        seen.append({"k0_on": dlg.k0_on.isChecked(), "k0": dlg.k0.value(),
+                     "srf": dlg.tension_srf.isChecked(),
+                     "srf_live": dlg.tension_srf.isEnabled()})
+        act(dlg)
+        return 1
+
+    def run_with(act=lambda dlg: None):
+        with patch.object(RunFemDialog, "exec", lambda dlg: fake_exec(dlg, act)), \
+                patch.object(mw, "_start_fem", lambda opts: started.append(opts)):
+            mw.run_fem()
+        _settle(0.2)
+
+    def rules(dlg):
+        dlg.preflight.refresh()
+        return {f.rule_id: f.message for f in dlg.preflight._report.findings}
+
+    try:
+        _mode(mw, "fem")
+        sd = mw.doc.slope_data
+        # A positive tensile cutoff, so the Tension SRF box is live.
+        sd["materials"][0]["t_cut"] = 5.0
+        check("G: the model starts with K0 and Tension SRF blank",
+              sd.get("k0") is None and sd.get("tension_srf") is None,
+              repr((sd.get("k0"), sd.get("tension_srf"))))
+        undo_before = len(mw.doc.undo_labels())
+        run_with()
+        check("G: run as it opens: no edit, file unchanged",
+              len(mw.doc.undo_labels()) == undo_before and not mw.doc.dirty
+              and sd.get("k0") is None and sd.get("tension_srf") is None
+              and started and started[-1]["k0"] is None,
+              repr((mw.doc.undo_labels()[:2], mw.doc.dirty, sd.get("k0"))))
+        check("G: the Tension SRF box was live", seen[-1]["srf_live"], str(seen[-1]))
+
+        def set_both(dlg):
+            dlg.k0_on.setChecked(True)
+            dlg.k0.setValue(0.8)
+            dlg.tension_srf.setChecked(False)
+        run_with(set_both)
+        sd = mw.doc.slope_data
+        check("G: K0 0.8 and Tension SRF off go into the model",
+              sd.get("k0") == 0.8 and sd.get("tension_srf") is False,
+              repr((sd.get("k0"), sd.get("tension_srf"))))
+        check("G: as one undoable edit named for both",
+              mw.doc.undo_labels()[:1] == ["K0 and Tension SRF"]
+              and len(mw.doc.undo_labels()) == undo_before + 1 and mw.doc.dirty,
+              str(mw.doc.undo_labels()[:2]))
+        check("G: and the run is given them",
+              started[-1]["k0"] == 0.8 and started[-1]["tension_srf"] is False,
+              repr((started[-1]["k0"], started[-1]["tension_srf"])))
+        run_with()
+        check("G: the next dialog opens on them",
+              seen[-1]["k0_on"] and abs(seen[-1]["k0"] - 0.8) < 1e-9
+              and seen[-1]["srf"] is False, str(seen[-1]))
+        mw._undo()
+        _settle(0.3)
+        sd = mw.doc.slope_data
+        run_with()
+        check("G: after an undo the model is blank again",
+              sd.get("k0") is None and sd.get("tension_srf") is None,
+              repr((sd.get("k0"), sd.get("tension_srf"))))
+        check("G: and the dialog opens on it, not on the last run's values",
+              not seen[-1]["k0_on"] and seen[-1]["srf"] is True, str(seen[-1]))
+
+        sd["k0"] = 0.4286
+        labels = len(mw.doc.undo_labels())
+        run_with()
+        check("G: a K0 the box rounds runs as the model's own value",
+              seen[-1]["k0_on"] and started[-1]["k0"] == 0.4286
+              and mw.doc.slope_data.get("k0") == 0.4286
+              and len(mw.doc.undo_labels()) == labels,
+              repr((seen[-1]["k0"], started[-1]["k0"], mw.doc.undo_labels()[:1])))
+        sd["k0"] = None
+
+        dlg = RunFemDialog(mw, defaults=mw._file_defaults("fem"),
+                           slope_data=mw.doc.slope_data, document=mw.doc)
+        dlg.analysis.setCurrentIndex(dlg.analysis.findData("ssrm"))
+        off = rules(dlg)
+        dlg.k0_on.setChecked(True)
+        dlg.k0.setValue(1.0)
+        on = rules(dlg)
+        msg = on.get("fem.k0_pre_equilibration", "")
+        check("G: the dialog's checks follow the K0 box",
+              "fem.k0_pre_equilibration" not in off and bool(msg),
+              str(sorted(on)))
+        check("G: and name Run FEM as the place to set it",
+              "(Run FEM; main D" in msg, repr(msg[-60:]))
+        dlg.deleteLater()
+    finally:
+        _close(mw)
+
+
 @studio_settings.isolated
 def run():
     """Every check; returns the list of failures (empty = pass)."""
@@ -382,7 +498,8 @@ def run():
         try:
             for fn, args in ((check_rapid_model, (tmp,)),
                              (check_side_bc_dialogs, ()),
-                             (check_fem_mesh, (tmp,))):
+                             (check_fem_mesh, (tmp,)),
+                             (check_k0_in_run_fem, (tmp,))):
                 try:
                     fn(*args)
                 except Exception as exc:

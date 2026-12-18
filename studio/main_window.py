@@ -2745,8 +2745,15 @@ class MainWindow(QMainWindow):
         else:                                   # fem
             seed("F_min", sd.get("ssrm_f_min"))
             seed("F_max", sd.get("ssrm_f_max"))
-            seed("k0", sd.get("k0"))
-            seed("tension_srf", sd.get("tension_srf"))
+            # K0 and Tension SRF are model inputs the dialog writes back (Norm
+            # 1144a), so the model wins over the last run's value, as for the 1D
+            # element size: an undo, or an edit by the assistant, is what the
+            # next dialog shows. A blank Tension SRF opens on the box's default.
+            d["k0"] = sd.get("k0")
+            if sd.get("tension_srf") is None:
+                d.pop("tension_srf", None)
+            else:
+                d["tension_srf"] = bool(sd["tension_srf"])
         return d
 
     # --- meshing ---------------------------------------------------------
@@ -3346,6 +3353,7 @@ class MainWindow(QMainWindow):
         if not dlg.exec():
             return
         opts = dlg.options()
+        self._store_fem_model_inputs(dlg.model_inputs())
         self._last_fem_opts = opts
         self._store_transient_times(opts)
         need = self._remarch_times_needed(opts)
@@ -3353,6 +3361,23 @@ class MainWindow(QMainWindow):
             self._start_remarch(need, ("fem", opts))
             return
         self._start_fem(opts)
+
+    def _store_fem_model_inputs(self, values):
+        """Put the K0 and Tension SRF a run was given into the model.
+
+        They are main-sheet inputs set in the Run FEM dialog rather than in Global
+        parameters (Norm 1144a), so a change made there is an edit of the model:
+        saved with the file and undoable, like the 1D element size from Build Mesh.
+        Nothing is recorded when both are as the model had them, so opening the
+        dialog and running does not by itself mark the file changed."""
+        sd = self.doc.slope_data
+        changed = {k: v for k, v in values.items() if v != sd.get(k)}
+        if not changed:
+            return
+        names = {"k0": "K0", "tension_srf": "Tension SRF"}
+        self.doc.begin_edit(" and ".join(names[k] for k in changed))
+        sd.update(changed)
+        self.doc.commit_edit()
 
     def _start_fem(self, opts):
         """Begin the FEM run itself, once the seepage frame it reads is in hand."""

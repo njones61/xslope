@@ -6,6 +6,53 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
 
 ## Unreleased
 
+### New
+
+- Studio: the shear strain plot on FEM · Solution takes your own color scale
+  limits, **Strain min** and **Strain max**. Strains beyond a limit are drawn
+  in the end color, with an arrow on the color bar, so one local concentration
+  no longer leaves the rest of the slip surface pale. **Material boundaries**
+  draws the boundaries between material zones over the result plots. In
+  Python, `plot_fem_results` takes `vmin`, `vmax` and `material_boundaries`. See
+  [Finite element (FEM)](https://xslope.org/en/latest/studio/analysis/#finite-element-fem).
+
+### Fixed
+
+- Studio: a view tab chosen a second time could show its picture off-center,
+  with the figure's corner in the middle of the pane.
+- Plots: a color bar could label its top end with a value larger than any
+  plotted (250 at the top of a bar that ended at 239).
+- FEM: a model with a zone held elastic printed "RuntimeWarning: invalid value
+  encountered in subtract" during a strength reduction run. The results were
+  not affected.
+
+### Changed
+
+- Studio: each analysis mode shows only its own view tabs, each named for its
+  mode (LEM · Inputs, Seep · Solution, FEM · Solution and so on), and opens on
+  the tab last viewed in it. A Parametric study's tabs belong to the mode it
+  ran in. See
+  [The view tabs](https://xslope.org/en/latest/studio/interface/#the-view-tabs).
+- Studio: Seep · Mesh and FEM · Mesh (formerly Seep · Data and FEM · Data)
+  appear as soon as a mesh is built, before any run, and are redrawn after
+  every edit. FEM · Mesh draws the supports and loads without needing the
+  strength and stiffness inputs a run checks. They replace the separate Mesh
+  tab. See
+  [Building a mesh](https://xslope.org/en/latest/studio/analysis/#building-a-mesh).
+- Studio: Side BC is set in Global parameters instead of the Run FEM dialog:
+  how the sides are held is part of the model. See
+  [Global parameters](https://xslope.org/en/latest/studio/editing/#global-parameters).
+- Studio: K0 initial stress and Tension SRF are set only in the Run FEM
+  dialog, no longer also in Global parameters, and a change made there is
+  saved with the model. Before, once the dialog had been used, a later change
+  in Global parameters did not reach the next run. See
+  [Finite element (FEM)](https://xslope.org/en/latest/studio/analysis/#finite-element-fem).
+- Studio: the pore pressure plot moved from FEM · Solution (formerly
+  FEM · Results) to FEM · Mesh, as a Pore pressure option with a contour
+  interval, since it is an input and not a result. The Analysis Report draws
+  it once, with the finite element inputs. See
+  [Finite element (FEM)](https://xslope.org/en/latest/studio/analysis/#finite-element-fem).
+
 ## 1.2.0 — 2026-12-17
 
 ### New

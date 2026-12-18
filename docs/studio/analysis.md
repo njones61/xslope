@@ -433,6 +433,17 @@ joint by its slip (see [What the results show](../fem/joints.md#what-the-results
 The results are saved next to the model and reload when the file is opened; see [Exported
 files](../fem/overview.md#exported-files).
 
+**Strain min** and **Strain max** set the ends of the shear strain color scale. They are
+Auto by default, which uses the smallest and largest strain in the field. Strains beyond a
+limit are drawn in the end color, and the color bar shows an arrow at that end. The limits
+change only the shading, not the results. Lower **Strain max** when one local
+concentration takes the top of the scale and leaves the rest of the slip surface pale.
+**Material boundaries** draws the boundaries between material zones over the plot, so you
+can see which materials the mechanism passes through. In the figure below, Strain max is
+0.06 and the boundaries are on:
+
+![FEM · Solution with Strain max set and the material boundaries drawn](images/analysis_fem_solution_limits.png)
+
 **1D Details…**, on the **FEM · Solution** toolbar, opens a panel for reinforcement and
 piles. It plots the axial force along each reinforcement line against its capacity, and
 the displacement, shear, moment, and soil reaction along each pile. **Export** saves the

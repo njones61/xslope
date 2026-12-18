@@ -2143,6 +2143,40 @@ def capture_fem_solution_view():
     return _fem_view("solution", "analysis_fem_solution.png")
 
 
+def capture_fem_solution_limits():
+    """FEM · Solution with the shear strain scale capped and the material
+    boundaries drawn, on the Johnson sample: at the field's own scale the
+    concentration at the toe takes the top of the ramp and the band along the rest
+    of the surface is pale. Strain max is set to a third of the drawn field's peak,
+    to one significant figure, so the whole band reads; Material boundaries shows
+    the zones it crosses. Both are put back after the grab."""
+    import numpy as np
+    from xslope.plot_fem import shear_strain_field
+
+    mw = _main_window(JOHNSON_SEEP)
+    mw.set_mode_index(2)
+    _settle()
+    canvas = mw.fem_results_canvas
+    if canvas is None:
+        raise RuntimeError("the Johnson sample opened no FEM · Solution view")
+    mw.view_tabs.setCurrentWidget(canvas)
+    panel = mw._display_panels.get(canvas)
+    bundle = mw.doc.results["fem_solution"]
+    drawn = bundle.get("failure_solution") or bundle["solution"]
+    peak = float(np.nanmax(shear_strain_field(bundle["fem_data"], drawn)))
+    panel.strain_max.setValue(float(f"{peak / 3:.1g}"))
+    panel.material_boundaries.setChecked(True)
+    _settle()
+    canvas.render_now()
+    _settle()
+    out = os.path.join(OUT_DIR, "analysis_fem_solution_limits.png")
+    mw.view_tabs.grab().save(out)
+    panel.strain_max.setValue(0.0)
+    panel.material_boundaries.setChecked(False)
+    _settle()
+    return out
+
+
 def capture_view_tabs():
     """The view tabs of the Seepage mode on the Johnson Reservoir sample, its
     solution showing: each mode's own tabs, named for it."""
@@ -2780,6 +2814,7 @@ def _main():
                capture_seep_mesh_view, capture_seep_solution_view,
                capture_seep_flow_trace, capture_fem_mesh_view,
                capture_fem_mesh_pore_pressure, capture_fem_solution_view,
+               capture_fem_solution_limits,
                capture_view_tabs, capture_lem_search_view,
                capture_lem_solution_view, capture_solution_warnings,
                capture_lem_reliability_view,

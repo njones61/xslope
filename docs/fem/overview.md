@@ -793,6 +793,11 @@ Common options:
 - `color_by_magnitude` / `vector_cmap` — color the displacement arrows by $|\mathbf{u}|$ with a colorbar
   instead of the default solid black.
 - `cmap`, `cbar_shrink` — the shear-strain color ramp and the colorbar length.
+- `vmin` / `vmax` — the ends of the shear-strain color scale (default `None`, the field's own
+  range). Strains beyond them are drawn in the end color, with an arrow on the colorbar at that
+  end. Set `vmax` when one local concentration leaves the rest of the slip surface pale.
+- `material_boundaries` — draw the boundaries between material zones as thin dark lines on every
+  section panel, on the deformed mesh in the `deformation` panel (default `False`).
 - `show_reinforcement` (default `True`), `label_elements`, `figsize` (default `(12, 8)`),
   `save_png`, `save_dxf`, `dpi` (default 300).
 - `ssrm_record` — the run the `ssrm_curve` panel is drawn from: `solve_ssrm()`'s result, or

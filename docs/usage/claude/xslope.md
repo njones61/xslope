@@ -2184,6 +2184,12 @@ solution or r_u, each material contoured on its own, dry ground white, the water
 over it. It needs no solve (`plot_pore_pressure(ax, fem_data)` takes the model alone); show it
 when a user asks whether an FEM model's pore pressures are right.
 
+**Showing the mechanism.** When one local concentration takes the top of the shear strain
+scale and the rest of the slip surface is pale, pass `vmax` to `plot_fem_results`: strains
+above it are drawn in the top color, with an arrow on the colorbar (`vmin` does the same at
+the bottom). `material_boundaries=True` draws the boundaries between material zones over every
+section panel, to show which materials the mechanism passes through.
+
 **Trials at the iteration limit.** At `max_iterations`
 (default 12000) a trial that has not converged is classified by how its movement changed over
 the second half of its iterations. Movement dying away at a steady rate is handed to the Newton

@@ -25,6 +25,10 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
 - FEM: a model with a zone held elastic printed "RuntimeWarning: invalid value
   encountered in subtract" during a strength reduction run. The results were
   not affected.
+- Studio on macOS: **Install and Restart** sometimes stopped and asked you to
+  drag XSLOPE Studio to Applications by hand, because macOS briefly refused to
+  open the downloaded update. Studio now tries again. See
+  [Checking for updates](https://xslope.org/en/latest/studio/app_management/#checking-for-updates).
 
 ### Changed
 

@@ -6,6 +6,8 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
 
 ## Unreleased
 
+## 1.2.1 — 2026-12-19
+
 ### New
 
 - Studio: the shear strain plot on FEM · Solution takes your own color scale

@@ -133,7 +133,7 @@ def capture(work):
     OUT.mkdir(parents=True, exist_ok=True)
     shots["summary"].save(str(OUT / "fem_reliability_summary.png"))
     view = mw.fem_results_canvas
-    assert view is not None and mw.view_tabs.currentWidget() is view, "the FEM Results view is not showing"
+    assert view is not None and mw.view_tabs.currentWidget() is view, "the FEM · Solution view is not showing"
     # the Log pane tall enough for the table, scrolled so the table starts at its top
     from PySide6.QtCore import Qt
     mw.resizeDocks([mw.log_dock], [LOG_HEIGHT], Qt.Vertical)
@@ -144,7 +144,17 @@ def capture(work):
     line = mw.log.document().findBlock(i).blockNumber()
 
     def scroll():
-        mw.log.verticalScrollBar().setValue(line)
+        # The bar counts screen lines, not blocks: a trial's sentence wraps onto
+        # several, so the table's block number lands short of it. Step down until
+        # the table's first line is the first one the pane shows.
+        from PySide6.QtWidgets import QApplication
+        bar = mw.log.verticalScrollBar()
+        bar.setValue(bar.minimum())
+        QApplication.processEvents()
+        while (mw.log.firstVisibleBlock().blockNumber() < line
+               and bar.value() < bar.maximum()):
+            bar.setValue(bar.value() + 1)
+            QApplication.processEvents()
         mw.log.horizontalScrollBar().setValue(0)
         settle()
 

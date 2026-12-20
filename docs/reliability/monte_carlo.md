@@ -271,7 +271,7 @@ that is unstable before the water is lowered. A realization whose draws leave th
 full pool has failed before any drawdown, so it is counted as a failure at its stage 1 factor of
 safety, and the run reports how many there were (`n_stage1_failed`).
 
-**Results.** Studio opens the **Reliability · MC** tab: the histogram of the factors of safety with the
+**Results.** Studio opens the **LEM · Reliability MC** tab: the histogram of the factors of safety with the
 $F = 1$ line, the mean, and the fitted normal and lognormal curves. Its **Convergence** sub-tab is the
 running probability of failure above, drawn by `plot_reliability_convergence`. From Python:
 
@@ -392,7 +392,7 @@ if success:
 The result carries the Monte Carlo keys, so a histogram or a rank correlation reads it unchanged.
 `fs_samples` and `param_samples` are an evenly spaced subsample of 10,000 realizations, for plotting;
 every reported statistic comes from all ten million. In Studio the result opens on the
-**Reliability · RS** tab.
+**LEM · Reliability RS** tab.
 
 ## The Three Methods Compared {#the-three-methods-compared}
 

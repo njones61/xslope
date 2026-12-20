@@ -2487,7 +2487,7 @@ def pore_pressure_by_material(fem_data):
     return out
 
 
-def build_fem_data(slope_data, mesh=None, verbose=False):
+def build_fem_data(slope_data, mesh=None, verbose=False, strict=True):
     """
     Build a fem_data dictionary from slope_data and optional mesh.
     
@@ -2522,6 +2522,14 @@ def build_fem_data(slope_data, mesh=None, verbose=False):
             - elements_1d: np.ndarray (n_1d_elements, 3) of 1D element node indices
             - element_types_1d: np.ndarray (n_1d_elements,) indicating 2 or 3 nodes per 1D element  
             - element_materials_1d: np.ndarray (n_1d_elements,) of reinforcement line IDs (1-based)
+        strict (bool): True (the default) for a run. False builds data to DRAW the
+            model before its finite element inputs are complete (Studio's FEM · Mesh
+            tab): a material with no strength option or without E, nu or gamma, a
+            u = piezo material with no piezometric line, reinforcement without an
+            axial stiffness, and a ratio material whose zones cannot be built do not
+            stop the build. Their values are left blank (NaN, or zero pore
+            pressure), and the result carries ``drawing_only = True``, which
+            :func:`solve_fem` refuses.
         verbose (bool): if True, print a per-distributed-load assembly report
             (edges/nodes used and total force vs. expected) — a sanity check for
             debugging load application. Off by default so it doesn't spam callers
@@ -2706,12 +2714,12 @@ def build_fem_data(slope_data, mesh=None, verbose=False):
             # happens to hold.
             from .fileio import STRENGTH_OPTIONS
             _nm = material.get('name', f'Material {i+1}')
-            if strength_option:
+            if strength_option and strict:
                 raise ValueError(
                     f"Material {i+1} ({_nm}): "
                     f"strength option '{strength_option}' is not supported by the "
                     f"FEM (supported: {', '.join(STRENGTH_OPTIONS)}).")
-            if i in _used_mat_idx:
+            if i in _used_mat_idx and strict:
                 raise ValueError(
                     f"Material {i+1} ({_nm}) has no strength option, and the mesh "
                     f"has elements of it. The finite element analysis needs every "
@@ -2721,6 +2729,23 @@ def build_fem_data(slope_data, mesh=None, verbose=False):
             phi_by_mat[i] = 0.0
 
         # Require critical material properties to be explicitly specified
+        if not strict:
+            # Drawing only: a property not given yet is blank, and nothing here is
+            # range-checked (the run's build checks it all).
+            def _prop(key):
+                try:
+                    v = float(material.get(key))
+                except (TypeError, ValueError):
+                    return np.nan
+                return v
+            E_by_mat[i] = _prop("E")
+            nu_by_mat[i] = _prop("nu")
+            gamma_by_mat[i] = _prop("gamma")
+            _gsat = _prop("gamma_sat")
+            if np.isfinite(_gsat) and _gsat != gamma_by_mat[i]:
+                gamma_sat_by_mat[i] = _gsat
+            material_names.append(material.get("name", f"Material {i+1}"))
+            continue
         if "E" not in material:
             raise ValueError(f"Material {i+1} ({material.get('name', f'Material {i+1}')}): Young's modulus (E) is required but not specified")
         if "nu" not in material:
@@ -2985,8 +3010,9 @@ def build_fem_data(slope_data, mesh=None, verbose=False):
                         u_piezo[i] *= float(_piezo_cos2(node[0], px, py))
                 else:
                     u_piezo[i] = 0.0
-        else:
-            # u='piezo' and no line to read: refused, not silently zeroed.
+        elif strict:
+            # u='piezo' and no line to read: refused, not silently zeroed (a
+            # drawing-only build leaves those nodes dry; the drawing says why).
             raise _no_piezo_line_error(
                 [materials[i].get('name') for i in _used_mat_idx
                  if 0 <= i < n_materials and pp_option_by_mat[i] == "piezo"])
@@ -3000,7 +3026,8 @@ def build_fem_data(slope_data, mesh=None, verbose=False):
                 # Keep the raw signed field for the suction option (see u_signed
                 # above). max(0, signed) == u, so the effective normal is unchanged.
                 u_signed = np.asarray(seep_u, dtype=float)
-            else:
+            elif strict:
+                # (A drawing-only build says what is missing in its own title.)
                 n_seep = len(seep_u) if hasattr(seep_u, "__len__") else "?"
                 warnings.warn(
                     f"Seepage pore pressures NOT applied: the stored seep solution has {n_seep} "
@@ -3268,7 +3295,11 @@ def build_fem_data(slope_data, mesh=None, verbose=False):
                     # Fail here instead, naming the line and what to supply.
                     E = line_data.get("E")
                     A = line_data.get("area")
-                    if (E is None or A is None
+                    if not strict and (E is None or A is None
+                                       or not np.isfinite(E) or not np.isfinite(A)
+                                       or E <= 0 or A <= 0):
+                        E, A = np.nan, np.nan        # drawing only: no stiffness yet
+                    elif (E is None or A is None
                             or not np.isfinite(E) or not np.isfinite(A)
                             or E <= 0 or A <= 0):
                         label = line_data.get("label") or f"line {line_id + 1}"
@@ -4058,7 +4089,9 @@ def build_fem_data(slope_data, mesh=None, verbose=False):
         _overburden_columns = []
         _overburden_error = f"{type(_e).__name__}: {_e}"
 
-    if any(str(m.get("option") or "").strip().lower() == "ratio" for m in materials):
+    if not strict and not _overburden_columns:
+        _ratio_gp = None                 # drawing only: no ratio strengths to draw
+    elif any(str(m.get("option") or "").strip().lower() == "ratio" for m in materials):
         if not _overburden_columns:
             raise ValueError(
                 "A material with option = ratio needs the vertical effective stress at "
@@ -4263,6 +4296,8 @@ def build_fem_data(slope_data, mesh=None, verbose=False):
         "pile_tip_fixed": pile_tip_fixed,
         "pile_tip_pinned": pile_tip_pinned,
     }
+    if not strict:
+        fem_data["drawing_only"] = True
 
 
     # Carry the unit declaration through as provenance so export_fem_solution can record
@@ -7705,6 +7740,9 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
             - failed_1d_elements (ndarray): Boolean array of failed 1D elements (empty if none)
     """
 
+    if fem_data.get("drawing_only"):
+        raise ValueError("This finite element data was built to draw the model "
+                         "(build_fem_data(strict=False)) and cannot be solved.")
     if debug_level >= 1:
         print(f"=== Griffiths & Lane Viscoplastic FEM (F={F:.3f}) ===")
 
@@ -12021,32 +12059,44 @@ def mc_return_map(sig_tr4, c, snph, csph, mu, t_cap=None, lam=None):
         branch[take_main] = _NR_MAIN
 
         # --- corners ----------------------------------------------------------
+        # Solved only at the points that take a corner. Solving at every point and
+        # keeping these few would put a point held elastic (cohesion inf, so f and
+        # fb are both -inf) through -inf - (-inf): a NaN that is thrown away, but a
+        # floating-point warning on every model with an elastic zone.
         bad = yid & ~ok
         right = np.zeros_like(bad)
         if np.any(bad):
-            fa = f
+            A_ = np.broadcast_to(A, f.shape)
+            Bc_ = np.broadcast_to(Bc, f.shape)
+            ccp_ = np.broadcast_to(ccp, f.shape)
             # right corner (sigma_1 collides with sigma_2): planes (1,3) and (2,3)
             right = bad & (m1 < s2 - scale)
             if np.any(right):
-                fb = A * s2 - Bc * s3 - ccp
-                det = 1.0 - Bc * Bc
-                ga = (fa - Bc * fb) / det          # = mu * dgamma_a
-                gb = (fb - Bc * fa) / det
-                n1 = np.where(right, s1 - ga, n1)
-                n2 = np.where(right, s2 - gb, n2)
-                n3 = np.where(right, s3 + ga + gb, n3)
-                branch[right] = _NR_RIGHT
+                k = right
+                a, b = A_[k], Bc_[k]
+                fa = f[k]
+                fb = a * s2[k] - b * s3[k] - ccp_[k]
+                det = 1.0 - b * b
+                ga = (fa - b * fb) / det           # = mu * dgamma_a
+                gb = (fb - b * fa) / det
+                n1[k] = s1[k] - ga
+                n2[k] = s2[k] - gb
+                n3[k] = s3[k] + ga + gb
+                branch[k] = _NR_RIGHT
             # left corner (sigma_2 collides with sigma_3): planes (1,3) and (1,2)
             left = bad & ~right
             if np.any(left):
-                fb = A * s1 - Bc * s2 - ccp
-                det = 1.0 - A * A
-                ga = (fa - A * fb) / det
-                gb = (fb - A * fa) / det
-                n1 = np.where(left, s1 - ga - gb, n1)
-                n2 = np.where(left, s2 + gb, n2)
-                n3 = np.where(left, s3 + ga, n3)
-                branch[left] = _NR_LEFT
+                k = left
+                a, b = A_[k], Bc_[k]
+                fa = f[k]
+                fb = a * s1[k] - b * s2[k] - ccp_[k]
+                det = 1.0 - a * a
+                ga = (fa - a * fb) / det
+                gb = (fb - a * fa) / det
+                n1[k] = s1[k] - ga - gb
+                n2[k] = s2[k] + gb
+                n3[k] = s3[k] + ga
+                branch[k] = _NR_LEFT
 
         # --- apex -------------------------------------------------------------
         # With psi = 0 every return direction above is purely deviatoric, so none
@@ -17846,12 +17896,16 @@ def _ssrm_capture_failure(result, fem_data_trials, prep, init_state, *,
                 # The line the corpus is read from: one per capture, on every model
                 # the suite captures, so the thresholds can be checked against the
                 # whole distribution instead of the handful they were set on.
+                # A capture with no step above the ratio has no run to end
+                # anywhere: it says so rather than printing an iteration of None.
+                _run_at = sol.get('capture_growth_longest_run_at')
+                _run = (f"longest run above {_CAPTURE_RUNAWAY_RATIO:.2f}x = "
+                        f"{sol.get('capture_growth_longest_run')} ending at "
+                        f"iteration {_run_at}" if _run_at is not None
+                        else f"no step above {_CAPTURE_RUNAWAY_RATIO:.2f}x")
                 print(f"    capture growth: largest single step "
                       f"{sol.get('capture_growth_max_step') or 0.0:.4f} at iteration "
-                      f"{sol.get('capture_growth_max_step_at')}, longest run above "
-                      f"{_CAPTURE_RUNAWAY_RATIO:.2f}x = "
-                      f"{sol.get('capture_growth_longest_run')} ending at iteration "
-                      f"{sol.get('capture_growth_longest_run_at')} "
+                      f"{sol.get('capture_growth_max_step_at')}, {_run} "
                       f"(stops at {_CAPTURE_RUNAWAY_WINDOW} steps, or one step past "
                       f"{_CAPTURE_JUMP_FACTOR:.2f}x)")
                 if sol.get("capture_truncated"):

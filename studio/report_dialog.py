@@ -185,11 +185,17 @@ CONTENT_TREE = [
          ("fem_mesh_figure", "Finite element mesh plot",
           "The mesh the section was discretized onto, colored by the material "
           "each element carries, with the boundary conditions on it — the same "
-          "plot as the FEM data view."),
+          "plot as the FEM · Mesh view."),
+         ("fem_pore_pressure_figure", "Pore pressure plot",
+          "The pore pressure each element is given, from the piezometric line, "
+          "the seepage solution or a pore pressure ratio, contoured one material "
+          "at a time with dry ground white — the FEM · Mesh view's Pore pressure. "
+          "Drawn once, with the inputs after the mesh, since it is the same at "
+          "every factor. Only where some element carries a pore pressure."),
          ("fem_figure", "Shear strain, deformed mesh and displacement plots",
           "The viscoplastic shear strain, the deformed mesh and the "
-          "displacement vectors — the first three plots the finite element "
-          "results view offers, in that order."),
+          "displacement vectors — the first three plots the FEM · Solution "
+          "view offers, in that order."),
          ("fem_state_failure", "Result plots at failure",
           "Draw the result plots from the mechanism at failure — the developed "
           "state a strength reduction run captures beyond its critical factor. "
@@ -200,18 +206,11 @@ CONTENT_TREE = [
           "Tick it alongside the one above to get both, each variable on one "
           "scale across the pair so the two states are read against each other."),
          ("fem_convergence_figure", "Displacement vs F plot",
-          "The fourth plot the finite element results view offers: the maximum "
+          "The fourth plot the FEM · Solution view offers: the maximum "
           "displacement of every trial the strength reduction run solved, "
           "against its factor, marked by whether the section stood under it, "
           "with the factor of safety and the final bracket. Only where the run's "
           "trial record carries the displacements."),
-         ("fem_pore_pressure_figure", "Pore pressure plot",
-          "The fifth plot the finite element results view offers: the pore "
-          "pressure each element is given, from the piezometric line, the "
-          "seepage solution or a pore pressure ratio, contoured one material at "
-          "a time with dry ground white. Drawn once per run, since it is the "
-          "same at every factor. Only where some element carries a pore "
-          "pressure."),
          ("fem_reinforcement", "Reinforcement forces",
           "Declared capacity, and the axial force and utilization at the point "
           "each reinforcement line is most utilized. Only where the model "

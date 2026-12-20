@@ -204,12 +204,13 @@ found, with no surface assumed.
 <!-- test: file=files/xslope_johnson_res.xlsx, type=fem_ssrm, seep=steady, element_type=tri6, size_divisions=100, expected_fs=1.262, tolerance=0.01, f_min=1.0, f_max=2.0, benchmark=COMBO-1-ssrm, expected_elements=3923, expected_nodes=8082, f_stand=1.2578125, f_fail=1.265625, check=edges -->
 
 The pore pressures reached this run the same way, through the `u` column. To see them,
-on the **FEM · Results** tab set **Plot type** in the Display panel to **Pore pressure**:
+click the **FEM · Mesh** tab and tick **Pore pressure** in the Display panel:
 
-![The FEM · Results tab with Plot type set to Pore pressure](images/combo01_studio_fem_pore_pressure.png){width=1000}
+![The FEM · Mesh tab with Pore pressure ticked](images/combo01_studio_fem_pore_pressure.png){width=1000}
 
-Ground above the water table is white. The plot is the same at every *F*: pore
-pressure is an input to the strength reduction
+Ground above the water table is white, the **Dry** end of the color bar. The pore
+pressure is an input to the strength reduction, the same at every *F*, so it is
+drawn on the mesh rather than with the results
 ([Pore pressure](../fem/overview.md#pore-pressure)).
 
 ---

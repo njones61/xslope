@@ -432,9 +432,21 @@ while kill -0 "$WAITPID" 2>/dev/null; do
 done
 
 # 2. Mount the dmg, copy the new bundle beside the old one, swap by rename.
+#    macOS sometimes refuses a mount for a moment ("Resource temporarily
+#    unavailable"), so the mount is tried up to three times. A refused try can
+#    leave the image attached with nothing mounted; the next try mounts that
+#    same attachment, and the detach below removes it.
 STATUS=failed
 MNT=$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/xslope-update-mnt.XXXXXX")
-if /usr/bin/hdiutil attach -nobrowse -noautoopen -readonly -mountpoint "$MNT" "$DMG" >/dev/null 2>&1; then
+MOUNTED=no
+for TRY in 1 2 3; do
+  if /usr/bin/hdiutil attach -nobrowse -noautoopen -readonly -mountpoint "$MNT" "$DMG" >/dev/null 2>&1; then
+    MOUNTED=yes
+    break
+  fi
+  [ "$TRY" -lt 3 ] && sleep 2
+done
+if [ "$MOUNTED" = yes ]; then
   SRC=""
   for f in "$MNT"/*.app; do
     if [ -d "$f" ]; then SRC="$f"; break; fi

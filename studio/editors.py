@@ -5126,10 +5126,18 @@ _UNIT_SYSTEM_ITEMS = [("", None), ("SI", "si"), ("Imperial", "imperial")]
 # Time selector legend tokens, verbatim from the v18 template list $D$54:$D$57
 # ("sec", not "s"). Blank = time unit undeclared.
 _TIME_UNIT_ITEMS = ["", "sec", "min", "hr", "day", "yr"]
-# Tension SRF (v19, main!D17) is a TRI-STATE: blank means "unspecified", which is
-# not the same as NO. Blank leaves the engine default (reduce the cap) in force and
-# keeps the saved file silent on the question; NO pins the static cap.
-_TENSION_SRF_ITEMS = [("", None), ("YES", True), ("NO", False)]
+# main!D24. 'rollers' first: it is the template's shipped value, what every file
+# that declares nothing means, and the historical behavior.
+SIDE_BC_ITEMS = [("rollers", "Rollers (vertical movement free)"),
+                 ("fixed", "Fixed (both components clamped)")]
+SIDE_BC_HELP = (
+    "What holds the left and right edges of the finite element model.\n\n"
+    "Rollers (the default, and every file that declares nothing) fixes the "
+    "horizontal component and leaves the vertical free, so the truncated ground "
+    "can still settle under its own weight.\n\n"
+    "Fixed clamps both components, which is what RS2 does on its side boundaries. "
+    "Fixing the sides adds shear restraint the real ground does not have, and "
+    "stiffens a domain truncated close to the slope.")
 
 WATER_LOADS_HELP = (
     "Who supplies the weight of water standing on the slope. auto derives the "
@@ -5138,26 +5146,6 @@ WATER_LOADS_HELP = (
     "it to the dloads sheets. Switching a model that already draws its reservoir "
     "as load blocks to auto counts the water twice -- the Model checks warn when "
     "that happens.")
-
-K0_HELP = (
-    "At-rest lateral earth pressure coefficient K0 for the FEM initial stress "
-    "state. Blank (the default) starts from zero stress and switches gravity on in "
-    "one step, so the initial lateral stress is whatever elasticity gives — "
-    "sigma_h = nu/(1-nu)·sigma_v, about 0.43 at nu = 0.3, set by the STIFFNESS "
-    "rather than by the soil. Enter a value and the initial stress is built from "
-    "the overburden instead: sigma_h = K0·sigma_v in-plane and out-of-plane, then "
-    "iterated to equilibrium. Compacted fills and overconsolidated clays run at "
-    "K0 = 1 and above; under-confining a thin structural column (a reinforced-soil "
-    "block) lowers its factor of safety.")
-
-TENSION_SRF_HELP = (
-    "Reduce the tensile-strength cap along with c and tan(phi) during an SSRM. "
-    "YES (the shipped setting) makes the factor of safety the factor on the WHOLE "
-    "strength envelope, shear and tensile — RS2's tensilestrength_SRF = 1 and what "
-    "Plaxis does. NO holds each cap at its authored value through the bisection. "
-    "Blank leaves it to the solver, which reduces. Either way this is a no-op on a "
-    "model that states no t_cut and no global cutoff: there is no stated cap to "
-    "reduce, and the envelope's own apex c/tan(phi) is the same at every F.")
 
 
 class GlobalParamsDialog(QDialog):
@@ -5202,17 +5190,6 @@ class GlobalParamsDialog(QDialog):
         self._time.setCurrentText(cur_time)
         form.addRow("Time", self._time)
 
-        # Tension SRF (v19) — a tri-state selector, not a checkbox, because blank
-        # (unspecified, engine default) must stay distinguishable from NO.
-        self._tension_srf = QComboBox()
-        for lbl, _val in _TENSION_SRF_ITEMS:
-            self._tension_srf.addItem(lbl)
-        _cur_srf = values.get("tension_srf")
-        self._tension_srf.setCurrentIndex(
-            next(i for i, (_l, v) in enumerate(_TENSION_SRF_ITEMS) if v is _cur_srf))
-        self._tension_srf.setToolTip(TENSION_SRF_HELP)
-        form.addRow("Tension SRF (FEM)", self._tension_srf)
-
         # Water loads (main!D24; D23 before v25) -- auto derives the ponded-water
         # load from the model's own water definition; manual leaves it on the
         # dloads sheets. The loader always resolves the mode to one of the two,
@@ -5239,6 +5216,21 @@ class GlobalParamsDialog(QDialog):
                 edit.setToolTip(f.tooltip)
             self._edits[f.key] = edit
             form.addRow(f.display_header(unit_labels), edit)
+
+        # Side BC (main!D24), last: how the finite element model's left and right
+        # edges are held. A file that declares nothing reads as rollers, and is
+        # saved back as it came unless the choice is changed. K0 and Tension SRF,
+        # the other finite element inputs on the main sheet, are set in the Run
+        # FEM dialog (Norm 1144a), which writes them back to the model.
+        self._side_bc = QComboBox()
+        for key, label in SIDE_BC_ITEMS:
+            self._side_bc.addItem(label, key)
+        self._side_bc_stored = values.get("side_bc")
+        i = self._side_bc.findData(str(self._side_bc_stored or "rollers").lower())
+        self._side_bc.setCurrentIndex(i if i >= 0 else 0)
+        self._side_bc_shown = self._side_bc.currentData()
+        self._side_bc.setToolTip(SIDE_BC_HELP)
+        form.addRow("Side BC (FEM)", self._side_bc)
 
         layout.addLayout(form)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
@@ -5281,8 +5273,10 @@ class GlobalParamsDialog(QDialog):
         out["unit_system"] = _UNIT_SYSTEM_ITEMS[self._units.currentIndex()][1]
         t = self._time.currentText().strip()
         out["time_unit"] = t or None
-        out["tension_srf"] = _TENSION_SRF_ITEMS[self._tension_srf.currentIndex()][1]
         out["water_loads"] = self._water_loads.currentText()
+        side = self._side_bc.currentData()
+        out["side_bc"] = (self._side_bc_stored if side == self._side_bc_shown
+                          else side)
         return out
 
 
@@ -5295,10 +5289,6 @@ class GlobalEditor(CategoryEditor):
         Field("k_seismic", "Horizontal seismic coefficient k_h"),
         # v28: signed, positive downward, in the LEM and the FEM alike.
         Field("k_vertical", "Vertical seismic coefficient k_v (+ down)"),
-        # v19: K0 initial stress. optfloat so a blank stays None — "unspecified",
-        # which is the gravity turn-on initialization, NOT K0 = 0.
-        Field("k0", "K0 initial stress (FEM)", "optfloat", usage="fem",
-              tooltip=K0_HELP),
     ]
 
     def build(self, slope_data, parent):

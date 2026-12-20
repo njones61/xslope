@@ -41,11 +41,11 @@ In Studio, switch to **FEM** mode, click **Reliability…** on the **Run** menu,
 tolerance at its default, 0.001. Six of the inputs have standard deviations, so the run makes 13
 strength reduction solves. The results come in three places.
 
-**1. The FEM · Results view** shows the solution at the most likely values: here the shear strain of
+**1. The FEM · Solution view** shows the solution at the most likely values: here the shear strain of
 the failure mechanism, with $F_{MLV}$ in the title. Below it, the Log pane holds the table of the
 analyses.
 
-![Studio after the FEM reliability run: the FEM Results view over the Log pane](images/fem_reliability_window.png){width=800}
+![Studio after the FEM reliability run: the FEM · Solution view over the Log pane](images/fem_reliability_window.png){width=800}
 
 **2. The results box** Studio shows at the end of the run gives $F_{MLV}$, $\sigma_F$, $COV_F$, and the
 reliability index and probability of failure by both shapes. The status bar repeats β and $P_f$.

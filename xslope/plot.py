@@ -3295,7 +3295,20 @@ def adaptive_colorbar_ticks(fig, cbar, steps=(2, 5, 10), min_ticks=2,
     h_pts = h_px * 72.0 / float(fig.dpi)
     label_pts = FontProperties(size=plt.rcParams["ytick.labelsize"]).get_size_in_points()
     max_ticks = max(min_ticks, int(h_pts // (label_heights * label_pts)))
-    cbar.locator = MaxNLocator(nbins=max_ticks, steps=list(steps))
+    locator = MaxNLocator(nbins=max_ticks, steps=list(steps))
+    # Only ticks inside the bar's range. A contour set's bar spaces its bands
+    # evenly and maps a value past its last level onto the end, so a round tick
+    # above the largest value (300 on a bar that tops out at 239) was drawn AT the
+    # end, labeling the top of the bar with a value nothing in the plot reaches.
+    lo, hi = sorted(cbar.ax.get_ylim() if cbar.orientation == "vertical"
+                    else cbar.ax.get_xlim())
+    tol = 1e-6 * (hi - lo)
+    inside = [t for t in locator.tick_values(lo, hi) if lo - tol <= t <= hi + tol]
+    if len(inside) >= min_ticks:
+        from matplotlib.ticker import FixedLocator
+        cbar.locator = FixedLocator(inside)
+    else:
+        cbar.locator = locator
     # Short labels for near-zero ranges: factor a shared power out of the tick
     # labels (a "×10⁻⁴" header) instead of stacking seven-decimal strings, which
     # smear at panel size — the tiny viscoplastic strain fields (e.g. RS2-32b,

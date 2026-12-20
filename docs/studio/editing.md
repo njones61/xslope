@@ -15,7 +15,7 @@ input template. Click a row to open its editor.
 
 | Category | Description |
 | --- | --- |
-| **Global parameters** | Units, unit weight of water, tension crack, seismic coefficients, and two FEM settings: the tension SRF and K0 initial stress. |
+| **Global parameters** | Units, unit weight of water, tension crack, seismic coefficients, and how the sides of the finite element model are held. |
 | **Materials** | The unit weight, strength, and hydraulic and elastic properties of each material. |
 | **Profile lines** | The profile lines, which set the ground surface and the material zones. |
 | **Polygons** | Material zones, SSR zones, mesh refinement regions, and joint regions. |
@@ -74,6 +74,11 @@ The **Global parameters** editor holds the settings that apply to the whole mode
 conductivities and transient times. Picking Units fills in the unit weight of water
 (9.81 or 62.4), which you can type over. Studio never converts numbers between unit
 systems. Units only labels them.
+
+**Side BC (FEM)** sets how the left and right edges of the finite element model are
+held. **Rollers**, the default, fixes the horizontal movement and leaves the vertical
+free, so the ground can settle under its own weight; **Fixed** clamps both. The
+**FEM · Mesh** tab draws the choice.
 
 ### Profile lines and polygons
 
@@ -490,6 +495,8 @@ Editing an input clears the results that depended on it:
 - A geometry edit also clears the mesh, so seepage and FEM runs need a new
   **Build Mesh**. Geometry means profile lines, polygons, the max-depth line, and the
   ends of reinforcement lines and piles.
+- The **Seep · Mesh** and **FEM · Mesh** tabs are not results: they are redrawn with
+  every edit, and go only with the mesh.
 - Undo and redo follow the same rules.
 
 ---

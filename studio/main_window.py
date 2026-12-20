@@ -44,7 +44,7 @@ from .dialogs import (
 )
 from .display_panels import (
     FeDataDisplayPanel, FemResultsDisplayPanel, InputsDisplayPanel,
-    MeshDisplayPanel, ReliabilityDisplayPanel, ReliabilityMcDisplayPanel,
+    ReliabilityDisplayPanel, ReliabilityMcDisplayPanel,
     SearchDisplayPanel, SeepDisplayPanel, SolutionDisplayPanel,
 )
 from .document import ProjectDocument
@@ -73,6 +73,8 @@ MAX_RECENT = 8
 LOG_FONT_DEFAULT_PT = 9 if sys.platform == "win32" else 12
 LOG_FONT_RANGE = (6, 28)
 MODES = [("LEM", "lem"), ("Seepage", "seep"), ("FEM", "fem")]
+# Each view tab is named "<prefix> · <view>" for the mode it belongs to (1137a).
+MODE_TAB_PREFIX = {"lem": "LEM", "seep": "Seep", "fem": "FEM"}
 # Blank template used to create files on Save As — the single copy bundled with
 # the engine package (xslope/resources), so the GUI and library share one source.
 TEMPLATE = default_template_path()
@@ -599,14 +601,14 @@ class MainWindow(QMainWindow):
         self.setAcceptDrops(True)
         QApplication.instance().installEventFilter(self)
 
-        # Central area: a tab strip of result views (plan §7). The Inputs view is
-        # always present; the LEM Solution view is added after the first solve.
+        # Central area: a tab strip of views (plan §7). Each view belongs to one mode
+        # and is named "<mode> · <view>"; only the mode in force shows its views
+        # (1137a). The Inputs view is in every mode, named for the one in force.
         self.canvas = MplCanvas(self)
         # Double-click an input on the Inputs canvas to edit it (plan §6/§8).
         # Only the Inputs view is wired; result-view canvases stay view-only.
         self.canvas.picked.connect(self._on_canvas_pick)
         self.canvas.set_pick_enabled(True)  # show the select cursor on the Inputs view
-        self.mesh_canvas = None
         self.search_canvas = None
         self.solution_canvas = None
         self.reliability_canvas = None
@@ -617,18 +619,21 @@ class MainWindow(QMainWindow):
         self.sens_curve_canvas = None      # click-through FS-vs-value curve
         self.design_canvas = None          # design curve + target crossing
         self.fs_time_canvas = None         # factor of safety vs time (transient)
-        self.seep_data_canvas = {}        # bc set -> MplCanvas
+        self.seep_data_canvas = {}        # bc set -> MplCanvas (Seep · Mesh views)
         self.seep_solution_canvas = {}    # bc set -> MplCanvas
         self.transient_seep_view = None   # TransientSeepView (frames + play bar)
-        self.fem_data_canvas = None
-        self.fem_results_canvas = None
+        self.fem_data_canvas = None       # the FEM · Mesh view
+        self.fem_results_canvas = None    # the FEM · Solution view
         self.fem_details_btn = None       # "1D Details…" on the FEM results toolbar
         # "Continue with a higher limit…" on the same toolbar, shown only while the
         # displayed strength reduction run can be continued (see continue_fem).
         self.fem_continue_btn = None
         self.fem_details_dlg = None       # the open (non-modal) details dialog
         self.view_tabs = QTabWidget()
-        self.view_tabs.addTab(self.canvas, "Inputs")
+        self.view_tabs.addTab(self.canvas, "LEM · Inputs")
+        self._view_meta = {}              # view widget -> (mode, view name)
+        self._last_view = {}              # mode -> the view last chosen in it
+        self._sens_mode = "lem"           # the mode the last Parametric study ran in
         self.view_tabs.currentChanged.connect(self._on_view_tab_changed)
         self.setCentralWidget(self.view_tabs)
 
@@ -1782,6 +1787,8 @@ class MainWindow(QMainWindow):
         self._load_solution_sidecars()
         self._mode = self._default_mode()
         self._show_mode(self._mode)   # set silently; we render explicitly below
+        self._sync_mesh_views()       # Seep · Mesh and FEM · Mesh, when it has a mesh
+        self._apply_mode_to_views()
         self._update_run_actions()
         self.canvas.reset_fit()       # fit the fresh file to the window
         self._render()
@@ -1999,6 +2006,7 @@ class MainWindow(QMainWindow):
 
     def _on_mode_changed(self, index):
         self._mode = MODES[index][1]
+        self._apply_mode_to_views()
         self._update_run_actions()
         if self.doc.is_open:
             self._render()
@@ -2177,9 +2185,9 @@ class MainWindow(QMainWindow):
         self._rerender_solution()
         self._rerender_search()
         self._rerender_reliability()
-        self._rerender_mesh()
-        for bc in list(self.doc.results.get("seep_solutions", {})):
+        for bc in list(self.seep_data_canvas):
             self._rerender_seep_data(bc)
+        for bc in list(self.doc.results.get("seep_solutions", {})):
             self._rerender_seep_solution(bc)
         self._rerender_transient_seep()
         self._rerender_fem_data()
@@ -2524,14 +2532,13 @@ class MainWindow(QMainWindow):
         # The Monte Carlo / response-surface histogram goes too: it was missing
         # here (opening a file cleared it, an edit did not), so a reliability
         # result outlived the strengths and deviations it was sampled from.
+        # The Mesh views are not results: they draw the inputs, so they stay and
+        # are redrawn (_sync_mesh_views, below), or go with the mesh.
         single = ["search_canvas", "solution_canvas", "reliability_canvas",
                   "reliability_hist_canvas", "sens_canvas", "sens_curve_canvas",
                   "design_canvas", "fs_time_canvas", "newmark_canvas",
-                  "fem_data_canvas", "fem_results_canvas"]
-        if clear_mesh:
-            single.append("mesh_canvas")
+                  "fem_results_canvas"]
         canvases = [getattr(self, a) for a in single]
-        canvases += [c for bc, c in self.seep_data_canvas.items() if bc not in keep_bc]
         canvases += [c for bc, c in self.seep_solution_canvas.items()
                      if bc not in keep_bc]
         if self.transient_seep_view is not None and not keep_transient:
@@ -2540,6 +2547,7 @@ class MainWindow(QMainWindow):
         for canvas in canvases:
             if canvas is not None:
                 self._stop_flow_trace(canvas)
+                self._forget_view(canvas)
                 idx = self.view_tabs.indexOf(canvas)
                 if idx >= 0:
                     self.view_tabs.removeTab(idx)
@@ -2555,8 +2563,6 @@ class MainWindow(QMainWindow):
         # menu update must not reach the deleted widgets.
         self.fem_details_btn = None
         self.fem_continue_btn = None
-        self.seep_data_canvas = {bc: c for bc, c in self.seep_data_canvas.items()
-                                 if bc in keep_bc}
         self.seep_solution_canvas = {bc: c for bc, c in self.seep_solution_canvas.items()
                                      if bc in keep_bc}
         if not keep_transient:
@@ -2586,6 +2592,8 @@ class MainWindow(QMainWindow):
                     "changed." if (keep_bc or keep_transient) else "")
             self.statusBar().showMessage(
                 f"Inputs changed — cleared the now-stale {what}.{kept}")
+        # The Mesh views draw the inputs: redrawn now, or gone with the mesh.
+        self._sync_mesh_views()
 
     def _clear_dropped_seep_fields(self, keep_bc, keep_transient):
         """Take out of the model the pore-pressure field a dropped seepage solution
@@ -2737,9 +2745,15 @@ class MainWindow(QMainWindow):
         else:                                   # fem
             seed("F_min", sd.get("ssrm_f_min"))
             seed("F_max", sd.get("ssrm_f_max"))
-            seed("k0", sd.get("k0"))
-            seed("tension_srf", sd.get("tension_srf"))
-            seed("side_bc", sd.get("side_bc"))
+            # K0 and Tension SRF are model inputs the dialog writes back (Norm
+            # 1144a), so the model wins over the last run's value, as for the 1D
+            # element size: an undo, or an edit by the assistant, is what the
+            # next dialog shows. A blank Tension SRF opens on the box's default.
+            d["k0"] = sd.get("k0")
+            if sd.get("tension_srf") is None:
+                d.pop("tension_srf", None)
+            else:
+                d["tension_srf"] = bool(sd["tension_srf"])
         return d
 
     # --- meshing ---------------------------------------------------------
@@ -2793,7 +2807,9 @@ class MainWindow(QMainWindow):
                 self._remove_solution_sidecars(stem)
             except Exception:
                 traceback.print_exc()
-        self._show_mesh(mesh)
+        self._sync_mesh_views()              # Seep · Mesh and FEM · Mesh
+        self._select_view({"seep": self.seep_data_canvas.get(1),
+                           "fem": self.fem_data_canvas}.get(self._mode))
         self._render()                       # mesh now appears in the Inputs view
         e1d = mesh.get("elements_1d")            # a numpy array when present;
         n1d = len(e1d) if e1d is not None else 0  # `array or []` raises (ambiguous truth)
@@ -2827,29 +2843,6 @@ class MainWindow(QMainWindow):
         resume_cycle_gc()             # the pair of build_mesh's suspension
         self._update_run_actions()
 
-    def _show_mesh(self, mesh):
-        if self.mesh_canvas is None:
-            self.mesh_canvas = MplCanvas(self)
-            self.view_tabs.insertTab(1, self.mesh_canvas, "Mesh")
-            panel = MeshDisplayPanel()
-            panel.changed.connect(self._rerender_mesh)
-            self.display_stack.addWidget(panel)
-            self._display_panels[self.mesh_canvas] = panel
-        self._rerender_mesh()
-        self.view_tabs.setCurrentWidget(self.mesh_canvas)
-
-    def _rerender_mesh(self):
-        mesh = self.doc.results.get("mesh") or self.doc.slope_data.get("mesh")
-        panel = self._display_panels.get(self.mesh_canvas)
-        if mesh and panel and self.mesh_canvas is not None:
-            try:
-                self.mesh_canvas.render_mesh(
-                    mesh, self.doc.slope_data.get("materials"), panel.options(),
-                    style=self.doc.style or None)
-            except Exception:
-                traceback.print_exc()
-
-    # --- seepage ---------------------------------------------------------
     def run_seep(self):
         if not self.doc.is_open or self._seep_runner is not None:
             return
@@ -2921,7 +2914,7 @@ class MainWindow(QMainWindow):
         self._show_seep_solution(bc)
         canvas = self.seep_solution_canvas.get(bc)
         if canvas is not None:
-            self.view_tabs.setCurrentWidget(canvas)
+            self._select_view(canvas)
         if bundle["solution"].get("converged") is False:
             # The field is still drawn and attached, so a stability run can read it,
             # but the solve ran out of sweeps before it settled, and the user is told
@@ -3041,11 +3034,17 @@ class MainWindow(QMainWindow):
     def _seep_tab_label(base, bc):
         return base if bc == 1 else f"{base} {bc}"
 
-    def _show_seep_data(self, seep_data, bc=1):
+    def _show_seep_data(self, _seep_data=None, bc=1):
+        """The Seep · Mesh view of boundary set ``bc`` (Seep · Mesh 2 for set 2): the
+        mesh and that set's boundary conditions, drawn from the current inputs. A
+        solve's own seepage data (the argument callers pass) is the same thing."""
+        if self.doc.slope_data.get("mesh") is None:
+            return
         if bc not in self.seep_data_canvas:
             canvas = MplCanvas(self)
             self.seep_data_canvas[bc] = canvas
-            self.view_tabs.addTab(canvas, self._seep_tab_label("Seep · Data", bc))
+            self._add_view(canvas, "seep", self._seep_tab_label("Mesh", bc),
+                           index=self._mesh_view_index())
             panel = FeDataDisplayPanel()
             panel.changed.connect(lambda *_dummy, b=bc: self._rerender_seep_data(b))
             self.display_stack.addWidget(panel)
@@ -3053,21 +3052,65 @@ class MainWindow(QMainWindow):
         self._rerender_seep_data(bc)
 
     def _rerender_seep_data(self, bc=1):
-        bundle = self.doc.results.get("seep_solutions", {}).get(bc)
+        """Redraw Seep · Mesh for set ``bc``. The seepage data is built when the view
+        is drawn, from the inputs as they are then, so a hidden view costs nothing;
+        a model whose boundary conditions cannot be built yet draws its plain mesh
+        and says why."""
         canvas = self.seep_data_canvas.get(bc)
         panel = self._display_panels.get(canvas)
-        if bundle and panel and canvas is not None:
+        if panel is None or canvas is None:
+            return
+
+        def draw(fig):
+            sd = self.doc.slope_data
+            mesh = sd.get("mesh")
+            if mesh is None:
+                return
+            opts = panel.options()
+            style = self.doc.style or None
             try:
-                canvas.render_seep_data(bundle["seep_data"], panel.options(),
-                                        style=self.doc.style or None)
-            except Exception:
-                traceback.print_exc()
+                from xslope.seep import build_seep_data
+                seep_data = build_seep_data(mesh, sd, seep_bc=bc)
+            except Exception as exc:
+                self._draw_plain_mesh(fig, mesh, sd, opts, style,
+                                      f"Boundary conditions not shown: {exc}")
+                return
+            from xslope.plot_seep import plot_seep_data
+            plot_seep_data(
+                seep_data, show_nodes=opts.get("show_nodes", False),
+                show_bc=opts.get("show_bc", True),
+                label_elements=opts.get("label_elements", False),
+                label_nodes=opts.get("label_nodes", False),
+                alpha=opts.get("alpha", 0.6),
+                legend_ncol=opts.get("legend_ncol", "auto"),
+                legend_frame=opts.get("legend_frame", False),
+                show_title=opts.get("show_title", True),
+                show_legend=opts.get("show_legend", True), fig=fig, style=style)
+        canvas.render_drawing(draw)
+
+    def _draw_plain_mesh(self, fig, mesh, sd, opts, style, note):
+        """A Mesh view whose engine data cannot be built yet: the mesh and its
+        materials, with the reason as the title's second line."""
+        import textwrap
+        from xslope.plot import plot_mesh
+        plot_mesh(mesh, materials=sd.get("materials"),
+                  show_nodes=opts.get("show_nodes", False),
+                  label_elements=opts.get("label_elements", False),
+                  label_nodes=opts.get("label_nodes", False),
+                  legend_ncol=opts.get("legend_ncol", "auto"),
+                  legend_frame=opts.get("legend_frame", False),
+                  show_title=True, show_legend=opts.get("show_legend", True),
+                  fig=fig, style=style)
+        if fig.axes:
+            ax = fig.axes[0]
+            title = ax.get_title() if opts.get("show_title", True) else ""
+            ax.set_title((title + "\n" if title else "") + textwrap.fill(note, 110))
 
     def _show_seep_solution(self, bc=1):
         if bc not in self.seep_solution_canvas:
             canvas = MplCanvas(self)
             self.seep_solution_canvas[bc] = canvas
-            self.view_tabs.addTab(canvas, self._seep_tab_label("Seep · Solution", bc))
+            self._add_view(canvas, "seep", self._seep_tab_label("Solution", bc))
             panel = SeepDisplayPanel(self.doc.slope_data.get("materials"))
             panel.changed.connect(lambda *_dummy, b=bc: self._rerender_seep_solution(b))
             panel.traceChanged.connect(lambda *_dummy, b=bc: self._sync_flow_trace(b))
@@ -3142,7 +3185,7 @@ class MainWindow(QMainWindow):
                 traceback.print_exc()
         self._show_transient_seep(bundle, keep_index=False)
         if self.transient_seep_view is not None:
-            self.view_tabs.setCurrentWidget(self.transient_seep_view)
+            self._select_view(self.transient_seep_view)
         self.statusBar().showMessage(
             f"Transient seepage done — {len(bundle['frames'])} saved frame(s).")
         # A re-march started for a stability run: the frames it was waiting on now
@@ -3155,7 +3198,7 @@ class MainWindow(QMainWindow):
             from .transient import TransientSeepView
             view = TransientSeepView(self)
             self.transient_seep_view = view
-            self.view_tabs.addTab(view, "Seep · Transient")
+            self._add_view(view, "seep", "Transient")
             # transient=True: Water levels default ON (the pool drops through playback)
             # and the flow-net-only Flow lines / Base material controls are omitted (a
             # transient storage-release state has no stream function / flow net).
@@ -3310,6 +3353,7 @@ class MainWindow(QMainWindow):
         if not dlg.exec():
             return
         opts = dlg.options()
+        self._store_fem_model_inputs(dlg.model_inputs())
         self._last_fem_opts = opts
         self._store_transient_times(opts)
         need = self._remarch_times_needed(opts)
@@ -3317,6 +3361,23 @@ class MainWindow(QMainWindow):
             self._start_remarch(need, ("fem", opts))
             return
         self._start_fem(opts)
+
+    def _store_fem_model_inputs(self, values):
+        """Put the K0 and Tension SRF a run was given into the model.
+
+        They are main-sheet inputs set in the Run FEM dialog rather than in Global
+        parameters (Norm 1144a), so a change made there is an edit of the model:
+        saved with the file and undoable, like the 1D element size from Build Mesh.
+        Nothing is recorded when both are as the model had them, so opening the
+        dialog and running does not by itself mark the file changed."""
+        sd = self.doc.slope_data
+        changed = {k: v for k, v in values.items() if v != sd.get(k)}
+        if not changed:
+            return
+        names = {"k0": "K0", "tension_srf": "Tension SRF"}
+        self.doc.begin_edit(" and ".join(names[k] for k in changed))
+        sd.update(changed)
+        self.doc.commit_edit()
 
     def _start_fem(self, opts):
         """Begin the FEM run itself, once the seepage frame it reads is in hand."""
@@ -3384,7 +3445,7 @@ class MainWindow(QMainWindow):
         self._show_fem_data(bundle["fem_data"])
         self._show_fem_results()
         if self.fem_results_canvas is not None:
-            self.view_tabs.setCurrentWidget(self.fem_results_canvas)
+            self._select_view(self.fem_results_canvas)
         if bundle.get("FS") is not None:
             from xslope.fem import ssrm_fs_text
             self.statusBar().showMessage(
@@ -3410,30 +3471,119 @@ class MainWindow(QMainWindow):
             self._fem_runner = None
         self._update_run_actions()
 
-    def _show_fem_data(self, fem_data):
+    def _show_fem_data(self, _fem_data=None):
+        """The FEM · Mesh view: the mesh, its supports and loads, and the pore
+        pressure each element is given, drawn from the current inputs. A run's own
+        finite element data (the argument callers pass) is the same thing."""
+        if self.doc.slope_data.get("mesh") is None:
+            return
         if self.fem_data_canvas is None:
             self.fem_data_canvas = MplCanvas(self)
-            self.view_tabs.addTab(self.fem_data_canvas, "FEM · Data")
-            panel = FeDataDisplayPanel(include_bc_symbol=True)
+            self._add_view(self.fem_data_canvas, "fem", "Mesh",
+                           index=self._mesh_view_index())
+            panel = FeDataDisplayPanel(include_bc_symbol=True,
+                                       include_pore_pressure=True)
             panel.changed.connect(self._rerender_fem_data)
             self.display_stack.addWidget(panel)
             self._display_panels[self.fem_data_canvas] = panel
         self._rerender_fem_data()
 
     def _rerender_fem_data(self):
-        bundle = self.doc.results.get("fem_solution")
-        panel = self._display_panels.get(self.fem_data_canvas)
-        if bundle and panel and self.fem_data_canvas is not None:
+        """Redraw FEM · Mesh. The data is built when the view is drawn, from the
+        inputs as they are then, for drawing only (build_fem_data strict=False):
+        the supports, loads and pore pressure need none of the strength or
+        stiffness inputs a run checks. A model it still cannot be built for draws
+        its plain mesh and says why."""
+        canvas = self.fem_data_canvas
+        panel = self._display_panels.get(canvas)
+        if panel is None or canvas is None:
+            return
+        panel.set_pore_pressure_available(self._mesh_takes_pore_pressure())
+
+        def draw(fig):
+            sd = self.doc.slope_data
+            mesh = sd.get("mesh")
+            if mesh is None:
+                return
+            opts = panel.options()
+            style = self.doc.style or None
             try:
-                self.fem_data_canvas.render_fem_data(bundle["fem_data"], panel.options(),
-                                                     style=self.doc.style or None)
-            except Exception:
-                traceback.print_exc()
+                from xslope.fem import build_fem_data
+                fem_data = build_fem_data(sd, mesh, strict=False)
+            except Exception as exc:
+                self._draw_plain_mesh(fig, mesh, sd, opts, style,
+                                      f"Supports and loads not shown: {exc}")
+                return
+            pp = bool(opts.get("pore_pressure"))
+            from xslope.plot_fem import plot_fem_data
+            plot_fem_data(
+                fem_data, show_nodes=opts.get("show_nodes", False),
+                show_bc=opts.get("show_bc", True),
+                label_elements=opts.get("label_elements", False),
+                label_nodes=opts.get("label_nodes", False),
+                alpha=opts.get("alpha", 0.6),
+                bc_symbol_size=opts.get("bc_symbol_size", 0.03),
+                legend_ncol=opts.get("legend_ncol", "auto"),
+                legend_frame=opts.get("legend_frame", False),
+                show_title=opts.get("show_title", True),
+                show_legend=opts.get("show_legend", True), fig=fig, style=style,
+                pore_pressure=pp, pp_colormap=opts.get("pp_cmap"),
+                pp_interval=opts.get("pp_interval"),
+                show_water_table=opts.get("show_water_table", True),
+                note=self._pore_pressure_gaps(fem_data, sd) if pp else None)
+        canvas.render_drawing(draw)
+
+    def _mesh_takes_pore_pressure(self):
+        """Whether any meshed material takes a pore pressure (its u is not none):
+        the FEM · Mesh Pore pressure box is dimmed on a model where none does
+        (1138a)."""
+        import numpy as np
+        from xslope.fem import _normalize_pp_option
+        sd = self.doc.slope_data
+        mesh = sd.get("mesh")
+        if mesh is None:
+            return False
+        materials = sd.get("materials") or []
+        for mid in np.unique(np.asarray(mesh["element_materials"], dtype=int)):
+            if 0 < mid <= len(materials) and _normalize_pp_option(
+                    materials[mid - 1].get("u", "none")) != "none":
+                return True
+        return False
+
+    @staticmethod
+    def _pore_pressure_gaps(fem_data, sd):
+        """The materials the FEM · Mesh pore pressure cannot show yet, as one line:
+        a u = seep material with no seepage solution in the model, and a u = piezo
+        material with no piezometric line. None when there are none."""
+        import numpy as np
+        from xslope.fem import _normalize_pp_option
+        materials = sd.get("materials") or []
+        names = fem_data.get("material_names") or []
+        seep_u = sd.get("seep_u")
+        has_seep = (isinstance(seep_u, np.ndarray)
+                    and len(seep_u) == len(fem_data["nodes"]))
+        has_piezo = len(fem_data.get("piezo_line_coords") or []) >= 2
+        no_seep, no_piezo = [], []
+        for mid in sorted(set(int(m) for m in fem_data["element_materials"])):
+            if not 0 < mid <= len(materials):
+                continue
+            opt = _normalize_pp_option(materials[mid - 1].get("u", "none"))
+            name = names[mid - 1] if mid - 1 < len(names) else f"Material {mid}"
+            if opt == "seep" and not has_seep:
+                no_seep.append(name)
+            elif opt == "piezo" and not has_piezo:
+                no_piezo.append(name)
+        parts = []
+        if no_seep:
+            parts.append("No seepage solution yet for " + ", ".join(no_seep))
+        if no_piezo:
+            parts.append("No piezometric line for " + ", ".join(no_piezo))
+        return "; ".join(parts) + "." if parts else None
 
     def _show_fem_results(self):
         if self.fem_results_canvas is None:
             self.fem_results_canvas = MplCanvas(self)
-            self.view_tabs.addTab(self.fem_results_canvas, "FEM · Results")
+            self._add_view(self.fem_results_canvas, "fem", "Solution")
             panel = FemResultsDisplayPanel()
             panel.changed.connect(self._rerender_fem_results)
             self.display_stack.addWidget(panel)
@@ -3683,7 +3833,7 @@ class MainWindow(QMainWindow):
         # Lead with the most specific result view produced by this run.
         lead = (self.search_canvas if bundle.get("search") else self.solution_canvas)
         if lead is not None:
-            self.view_tabs.setCurrentWidget(lead)
+            self._select_view(lead)
         self.statusBar().showMessage(lem_done_message(bundle))
 
     def _on_lem_failed(self, message):
@@ -3827,7 +3977,7 @@ class MainWindow(QMainWindow):
         if self.search_canvas is None:
             self.search_canvas = MplCanvas(self)
             # Keep order Inputs → Search → Solution.
-            self.view_tabs.insertTab(1, self.search_canvas, "LEM · Search")
+            self._add_view(self.search_canvas, "lem", "Search", index=1)
             panel = SearchDisplayPanel()
             panel.changed.connect(self._rerender_search)
             self.display_stack.addWidget(panel)
@@ -3850,7 +4000,7 @@ class MainWindow(QMainWindow):
     def _show_reliability(self, reliability_data):
         if self.reliability_canvas is None:
             self.reliability_canvas = SweepResultView(MplCanvas(self), self)
-            self.view_tabs.insertTab(1, self.reliability_canvas, "LEM · Reliability")
+            self._add_view(self.reliability_canvas, "lem", "Reliability", index=1)
             panel = ReliabilityDisplayPanel()
             panel.changed.connect(self._rerender_reliability)
             self.display_stack.addWidget(panel)
@@ -3885,8 +4035,8 @@ class MainWindow(QMainWindow):
             # histogram; a response-surface result hides it (_rerender_…).
             self.reliability_hist_canvas.add_plot_tab(MplCanvas(self, nav=False),
                                                       "Convergence")
-            self.view_tabs.insertTab(1, self.reliability_hist_canvas,
-                                     "Reliability · MC")
+            self._add_view(self.reliability_hist_canvas, "lem", "Reliability MC",
+                           index=1)
             panel = ReliabilityMcDisplayPanel()
             panel.changed.connect(self._rerender_reliability_histogram)
             self.display_stack.addWidget(panel)
@@ -3896,11 +4046,9 @@ class MainWindow(QMainWindow):
             self._sync_reliability_mc_panel()
         # One tab serves both sampling engines, named for the one that filled it.
         bundle = self.doc.results.get("reliability") or {}
-        idx = self.view_tabs.indexOf(self.reliability_hist_canvas)
-        if idx >= 0:
-            self.view_tabs.setTabText(
-                idx, "Reliability · RS" if bundle.get("engine") == "rs"
-                else "Reliability · MC")
+        self._file_view(self.reliability_hist_canvas, "lem",
+                        "Reliability RS" if bundle.get("engine") == "rs"
+                        else "Reliability MC")
         self._rerender_reliability_histogram()
 
     def _rerender_reliability_histogram(self):
@@ -3991,7 +4139,7 @@ class MainWindow(QMainWindow):
         self.doc.results["newmark"] = result
         print(newmark_line(result))
         self._show_newmark()
-        self.view_tabs.setCurrentWidget(self.newmark_canvas)
+        self._select_view(self.newmark_canvas)
         self.statusBar().showMessage(
             f"Newmark done — D = {result['D']:.2f} {result['D_unit']} at "
             f"k_y = {result['ky']:.4f}")
@@ -4000,7 +4148,7 @@ class MainWindow(QMainWindow):
     def _show_newmark(self):
         if self.newmark_canvas is None:
             self.newmark_canvas = SweepResultView(SweepCanvas(self, nav=False), self)
-            self.view_tabs.addTab(self.newmark_canvas, "LEM · Newmark")
+            self._add_view(self.newmark_canvas, "lem", "Newmark")
         self._rerender_newmark()
 
     def _rerender_newmark(self):
@@ -4065,7 +4213,7 @@ class MainWindow(QMainWindow):
             self._show_reliability_histogram()
             lead = self.reliability_hist_canvas
         elif app_mode == "fem":
-            # Reuse the FEM Data / Results views for the deformation at the mean values.
+            # Reuse the FEM · Mesh / Solution views for the deformation at the mean values.
             self.doc.results["fem_solution"] = {
                 "fem_data": bundle["fem_data"], "solution": bundle["solution"],
                 "FS": bundle["FS"], "analysis": "reliability", "reliability": rel}
@@ -4076,7 +4224,7 @@ class MainWindow(QMainWindow):
             self._show_reliability(rel)
             lead = self.reliability_canvas
         if lead is not None:
-            self.view_tabs.setCurrentWidget(lead)
+            self._select_view(lead)
         self.statusBar().showMessage(self._reliability_status(rel, engine))
         QMessageBox.information(self, "Reliability results",
                                 self._reliability_summary(rel, engine, app_mode))
@@ -4127,7 +4275,7 @@ class MainWindow(QMainWindow):
                 f"RMS error {rel['gate_rms']:.4f} of a spread of "
                 f"{rel['gate_sigma']:.3f}, {rel['gate_pf_disagree_n']} draw(s) on "
                 f"the wrong side of F = 1.\n\n"
-                "The FS histogram is on the Reliability · RS tab; the fit and gate "
+                "The FS histogram is on the LEM · Reliability RS tab; the fit and gate "
                 "summary is in the Log pane.")
         if engine == "mc":
             return (
@@ -4140,11 +4288,11 @@ class MainWindow(QMainWindow):
                 f"Pf (empirical) = {rel['pf_empirical'] * 100:.2f}%\n"
                 f"Pf (normal) = {rel['pf_normal'] * 100:.2f}%\n"
                 f"Pf (lognormal) = {rel['pf_lognormal'] * 100:.2f}%\n\n"
-                "The FS histogram is on the Reliability · MC tab, with the running "
+                "The FS histogram is on the LEM · Reliability MC tab, with the running "
                 "Pf on its Convergence sub-tab; the per-parameter "
                 "table is in the Log pane.")
         tag = "FEM (SSRM)" if app_mode == "fem" else "Taylor series (TSPM)"
-        extra = ("\n\nThe FEM Results view shows the deformation at the most-likely "
+        extra = ("\n\nThe FEM · Solution view shows the deformation at the most-likely "
                  "values." if app_mode == "fem" else "")
         return (
             f"{tag}\n\n"
@@ -4163,7 +4311,7 @@ class MainWindow(QMainWindow):
             # so non-empty admissibility warnings surface above the plot. It forwards
             # render_solution/ensure_fitted, so the tab machinery is unchanged.
             self.solution_canvas = SolutionView(self)
-            self.view_tabs.addTab(self.solution_canvas, "LEM · Solution")
+            self._add_view(self.solution_canvas, "lem", "Solution")
             panel = SolutionDisplayPanel()
             panel.changed.connect(self._rerender_solution)
             self.display_stack.addWidget(panel)
@@ -4244,6 +4392,7 @@ class MainWindow(QMainWindow):
         self.progress_bar.setVisible(True)
         self.cancel_btn.setEnabled(True)
         self.cancel_btn.setVisible(True)
+        self._sens_mode = self._mode      # its result views are filed under this mode
         self._sens_runner = SensitivityRunner(self.doc.slope_data, opts, parent=self,
                                              transient=self.transient_solution())
         self._sens_runner.succeeded.connect(self._on_sens_succeeded)
@@ -4254,11 +4403,13 @@ class MainWindow(QMainWindow):
         self._sens_runner.start()
 
     def _on_sens_succeeded(self, bundle):
+        # The result belongs to the mode its study ran in (1137a).
+        bundle.setdefault("app_mode", self._sens_mode)
         if bundle.get("kind") == "fs_vs_time":
             self.doc.results["fs_vs_time"] = bundle
             self._show_fs_vs_time()
             if self.fs_time_canvas is not None:
-                self.view_tabs.setCurrentWidget(self.fs_time_canvas)
+                self._select_view(self.fs_time_canvas)
             unit = str(self.doc.slope_data.get("time_unit") or "").strip()
             what = ("Rapid drawdown vs time" if bundle.get("rapid")
                     else "FS vs time")
@@ -4274,7 +4425,7 @@ class MainWindow(QMainWindow):
             self.doc.results["design"] = bundle
             self._show_design()
             if self.design_canvas is not None:
-                self.view_tabs.setCurrentWidget(self.design_canvas)
+                self._select_view(self.design_canvas)
             verb = ("Back-analysis" if bundle.get("study") == "back_analysis"
                     else "Design")
             if bundle.get("bracketed"):
@@ -4288,7 +4439,7 @@ class MainWindow(QMainWindow):
             self.doc.results["sensitivity"] = bundle
             self._show_sensitivity()
             if self.sens_canvas is not None:
-                self.view_tabs.setCurrentWidget(self.sens_canvas)
+                self._select_view(self.sens_canvas)
             pt = bundle.get("plot_type", "tornado")
             msg = {
                 "tornado": (f"Sensitivity — {len(bundle.get('sweeps', {}))} "
@@ -4344,16 +4495,12 @@ class MainWindow(QMainWindow):
     def _show_fs_vs_time(self):
         if self.fs_time_canvas is None:
             self.fs_time_canvas = SweepResultView(SweepCanvas(self, nav=False), self)
-            self.view_tabs.addTab(self.fs_time_canvas, "FS vs Time")
         # The tab says which curve it is holding: a drawdown curve and a
         # single-stage curve are different analyses of the same march, and the tab
-        # is reused for whichever ran last.
-        i = self.view_tabs.indexOf(self.fs_time_canvas)
-        if i >= 0:
-            self.view_tabs.setTabText(
-                i, "Drawdown vs Time"
-                if (self.doc.results.get("fs_vs_time") or {}).get("rapid")
-                else "FS vs Time")
+        # is reused for whichever ran last, in the mode it ran in.
+        bundle = self.doc.results.get("fs_vs_time") or {}
+        self._file_view(self.fs_time_canvas, self._study_mode(bundle),
+                        "Drawdown vs Time" if bundle.get("rapid") else "FS vs Time")
         self._rerender_fs_vs_time()
 
     def _rerender_fs_vs_time(self):
@@ -4371,9 +4518,10 @@ class MainWindow(QMainWindow):
     def _show_design(self):
         if self.design_canvas is None:
             self.design_canvas = SweepResultView(SweepCanvas(self, nav=False), self)
-            self.view_tabs.addTab(self.design_canvas, "Design")
             # No display-option panel: the curve/target are set at run time. The
             # Display dock tracks the tab (shows the placeholder), like other views.
+        self._file_view(self.design_canvas,
+                        self._study_mode(self.doc.results.get("design")), "Design")
         self._rerender_design()
 
     def _rerender_design(self):
@@ -4398,10 +4546,12 @@ class MainWindow(QMainWindow):
             self.sens_curve_canvas = None
         if self.sens_canvas is None:
             self.sens_canvas = SweepResultView(SweepCanvas(self, nav=False), self)
-            self.view_tabs.addTab(self.sens_canvas, "Sensitivity")
             # Double-click a bar to open that parameter's FS-vs-value curve (tornado
             # only; enabled per-render below).
             self.sens_canvas.picked.connect(self._on_tornado_pick)
+        self._file_view(self.sens_canvas,
+                        self._study_mode(self.doc.results.get("sensitivity")),
+                        "Sensitivity")
         # Click-through is a tornado affordance; disable it for the other plots.
         bundle = self.doc.results.get("sensitivity") or {}
         tornado_like = bundle.get("plot_type", "tornado") == "tornado"
@@ -4449,19 +4599,20 @@ class MainWindow(QMainWindow):
         if self.sens_curve_canvas is None:
             self.sens_curve_canvas = SweepResultView(SweepCanvas(self, nav=False),
                                                      self)
-            self.view_tabs.addTab(self.sens_curve_canvas, "Sensitivity · Curve")
+            self._file_view(self.sens_curve_canvas, self._study_mode(bundle),
+                            "Sensitivity Curve")
         self.sens_curve_canvas.render_curve(df, target_fs=bundle.get("target_fs"))
         self._fill_result_table(
             self.sens_curve_canvas,
             curve_table(param, df, output=bundle.get("tornado", {}).get("output",
                                                                        "FS")))
         self.sens_curve_canvas.show_plot()
-        self.view_tabs.setCurrentWidget(self.sens_curve_canvas)
+        self._select_view(self.sens_curve_canvas)
 
     def _clear_result_tabs(self):
         """Drop result views (e.g. on opening another file) so they don't show
         stale results from the previous project."""
-        single = ("mesh_canvas", "search_canvas", "solution_canvas",
+        single = ("search_canvas", "solution_canvas",
                   "reliability_canvas", "reliability_hist_canvas", "sens_canvas",
                   "sens_curve_canvas", "design_canvas", "fs_time_canvas",
                   "newmark_canvas", "fem_data_canvas", "fem_results_canvas")
@@ -4474,17 +4625,10 @@ class MainWindow(QMainWindow):
             canvases.append(self.transient_seep_view)
         for canvas in canvases:
             if canvas is not None:
-                self._stop_flow_trace(canvas)
-                idx = self.view_tabs.indexOf(canvas)
-                if idx >= 0:
-                    self.view_tabs.removeTab(idx)
-                panel = self._display_panels.pop(canvas, None)
-                if panel is not None:
-                    self.display_stack.removeWidget(panel)
-                    panel.deleteLater()
-                canvas.deleteLater()
+                self._drop_view(canvas)
         for a in single:
             setattr(self, a, None)
+        self._last_view = {}
         # The FEM results toolbar's buttons went with its canvas; a later Run
         # menu update must not reach the deleted widgets.
         self.fem_details_btn = None
@@ -4498,9 +4642,135 @@ class MainWindow(QMainWindow):
 
     def _on_view_tab_changed(self, index):
         w = self.view_tabs.widget(index)
+        if w is not None and self._view_meta.get(w, (None,))[0] in (None, self._mode):
+            self._last_view[self._mode] = w
         if hasattr(w, "ensure_fitted"):
             w.ensure_fitted()
         self._show_display_for_tab(w)
+
+    # --- views by mode (1137a) ----------------------------------------------
+    def _view_label(self, mode, view):
+        return f"{MODE_TAB_PREFIX[mode]} · {view}"
+
+    def _add_view(self, widget, mode, view, index=None):
+        """Add ``widget`` to the view tabs as ``mode``'s view ``view``: named
+        "<mode> · <view>" and shown only while that mode is in force."""
+        label = self._view_label(mode, view)
+        if index is None:
+            i = self.view_tabs.addTab(widget, label)
+        else:
+            i = self.view_tabs.insertTab(index, widget, label)
+        self._view_meta[widget] = (mode, view)
+        self.view_tabs.setTabVisible(i, mode == self._mode)
+        return i
+
+    def _file_view(self, widget, mode, view):
+        """Name ``widget`` ``mode``'s view ``view``, adding it to the tabs if it is
+        not there yet: a Parametric study's result belongs to the mode it ran in,
+        and the view it reuses moves to that mode."""
+        i = self.view_tabs.indexOf(widget)
+        if i < 0:
+            return self._add_view(widget, mode, view)
+        self._view_meta[widget] = (mode, view)
+        self.view_tabs.setTabText(i, self._view_label(mode, view))
+        self.view_tabs.setTabVisible(i, mode == self._mode)
+        return i
+
+    def _forget_view(self, widget):
+        self._view_meta.pop(widget, None)
+        for mode, w in list(self._last_view.items()):
+            if w is widget:
+                del self._last_view[mode]
+
+    def _drop_view(self, widget):
+        """Take a view out of the tabs, with its Display panel."""
+        self._stop_flow_trace(widget)
+        self._forget_view(widget)
+        idx = self.view_tabs.indexOf(widget)
+        if idx >= 0:
+            self.view_tabs.removeTab(idx)
+        panel = self._display_panels.pop(widget, None)
+        if panel is not None:
+            self.display_stack.removeWidget(panel)
+            panel.deleteLater()
+        widget.deleteLater()
+
+    def _select_view(self, widget):
+        """Show ``widget``, a view a run or a study just drew, if its mode is in
+        force. A run that ends after the user moved to another mode does not pull
+        them back: the view is remembered as its own mode's, shown when that mode
+        is chosen again."""
+        if widget is None:
+            return
+        mode = self._view_meta.get(widget, (None,))[0]
+        if mode is None or mode == self._mode:
+            self.view_tabs.setCurrentWidget(widget)
+        else:
+            self._last_view[mode] = widget
+
+    def show_view_in_its_mode(self, widget):
+        """Show ``widget``, switching to its mode first: for a result asked for
+        from outside the mode in force (the assistant's runs), which the user is
+        waiting to see."""
+        mode = self._view_meta.get(widget, (None,))[0]
+        if mode is not None and mode != self._mode:
+            self.set_mode_index([m for _l, m in MODES].index(mode))
+        self.view_tabs.setCurrentWidget(widget)
+
+    def _apply_mode_to_views(self):
+        """Show the views of the mode in force and hide the rest, name the Inputs
+        view for the mode, and land on the view last chosen in this mode (its
+        Inputs view the first time)."""
+        mode = self._mode
+        self.view_tabs.setTabText(self.view_tabs.indexOf(self.canvas),
+                                  self._view_label(mode, "Inputs"))
+        target = self._last_view.get(mode)
+        if target is None or self.view_tabs.indexOf(target) < 0:
+            target = self.canvas
+        # The view to land on is made current first, so hiding the others never
+        # hides the current tab and lets Qt pick a neighbor of its own.
+        self.view_tabs.setTabVisible(self.view_tabs.indexOf(target), True)
+        self.view_tabs.setCurrentWidget(target)
+        for i in range(self.view_tabs.count()):
+            m = self._view_meta.get(self.view_tabs.widget(i), (None,))[0]
+            self.view_tabs.setTabVisible(i, m is None or m == mode)
+        self._show_display_for_tab(self.view_tabs.currentWidget())
+
+    def _study_mode(self, bundle):
+        """The mode a Parametric study's result belongs to: the one it ran in,
+        which the result carries (the Parametric dialog's run records it, and the
+        assistant's factor of safety vs time names its engine)."""
+        mode = (bundle or {}).get("app_mode")
+        return mode if mode in MODE_TAB_PREFIX else self._sens_mode
+
+    def _mesh_view_index(self):
+        """Where a Mesh view goes: after the Inputs view and the Mesh views there."""
+        i = 1
+        while (i < self.view_tabs.count() and self._view_meta.get(
+                self.view_tabs.widget(i), (None, ""))[1].startswith("Mesh")):
+            i += 1
+        return i
+
+    def _sync_mesh_views(self):
+        """Seep · Mesh (and Seep · Mesh 2 on a model with a second boundary set) and
+        FEM · Mesh follow the model: present while it has a mesh, drawn from its
+        current inputs and redrawn after every change (each view builds and draws
+        only when it is shown), and gone with the mesh."""
+        sd = self.doc.slope_data if self.doc.is_open else None
+        mesh = sd.get("mesh") if sd is not None else None
+        sets = [] if mesh is None else (
+            [1, 2] if sd.get("has_seepage_bc2") else [1])
+        for bc in list(self.seep_data_canvas):
+            if bc not in sets:
+                self._drop_view(self.seep_data_canvas.pop(bc))
+        for bc in sets:
+            self._show_seep_data(None, bc)
+        if mesh is None:
+            if self.fem_data_canvas is not None:
+                self._drop_view(self.fem_data_canvas)
+                self.fem_data_canvas = None
+        else:
+            self._show_fem_data(None)
 
     def _show_display_for_tab(self, widget):
         """Point the Display dock at the active view's options panel (or a

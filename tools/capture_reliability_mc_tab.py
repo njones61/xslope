@@ -1,4 +1,4 @@
-"""Studio's Reliability · MC tab, for docs/studio/analysis.md.
+"""Studio's LEM · Reliability MC tab, for docs/studio/analysis.md.
 
 Runs Monte Carlo through Studio's own runner on the shipped reliability sample
 (docs/inputs/slope/xslope_reliability.xlsx: Bishop on its circle, 2,000 Latin

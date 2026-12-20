@@ -868,8 +868,8 @@ DEFAULT_OPTIONS = {
                                       # bracket — drawn only where the run's
                                       # trial record carries displacements
     "fem_pore_pressure_figure": True, # the pore pressure each element is given,
-                                      # once per run — only where some element
-                                      # carries any
+                                      # once, with the inputs after the mesh —
+                                      # only where some element carries any
     "fem_state_failure": True,        # which field state the result panels draw:
     "fem_state_converged": False,     # the mechanism at failure, the last
                                       # converged trial, or both, on one scale
@@ -8886,15 +8886,20 @@ FEM_PANELS = (
     ("ssrm_curve", "Displacement vs F",
      "the maximum displacement of every trial against its strength reduction "
      "factor"),
-    ("pore_pressure", "Pore pressure",
-     "the pore pressure each element is given"),
 )
+
+#: The pore pressure each element is given. Not a result: an input of the run,
+#: the same at every factor and in every field state, so it is drawn once, with
+#: the finite element inputs after the mesh (Studio draws it on the FEM · Mesh
+#: view, 1137a).
+FEM_PORE_PRESSURE_PANEL = ("pore_pressure", "Pore pressure",
+                           "the pore pressure each element is given")
 
 #: The panels drawn from a solved FIELD, once per field state: every entry of
 #: :data:`FEM_PANELS` but the displacement curve, which is drawn from the trials,
-#: and the pore pressure, an input the same in every state, each drawn once.
+#: once.
 FEM_FIELD_PANELS = tuple(entry for entry in FEM_PANELS
-                         if entry[0] not in ("ssrm_curve", "pore_pressure"))
+                         if entry[0] != "ssrm_curve")
 
 #: The published page each kind of one-dimensional member is modelled after.
 #: Both formulations differ from the limit equilibrium treatment of the same
@@ -9928,14 +9933,6 @@ def _fem_results_section(slope_data, bundle, title, tag, opts, counter,
         sub.blocks.append(search[0])
         sub.blocks.append(search[1])
 
-    # The fifth: the pore pressure the run gave each element, once — it is an
-    # input, the same at every F and in either field state.
-    water = _fem_pore_pressure_figure(slope_data, bundle, tag, opts, counter,
-                                      figure_dir, progress)
-    if water is not None:
-        sub.blocks.append(water[0])
-        sub.blocks.append(water[1])
-
     # The members the run carries, after the fields it solved: what a bar or a
     # pile ended up holding is read off the same solution the fields are.
     _saw_reinforcement = False
@@ -9977,9 +9974,10 @@ def _fem_search_drawn(bundle, opts):
 
 
 def _fem_pore_pressure_drawn(bundle, opts):
-    """Will this run's block carry the pore-pressure figure? The option, and
-    whether any element is given a pore pressure at all: a dry model's figure
-    would be white. Asked by the builder and by :func:`planned_figures`."""
+    """Will the finite element inputs carry the pore-pressure figure, drawn from
+    this run's model? The option, and whether any element is given a pore
+    pressure at all: a dry model's figure would be white. Asked by the builder and
+    by :func:`planned_figures`."""
     if not opts.get("fem_pore_pressure_figure", True):
         return False
     fem_data = bundle.get("fem_data")
@@ -10012,7 +10010,7 @@ def _fem_pore_pressure_figure(slope_data, bundle, tag, opts, counter, figure_dir
     from .plot_fem import plot_fem_results
     fem_data = bundle["fem_data"]
     path = os.path.join(figure_dir, f"fem_{tag}_pore_pressure.png")
-    caption, shows = next((c, s) for p, c, s in FEM_PANELS if p == "pore_pressure")
+    _key, caption, shows = FEM_PORE_PRESSURE_PANEL
 
     def draw(fig):
         plot_fem_results(fem_data, bundle.get("solution") or {},
@@ -10761,6 +10759,17 @@ def _fem_section(slope_data, solutions, opts, counter, figure_dir, progress=None
             sub_mesh.blocks.append(mesh_figure)
         sec.children.append(sub_mesh)
 
+    # The pore pressure each element is given: an input of the runs, the same at
+    # every factor and in either field state, so it is drawn once, here, with the
+    # inputs, after the mesh it is contoured on. Drawn from the first run's model.
+    water = _fem_pore_pressure_figure(slope_data, bundles[0], "inputs", opts,
+                                      counter, figure_dir, progress)
+    if water is not None:
+        sub_water = Section("Pore Pressure")
+        sub_water.blocks.append(water[0])
+        sub_water.blocks.append(water[1])
+        sec.children.append(sub_water)
+
     # Terms the member subsections define on first use, shared across every run
     # so the second run's reinforcement does not define utilization again.
     defined = set()
@@ -10820,14 +10829,16 @@ def planned_figures(slope_data, solutions, opts):
         n += (1 if opts["fem_inputs_figure"] else 0)
         n += (1 if opts["fem_mesh_figure"] else 0)
     if opts["fem"]:
-        for bundle in fem_bundles(solutions):
+        bundles = fem_bundles(solutions)
+        # The pore pressure, once, with the inputs (_fem_section).
+        n += 1 if bundles and _fem_pore_pressure_drawn(bundles[0], opts) else 0
+        for bundle in bundles:
             # Every panel, at every state the run is drawn at — the same call the
             # subsection draws from, so a run drawn twice is counted twice and one
             # whose second state fell back onto the first is counted once.
             if opts["fem_figure"]:
                 n += len(FEM_FIELD_PANELS) * len(_fem_states(bundle, opts))
             n += 1 if _fem_search_drawn(bundle, opts) else 0
-            n += 1 if _fem_pore_pressure_drawn(bundle, opts) else 0
             state = _fem_primary_state(bundle, opts)
             for kind, spec in DETAIL_KINDS.items():
                 if (opts[spec["option"]] and opts[spec["figure_option"]]

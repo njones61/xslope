@@ -394,6 +394,28 @@ def _place_deform_legend(ax, show_legend=True):
             pass
 
 
+#: The word under the pore pressure color bar's low-end triangle (1139a).
+DRY_LABEL = "Dry"
+
+
+def _label_dry_end(cbar):
+    """Name the pore pressure color bar's low-end triangle, just under its point:
+    the triangle carries the color of every value at or below zero, the dry
+    ground drawn white, and nothing else on the plot says so (1139a)."""
+    from matplotlib.transforms import offset_copy
+    if cbar.extend not in ("min", "both"):
+        return None
+    frac = cbar.extendfrac if isinstance(cbar.extendfrac, (int, float)) else 0.05
+    cax = cbar.ax
+    text = cax.text(0.5, -frac, DRY_LABEL,
+                    transform=offset_copy(cax.transAxes, fig=cax.figure, y=-2,
+                                          units="points"),
+                    ha="center", va="top", clip_on=False,
+                    fontsize=plt.rcParams["ytick.labelsize"])
+    text.set_gid("PORE_PRESSURE_DRY")
+    return text
+
+
 def _place_stacked_cbars(fig, ax, specs):
     """Stack full-height colorbars to the right of ``ax`` via make_axes_locatable —
     innermost first — each in its own appended slot so their ticks and rotated labels
@@ -415,6 +437,8 @@ def _place_stacked_cbars(fig, ax, specs):
             continue
         cb = fig.colorbar(mappable, cax=cax)
         cb.set_label(label, rotation=270, labelpad=15)
+        if getattr(mappable, "get_gid", lambda: None)() == "PORE_PRESSURE_CONTOURS":
+            _label_dry_end(cb)
         cbars.append(cb)
     return cbars
 
@@ -471,9 +495,20 @@ def _extract_uv(disp, fem_data):
 
 
 def plot_fem_data(fem_data, figsize=(12, 7), show_nodes=False, show_bc=True,
-                  label_elements=False, label_nodes=False, alpha=0.6, bc_symbol_size=0.03, save_png=False, save_dxf=False, dpi=300, legend_ncol="auto", legend_frame=False, show_title=True, show_legend=True, fig=None, style=None):
+                  label_elements=False, label_nodes=False, alpha=0.6, bc_symbol_size=0.03, save_png=False, save_dxf=False, dpi=300, legend_ncol="auto", legend_frame=False, show_title=True, show_legend=True, fig=None, style=None,
+                  pore_pressure=False, pp_colormap=None, pp_interval=None,
+                  show_water_table=True, note=None):
     """
     Plots a FEM mesh colored by material zone with boundary conditions displayed.
+
+    With ``pore_pressure``, the elements are filled with the pore pressure each one
+    is given (:func:`plot_pore_pressure`) in place of the material colors, and a
+    color bar replaces the materials in the legend; the material boundaries, the
+    supports, the loads and the 1D elements are drawn as before. ``pp_colormap``
+    and ``pp_interval`` (a contour interval in the model's pressure units; None
+    for twenty levels) shape the contours, and ``show_water_table`` draws the
+    piezometric line or the seepage solution's phreatic surface. ``note`` is
+    added to the title as a second line.
 
     Args:
         fem_data: Dictionary containing FEM data from build_fem_data
@@ -571,6 +606,14 @@ def plot_fem_data(fem_data, figsize=(12, 7), show_nodes=False, show_bc=True,
     # this list rather than off the material column, so a zone whose elements are
     # of a shape this function does not fill gets no swatch.
     filled_materials = []
+    pp_mappable = None
+    if pore_pressure:
+        pp_mappable = plot_pore_pressure(ax, fem_data, show_mesh=True,
+                                         show_water_table=show_water_table,
+                                         colormap=pp_colormap or PORE_PRESSURE_CMAP,
+                                         interval=pp_interval, draw_cbar=False)
+        mat_fill_polys = {mat: [] for mat in materials}   # no material fills
+        edge_segments = []
     for mat in materials:
         polys = mat_fill_polys[mat]
         if not polys:
@@ -788,11 +831,22 @@ def plot_fem_data(fem_data, figsize=(12, 7), show_nodes=False, show_bc=True,
         parts.append(f"{n_pile_plotted} pile")
     if max(n_joint_total, n_joint_plotted) > 0:
         parts.append(f"{max(n_joint_total, n_joint_plotted)} joint")
-    title = f"FEM Mesh with Material Zones ({', '.join(parts)})"
+    title = (f"FEM Mesh with Pore Pressure ({', '.join(parts)})" if pore_pressure
+             else f"FEM Mesh with Material Zones ({', '.join(parts)})")
+    if note:
+        title += "\n" + note
     
     if show_title:
         ax.set_title(title)
+    # The pore pressure's color bar beside the plot, as tall as the plot (the
+    # solution view's placement), rather than the figure's height.
+    pp_cbars = (_place_stacked_cbars(
+        fig, ax, [(pp_mappable, _fem_cbar_label(fem_data, PORE_PRESSURE_LABEL,
+                                                "stress"))])
+        if pp_mappable is not None else [])
     fig.tight_layout()
+    for cb in pp_cbars:
+        adaptive_colorbar_ticks(fig, cb)
     # Combined legend below the plot, after tight_layout so its reserved bottom
     # margin (for multi-row legends) isn't clobbered.
     _legend_below(ax, fig, handles=legend_handles,
@@ -944,7 +998,8 @@ def plot_fem_results(fem_data, solution, plot_type=['deformation', 'shear_strain
                     show_original='outline', deformed_color='k', deform_scale=None,
                     field_state=None, strain_state=None, color_by_magnitude=False, vector_cmap='viridis',
                     vmin=None, vmax=None, vector_max=None, show_joints=None,
-                    ssrm_record=None, fs_is_lower_bound=None):
+                    ssrm_record=None, fs_is_lower_bound=None,
+                    material_boundaries=False):
     """
     Plot FEM results with various visualization options.
 
@@ -1066,7 +1121,13 @@ def plot_fem_results(fem_data, solution, plot_type=['deformation', 'shear_strain
             drawn at ONE state wants. A caller drawing the SAME run at two states
             resolves one set of them from both fields (:func:`shared_panel_scales`)
             and passes it to both calls, so a color, an exaggeration and an arrow
-            length mean the same thing in both pictures.
+            length mean the same thing in both pictures. They are also the user's
+            own limits for the shear-strain color scale: a field beyond them is
+            drawn in the end color, and the colorbar carries an arrow at that end.
+        material_boundaries: Draw the material zone boundaries (and the outside
+            of the mesh) as thin dark lines over every section panel, so a
+            mechanism can be read against the layers it runs through. The
+            deformation panel draws them on the deformed mesh. Off by default.
     """
 
     nodes = fem_data["nodes"]
@@ -1333,7 +1394,8 @@ def plot_fem_results(fem_data, solution, plot_type=['deformation', 'shear_strain
                              at_failure=deform_field.get("_at_failure", False),
                              joint_faces=show_joints, block_grid=block_grid,
                              joint_linewidth=joint_linewidth,
-                             color_blocks=color_blocks) or []
+                             color_blocks=color_blocks,
+                             material_boundaries=material_boundaries) or []
             if single:
                 reinf_cbar_specs = deform_cbar_specs
         elif pt == 'stress':
@@ -1361,6 +1423,12 @@ def plot_fem_results(fem_data, solution, plot_type=['deformation', 'shear_strain
                 single_mappable = mappable
                 single_cbar_label = _fem_cbar_label(fem_data, PORE_PRESSURE_LABEL, "stress")
             ax.set_title(PORE_PRESSURE_LABEL)
+
+        # Material boundaries over the undeformed section panels (the deformation
+        # panel drew them on its deformed mesh; the pore pressure panel always
+        # draws them).
+        if material_boundaries and pt not in ('deformation', 'pore_pressure'):
+            draw_material_boundaries(ax, fem_data)
 
         # Set consistent axis limits for all plots (including single plots)
         ax.set_xlim(x_min - x_margin, x_max + x_margin)
@@ -1969,9 +2037,12 @@ def plot_deformed_mesh(ax, fem_data, solution, deform_scale=1.0,
                        cbar_shrink=0.8, cbar_labelpad=20, label_elements=False,
                        single_panel=False, at_failure=False, show_mesh=None,
                        joint_faces=False, block_grid=None, joint_linewidth=None,
-                       color_blocks=False):
+                       color_blocks=False, material_boundaries=False):
     """
     Plot deformed mesh overlay on original mesh.
+
+    ``material_boundaries`` draws the material zone boundaries on the deformed
+    mesh (see :func:`draw_material_boundaries`).
 
     Draws the deformed mesh in ``deformed_color`` (default paper black 'k') over an
     original-mesh reference governed by ``show_original``. Uses VP displacement
@@ -2097,6 +2168,9 @@ def plot_deformed_mesh(ax, fem_data, solution, deform_scale=1.0,
                         color=_DEFORMED_GRID_UNDER_JOINTS if block_look
                         else deformed_color,
                         alpha=1.0, linewidth=lw, label='Deformed')
+    if material_boundaries:
+        draw_material_boundaries(ax, fem_data_deformed,
+                                 linewidth=MATERIAL_BOUNDARY_WIDTH_OVER_GRID)
     if block_look:
         # The outside of the deformed mesh, as a line of its own: what moved,
         # against the dashed outline of where it was.
@@ -3727,9 +3801,26 @@ def _material_edges(fem_data):
     return np.array(segs) if segs else np.zeros((0, 2, 2))
 
 
+#: Material boundaries over a result: thin and neutral, so they read against any
+#: color ramp without competing with it, under the members and joints. Over the
+#: deformed grid, whose lines are as dark, they are told apart by weight.
+MATERIAL_BOUNDARY_COLOR = "0.15"
+MATERIAL_BOUNDARY_WIDTH = 0.9
+MATERIAL_BOUNDARY_WIDTH_OVER_GRID = 2.2
+
+
+def draw_material_boundaries(ax, fem_data, linewidth=MATERIAL_BOUNDARY_WIDTH):
+    """Draw the material zone boundaries and the outside of the mesh on ``ax``
+    as dark lines, at the positions ``fem_data["nodes"]`` gives (pass a copy
+    with displaced nodes to draw them on a deformed mesh)."""
+    ax.add_collection(LineCollection(
+        _material_edges(fem_data), colors=MATERIAL_BOUNDARY_COLOR,
+        linewidths=linewidth, zorder=3, gid="MATERIAL_BOUNDARIES"))
+
+
 def plot_pore_pressure(ax, fem_data, show_mesh=False, show_water_table=True,
                        levels=20, colormap=PORE_PRESSURE_CMAP, draw_cbar=True,
-                       vmax=None, dry_color="white"):
+                       vmax=None, dry_color="white", interval=None):
     """Filled contours of the pore pressure the solver gives each element.
 
     The field comes from :func:`xslope.fem.pore_pressure_by_material` and is
@@ -3743,6 +3834,10 @@ def plot_pore_pressure(ax, fem_data, show_mesh=False, show_water_table=True,
     the piezometric line is drawn as the inputs plot draws it, where a material
     reads it, and a seepage solution's phreatic surface as the seepage view draws
     it, a black line, where a material takes its water from seepage.
+
+    ``interval``, when given, is the contour interval in the model's pressure units
+    and replaces ``levels``: the bands run from zero up past the largest pressure
+    in steps of ``interval``.
 
     Returns the contour mappable (None when the whole model is dry), so a caller
     can place the colorbar itself with ``draw_cbar=False``.
@@ -3766,8 +3861,13 @@ def plot_pore_pressure(ax, fem_data, show_mesh=False, show_water_table=True,
     if top > 0:
         # The first level sits just above zero, so zero and below -- dry -- is the
         # ramp's "under" color.
-        lv = np.linspace(0.0, top, levels + 1)
-        lv[0] = top * 1e-9
+        if interval is not None and interval > 0:
+            lv = np.arange(int(np.ceil(top / interval)) + 1) * float(interval)
+            if len(lv) < 2:
+                lv = np.array([0.0, float(interval)])
+        else:
+            lv = np.linspace(0.0, top, levels + 1)
+        lv[0] = lv[-1] * 1e-9
         cmap = plt.get_cmap(colormap).copy()
         cmap.set_under(dry_color)
         for p in by_mat:
@@ -3821,6 +3921,7 @@ def plot_pore_pressure(ax, fem_data, show_mesh=False, show_water_table=True,
         cbar = ax.figure.colorbar(mappable, ax=ax, pad=0.02)
         cbar.set_label(_fem_cbar_label(fem_data, PORE_PRESSURE_LABEL, "stress"),
                        rotation=270, labelpad=20)
+        _label_dry_end(cbar)
         adaptive_colorbar_ticks(ax.figure, cbar)
     return mappable
 

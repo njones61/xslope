@@ -39,7 +39,6 @@ compiled kernel.
 | Max iterations per trial | — | `max_iterations=` (both functions) | [Trial budget](#creep-trend), default 12000. |
 | Iteration ceiling | — | `max_iterations_ceiling=` (both functions) | [Hard limit on budget extensions](#creep-trend), default 50000. |
 | Accelerate convergence | — | `accelerate=` (both functions) | [Lengthen admissible iteration steps](joints.md#jointed-model-acceleration) (Irons & Tuck, 1969); `False` runs the ordinary iteration. |
-| Side BC | `main!D24` | `build_fem_data()` reads `slope_data['side_bc']`; no solve argument | [Side restraint](overview.md#what-xslope-assigns-automatically), rollers by default. |
 | K0 initial stress | `main!D17` (blank disables) | `k0=` (both functions) | [At-rest initialization and equilibration](#in-situ-equilibration), off when unspecified. |
 | K0 | `main!D17` | `k0=` (both functions) | [At-rest lateral stress coefficient](#in-situ-equilibration); the dialog value starts at 1.0 when enabled. |
 | Reduce the tensile cap with F (Tension SRF, strength reduction factor) | `main!D18` | `tension_srf=` (both functions) | [Reduce a stated positive tensile cap](#tensile-strength-in-ssrm), on by default. |
@@ -51,6 +50,11 @@ compiled kernel.
 | Capture margin | — | `solve_ssrm(capture_margin=)` | [Capture factor above FS](#the-solve_ssrm-function), default 0.15 of FS. |
 | Set capture iteration budget | — | `solve_ssrm(capture_max_iterations=None)` uses the automatic budget | [Override the capture budget](#the-solve_ssrm-function). |
 | Capture max iterations | — | `solve_ssrm(capture_max_iterations=)` | [Capture ceiling](#the-solve_ssrm-function); automatic budget is `max(max_iterations, 3000)`. |
+
+How the model's sides are held is not a run setting: it is the model's **Side BC**
+(`main!D24`), set in Studio's [Global parameters](../studio/editing.md#global-parameters).
+`build_fem_data()` reads it from `slope_data['side_bc']`; see
+[Side restraint](overview.md#what-xslope-assigns-automatically). Rollers are the default.
 
 The [Studio page](../studio/analysis.md#finite-element-fem) describes model checks,
 running, cancellation, continuation and result controls. For a transient seepage model,

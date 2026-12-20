@@ -384,7 +384,7 @@ t (day)      FS      Xo     Yo      R
 Lowest factor of safety 1.3298 at t = 35 day (19 instant(s), 0 without a result).
 ```
 
-The run opens an **FS vs Time** tab with the curve, its lowest instant ringed and
+The run opens an **LEM · FS vs Time** tab with the curve, its lowest instant ringed and
 the pool schedule drawn faintly behind.
 
 **Day 0 and day 5 repeat the two single runs, at 1.5315 and 1.5156** — the
@@ -405,7 +405,7 @@ dashed reference.
 
 ![The factor of safety at every saved instant, over the pool that drives it](images/combo03_curve.png){width=1000}
 
-This is the plot the **FS vs Time** result tab draws, exactly as Studio shows it.
+This is the plot the **LEM · FS vs Time** tab draws, exactly as Studio shows it.
 The same nineteen instants, with the critical circle the search found at each
 and the face it sits on, read from the tab's **Table** sub-tab:
 

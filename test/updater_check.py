@@ -830,7 +830,8 @@ def _helper_steps(trace, root):
     and each error line it printed, in order, with the test's temporary folders
     shortened. A swap that fails then names the step it failed at. The helper
     sends hdiutil attach's own output to /dev/null, so a failed mount shows as
-    the attach followed directly by the rmdir of the empty mount point."""
+    its three tries of the attach followed by the rmdir of the empty mount
+    point."""
     tmp = os.path.realpath(tempfile.gettempdir())
     steps = []
     for line in trace.splitlines():
@@ -846,10 +847,35 @@ def _helper_steps(trace, root):
     return " | ".join(steps) or "(no trace)"
 
 
+def _detach_images_under(root):
+    """Detach every disk image attached from a file under ``root``. A mount
+    macOS refuses can leave its image attached with nothing mounted, and the
+    check's folder is deleted after it, so without this the attachment would
+    stay until the Mac restarts."""
+    import plistlib
+    import subprocess
+    try:
+        info = subprocess.run(["/usr/bin/hdiutil", "info", "-plist"],
+                              capture_output=True, timeout=60).stdout
+        images = plistlib.loads(info).get("images", [])
+    except Exception:
+        return
+    prefixes = (os.path.realpath(root) + os.sep, os.path.abspath(root) + os.sep)
+    for image in images:
+        if not str(image.get("image-path", "")).startswith(prefixes):
+            continue
+        devices = [e["dev-entry"] for e in image.get("system-entities", [])
+                   if e.get("dev-entry")]
+        if devices:
+            subprocess.run(["/usr/bin/hdiutil", "detach", "-force", "-quiet",
+                            min(devices, key=len)], capture_output=True, timeout=60)
+
+
 def test_macos_swap():
     """The macOS helper, run for real: a dmg holding a new bundle replaces the
-    installed one; a dmg with no app, and a folder it cannot write to, leave the
-    installed bundle as it was."""
+    installed one; a dmg with no app, a folder it cannot write to, and a mount
+    that never succeeds (tried three times) leave the installed bundle as it
+    was."""
     if sys.platform != "darwin":
         print("  (macOS swap: not on a Mac, skipped)")
         return []
@@ -868,10 +894,20 @@ def test_macos_swap():
             else:
                 open(os.path.join(src, "README.txt"), "w").close()
             dmg = os.path.join(root, name + ".dmg")
-            subprocess.run(["/usr/bin/hdiutil", "create", "-quiet", "-volname", name,
-                            "-srcfolder", src, "-ov", "-format", "UDZO", dmg],
-                           check=True)
-            return dmg
+            # macOS sometimes refuses hdiutil for a moment ("Resource
+            # temporarily unavailable"); like the helper, try three times.
+            for attempt in range(3):
+                made = subprocess.run(
+                    ["/usr/bin/hdiutil", "create", "-volname", name,
+                     "-srcfolder", src, "-ov", "-format", "UDZO", dmg],
+                    capture_output=True)
+                if made.returncode == 0:
+                    return dmg
+                if attempt < 2:
+                    time.sleep(2)
+            raise RuntimeError(
+                f"hdiutil create failed three times: "
+                f"{made.stderr.decode('utf-8', 'replace').strip()}")
 
         steps = {}
 
@@ -948,7 +984,23 @@ def test_macos_swap():
                 fails.append("a bundle in a read-only folder was not refused")
         finally:
             os.chmod(install, 0o755)
+
+        # MUTATION: a mount that never succeeds (the dmg is not there): the
+        # helper tries it three times, then gives up with the bundle unchanged
+        dmg = os.path.join(root, "missing.dmg")
+        before = len(fails)
+        code, helper = run(dmg, bundle)
+        tries = steps["last"].count("/usr/bin/hdiutil attach")
+        if tries != 3:
+            fails.append(f"a mount that never succeeds was tried {tries} time(s), "
+                         f"not 3")
+        if code == 0:
+            fails.append("a mount that never succeeds reported success")
+        if _bundle_version(bundle) != "old":
+            fails.append("a mount that never succeeds changed the installed bundle")
+        explain("on the missing dmg", before)
     finally:
+        _detach_images_under(root)
         for dirpath, dirnames, _files in os.walk(root):
             for d in dirnames:
                 try:

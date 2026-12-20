@@ -755,13 +755,19 @@ class PythonKernel:
         self._lead_tab(lead)
 
     def _lead_tab(self, attr):
-        """Bring the tab a run leads with to the front, as the dialog run does."""
+        """Bring the tab a run leads with to the front, as the dialog run does,
+        in its engine's mode: each view tab shows only in its own mode (1137a),
+        and the user asked for this result."""
         if not attr:
             return
         try:
             canvas = getattr(self._window, attr, None)
             if canvas is not None:
-                self._window.view_tabs.setCurrentWidget(canvas)
+                show = getattr(self._window, "show_view_in_its_mode", None)
+                if show is not None:
+                    show(canvas)
+                else:
+                    self._window.view_tabs.setCurrentWidget(canvas)
         except Exception:
             pass
 
@@ -1435,7 +1441,7 @@ class PythonKernel:
             if not ok:
                 raise RuntimeError(str(res))
             res.pop("solution", None)      # the session already holds the march
-            result = {"kind": "fs_vs_time",
+            result = {"kind": "fs_vs_time", "app_mode": mode,
                       "method": method if mode == "lem" else "SSRM", **res}
             if sd is doc.slope_data:
                 _store_result("fs_vs_time", result,

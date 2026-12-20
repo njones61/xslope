@@ -16003,6 +16003,55 @@ def test_one_name_for_the_shear_strain_field():
     return fails
 
 
+def test_the_fem_pore_pressure_figure_is_an_input():
+    """The pore pressure each element is given is drawn once, with the finite
+    element inputs, under a heading of its own after the mesh and ahead of the
+    results — not among a run's results (1137a: it is an input, the same at every
+    factor, and Studio draws it on the FEM · Mesh view). The figure count planned
+    for the progress bar still matches what is built."""
+    fails = []
+    from xslope.report import build_report, planned_figures, resolve_options
+    slope_data, solutions = _restored(JOHNSON_XLSX)
+    opts = {"input_path": JOHNSON_XLSX, "lem": False, "pd_figure": False,
+            "seep": False, "fem_inputs_figure": False, "fem_figure": False}
+    full = dict(FAST_FIGURES)
+    full.update(opts)
+    tmp = tempfile.mkdtemp(prefix="xslope_fem_water_")
+    with contextlib.redirect_stdout(io.StringIO()):
+        report = build_report(slope_data, solutions, full, tmp)
+    sources = [f.source for f in report.figures()]
+    water = [s for s in sources if s.endswith("pore_pressure")]
+    if water != ["fem inputs pore_pressure"]:
+        fails.append(f"the pore pressure figures are {water}, not one drawn with "
+                     f"the inputs")
+    planned = planned_figures(slope_data, solutions, resolve_options(full))
+    if planned != len(sources):
+        fails.append(f"planned {planned} figures and built {len(sources)}")
+    fem = next((s for s in report.sections
+                if s.title.startswith("Deformation")), None)
+    if fem is None:
+        return fails + ["no finite element section"]
+    titles = [c.title for c in fem.children]
+    if "Pore Pressure" not in titles:
+        fails.append(f"no Pore Pressure subsection among {titles}")
+        return fails
+    i = titles.index("Pore Pressure")
+    if "Finite Element Mesh" in titles and titles.index("Finite Element Mesh") > i:
+        fails.append(f"the pore pressure comes before the mesh it is drawn on: "
+                     f"{titles}")
+    later = [t for t in titles[i + 1:]]
+    if not later or not (later[0] == "Results" or later[0].startswith("Run ")):
+        fails.append(f"the pore pressure is not the last of the inputs, ahead of "
+                     f"the results: {titles}")
+    in_results = [b for c in fem.children[i + 1:] for _lvl, sec in c.walk()
+                  for b in sec.blocks
+                  if getattr(b, "source", "").endswith("pore_pressure")]
+    if in_results:
+        fails.append("a pore pressure figure is still drawn among the results")
+    shutil.rmtree(tmp, ignore_errors=True)
+    return fails
+
+
 def test_fem_panels_mirror_the_fem_view():
     """The report presents every plot the finite element results view offers, in
     the same order and under the same names, and they are figures the reader can
@@ -16110,10 +16159,14 @@ def test_fem_panels_mirror_the_fem_view():
     if rows.get("fem_convergence_figure") != "fem":
         fails.append("the displacement curve's row is not under the finite "
                      "element section that prints it")
-    # The fifth, the pore pressure, is an input drawn once per run, with a row of
-    # its own named for the plot, under the same section, on by default.
+    # The pore pressure is an input, drawn once with the inputs (1137a: Studio
+    # draws it on the FEM · Mesh view, not on the solution), with a row of its own
+    # named for the plot, under the same section, on by default.
+    from xslope.report import FEM_PORE_PRESSURE_PANEL
+    if "pore_pressure" in dict(FEM_PLOT_TYPES) or "pore_pressure" in printed:
+        fails.append("the pore pressure is still offered as a result plot")
     water_title = labels.get("fem_pore_pressure_figure") or ""
-    water_name = dict(FEM_PLOT_TYPES).get("pore_pressure") or ""
+    water_name = FEM_PORE_PRESSURE_PANEL[1]
     if not water_name or water_name.lower() not in water_title.lower():
         fails.append(f"the pore-pressure row is titled {water_title!r}, which "
                      f"does not name the plot {water_name!r}")
@@ -21643,6 +21696,8 @@ CHECKS = [
      test_one_name_for_the_shear_strain_field),
     ("the panels mirror the finite element view",
      test_fem_panels_mirror_the_fem_view),
+    ("the finite element pore pressure is an input",
+     test_the_fem_pore_pressure_figure_is_an_input),
     ("the model figure names only the members it draws",
      test_the_model_figure_names_only_the_members_it_draws),
     ("the finite element prose reads as documentation",

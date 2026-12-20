@@ -122,10 +122,6 @@ FEM_ANALYSIS_TYPES = [("single", "Single (fixed F)"), ("ssrm", "SSRM (find FS)")
 #: The largest Max iterations per trial (and Iteration ceiling) the Run FEM dialog
 #: and "Continue with a higher limit…" accept.
 MAX_ITERATIONS_LIMIT = 10_000_000
-# v21 main!D22. 'rollers' first — it is the template's shipped value, what every
-# file that declares nothing means, and the historical hardwired behaviour.
-FEM_SIDE_BC = [("rollers", "Rollers (vertical movement free)"),
-               ("fixed", "Fixed (both components clamped)")]
 FEM_FAILURE_CRITERIA = [
     ("non_convergence", "Non-convergence"),
     ("hybrid", "Hybrid (non-convergence + displacement)"),
@@ -532,7 +528,7 @@ class SsrExcludeDialog(QDialog):
 
 class RunFemDialog(QDialog):
     """Solve parameters for an FEM run (single trial or SSRM). Display options
-    (plot type, deformation scale) live on the FEM Results view.
+    (plot type, deformation scale) live on the FEM · Solution view.
 
     Like the other Run dialogs it carries the model checks in a column beside the
     controls (:func:`studio.preflight_panel.two_pane`), so an input the finite
@@ -655,28 +651,10 @@ class RunFemDialog(QDialog):
             "slowly; the closing summary says when it was on.")
         form.addRow("", self.accelerate)
 
-        # Side boundary condition (v21 main!D22). Applies to both a single trial and
-        # the SSRM — it is part of how the model is restrained, not part of the
-        # reduction — so it is never gated by the analysis type.
-        self.side_bc = QComboBox()
-        for key, label in FEM_SIDE_BC:
-            self.side_bc.addItem(label, key)
-        sidx = self.side_bc.findData(str(defaults.get("side_bc") or "rollers").lower())
-        self.side_bc.setCurrentIndex(sidx if sidx >= 0 else 0)
-        self.side_bc.setToolTip(
-            "What holds the left and right edges of the model.\n\n"
-            "Rollers (the default, and every file that declares nothing) fixes the "
-            "horizontal component and leaves the vertical free, so the truncated "
-            "ground can still settle under its own weight.\n\n"
-            "Fixed clamps both components, which is what RS2 does on its side "
-            "boundaries. It matches the vendor's setting. Fixing the "
-            "sides adds shear restraint the real ground does not have, and stiffens a "
-            "domain truncated close to the slope.")
-        form.addRow("Side BC", self.side_bc)
-
         # K0 initial stress (v19). Off = the historical gravity turn-on, where the
         # initial lateral stress is whatever plane-strain elasticity gives
-        # (nu/(1-nu)·sigma_v). Seeded from the file's main!D16 when it declares one.
+        # (nu/(1-nu)·sigma_v). Opens on the model's own (main!D17), and a change
+        # made here goes back into the model (model_inputs, Norm 1144a).
         self.k0_on = QCheckBox("K0 initial stress")
         self.k0_on.setChecked(defaults.get("k0") is not None)
         self.k0_on.setToolTip(
@@ -850,6 +828,9 @@ class RunFemDialog(QDialog):
         # re-evaluates them (joint.iteration_budget_low) rather than only the button.
         self.max_iterations.valueChanged.connect(self._recheck)
         self.max_iterations_ceiling.valueChanged.connect(self._recheck)
+        # So are K0 and Tension SRF, which are set here (model_inputs).
+        self.k0.valueChanged.connect(self._recheck)
+        self.tension_srf.toggled.connect(self._recheck)
         # The ceiling is the hard stop on the budget's extension, so a budget
         # raised above it would read as a contradiction on the dialog ("100,000
         # per trial, ceiling 50,000") even though the solver takes the larger of
@@ -871,11 +852,14 @@ class RunFemDialog(QDialog):
         stage, which is what makes ``u = seep`` satisfiable before it is staged (see
         :meth:`RunLemDialog._seep_frame`), and the sweep budget, which is what makes
         ``joint.iteration_budget_low`` answerable: a jointed model settles over tens
-        of thousands of sweeps, and a trial that runs out is read as not standing."""
+        of thousands of sweeps, and a trial that runs out is read as not standing.
+        K0 and Tension SRF are set in this dialog, so the checks read them from
+        here too."""
         return {"seep_frame": (self.seep_time.frame_selection()
                                if self.seep_time is not None else None),
                 "max_iterations": self.max_iterations.value(),
-                "max_iterations_ceiling": self.max_iterations_ceiling.value()}
+                "max_iterations_ceiling": self.max_iterations_ceiling.value(),
+                **self.model_inputs()}
 
     def _lift_ceiling(self, budget):
         """Raise the iteration ceiling to the budget when the budget passes it."""
@@ -1001,6 +985,38 @@ class RunFemDialog(QDialog):
             self._ssr_exclude = dlg.excluded()
             self._refresh_ssr_label()
 
+    def model_inputs(self):
+        """K0 and Tension SRF as the model holds them after this run.
+
+        Both are model inputs (main sheet) that are set here rather than in Global
+        parameters (Norm 1144a), so the run writes a change back into the model
+        (``MainWindow._store_fem_model_inputs``). A value the box shows as the
+        model has it is the model's own: K0 keeps its full precision (the box
+        shows three decimals), and a blank Tension SRF stays blank while the box
+        shows the engine default it stands for. Tension SRF is left as it was
+        while the box is dimmed, where it changes no number. The model checks are
+        told these values, so they judge the run as set here."""
+        def _f(v):
+            try:
+                v = float(v)
+            except (TypeError, ValueError):
+                return None
+            return v if v == v else None
+
+        stored_k0 = _f(self._sd.get("k0"))
+        if not self.k0_on.isChecked():
+            k0 = None
+        elif (stored_k0 is not None
+              and round(stored_k0, 3) == round(self.k0.value(), 3)):
+            k0 = stored_k0
+        else:
+            k0 = float(self.k0.value())
+        srf = self._sd.get("tension_srf")
+        shown = True if srf is None else bool(srf)
+        if self.tension_srf.isEnabled() and self.tension_srf.isChecked() != shown:
+            srf = self.tension_srf.isChecked()
+        return {"k0": k0, "tension_srf": srf}
+
     def options(self):
         return {
             "analysis": self.analysis.currentData(),
@@ -1016,8 +1032,7 @@ class RunFemDialog(QDialog):
                                if self.min_slip_on.isChecked()
                                and self.min_slip_depth.value() > 0 else None),
             "ssr_exclude": list(self._ssr_exclude) or None,
-            "side_bc": self.side_bc.currentData(),
-            "k0": self.k0.value() if self.k0_on.isChecked() else None,
+            "k0": self.model_inputs()["k0"],
             "tension_srf": self.tension_srf.isChecked(),
             "capture_failure_state": self.capture_failure_state.isChecked(),
             "capture_margin": self.capture_margin.value(),

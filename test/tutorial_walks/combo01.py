@@ -7,9 +7,9 @@ writes beside the workbook; the u column on LEM alone and an OK that changes
 nothing; u set to none on all three rows (the warning, and the search's answer),
 then Edit → Undo; the Spencer search, its Log lines and the critical circle's
 geometry and pore pressures; the strength reduction at the dialog's defaults;
-the FEM · Results tab's Pore pressure view (each element's water from the
-seepage solution, the highest at the foot of the foundation under the reservoir,
-dry ground, the phreatic surface drawn over it).
+the pore pressure on the FEM · Mesh tab (each element's water from the seepage
+solution, the highest at the foot of the foundation under the reservoir, dry
+ground and the color bar's Dry end, the phreatic surface drawn over it).
 Not walked: the iteration lines of the quoted seepage Log block, which the page
 says differ by a few between computers (the iteration count is held "about").
 """
@@ -55,27 +55,40 @@ def _gids(ax):
 
 
 def pore_pressure_view(w, st):
-    """The Pore pressure view on the FEM · Results tab, chosen as the page says,
-    and checked against what the page says it shows."""
+    """The pore pressure on the FEM · Mesh tab, chosen as the page says (the tab
+    clicked, its Display panel's box ticked), and checked against what the page
+    says it shows."""
     from xslope.fem import pore_pressure_by_material
     p = w.page
-    want = p.find(r"set\s+\*\*Plot type\*\* in the Display panel to \*\*([^*]+)\*\*").group(1)
-    canvas = st.mw.fem_results_canvas
-    w.require(canvas is not None, "there is no FEM · Results tab")
-    st.mw.view_tabs.setCurrentWidget(canvas)
+    m = p.find(r"click the \*\*([^*]+)\*\* tab and tick \*\*([^*]+)\*\* in the Display panel")
+    tab, box = m.group(1), m.group(2)
+    vt = st.mw.view_tabs
+    i = next((k for k in range(vt.count()) if vt.tabText(k) == tab), None)
+    w.require(i is not None and vt.isTabVisible(i),
+              "there is no %r tab showing (tabs: %s)"
+              % (tab, [vt.tabText(k) for k in range(vt.count()) if vt.isTabVisible(k)]))
+    canvas = vt.widget(i)
+    vt.setCurrentWidget(canvas)
     st.settle()
     panel = st.mw._display_panels.get(canvas)
-    w.require(panel is not None, "the FEM · Results tab has no Display panel")
-    set_value(panel.plot_type, want)
-    w.require(panel.plot_type.currentData() == "pore_pressure",
-              "Plot type offers no %r (it offers %s)" % (want, [panel.plot_type.itemText(i)
-                                                          for i in range(panel.plot_type.count())]))
-    st.wait(lambda: any(a.get_title() == want for a in canvas.figure.get_axes()), 120,
-            "the %s plot" % want)
-    ax = next(a for a in canvas.figure.get_axes() if a.get_title() == want)
+    w.require(panel is not None and getattr(panel, "pore_pressure", None) is not None,
+              "the %s tab's Display panel has no pore pressure box" % tab)
+    w.require(panel.pore_pressure.text() == box and panel.pore_pressure.isEnabled(),
+              "the box reads %r (enabled %s), not %r"
+              % (panel.pore_pressure.text(), panel.pore_pressure.isEnabled(), box))
+    panel.pore_pressure.setChecked(True)
+    st.wait(lambda: any(a.get_title().startswith("FEM Mesh with Pore Pressure")
+                        for a in canvas.figure.get_axes()), 120, "the pore pressure plot")
+    ax = next(a for a in canvas.figure.get_axes()
+              if a.get_title().startswith("FEM Mesh with Pore Pressure"))
     gids = _gids(ax)
     w.check("PORE_PRESSURE_CONTOURS" in gids, "the view draws no pore pressure contours")
     w.check("PHREATIC" in gids, "the view draws no phreatic surface")
+    dry = [t for a in canvas.figure.get_axes() for t in a.texts
+           if t.get_gid() == "PORE_PRESSURE_DRY"]
+    w.check(p.says("the **Dry** end of the color bar")
+            and len(dry) == 1 and dry[0].get_text() == "Dry",
+            "the color bar's low end is not labeled Dry as the page says")
     fd = st.results["fem_solution"]["fem_data"]
     by_mat = pore_pressure_by_material(fd)
     w.check(all(m["source"] == "seep" for m in by_mat),
@@ -105,7 +118,7 @@ def pore_pressure_view(w, st):
                                             for e in m["elements"]]))
             w.check(float(np.min(np.asarray(m["u_signed"], float)[own])) < 0.0,
                     "no part of the %s is dry" % name)
-    return want
+    return tab
 
 
 def walk(w):
@@ -240,7 +253,7 @@ def walk(w):
         w.require(r is not None, "the run left no strength-reduction result")
         w.expect("SSRM FS", r["FS"], r"\*\*Strength reduction gives FS = (1\.\d+)\*\*")
         w.require(st.mw.view_tabs.currentWidget() is st.mw.fem_results_canvas,
-                  "the run does not leave the FEM · Results tab showing")
+                  "the run does not leave the FEM · Solution tab showing")
 
     with w.step("The pore pressure the run used"):
         pore_pressure_view(w, st)

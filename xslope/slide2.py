@@ -42,8 +42,8 @@ fitted power curve, SHANSEP as the undrained strength ratio, the tensile strengt
 the unsaturated phi_b, the water table (plain or Hu Auto) and ru, a finite element
 groundwater analysis (steady or transient) as XSLOPE's own seepage model, a rapid
 drawdown's drawdown line and undrained envelopes, the horizontal and vertical seismic
-coefficients, tiebacks, geosynthetics and end-anchored supports, RSPile piles (in
-part), distributed loads, weak layers as thin zones, a specified circle or
+coefficients, tiebacks, soil nails, geosynthetics and end-anchored supports, RSPile
+piles (in part), distributed loads, weak layers as thin zones, a specified circle or
 non-circular surface, a search's slope limits and slip-center grid as the search
 window, the methods to run, a tension crack and its water, the number of slices, and
 the standard deviations of Normal random variables. Everything else in the file is
@@ -163,14 +163,15 @@ _CIRC_SEARCH_NAMES = {_CIRC_GRID: "grid search", _CIRC_SLOPE: "slope search",
 
 # Slide2 support types ('anchor types' type), decoded from the files that use them and
 # from each type's own key prefix: 1 End Anchored ('ea_' keys), 2 Grouted Tieback
-# ('gt_' keys, Tutorial 06), 4 Geosynthetic (Tutorial 37), 7 RSPile pile (Tutorial
-# 30), 9 User Defined (the 'user defined support' records). No file we hold carries a
-# soil nail, micro-pile or any other type, so their codes are not pinned.
-_SUP_END_ANCHORED, _SUP_TIEBACK, _SUP_GEOSYNTHETIC = 1, 2, 4
+# ('gt_' keys, Tutorial 06), 3 Soil Nail ('sn_' keys, a user's model), 4 Geosynthetic
+# (Tutorial 37), 7 RSPile pile (Tutorial 30), 9 User Defined (the 'user defined
+# support' records). No file we hold carries a micro-pile or any other type, so their
+# codes are not pinned.
+_SUP_END_ANCHORED, _SUP_TIEBACK, _SUP_SOIL_NAIL, _SUP_GEOSYNTHETIC = 1, 2, 3, 4
 _SUP_RSPILE, _SUP_USER = 7, 9
 _SUPPORT_NAMES = {_SUP_END_ANCHORED: "end anchored", _SUP_TIEBACK: "grouted tieback",
-                  _SUP_GEOSYNTHETIC: "geosynthetic", _SUP_RSPILE: "RSPile pile",
-                  _SUP_USER: "user-defined"}
+                  _SUP_SOIL_NAIL: "soil nail", _SUP_GEOSYNTHETIC: "geosynthetic",
+                  _SUP_RSPILE: "RSPile pile", _SUP_USER: "user-defined"}
 # 'fa', the force application: 0 Active (Method A; Tutorial 30 and Tutorial 06's
 # default for a tieback), 1 Passive (Method B; Tutorial 37).
 _FA_ACTIVE, _FA_PASSIVE = 0, 1
@@ -1046,6 +1047,12 @@ def _supports(d, sections, ground_surface, support_names, has_loads):
       tieback in the files, that is exactly Tmax = min(cap, bs Lb), Lp1 = 0 and
       Lp2 = Tmax / bs. A weaker plate caps Tmax at pc, which is exact in the free
       length and low in the bonded length, with a note.
+    * Soil nail (3): bonded over its whole length. Pullout is ``bs`` times the length
+      behind the crossing and stripping is the plate ``pc`` at the face plus ``bs``
+      times the length in front of it, so the force is min(cap, pc + bs d1, bs d2),
+      with d1 measured from the end at the face. That is exactly Tmax = cap,
+      Lp1 = Lp2 = cap / bs and Tend = pc at the face end, as in Slide's verification
+      problem 47.
     * Geosynthetic (4): the long-term strength ``ts`` per unit width, the connection
       strength at the slope face, and pullout from the overburden on both faces,
       2 (a + sigma'_v tan(phi)) times the coverage, which is XSLOPE's Adhesion and
@@ -1153,6 +1160,47 @@ def _supports(d, sections, ground_surface, support_names, has_loads):
                 f"tensile capacity and the bond over the bonded length, the head end is "
                 f"fully anchored (Lp1 = 0), and Lp2 = Tmax / bond strength from the far "
                 f"end, which is Slide2's force diagram"
+                + ("; " + "; ".join(extra) if extra else ""))
+            continue
+
+        if code == _SUP_SOIL_NAIL:
+            cap, bs = _fnum(t.get("cap"), 0.0), _fnum(t.get("bs"), 0.0)
+            pc = _fnum(t.get("pc"), cap)
+            if bs <= 0:
+                notes.append(
+                    f"{n} soil nail(s) '{label}' were NOT imported: it has no bond "
+                    f"strength, so Slide2 gives it no pullout capacity. Enter them on "
+                    f"the reinforce sheet; without them XSLOPE's factor of safety will "
+                    f"be lower than Slide2's")
+                continue
+            fo = int(_fnum(t.get("fo_flag"), _FO_PARALLEL))
+            direction = "axial" if fo == _FO_PARALLEL else "tangent"
+            if fo != _FO_PARALLEL:
+                extra.append(f"Slide2's force orientation is code {fo}, not Parallel to "
+                             f"Reinforcement; it was given XSLOPE's tangent direction, "
+                             f"so check its Dir")
+            if int(_fnum(t.get("shear_cap_flag"), 0)) or int(_fnum(t.get("comp_cap_flag"), 0)):
+                extra.append("Slide2 also gives it a shear or compressive capacity, "
+                             "which was not imported, so XSLOPE's factor of safety is "
+                             "lower there")
+            if int(_fnum(t.get("bst"), 0)):
+                extra.append(f"its bond strength type ({int(_fnum(t.get('bst')))}) was "
+                             f"read as a constant bond strength of {bs:g}")
+            lp = cap / bs
+            for a in items:
+                face1 = end_nearest_ground(a)
+                rows.append(_support_row(a["p1"], a["p2"], label, "nail", direction,
+                                         appl, cap, sp, lp1=lp, lp2=lp,
+                                         tend1=pc if face1 else 0.0,
+                                         tend2=0.0 if face1 else pc))
+            notes.append(
+                f"{n} soil nail(s) '{label}' imported on the reinforce sheet as Type "
+                f"nail, {appl}, "
+                f"{'along the bar' if direction == 'axial' else 'tangent to the slip surface'}"
+                f", at a spacing of {sp:g}: Tmax = the tensile capacity {cap:g}, Tend = "
+                f"the plate capacity {pc:g} at the end at the slope face, and Lp1 = Lp2 "
+                f"= {lp:.4g}, the length over which the bond strength {bs:g} per unit "
+                f"length develops Tmax, which is Slide2's force diagram"
                 + ("; " + "; ".join(extra) if extra else ""))
             continue
 

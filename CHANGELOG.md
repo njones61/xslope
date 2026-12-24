@@ -6,6 +6,13 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
 
 ## Unreleased
 
+### Fixed
+
+- Slide2 import: soil nails now come in as nails on the reinforce sheet, with
+  their tensile capacity, the plate capacity at the face, and the bond
+  strength. Before, they were skipped with a note. See
+  [Rocscience Import](https://xslope.org/en/latest/usage/rocscience/#supports).
+
 ## 1.2.1 — 2026-12-19
 
 ### New

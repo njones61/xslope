@@ -95,7 +95,7 @@ model left on `auto` would have none (see
 | Finite element groundwater | XSLOPE's seepage model, see [Finite element groundwater](#finite-element-groundwater) |
 | Rapid drawdown | XSLOPE's rapid drawdown, see [Rapid drawdown](#rapid-drawdown) |
 | Seismic coefficients | k and k<sub>v</sub>, see [Seismic](#seismic) |
-| End anchored supports, grouted tiebacks, geosynthetics | Reinforcement lines, see [Supports](#supports) |
+| End anchored supports, grouted tiebacks, soil nails, geosynthetics | Reinforcement lines, see [Supports](#supports) |
 | RSPile piles | Pile rows, approximately, see [Supports](#supports) |
 | Distributed loads, normal or vertical | Distributed loads with the same direction |
 | Weak layers | Thin zones, approximately, see [Weak layers](#weak-layers) |
@@ -201,15 +201,16 @@ only.
 |---|---|
 | End anchored | `anchor`, along the bar |
 | Grouted tieback | `tieback`, with its capacity limited by the bond over the bonded length |
+| Soil nail | `nail`, with the plate capacity at the face and the bond strength along the bar |
 | Geosynthetic | `geosynthetic`, with the connection strength at the face and pullout as Adhesion and Delta |
 | RSPile pile | A pile row, with H blank |
 
 Capacities stay per support, with Slide2's out-of-plane spacing as **Spacing**, and
 Slide2's Active and Passive force application as **Appl**. Slide2 takes an RSPile pile's
 resistance from a separate RSPile model, which the file does not hold, so enter H (or the
-pile diameter, for Ito and Matsui's method) before a run. Other supports, such as soil
-nails and micro-piles, are not imported; without them XSLOPE's factor of safety is lower
-than Slide2's.
+pile diameter, for Ito and Matsui's method) before a run. Other supports, such as
+micro-piles, are not imported; without them XSLOPE's factor of safety is lower than
+Slide2's.
 
 ### Loads
 

@@ -343,6 +343,8 @@ the canvas re-renders automatically.
   template_version (the file's, not editable).
 - run options, all from the main sheet and all None where the file leaves them blank
   (each consumer then applies its own default): lem_method, num_slices,
+  tension_cutoff (bool; on, the LEM cracks a slice base in more tension than its
+  material's t_cut and ends the surface at a vertical dry crack),
   element_type ('tri3'|'tri6'|'quad4'|'quad8'|'quad9'), target_size and
   element_size_1d (mesh sizes), k0, tension_srf, side_bc ('rollers'|'fixed'),
   ssrm_f_min, ssrm_f_max.

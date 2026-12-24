@@ -969,24 +969,25 @@ def _strength(name, props, functions=None, hb=None, ocr=None):
         if "mat_tensile" not in props:
             return fields, gamma, tcode, [], False
         # Slide2's Tensile Strength option: the key is written only when the box is
-        # checked, with the strength as its value (0 by default). It is the same cap as
-        # XSLOPE's t_cut, which the FEM applies. Slide2's limit equilibrium uses it too
-        # (Tutorial 29, "Tensile Strength Option"): where a slice base would carry more
-        # tension than the cap, Slide2 adjusts that slice so its effective normal stress
-        # is zero, which forms a tension crack on its own -- the tutorial's slope drops
-        # from 1.9 to 0.73, the same as a dry tension crack drawn by hand. XSLOPE's limit
-        # equilibrium does not read t_cut.
+        # checked, with the strength as its value (0 by default). It is XSLOPE's t_cut,
+        # which the FEM applies as a tensile cap and the limit equilibrium applies with
+        # the tension cutoff on (xslope.tension_cutoff), which the import turns on for
+        # the model. Slide2's limit equilibrium (Tutorial 29, "Tensile Strength
+        # Option") adjusts a slice whose base would carry more tension than the cap so
+        # its effective normal stress is zero, which forms a tension crack on its own:
+        # the tutorial's slope drops from 1.9 to 0.73, the same as a dry tension crack
+        # drawn by hand. XSLOPE's cutoff removes those slices, which ends the surface
+        # at a vertical dry crack, and its Spencer search on the tutorial gives 0.740.
         t = _fnum(props.get("mat_tensile"), 0.0)
         fields["t_cut"] = t
         return fields, gamma, tcode, [
             f"material '{name}' has Slide2's tensile strength option on, with a tensile "
-            f"strength of {t:g}. It was imported as t_cut = {t:g}, which XSLOPE's finite "
-            f"element analysis applies. Slide2's limit equilibrium also uses it: where a "
-            f"slice base would be in tension, Slide2 sets that base's effective normal "
-            f"stress to zero, which acts as a tension crack. XSLOPE's limit equilibrium "
-            f"methods do not use t_cut, so where the slip surface puts this material in "
-            f"tension, XSLOPE's factor of safety will be higher than Slide2's. Add a "
-            f"tension crack to model it in the limit equilibrium analysis."], False
+            f"strength of {t:g}. It was imported as t_cut = {t:g}, and the model's "
+            f"tension cutoff (main {main_sheet_cell('tension_cutoff')}) was turned on, "
+            f"so the limit equilibrium methods crack a slice base in this material "
+            f"where it is in more tension than that and end the slip surface at a "
+            f"vertical dry crack, as Slide2's option forms a tension crack. The finite "
+            f"element analysis applies t_cut as a tensile cap."], False
     if tcode == _UNDRAINED_TYPE:
         ctype = int(_fnum(props.get("ctype", 0)))
         # aniso_surface is a per-scenario flag; -1 means no anisotropic surface.
@@ -2575,6 +2576,9 @@ def slide2_to_slope_data(d, scenario=None, stage=None):
         "k_vertical": k_vertical,
         "max_depth": None,
         "num_slices": num_slices,
+        # Slide2's Tensile Strength option is a limit equilibrium cutoff, so a model
+        # that uses it on any material turns XSLOPE's on (see _material).
+        "tension_cutoff": any(m.get("t_cut") is not None for m in materials),
         "profile_lines": [],
         "polygons": polygons,
         "domain_polygon": domain_polygon,

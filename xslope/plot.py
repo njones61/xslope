@@ -1490,6 +1490,22 @@ def plot_failure_surface(ax, failure_surface):
         x_clip, y_clip = zip(*failure_surface.coords)
         ax.plot(x_clip, y_clip, 'k-', linewidth=2, label="Failure Surface", gid="FAILURE_SURFACE")
 
+
+def plot_cutoff_crack(ax, slice_df, style=None, label='Tension Crack'):
+    """Plots the dry crack the limit equilibrium tension cutoff opened on a solved
+    surface (xslope.tension_cutoff), as a vertical line in the tension crack style
+    from the slip surface to the ground. Draws nothing where it opened none."""
+    from .tension_cutoff import crack_face
+    face = crack_face(slice_df)
+    if face is None:
+        return
+    from .style import resolve_style, feature_style
+    fs = feature_style(resolve_style(style), "tcrack")
+    (x, y_b), (_x, y_t) = face
+    ax.plot([x, x], [y_b, y_t], linestyle=fs.get('linestyle', ':'),
+            color=fs.get('color', 'red'), linewidth=max(fs.get('linewidth', 1.5), 2.0),
+            label=label, gid='CUTOFF_CRACK')
+
 def plot_slices(ax, slice_df, fill=True):
     """
     Plots the slices used in the analysis.
@@ -3961,7 +3977,9 @@ def plot_solution(slope_data, slice_df, failure_surface, results, figsize=(12, 7
 
     plot_base_geometry(ax, slope_data, style=style)
     plot_slices(ax, slice_df, fill=False)
-    plot_failure_surface(ax, failure_surface)
+    from .tension_cutoff import surface_to_crack
+    plot_failure_surface(ax, surface_to_crack(failure_surface, slice_df))
+    plot_cutoff_crack(ax, slice_df, style=style)
     # Drawn where the analysis reads it: as a material's pore-pressure source, as
     # the water table a gamma_sat weight split is measured from, or as the pool
     # whose weight loads the slope (piezo_line_used).
@@ -4223,10 +4241,12 @@ def plot_circular_search_results(slope_data, fs_cache, search_path=None, circle_
     # Plot only the critical circle from fs_cache (red)
     if fs_cache:
         critical = fs_cache[0]
-        surface = critical.get('failure_surface')
+        from .tension_cutoff import surface_to_crack
+        surface = surface_to_crack(critical.get('failure_surface'), critical.get('slices'))
         if surface is not None and not surface.is_empty:
             x, y = zip(*surface.coords)
             ax.plot(x, y, color='red', linestyle='-', linewidth=2, label='Critical Circle', gid='CRITICAL_SURFACE')
+            plot_cutoff_crack(ax, critical.get('slices'), style=style)
         # Plot critical circle center
         ax.plot(critical['Xo'], critical['Yo'], 'ro', markersize=5, gid='CIRCLE_CENTERS')
 
@@ -4296,14 +4316,18 @@ def plot_noncircular_search_results(slope_data, fs_cache, search_path=None, high
 
     # Plot all failure surfaces from cache
     first_tested = True
+    from .tension_cutoff import surface_to_crack
     for i, result in reversed(list(enumerate(fs_cache))):
         surface = result['failure_surface']
         if surface is None or surface.is_empty:
             continue
+        if i == 0:
+            surface = surface_to_crack(surface, result.get('slices'))
         x, y = zip(*surface.coords)
         if i == 0:
             # Critical surface
             ax.plot(x, y, color='red', linestyle='-', linewidth=2, alpha=1.0, label='Critical Surface', gid='CRITICAL_SURFACE')
+            plot_cutoff_crack(ax, result.get('slices'), style=style)
         else:
             # Tested surfaces
             label = 'Tested Surface' if first_tested else None

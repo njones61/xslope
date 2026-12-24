@@ -7202,6 +7202,13 @@ def _method_section(slope_data, bundle, note, method, opts, counter, figure_dir,
         res.blocks.append(Prose(
             text + (f" {note}" if note else ""),
             bold=[f"{fs:.3f}"], links=links))
+        crack = results.get("tension_cutoff") or {}
+        if crack.get("slices_removed"):
+            res.blocks.append(Prose(
+                f"The tension cutoff opened a dry crack {crack['depth']:.4g} deep at "
+                f"x = {crack['x']:.4g}: the base of the slice beyond it was in more "
+                f"tension than its material's t_cut, so the sliding mass ends at the "
+                f"crack."))
     elif figure is not None:
         text = (f"{where} draws the {named} with the force on the base of each "
                 f"slice.")
@@ -7434,6 +7441,9 @@ def _lem_section(slope_data, solutions, opts, counter, figure_dir, progress=None
     if tc:
         items.append(("Tension crack depth", f"{tc:g}"))
         items.append(("Tension crack water", f"{_num(slope_data.get('tcrack_water')) or 0:g}"))
+    if slope_data.get("tension_cutoff"):
+        items.append(("Tension cutoff", "on: a slice base in more tension than its "
+                      "material's t_cut cracks"))
     # An ELEVATION, so zero is a value and not an absence: a model whose maximum
     # depth is elevation 0.0 is as constrained as one whose depth is -15, and it
     # is the same line the model figure draws and the Project Definition names.

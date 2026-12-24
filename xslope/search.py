@@ -1788,6 +1788,9 @@ def crest_tension_note(slice_df, slope_data):
       note is "Tension on the base of N slices near the crest. Consider adding a
       tension crack." With a crack it is the first sentence alone: the tension is
       reported and no remedy is suggested.
+    * With the tension cutoff on (``tension_cutoff``), the tension left is where
+      the soil has no t_cut, and the note says so, or where the crack has reached
+      as far as the capped soil goes, and the note is the first sentence alone.
 
     Tension elsewhere on the surface, and tension on cohesionless slices, is left
     to the solver's own notes. The note never changes a factor of safety,
@@ -1827,6 +1830,13 @@ def crest_tension_note(slice_df, slope_data):
     if -float(n_eff[worst] / dl[worst]) < CREST_TENSION_MIN_RATIO * c[worst]:
         return None
     note = f"Tension on the base of {len(run)} slices near the crest."
+    if slope_data.get("tension_cutoff"):
+        # The cutoff leaves tension only where it has no cap to apply, or where the
+        # crack has reached as far as the capped soil goes.
+        if "t_cut" in slice_df.columns and not np.isfinite(
+                float(slice_df["t_cut"].values[worst])):
+            return note + " The tension cutoff is on, but the soil there has no t_cut."
+        return note
     try:
         crack = float(slope_data.get("tcrack_depth") or 0.0)
     except (TypeError, ValueError):
@@ -1834,6 +1844,16 @@ def crest_tension_note(slice_df, slope_data):
     if crack > 0:
         return note
     return note + " Consider adding a tension crack."
+
+
+def tension_cutoff_line(results):
+    """The Log's line for the crack the tension cutoff opened on a solved surface,
+    or None where it opened none."""
+    tc = (results or {}).get("tension_cutoff") if isinstance(results, dict) else None
+    if not tc or not tc.get("slices_removed"):
+        return None
+    return (f"Tension cutoff: a dry crack {tc['depth']:.3f} deep at "
+            f"x = {tc['x']:.3f} ends the sliding mass.")
 
 
 def _attach_crest_tension_note(results, slice_df, slope_data):
@@ -2011,6 +2031,8 @@ def run_lem_analysis(slope_data, method, analysis="auto_search", surface="circul
         if announce:
             tail = "" if converged else "  (search did not fully converge)"
             print(f"Critical FS = {results.get('FS'):.3f}{tail}")
+            if tension_cutoff_line(results):
+                print(tension_cutoff_line(results))
             if "stage1_FS" in results:
                 s3_txt = ("not required" if not results.get("stage3_run")
                           else f"{results['stage3_FS']:.4f}")
@@ -2090,6 +2112,8 @@ def run_lem_analysis(slope_data, method, analysis="auto_search", surface="circul
         print(line)
     if bundle["results"] is not None and announce:
         print(f"FS = {bundle['results'].get('FS'):.3f}")
+        if tension_cutoff_line(bundle["results"]):
+            print(tension_cutoff_line(bundle["results"]))
         drained = no_low_k_sentence(bundle["results"],
                                     analyzed_surface_noun(False, circular))
         if drained:

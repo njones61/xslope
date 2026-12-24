@@ -5771,7 +5771,7 @@ class _MaterialListView(QWidget):
         gv.addWidget(self._cell("t_cut", "t_cut", label_w=52))
         gv.addWidget(self._pair(self._cell("E", "E", label_w=18),
                                 self._cell("ν", "nu", label_w=18)))
-        # Mixed-band group: the option fields and d/ψ are LEM(+FEM), t_cut/E/ν FEM,
+        # Mixed-band group: the option fields, d/ψ and t_cut are LEM(+FEM), E/ν FEM,
         # so per-field hiding decides the group rather than one tag.
         self._group_boxes.append((g, ["option"] + _MAT_ALL_OPTION_FIELDS
                                   + ["d", "psi", "t_cut", "E", "nu"]))
@@ -6155,11 +6155,11 @@ MATERIALS_HELP = {
     # 393 chars — MEASURED to wrap in exactly two lines at the dialog's natural width
     # (the strip is fixed at two lines and clips beyond). Keep any edit at or under
     # this length.
-    "t_cut": ("Tensile-strength cap (Rankine, major principal stress). FEM only. Blank leaves it "
-              "to the envelope: Mohr-Coulomb grants c/tanφ (28 kPa at c=20, φ=35°; unbounded "
-              "at φ=0), enforced but never reduced by F — enough to hold a steep crest cut "
-              "shut and inflate SSRM FS. At c=0, blank and 0 are the same. A cap you set IS "
-              "reduced with F, like c and tanφ (RS2/Plaxis do the same). 0 = no tension at all."),
+    "t_cut": ("Tensile strength. FEM: a Rankine cap, reduced with F when Tension SRF is on; "
+              "blank leaves Mohr-Coulomb's own c/tanφ (28 kPa at c=20, φ=35°), enough to "
+              "inflate an SSRM FS. LEM, with Tension cutoff on: a slice base in more tension "
+              "than t_cut cracks, and the slip surface ends at a vertical dry crack; blank "
+              "carries tension as before. 0 = no tension at all."),
     "E": "FEM elastic (Young's) modulus — with ν, the only stiffness property read for an elastic material.",
     "nu": "FEM Poisson's ratio — with E, the only stiffness property read for an elastic material.",
     "u": ("Pore-pressure model: none, piezo (piezometric line), seep (seepage solution), "
@@ -6549,9 +6549,10 @@ class MaterialsEditor(CategoryEditor):
         Field("cp", "c/p", applies=LF), Field("r_elev", "r-elev", applies=LF),
         Field("d", "d", usage="lem"),
         Field("psi", "psi", usage="lem"),
-        # v16: tensile-strength cutoff (FEM only). optfloat so a blank cell stays
-        # None (no cutoff), never 0.0 (which would mean "no tension").
-        Field("t_cut", "t_cut", "optfloat", usage="fem", tooltip=MATERIALS_HELP["t_cut"]),
+        # v16: tensile-strength cutoff, read by the FEM and (v30, with the Tension
+        # cutoff run option on) by the LEM. optfloat so a blank cell stays None (no
+        # cutoff), never 0.0 (which would mean "no tension").
+        Field("t_cut", "t_cut", "optfloat", applies=LF, tooltip=MATERIALS_HELP["t_cut"]),
         Field("E", "E", usage="fem", unit="stress"),
         Field("nu", "ν", usage="fem"),
         Field("u", "u", "choice", choices=["none", "piezo", "seep", "ru"], applies=LF),

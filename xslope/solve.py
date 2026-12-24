@@ -21,6 +21,10 @@ from shapely.geometry import LineString, Point
 from tabulate import tabulate
 
 from .advanced import rapid_drawdown, seismic_two_stage
+# A method's own calls to another method (Spencer's Bishop seed) solve the table
+# they were handed: without_tension_cutoff, so a cutoff never trims a table that a
+# solve in progress is reading.
+from .tension_cutoff import with_tension_cutoff, without_tension_cutoff
 from .hoekbrown import hb_tangent
 from .preflight import method_surface_reason
 
@@ -2162,7 +2166,7 @@ def lowe(slice_df, debug=False):
         return success, results
 
 def spencer(slice_df, tol=1e-4, max_iter = 100, debug_level=0, residual_hook=None,
-            existence_test=True, fs_seed=None, theta_seed=None):
+            existence_test=True, fs_seed=None, theta_seed=None, quick=False):
     """
     Spencer's Method using Steve G. Wright's formulation from the UTEXAS v2  user manual.
 
@@ -2197,6 +2201,14 @@ def spencer(slice_df, tol=1e-4, max_iter = 100, debug_level=0, residual_hook=Non
             the refusal is inert — the cascade must reach no solution the solver
             would accept on any surface the test refuses. Nothing in the package
             passes False; it exists for that proof.
+        quick (bool, default False): a shorter cascade: Newton from the default
+            start and from Bishop's factor of safety at three inclinations, at most
+            30 iterations each, without the scipy multi-start, the sweep of the
+            admissible band, or the proof that no solution exists. The tension cutoff's trial solves use it: a trial
+            that fails here only opens the crack one step further, and the solve it
+            settles on is a full one. The band sweep costs about a hundred times
+            the cascade, so a cutoff that paid it on every trial crack would make a
+            search with the cutoff on several hundred times slower.
 
     Returns:
         float: FS where FS_force = FS_moment
@@ -3056,6 +3068,11 @@ def spencer(slice_df, tol=1e-4, max_iter = 100, debug_level=0, residual_hook=Non
     # each of those circles to the band sweep at about 5 s apiece. The fixed
     # start stays among the retries below.
     F0 = 1.5 if fs_seed is None else float(fs_seed)
+    if quick:
+        # A trial for the tension cutoff: a Newton descent that converges does so in
+        # a handful of iterations, and one that does not spends the rest of a full
+        # budget, with line searches, finding nothing.
+        max_iter = min(max_iter, 30)
     theta_fixed = np.radians(-8.0) if right_facing else np.radians(8)
     if theta_seed is not None:
         theta0_rad = np.radians(float(theta_seed))
@@ -3073,13 +3090,15 @@ def spencer(slice_df, tol=1e-4, max_iter = 100, debug_level=0, residual_hook=Non
     # Strategy 2: Newton with Bishop's FS and multiple theta starts
     if not converged:
         try:
-            success_bishop, result_bishop = bishop(slice_df)
+            success_bishop, result_bishop = without_tension_cutoff(bishop)(slice_df)
             if success_bishop:
                 F0_bishop = result_bishop['FS']
                 if debug_level >= 1:
                     print(f"Retrying with Bishop FS = {F0_bishop:.3f} as initial guess")
                 theta_tries = [theta0_rad, theta_fixed, -theta_fixed, 0.0,
                                np.radians(15), np.radians(-15)]
+                if quick:
+                    theta_tries = theta_tries[:3]
                 for theta_try in theta_tries:
                     conv_b, F_b, theta_b, _ = newton_solve(F0_bishop, theta_try, max_iter, tol, debug_level)
                     if conv_b:
@@ -3090,6 +3109,8 @@ def spencer(slice_df, tol=1e-4, max_iter = 100, debug_level=0, residual_hook=Non
             pass  # Bishop may fail for non-circular surfaces
 
     # Strategy 3: scipy.optimize.root with multiple starts (ordered by |theta|)
+    if not converged and quick:
+        return False, SPENCER_NO_CONVERGENCE
     if not converged:
         from scipy.optimize import root as scipy_root
 
@@ -3112,7 +3133,7 @@ def spencer(slice_df, tol=1e-4, max_iter = 100, debug_level=0, residual_hook=Non
 
         F_starts = [1.0, 1.5, 2.0, 0.5, 3.0]
         try:
-            sb, rb = bishop(slice_df)
+            sb, rb = without_tension_cutoff(bishop)(slice_df)
             if sb:
                 F_starts.insert(0, rb['FS'])
         except Exception:
@@ -3155,6 +3176,8 @@ def spencer(slice_df, tol=1e-4, max_iter = 100, debug_level=0, residual_hook=Non
     # are applied to each, and the survivors are tie-broken against the moment
     # answer exactly as the force-equilibrium closure's roots are.
     from_sweep = False
+    if not converged and quick:
+        return False, SPENCER_NO_CONVERGENCE
     if not converged:
         crossings = sweep_the_band()
         admissible = [(f, t) for f, t in crossings if why_inadmissible(f, t) is None]
@@ -3189,7 +3212,11 @@ def spencer(slice_df, tol=1e-4, max_iter = 100, debug_level=0, residual_hook=Non
     # survivors are tie-broken against the moment answer, exactly as the
     # force-equilibrium closure's roots are. See SPENCER_THRUST_OUT_DISPUTED for
     # the measurement the bar rests on and for the measure it was chosen over.
-    if converged and not from_sweep and \
+    # A quick solve does not settle a disputed root; it says so on its result, and
+    # the caller that asked for it (the tension cutoff) solves again in full.
+    quick_unsettled = (quick and converged and not from_sweep and
+                       _thrust_out_at(F, theta_rad) > SPENCER_THRUST_OUT_DISPUTED)
+    if converged and not from_sweep and not quick and \
             _thrust_out_at(F, theta_rad) > SPENCER_THRUST_OUT_DISPUTED:
         reported = (F, theta_rad)
         others = [root for root in sweep_the_band()
@@ -3314,6 +3341,8 @@ def spencer(slice_df, tol=1e-4, max_iter = 100, debug_level=0, residual_hook=Non
     results['FS'] = F
     results['theta'] = theta_opt
     results['warnings'] = warns
+    if quick:
+        results['quick_unsettled'] = bool(quick_unsettled)
 
     return True, results
 
@@ -3492,7 +3521,7 @@ def mprice(slice_df, f_type='half_sine', tol=1e-6,
     seed = 1.5
     ok_b = False
     try:
-        ok_b, res_b = bishop(slice_df)
+        ok_b, res_b = without_tension_cutoff(bishop)(slice_df)
         if ok_b:
             seed = res_b['FS']
     except Exception:
@@ -3613,7 +3642,7 @@ def mprice(slice_df, f_type='half_sine', tol=1e-6,
         # seed keeps its answer (ACADS External Load: no root from 1.5, 0.68901 from
         # Janbu's seed against SLOPE/W's 0.68915).
         try:
-            ok_j, res_j = janbu(slice_df.copy())
+            ok_j, res_j = without_tension_cutoff(janbu)(slice_df.copy())
         except Exception:
             ok_j = False
         if ok_j and np.isfinite(res_j.get('FS_base', np.nan)) and res_j['FS_base'] > 0.05:
@@ -3790,3 +3819,14 @@ spencer = _with_nonlinear_strength(spencer)
 corps = _with_nonlinear_strength(corps)
 lowe = _with_nonlinear_strength(lowe)
 mprice = _with_nonlinear_strength(mprice)
+
+# And with the tension cutoff outside that (xslope.tension_cutoff), which is inert
+# unless the slice table carries tensile strengths: each trial crack length is a
+# full solve, curved envelopes included.
+oms = with_tension_cutoff(oms)
+bishop = with_tension_cutoff(bishop)
+janbu = with_tension_cutoff(janbu)
+spencer = with_tension_cutoff(spencer)
+corps = with_tension_cutoff(corps)
+lowe = with_tension_cutoff(lowe)
+mprice = with_tension_cutoff(mprice)

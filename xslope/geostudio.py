@@ -7767,14 +7767,17 @@ def export_gsz(slope_data, gsz_path, analysis_name="xslope", method=None,
             f"the water table, which SLOPE/W splits where the pore pressure turns "
             f"negative")
 
-    # A material feature SLOPE/W has no place for. It must NOT corrupt the file (a .gsz
-    # material's TensileStrength is a LEM tension limit, not xslope's FEM Rankine cut),
-    # so it is dropped from the export and reported.
+    # Not exported. A .gsz material's TensileStrength is SLOPE/W's own limit
+    # equilibrium tension limit, and the export has not been checked against how
+    # SLOPE/W applies it, so XSLOPE's t_cut (the FEM's tensile cap, and the limit
+    # equilibrium tension cutoff's cap when that is on) is dropped and reported.
     if any(m.get("t_cut") is not None for m in materials):
         caveats.append(
-            "a tensile-strength cutoff (t_cut) is set on one or more materials — it was "
-            "NOT written: xslope's t_cut is an FEM Rankine cap, which SLOPE/W's LEM has "
-            "no equivalent for")
+            "a tensile strength (t_cut) is set on one or more materials — it was NOT "
+            "written to the SLOPE/W file"
+            + ("; the model's limit equilibrium tension cutoff is on, and the SLOPE/W "
+               "file gives these materials no tension limit"
+               if slope_data.get("tension_cutoff") else ""))
 
     # Distributed loads. Two very different cases hide behind one xslope key:
     #

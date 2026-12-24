@@ -3252,6 +3252,25 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
 
     df = pd.DataFrame(slices)
 
+    # The limit equilibrium tension cutoff (main sheet, Tension cutoff (LEM)): each
+    # slice carries the tensile strength of its base material, NaN where that
+    # material states none (no cap). The column exists only with the cutoff on, and
+    # its presence is what turns the cutoff on in xslope.solve, so a model with the
+    # cutoff off produces the same slice table it always did.
+    if slope_data.get('tension_cutoff'):
+        _caps = []
+        for _m in df['mat']:
+            _t = None
+            if _m is not None and not pd.isna(_m) and 0 < int(_m) <= len(materials):
+                _t = materials[int(_m) - 1].get('t_cut')
+            _caps.append(np.nan if _t is None else float(_t))
+        df['t_cut'] = np.asarray(_caps, dtype=float)
+    # The facing the slicer used, for the tension cutoff alone: a cutoff that trims
+    # slices from the uphill end needs to know which end that is, and it must not
+    # re-derive it from a trimmed table whose ends no longer reach the ground. Kept
+    # under its own key so no solver reads it (see 'right_facing' below).
+    df.attrs['slicer_right_facing'] = bool(right_facing)
+
     # Surface a flat-arc facing note in the returned data (rather than guessing
     # silently). Only set on a symmetric flat arc with no override; None otherwise.
     df.attrs['facing_note'] = facing_note

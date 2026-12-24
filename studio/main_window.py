@@ -3362,6 +3362,19 @@ class MainWindow(QMainWindow):
             return
         self._start_fem(opts)
 
+    def _store_lem_model_inputs(self, values):
+        """Put the tension cutoff a run was given into the model: a main-sheet input
+        set in the Run LEM dialog, so a change made there is an edit of the model,
+        saved with the file and undoable, like K0 from Run FEM. Nothing is recorded
+        when it is as the model had it."""
+        sd = self.doc.slope_data
+        changed = {k: v for k, v in values.items() if v != sd.get(k)}
+        if not changed:
+            return
+        self.doc.begin_edit("Tension cutoff")
+        sd.update(changed)
+        self.doc.commit_edit()
+
     def _store_fem_model_inputs(self, values):
         """Put the K0 and Tension SRF a run was given into the model.
 
@@ -3750,6 +3763,7 @@ class MainWindow(QMainWindow):
         if not dlg.exec():
             return
         opts = dlg.options()
+        self._store_lem_model_inputs(dlg.model_inputs())
         self._last_lem_opts = opts
         self._lem_search_tols = dlg.search_tolerances()
         self._store_surface_family(opts.get("surface"))

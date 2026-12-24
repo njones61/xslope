@@ -7626,6 +7626,18 @@ PREFLIGHT_RULE_SPECS = [
          analysis='ssrm',
          mutation=lambda sd: _pf_set(sd, tcrack_depth=3.0),
          expect='does not include'),
+    # The tension cutoff (v30) and a water-filled crack: refused together; the same
+    # crack with the cutoff off is the control.
+    dict(rule='crack.water_with_tension_cutoff', base=PREFLIGHT_BASE_LEM, mode='excel',
+         mutation=lambda sd: _pf_set(sd, tension_cutoff=True, tcrack_depth=2.0,
+                                     tcrack_water=1.0),
+         control=lambda sd: _pf_set(sd, tension_cutoff=False, tcrack_depth=2.0,
+                                    tcrack_water=1.0),
+         expect="take the water's thrust"),
+    dict(rule='lem.tension_cutoff_inert', base=PREFLIGHT_BASE_LEM, mode='excel',
+         mutation=lambda sd: _pf_mats(_pf_set(sd, tension_cutoff=True), t_cut=None),
+         control=lambda sd: _pf_mats(_pf_set(sd, tension_cutoff=True), t_cut=0.0),
+         expect='changes nothing'),
 
     # --- piles -------------------------------------------------------------
     dict(rule='pile.capacity_nonpositive', base=PREFLIGHT_BASE_PILES, mode='excel',
@@ -13175,6 +13187,12 @@ AUDIT_CHECK_MODULES = {
     # round-off leaves the vertex a hair inside it, as when the touch is exact
     # (801a); a circle that already has two crossings keeps its pair.
     'circle_vertex_touch': ('circle_vertex_touch_check.py', 'lem'),
+    # The limit equilibrium tension cutoff (main sheet Tension cutoff (LEM), v30):
+    # inert when off; on the tension-crack sample, the same factor of safety as a
+    # crack drawn by hand at the depth it finds, for every method with interslice
+    # forces; Slide2's Tutorial 29 at 0.791; rapid drawdown; save and load; the
+    # preflight rules; and Studio's Run LEM box and the t_cut column's tag.
+    'tension_cutoff': ('tension_cutoff_check.py', 'lem'),
     # The flow trace: paths, equal-flux seeding, no particle off the mesh, the loop
     # seam and the GIF exporter; and Studio's Flow trace box, play bar and Save
     # animation (pauses when hidden, absent on transient results).
@@ -17145,20 +17163,25 @@ def run_slide2_strength_test(test):
             not has(cav, "soil2", "cohesion type 2"):
         problems.append("an undrained cohesion type XSLOPE does not read was not named")
 
-    # The tensile strength crosses as t_cut (the FEM's cap), 0 included, and the note
-    # says what Slide2's limit equilibrium does with it and XSLOPE's does not. A
-    # material without the option keeps t_cut unset.
+    # The tensile strength crosses as t_cut, 0 included, and turns the model's limit
+    # equilibrium tension cutoff on; the note says so. A material without the option
+    # keeps t_cut unset, and a model with no such material leaves the cutoff off.
     sd, cav = got["tensile"]
     s1, s2 = sd["materials"]
     if s1.get("t_cut") != 2.5 or s2.get("t_cut") != 0.0:
         problems.append(f"Slide2's tensile strengths 2.5 and 0 imported as t_cut "
                         f"{s1.get('t_cut')} and {s2.get('t_cut')}")
-    if not (has(cav, "soil1", "t_cut = 2.5", "limit equilibrium", "tension crack")
+    if sd.get("tension_cutoff") is not True:
+        problems.append(f"Slide2's tensile strength option left the tension cutoff "
+                        f"{sd.get('tension_cutoff')!r}")
+    if not (has(cav, "soil1", "t_cut = 2.5", "limit equilibrium", "tension cutoff")
             and has(cav, "soil2", "t_cut = 0")):
         problems.append("the tensile strength's import note is missing or does not say "
-                        "what the limit equilibrium does with it")
+                        "that the limit equilibrium tension cutoff is on")
     if got["constant"][0]["materials"][0].get("t_cut") is not None:
         problems.append("a material without the tensile option imported a t_cut")
+    if got["constant"][0].get("tension_cutoff"):
+        problems.append("a model without the tensile option turned the tension cutoff on")
 
     if problems:
         return None, "Slide2 strength models: " + "; ".join(problems[:5])

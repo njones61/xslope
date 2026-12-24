@@ -162,6 +162,11 @@ def _at_run_fem(cell):
     return f"(Run FEM; main {cell})"
 
 
+def _at_run_lem(cell):
+    """The locator for a main-sheet option set in Studio's Run LEM dialog."""
+    return f"(Run LEM; main {cell})"
+
+
 def _at_dloads(stage):
     """The locator for a distributed-load block of ``stage``."""
     return _AT_DLOADS if stage == 1 else _AT_DLOADS2
@@ -4139,7 +4144,7 @@ def _mat_tensile_cap_missing(ctx):
 
 
 @rule("main.tension_srf_unset", INFO, ("fem",),
-      "A blank Tension SRF (main!D18) means the tensile cap IS reduced by the "
+      "A blank Tension SRF (main sheet) means the tensile cap IS reduced by the "
       "trial factor.")
 def _tension_srf_unset(ctx):
     if ctx.tension_srf is not None:
@@ -5758,6 +5763,36 @@ def _crack_deeper_than_slope(ctx):
             f"falls back to the uncracked geometry -- while the thrust from Water in "
             f"crack is still applied, because that force is computed from the water "
             f"depth alone and never checks the crack {_at_global('D11')}.")
+
+
+@rule("crack.water_with_tension_cutoff", ERROR, ("lem",),
+      "A water-filled tension crack does not combine with the tension cutoff.",
+      fields=("tcrack_depth", "tcrack_water"))
+def _crack_water_with_cutoff(ctx):
+    if not ctx.sd.get("tension_cutoff"):
+        return None
+    d = _num(ctx.sd.get("tcrack_depth")) or 0.0
+    w = _num(ctx.sd.get("tcrack_water")) or 0.0
+    if d <= 0 or w <= 0:
+        return None
+    return (f"The tension cutoff is on, and the model also has a tension crack "
+            f"{d:g} deep holding {w:g} of water. The cutoff can deepen the crack, "
+            f"and the slices it removes would take the water's thrust with them. "
+            f"Turn the cutoff off to keep the water-filled crack "
+            f"{_at_run_lem(_main_cell(ctx, 'tension_cutoff'))}, or set Water in "
+            f"crack to 0 {_at_global('D12')}.")
+
+
+@rule("lem.tension_cutoff_inert", INFO, ("lem",),
+      "With every t_cut blank, the tension cutoff changes nothing.")
+def _tension_cutoff_inert(ctx):
+    if not ctx.sd.get("tension_cutoff"):
+        return None
+    if any(m.get("t_cut") is not None for m in (ctx.sd.get("materials") or [])):
+        return None
+    return ("The tension cutoff is on, but no material has a t_cut, so no slice "
+            "base is capped and the cutoff changes nothing. Enter t_cut, 0 for a "
+            f"soil that carries no tension, on the materials that crack {_AT_MAT}.")
 
 
 @rule("crack.exceeds_theoretical_depth", INFO, ("lem",),

@@ -22,13 +22,16 @@ soil would drive the mass with the weight of the wedge above it and resist with
 nothing, and a search would chase those surfaces: on Slide2's Tutorial 29 a Spencer
 search with zero-strength bases reaches 0.44, where the tutorial's answer with a
 tension crack, and with Slide2's own tensile-strength option, is 0.73. Removing the
-slices gives 0.740, the same as XSLOPE with the crack drawn by hand.
+slices gives 0.741 on the critical surface of XSLOPE's search with the crack drawn
+by hand, which finds 0.740.
 
-A surface whose uncracked solve fails (Spencer often finds no admissible solution
-until the crack opens) is cracked further, by bisection between the last length
-that failed and the whole uphill run of capped slices. Those trial solves are quick
-ones where the method offers it (Spencer's ``quick``), which skip the sweep that
-proves no solution exists; the solve the cutoff settles on is a full one.
+A surface whose solve fails (Spencer often finds no admissible solution until the
+crack opens) is cracked further, to the shortest longer crack the method solves:
+the search steps out by 1, 2, 4, ... slices and bisects back, and the crack grows
+from there by the slices still in tension. When no crack length solves, the
+uncracked surface's failure is reported. Those trial solves are quick ones where
+the method offers it (Spencer's ``quick``), which skip the sweep that proves no
+solution exists; the solve the cutoff settles on is a full one.
 
 The cutoff wraps each limit equilibrium method in ``xslope.solve`` and the
 multi-stage procedures in ``xslope.advanced`` (rapid drawdown and the two-stage
@@ -180,10 +183,36 @@ def _solve_with_cutoff(fn, takes_quick, slice_df, caps, args, kwargs):
         ok, _res, run, _sub = attempt(k)
         return ok and run == 0
 
-    # Grow the crack by the run in tension while the solves succeed; once one fails
-    # (or the run would pass the capped slices), bisect between that length and the
-    # whole capped run.
+    def first_solved(f):
+        """The shortest crack longer than ``f``, up to K slices, that the method
+        solves, or None. A method that cannot solve a surface with a short crack can
+        fail on a long one too (a handful of slices at the toe), so the search steps
+        out from the failure by 1, 2, 4, ... slices and bisects back between the last
+        length that failed and the first that solved."""
+        step, last_fail = 1, f
+        while True:
+            t = min(f + step, K)
+            if attempt(t)[0]:
+                break
+            last_fail = t
+            if t == K:
+                return None
+            step *= 2
+        lo, hi = last_fail, t
+        while hi - lo > 1:
+            mid = (lo + hi) // 2
+            if attempt(mid)[0]:
+                hi = mid
+            else:
+                lo = mid
+        return hi
+
+    # Grow the crack by the run in tension while the solves succeed. A failed solve
+    # moves the crack to the shortest longer one the method solves, and growth goes on
+    # from there. A run that would pass the capped slices is settled by bisection for
+    # the shortest clean length.
     k = 0
+    stepped = False          # whether some of the k slices were removed by a step
     while True:
         ok, _res, run, _sub = attempt(k)
         if ok and run == 0:
@@ -191,16 +220,23 @@ def _solve_with_cutoff(fn, takes_quick, slice_df, caps, args, kwargs):
         if ok and k + run <= K:
             k += run
             continue
-        lo, hi = k, K
-        if hi > lo and clean(hi):
-            while hi - lo > 1:
-                mid = (lo + hi) // 2
-                if clean(mid):
-                    hi = mid
-                else:
-                    lo = mid
-        k = hi
-        break
+        if ok:
+            lo, hi = k, K
+            if clean(hi):
+                while hi - lo > 1:
+                    mid = (lo + hi) // 2
+                    if clean(mid):
+                        hi = mid
+                    else:
+                        lo = mid
+                k = hi
+            elif attempt(K)[0]:
+                k = K
+            break
+        s = first_solved(k) if k < K else None
+        if s is None:
+            break
+        k, stepped = s, True
 
     # Settle on a full solve at that length, reusing the trial's solve where it was
     # already a full one.
@@ -210,8 +246,9 @@ def _solve_with_cutoff(fn, takes_quick, slice_df, caps, args, kwargs):
     if not ok:
         if k and isinstance(res, str):
             res = (f"{res} (The tension cutoff had removed the {k} uphill "
-                   f"slice{'s' if k > 1 else ''} in tension, ending the surface at a "
-                   f"crack {_crack_of(sub, right_facing)['depth']:.4g} deep.)")
+                   f"slice{'s' if k > 1 else ''}{'' if stepped else ' in tension'}, "
+                   f"ending the surface at a crack "
+                   f"{_crack_of(sub, right_facing)['depth']:.4g} deep.)")
         return ok, res
     if isinstance(res, dict):
         res = dict(res)

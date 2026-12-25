@@ -23,6 +23,11 @@ F. Preflight: a water-filled tension crack with the cutoff on is an error, and t
    cutoff on with every t_cut blank is a note.
 G. Studio: Run LEM opens on the model's cutoff and hands back a change as a model
    input; the materials table tags t_cut LEM & FEM, and its help fits the strip.
+H. A surface the method cannot solve uncracked: on LEM-1's embankment (phi = 0) with
+   t_cut = 0, Spencer finds no solution on Bishop's critical cutoff circle with 0 to
+   2 slices removed. The cutoff steps out to the shortest crack Spencer solves and
+   grows it by the slices in tension, to 6 slices, FS 1.098, the factor of safety of
+   the same crack drawn by hand.
 """
 
 import contextlib
@@ -37,6 +42,7 @@ if _REPO not in sys.path:
     sys.path.insert(0, _REPO)
 
 _KEY = os.path.join(_REPO, "docs", "lem", "files", "xslope_tension_KEY.xlsx")
+_LEM1 = os.path.join(_REPO, "docs", "lem", "files", "xslope_simple_embankment.xlsx")
 _RAPID = os.path.join(_REPO, "docs", "lem", "files", "xslope_earth_dam_rapid.xlsx")
 _T29 = os.path.join(os.path.expanduser("~"), "python_projects", "vendor_files",
                     "rocscience_downloads", "work", "Slide2-Deprecated-Tutorials-v9027",
@@ -281,10 +287,46 @@ def check_studio(fails):
                          f"{[f.color_tag for f in fields]}, not LEM & FEM")
 
 
+def check_unsolved_uncracked(fails):
+    from xslope import solve
+    from xslope.tension_cutoff import without_tension_cutoff
+    base = _uncracked(_load(_LEM1))
+    base["tcrack_surface"] = None
+    # Bishop's critical circle with the cutoff on (its search, t_cut = 0).
+    circle = {"Xo": 5.753125, "Yo": 27.784375, "Depth": 0.0, "R": 27.784375}
+    df0, _ = _slices(base, circle)
+    ok0, _r0 = _quiet(without_tension_cutoff(solve.spencer), df0)
+    if ok0:
+        fails.append("H: Spencer now solves the uncracked circle; the check no "
+                     "longer reaches the failed-solve path")
+    on = copy.deepcopy(base)
+    on["tension_cutoff"] = True
+    for m in on["materials"]:
+        m["t_cut"] = 0.0
+    df, _ = _slices(on, circle)
+    ok, r = _quiet(solve.spencer, df)
+    if not ok:
+        fails.append(f"H: Spencer with the cutoff failed: {r}")
+        return
+    tc = r.get("tension_cutoff") or {}
+    if tc.get("slices_removed") != 6 or abs(r["FS"] - 1.098) > 0.002:
+        fails.append(f"H: Spencer with the cutoff removed {tc.get('slices_removed')} "
+                     f"slices, FS {r['FS']:.4f}; expected 6 and 1.098")
+        return
+    hand = copy.deepcopy(base)
+    hand["tcrack_depth"] = tc["depth"]
+    dfh, _ = _slices(hand, circle)
+    okh, rh = _quiet(solve.spencer, dfh)
+    if not okh or abs(r["FS"] - rh["FS"]) > 1e-3 * rh["FS"]:
+        fails.append(f"H: the hand-drawn crack {tc['depth']:.4g} deep gives "
+                     f"{rh['FS'] if okh else rh}, the cutoff {r['FS']:.4f}")
+
+
 def run():
     fails = []
     for check in (check_off_inert, check_hand_crack, check_tutorial_29, check_rapid,
-                  check_save_load, check_preflight, check_studio):
+                  check_save_load, check_preflight, check_studio,
+                  check_unsolved_uncracked):
         try:
             check(fails)
         except Exception as e:                 # a crash is a failure, named

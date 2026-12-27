@@ -1513,8 +1513,8 @@ def interslice_tension_note(Z):
 
       * the tension-crack sample (docs/lem/files/xslope_tension_KEY.xlsx) run with
         its crack removed — the crest tension a crack exists to remove — reports
-        13% and its factor of safety is 8% HIGH (4.962 against 4.589 with the
-        crack modeled);
+        13% and its factor of safety is 8% HIGH (4.962 against 4.589 with a crack
+        4.5 ft deep, full of water);
       * GS-2.26's toe plane reports 69-71% on all four methods and every one of
         them returns 1.35199772881, which is SLOPE/W's own answer on the same
         plane;

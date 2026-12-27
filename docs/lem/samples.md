@@ -324,10 +324,10 @@ Solution (critical surface and factor of safety):
 
 The upper layer of this slope has cohesion, so an analysis without a crack puts the slices at
 the crest in tension, and its factor of safety is too high: 1.538 with Spencer's method. The
-model has a tension crack 4.5 ft deep and full of water, set with **Tension crack depth** and
-**Depth of water in crack** on the **main** sheet. The crack removes most of the tension, and
-the factor of safety drops to 1.415. Bishop and Morgenstern-Price give the same value.
-[Tension Cracks](overview.md#tension-cracks) explains how to choose the depth.
+model has a tension crack 6 ft deep and full of water, set with **Tension crack depth** and
+**Depth of water in crack** on the **main** sheet. The crack removes the tension, and the
+factor of safety drops to 1.377. Bishop, Spencer, and Morgenstern-Price all give the same
+value. [Tension Cracks](overview.md#tension-cracks) explains how to choose the depth.
 
 ![Slope with a tension crack](sample_images/tension_problem_sketch.png){width=1000}
 
@@ -337,7 +337,7 @@ Inputs plotted with the XSLOPE plot_inputs() function:
 
 ![tension_inputs1.png](sample_images/tension_inputs1.png){width=1000}
 
-Solution (critical surface with the tension crack, Spencer's method):
+Solution (critical surface with the tension crack, Bishop's method):
 
 ![tension_results1.png](sample_images/tension_results1.png){width=1000}
 
@@ -346,10 +346,10 @@ Solution (critical surface with the tension crack, Spencer's method):
 
 | OMS | Bishop | Janbu | Corps | Lowe | Spencer | M-P |
 |:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| 1.413 | 1.415 | 1.450 | 1.673 | 1.545 | 1.415 | 1.415 |
+| 1.372 | 1.377 | 1.383 | 1.624 | 1.499 | 1.377 | 1.377 |
 <!-- /fs-table -->
 
-<!-- test: file=files/xslope_tension_KEY.xlsx, type=circular_search, num_slices=40, fs_oms=1.413, fs_bishop=1.415, fs_janbu=1.450, fs_corps=1.673, fs_lowe=1.545, fs_spencer=1.415, fs_mprice=1.415 -->
+<!-- test: file=files/xslope_tension_KEY.xlsx, type=circular_search, num_slices=40, fs_oms=1.372, fs_bishop=1.377, fs_janbu=1.383, fs_corps=1.624, fs_lowe=1.499, fs_spencer=1.377, fs_mprice=1.377 -->
 
 ### 6. Saturated vs. Moist Unit Weight (γ_sat)
 

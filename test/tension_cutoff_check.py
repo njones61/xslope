@@ -296,7 +296,7 @@ def check_save_load(fails):
 
 def check_preflight(fails):
     from xslope.preflight import preflight
-    sd = _load(_KEY)                       # its crack holds 4.5 of water
+    sd = _load(_KEY)                       # its crack is full of water
     sd["tension_cutoff"] = True
     sd["materials"][0]["t_cut"] = 0.0
     rep = preflight(sd, "lem", {"method": "spencer"})

@@ -87,8 +87,9 @@ PLANE_REL_TOL = {'spencer': 1e-7}
 PLANE_REL_TOL_DEFAULT = 1e-8
 
 #: The counter-case: a model whose crest tension a tension crack exists to
-#: remove, run with the crack and without it.
+#: remove, run with a crack of this depth, full of water, and without it.
 CRACK_MODEL = os.path.join(REPO, 'docs', 'lem', 'files', 'xslope_tension_KEY.xlsx')
+CRACK_DEPTH = 4.5
 CRACK_SLICES = 40
 
 #: The tutorial embankment: one phi = 0 material, so moment equilibrium fixes the
@@ -139,9 +140,10 @@ def _plane_slices():
 
 def _crack_slices(crack):
     sd = load_slope_data(CRACK_MODEL)
-    if not crack:
-        sd['tcrack_depth'] = 0.0
-        sd['tcrack_water'] = 0.0
+    depth = CRACK_DEPTH if crack else 0.0
+    sd['tcrack_depth'] = sd['tcrack_water'] = depth
+    sd['tcrack_surface'] = (affinity.translate(sd['ground_surface'], yoff=-depth)
+                            if crack else None)
     ok, res = generate_slices(sd, circle=sd['circles'][0], num_slices=CRACK_SLICES)
     if not ok:
         raise AssertionError(f"could not slice {CRACK_MODEL}: {res}")

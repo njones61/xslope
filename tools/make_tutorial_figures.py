@@ -315,7 +315,7 @@ def lem01_plots():
     # The tutorial's run/exploration arc, per the owner's review: no single-circle
     # detour — Spencer's search on the model as built, the anomaly it exposes
     # (Bishop finds a lower circle Spencer cannot solve, its crest slices in
-    # tension), then the tension crack added and Spencer re-run, at which point
+    # tension), then the tension crack added and Bishop re-run, at which point
     # every method lands on the same circle and the same number.
     def search(model, method):
         with contextlib.redirect_stdout(io.StringIO()):
@@ -339,19 +339,19 @@ def lem01_plots():
             crit_b["failure_surface"], crit_b["solver_result"], frame="content")
 
     # The cracked model: tension crack at the theoretical depth 2c/gamma = 8 ft,
-    # dry. Spencer solves every trial and the methods stop disagreeing.
+    # dry. The crest tension is gone and the methods stop disagreeing.
     sc = _lem01_crack(sd, 8.0)
-    fs_cache_c, path_c, circles_c = search(sc, "spencer")
+    fs_cache_c, path_c, circles_c = search(sc, "bishop")
     crit_c = fs_cache_c[0]
     capture("lem01_solution_cracked.png", plot_solution, sc, crit_c["slices"],
             crit_c["failure_surface"], crit_c["solver_result"], frame="content")
 
-    print("   spencer %.4f · bishop %.4f · cracked spencer %.4f (%d slices)"
+    print("   spencer %.4f · bishop %.4f · cracked bishop %.4f (%d slices)"
           % (crit_sp["FS"], crit_b["FS"], crit_c["FS"], LEM01_SLICES))
 
 
 def lem01_crack_water():
-    """The cracked model with the 8 ft crack full of water, Spencer's search re-run.
+    """The cracked model with the 8 ft crack full of water, Bishop's search re-run.
 
     Same in-memory edit as the dry crack in ``lem01_plots``, plus the one input the
     page's last step changes (main!D12, Water in crack = 8). Kept as its own group
@@ -361,18 +361,18 @@ def lem01_crack_water():
     sw = _lem01_crack(load_slope_data(LEM01), 8.0, 8.0)
     with contextlib.redirect_stdout(io.StringIO()):
         fs_cache, _, _, _ = circular_search(
-            sw, "spencer", num_slices=LEM01_SLICES, diagnostic=False,
+            sw, "bishop", num_slices=LEM01_SLICES, diagnostic=False,
             **file_search_window(sw))
     crit = fs_cache[0]
     capture("lem01_solution_crack_water.png", plot_solution, sw, crit["slices"],
             crit["failure_surface"], crit["solver_result"], frame="content")
-    print("   water-filled crack spencer %.4f (%d slices)"
+    print("   water-filled crack bishop %.4f (%d slices)"
           % (crit["FS"], LEM01_SLICES))
 
 
 def lem01_tension_cutoff():
     """The model with no crack entered and the tension cutoff on, t_cut = 0,
-    Spencer's search re-run: the step that compares the cutoff with the crack the
+    Bishop's search re-run: the step that compares the cutoff with the crack the
     reader entered."""
     sd = copy.deepcopy(load_slope_data(LEM01))
     sd["tension_cutoff"] = True
@@ -380,12 +380,12 @@ def lem01_tension_cutoff():
         m["t_cut"] = 0.0
     with contextlib.redirect_stdout(io.StringIO()):
         fs_cache, _, _, _ = circular_search(
-            sd, "spencer", num_slices=LEM01_SLICES, diagnostic=False,
+            sd, "bishop", num_slices=LEM01_SLICES, diagnostic=False,
             **file_search_window(sd))
     crit = fs_cache[0]
     capture("lem01_solution_tension_cutoff.png", plot_solution, sd, crit["slices"],
             crit["failure_surface"], crit["solver_result"], frame="content")
-    print("   tension cutoff spencer %.4f, crack %.3f deep (%d slices)"
+    print("   tension cutoff bishop %.4f, crack %.3f deep (%d slices)"
           % (crit["FS"], crit["solver_result"]["tension_cutoff"]["depth"], LEM01_SLICES))
 
 

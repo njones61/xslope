@@ -342,21 +342,20 @@ $$ z_c = \frac{2c}{\gamma} = \frac{2 \times 500}{125} = 8 \text{ ft} $$
 
 1. Click **Global parameters**, set **Tension crack depth** to `8`, leave **Water in
    crack** at `0` for a dry crack, and click **OK**.
-2. Click **Run LEM…**, set **Method** to `Spencer` and **Analysis** to
+2. Click **Run LEM…**, leave **Method** on `Bishop's Simplified` and **Analysis** on
    `Auto search`, and click **Run**.
 
-![Spencer on the cracked model](images/lem01_solution_cracked.png){width=1000}
+![Bishop on the cracked model](images/lem01_solution_cracked.png){width=1000}
 
-**FS = 1.084**, and this time the solution is clean: no amber strip, no red bars,
-and the line of thrust (the dashed red curve) stays inside the sliding mass. The
-Log still reports 2 of the 398 trial circles unsolved, against 49 of 173 before.
-Bishop and Morgenstern-Price land on the *same* circle and the *same* factor of
-safety: with no tension in the model, the methods agree.
+**FS = 1.084**, and the red bars are gone: no slice has tension on its base. The
+dotted magenta line is the crack, where the sliding mass now ends. Spencer and
+Morgenstern-Price give the same **1.084**: with no tension in the model, the methods
+agree.
 
 <!-- test: file=../lem/files/xslope_simple_embankment.xlsx, type=circular_search, num_slices=40, tcrack_depth=8, tcrack_water=0, fs_spencer=1.084, fs_bishop=1.084, fs_mprice=1.084, tolerance=0.005 -->
 
-The cracked answer is 15% lower: the uncracked model counted cohesion along a
-stretch of surface that the soil would have torn open.
+The answer is 11% lower than Bishop's 1.215 without a crack, which counted cohesion
+along a stretch of surface that the soil would have torn open.
 
 ### Filling the crack with water
 
@@ -364,10 +363,9 @@ A crack can fill with water after rain. The water pushes on the crack face towar
 the slope, so a full crack is the conservative case. To fill the 8 ft crack:
 
 1. Click **Global parameters**, set **Water in crack** to `8`, and click **OK**.
-2. Click **Run LEM…**, set **Method** to `Spencer` and **Analysis** to
-   `Auto search`, and click **Run**.
+2. Click **Run LEM…**, leave the settings as they are, and click **Run**.
 
-![Spencer on the cracked model with the crack full of water](images/lem01_solution_crack_water.png){width=1000}
+![Bishop on the cracked model with the crack full of water](images/lem01_solution_crack_water.png){width=1000}
 
 **FS = 1.013**, 6.5% below the dry-crack 1.084. The blue triangle at the crack is
 the water pressure, rising from zero at the crest to 62.4 × 8 = 499 psf at the
@@ -377,10 +375,7 @@ $$ P_w = \tfrac{1}{2}\gamma_w d_w^2 = \tfrac{1}{2} \times 62.4 \times 8^2 = 1{,}
 
 where γw is the unit weight of water and dw the depth of water in the crack. XSLOPE
 applies it horizontally to the slice against the crack, one third of the way up
-the water (2.67 ft). Bishop and Morgenstern-Price give the same 1.013. One
-base-stress bar is red: the slice against the crack, where Spencer's solution puts
-about −645 psf of tension on the base. With φ = 0 the base strength doesn't depend
-on the normal stress, so that doesn't change the factor of safety.
+the water (2.67 ft).
 
 <!-- test: file=../lem/files/xslope_simple_embankment.xlsx, type=circular_search, num_slices=40, tcrack_depth=8, tcrack_water=8, fs_spencer=1.013, fs_bishop=1.013, fs_mprice=1.013, tolerance=0.005 -->
 
@@ -388,45 +383,45 @@ Set **Water in crack** back to `0` in **Global parameters** before going on.
 
 ### Finding the minimum crack depth {#how-deep-does-the-crack-really-need-to-be}
 
-The theoretical depth usually overshoots, because it assumes level ground. To find
-the smallest crack that removes the tension, set **Tension crack depth** in
-**Global parameters** to a few trial depths, and for each click **Run LEM…** with
-Spencer and Auto search and read the warning strip. On this slope 23% of the
-interior boundaries are in tension at a 4 ft crack, 10% at 6 ft, 5% at 7 ft and
-still 3% at 7.4 ft, and the last of it goes at about **7½ ft**. The factor of safety
-at 7½ ft is **1.084**, the same as at 8 ft to three decimals. Either depth is
-reasonable; the uncracked 1.282 is not.
+The theoretical depth is usually deeper than needed. In **Global parameters**, set
+**Tension crack depth** to a few smaller values, and run Bishop again for each:
+
+| Crack depth (ft) | Slices in tension | FS |
+| :---: | :---: | :---: |
+| 4 | 2 | 1.119 |
+| 5 | 1 | 1.103 |
+| 5.5 | 0 | 1.097 |
+| 8 | 0 | 1.084 |
+
+The red bars disappear at about **5½ ft**. The 8 ft crack gives a slightly lower factor of
+safety, so it is the conservative choice.
+
+<!-- test: file=../lem/files/xslope_simple_embankment.xlsx, type=circular_search, num_slices=40, tcrack_depth=5.5, tcrack_water=0, fs_bishop=1.097, tolerance=0.002 -->
 
 ### Using the tension cutoff
 
-So far every trial circle has been cut off at the same depth. The **tension cutoff** finds
-the depth instead, giving each circle a crack just deep enough to remove the tension from
-its slice bases. To compare it with the crack you entered:
+Finding that depth by hand took several runs. The **tension cutoff** finds it in one, from
+the tensile strength of the soil. Here the soil carries no tension, so its tensile strength
+is zero.
 
 1. Click **Global parameters**, set **Tension crack depth** to `0`, and click **OK**.
-2. Click **Materials**, set **t_cut** to `0`, and click **OK**. This is the tensile
-   strength of the soil, and `0` means the soil carries no tension.
-3. Click **Run LEM…**, set **Method** to `Spencer` and **Analysis** to `Auto search`,
-   tick **Tension cutoff**, and click **Run**. The search takes longer this time, because
-   it solves each circle several times to find its crack.
+2. Click **Materials**, set **t_cut**, the tensile strength, to `0`, and click **OK**.
+3. Click **Run LEM…**, tick **Tension cutoff**, leave the other settings as they are, and
+   click **Run**. The search takes longer this time, because XSLOPE works out a crack for
+   every trial circle.
 
-![Spencer with the tension cutoff on](images/lem01_solution_tension_cutoff.png){width=1000}
+![Bishop with the tension cutoff on](images/lem01_solution_tension_cutoff.png){width=1000}
 
-**FS = 1.106**, 2.0% above the 1.084 with the 8 ft crack. The dotted magenta line is the
-crack, and the Log gives its depth and position:
+**FS = 1.096**, with no red bars. The Log gives the depth and position of the crack:
 
 ```text
-Tension cutoff: a dry crack 5.354 deep at x = 29.975 ends the sliding mass.
+Tension cutoff: a dry crack 5.942 deep at x = 29.883 ends the sliding mass.
 ```
 
-At 5.35 ft the red bars are gone: no slice has tension on its base. The amber strip still
-reports tension *between* the slices, on 15% of the interior boundaries, and the line of
-thrust leaves the sliding mass there. The cutoff doesn't act on that tension. The 7½ ft
-crack in the last step removed it as well, and the deeper crack leaves less cohesion near
-the crest, so its factor of safety is a little lower. Either answer is reasonable;
+That is close to the 5½ ft crack you found by trial.
 [Tension Cracks](../lem/overview.md#tension-cracks) explains when to use each method.
 
-<!-- test: file=../lem/files/xslope_simple_embankment.xlsx, type=circular_search, num_slices=40, tcrack_depth=0, tension_cutoff=on, t_cut=0, fs_spencer=1.106, tolerance=0.002 -->
+<!-- test: file=../lem/files/xslope_simple_embankment.xlsx, type=circular_search, num_slices=40, tcrack_depth=0, tension_cutoff=on, t_cut=0, fs_bishop=1.096, tolerance=0.002 -->
 
 ---
 

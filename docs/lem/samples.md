@@ -322,16 +322,12 @@ Solution (critical surface and factor of safety):
 
 ### 5. Tension Crack
 
-This problem is a slope whose upper layer has cohesion, so an analysis without a
-crack produces non-physical **tension at the crest** (and an inverted line of thrust) that
-unconservatively raises the factor of safety. The remedy is a **tension crack** at
-the top of the slope, whose depth follows
-$d_{crack} = \dfrac{2 c_d}{\gamma}\tan\!\left(45 + \dfrac{\phi_d}{2}\right)$ with the
-mobilized strengths $c_d = c/F$, $\tan\phi_d = \tan\phi / F$. Because the crack
-depth depends on $F$, it is iterated to convergence; this model carries the
-converged depth (`tcrack_depth` = 4.5 ft on the **main** sheet), at which the crest
-tension just vanishes. The crack is taken as full of water (`tcrack_water` = 4.5 ft). The complete-equilibrium methods agree (Spencer and
-Morgenstern-Price both 1.415, matching Bishop).
+The upper layer of this slope has cohesion, so an analysis without a crack puts the slices at
+the crest in tension, and its factor of safety is too high: 1.538 with Spencer's method. The
+model has a tension crack 4.5 ft deep and full of water, set with **Tension crack depth** and
+**Depth of water in crack** on the **main** sheet. The crack removes most of the tension, and
+the factor of safety drops to 1.415. Bishop and Morgenstern-Price give the same value.
+[Tension Cracks](overview.md#tension-cracks) explains how to choose the depth.
 
 ![Slope with a tension crack](sample_images/tension_problem_sketch.png){width=1000}
 

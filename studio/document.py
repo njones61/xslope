@@ -81,7 +81,27 @@ _RECORD_DEFAULTS = {"circles": {"Option": "Depth", "Xi": 0.0, "Yi": 0.0}}
 #: writes back in its own spelling (the file's "yes" comes back from the
 #: Reinforcement editor as "Yes"). Only these are compared without case: a label
 #: or a name is the user's text, and a change to it must still count.
-_RECORD_WORDS = {"reinforcement_lines": ("joint",), "circles": ("Option",)}
+_RECORD_WORDS = {"reinforcement_lines": ("joint", "jred"), "joint_lines": ("jred",),
+                 "circles": ("Option",)}
+
+#: On/off settings, where off and left out are the same.
+_OFF_WHEN_ABSENT = ("piezo_phreatic", "piezo_phreatic2", "has_seepage_bc2")
+
+#: The direction of each load; left out, every load is normal to the ground.
+_LOAD_DIRECTIONS = ("dload_dirs", "dload2_dirs")
+
+
+def _is_unset(key, value):
+    """Whether a model value says nothing, so that leaving its key out is the same
+    model: None, an empty list or dict, an empty geometry, a setting that is off, or
+    load directions that are all normal. A new project leaves out most of what the
+    editors write back as one of these."""
+    if value is None or (key in _OFF_WHEN_ABSENT and value is False):
+        return True
+    if isinstance(value, (list, tuple, dict)):
+        return len(value) == 0 or (key in _LOAD_DIRECTIONS
+                                   and all(d == "normal" for d in value))
+    return getattr(value, "is_empty", False) is True
 
 
 def _as_read(key, value):
@@ -92,7 +112,10 @@ def _as_read(key, value):
     as that default (``_RECORD_DEFAULTS``), and a key starting with an underscore
     is left out: it is derived from the record's own fields (a reinforcement
     line's ``_pullout_profile``), so it changes only when they do, and the object
-    it holds has no equality of its own, so a snapshot's copy never equals it."""
+    it holds has no equality of its own, so a snapshot's copy never equals it. In a
+    dict, an entry that says nothing (``_is_unset``) is the same as one left out."""
+    if isinstance(value, dict):
+        return {k: v for k, v in value.items() if not _is_unset(k, v)}
     if not isinstance(value, list) or not all(isinstance(r, dict) for r in value):
         return value
     defaults = _RECORD_DEFAULTS.get(key, {})
@@ -108,6 +131,13 @@ def _as_read(key, value):
                 r[k] = r[k].strip().lower()
         out.append(r)
     return out
+
+
+def _model_as_read(slope_data):
+    """The whole model as it is read (``_as_read``), without the mesh and without
+    the keys that say nothing (``_is_unset``)."""
+    read = {k: _as_read(k, v) for k, v in slope_data.items() if k != "mesh"}
+    return {k: v for k, v in read.items() if not _is_unset(k, v)}
 
 
 def _same_value(a, b):
@@ -314,8 +344,8 @@ class ProjectDocument(QObject):
         layer name to ``{'target': one of cad.DXF_TARGETS, 'material': name|None}``.
 
         Each layer's geometry is routed to the chosen input feature; non-geometric
-        properties (load magnitudes, reinforcement strengths, material properties,
-        circle depth) come in as editable placeholders. Profile-based if any layer
+        properties (load magnitudes, reinforcement strengths, material properties)
+        come in as editable placeholders. Profile-based if any layer
         maps to a profile line, else polygon-based. REPLACES the current project
         (callers confirm discard); result is unsaved. Returns caveat strings."""
         from xslope.cad import fit_circle, _stitch_lines, chain_segments
@@ -377,11 +407,12 @@ class ProjectDocument(QObject):
                 placeholder = placeholder or bool(chains)
             elif t == "circles":
                 for cx, cy, r in geom["circles"]:
-                    circles.append({"Xo": cx, "Yo": cy, "R": r, "Depth": 0.0})
+                    circles.append({"Xo": cx, "Yo": cy, "R": r, "Depth": cy - r})
                 for pt in geom["points"]:
                     r = fit_circle(pt, geom["open"])
                     if r:
-                        circles.append({"Xo": pt[0], "Yo": pt[1], "R": r, "Depth": 0.0})
+                        circles.append({"Xo": pt[0], "Yo": pt[1], "R": r,
+                                        "Depth": pt[1] - r})
                     else:
                         notes.append(f"circle center on layer '{lyr}' had no arc to "
                                      "size its radius — skipped")
@@ -632,9 +663,7 @@ class ProjectDocument(QObject):
                if k != "_water_table_profile"}
         if cur.get("mesh") is not snap.get("mesh"):
             return False
-        cur = {k: _as_read(k, v) for k, v in cur.items() if k != "mesh"}
-        old = {k: _as_read(k, v) for k, v in snap.items() if k != "mesh"}
-        return _same_value(cur, old)
+        return _same_value(_model_as_read(cur), _model_as_read(snap))
 
     def drop_noop_edit(self):
         """Take back a ``begin_edit`` whose edit changed nothing: drop its snapshot

@@ -2167,8 +2167,8 @@ class MainWindow(QMainWindow):
 
     def open_styles_dialog(self):
         """Edit per-feature styles (plan §8a). Previews live on the canvas; OK keeps
-        the change (and marks dirty → written to {stem}_styles.json on Save), Cancel
-        restores the prior style."""
+        the change (and marks dirty → written to {stem}_styles.json on Save). Cancel,
+        or OK with nothing changed, restores the prior style."""
         if not self.doc.is_open:
             return
         import copy as _copy
@@ -2182,7 +2182,7 @@ class MainWindow(QMainWindow):
 
         dlg = StylesDialog(self.doc.slope_data.get("materials") or [],
                            self.doc.style, preview, self)
-        if dlg.exec():
+        if dlg.exec() and (dlg.result() or {}) != (orig or {}):
             self.doc.set_style(dlg.result())     # mark dirty + re-render Inputs
             self._rerender_styled_results()
         else:

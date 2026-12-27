@@ -12938,6 +12938,36 @@ def run_studio_results_teardown_test(test):
     return 0.0, None
 
 
+def run_studio_unchanged_ok_test(test):
+    """OK in Studio with nothing changed, where the model's own values are not the ones
+    an editor would write: a new project, a zone whose material is not in the model,
+    numbers longer than their field shows, Jred in the file's own case, the Styles
+    dialog, and circles imported from a DXF.
+
+    The check itself lives in test/studio_unchanged_ok_check.py.
+
+    Returns (0.0, None) on success, else (None, message) — a pass/fail test.
+    """
+    import importlib.util
+
+    path = Path(__file__).parent / 'test' / 'studio_unchanged_ok_check.py'
+    if not path.exists():
+        return None, f"missing {path}"
+    os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+    try:
+        from PySide6.QtWidgets import QApplication
+        QApplication.instance() or QApplication([])
+    except Exception:
+        pass                       # no PySide6: the module skips itself
+    spec = importlib.util.spec_from_file_location('studio_unchanged_ok_check', path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    failures = mod.run()
+    if failures:
+        return None, "; ".join(failures)
+    return 0.0, None
+
+
 def run_report_problem_test(test):
     """Studio's Help → Report a Problem…: that it opens GitHub's bug-report form with
     the version and platform filled in, and that the form still has the fields and
@@ -19941,6 +19971,8 @@ def _dispatch_test(test):
         return run_circles_editor_test(test)
     if test_type == 'studio_results_teardown':
         return run_studio_results_teardown_test(test)
+    if test_type == 'studio_unchanged_ok':
+        return run_studio_unchanged_ok_test(test)
     if test_type == 'report_problem':
         return run_report_problem_test(test)
     if test_type == 'log_font':
@@ -20147,6 +20179,7 @@ def _expected_and_tol(test, default_tolerance):
                        'water_hoist', 'piezo_visibility',
                        'project_package', 'docs_links',
                        'noncircular_generator', 'circles_editor', 'studio_results_teardown',
+                       'studio_unchanged_ok',
                        'report_problem', 'log_font', 'drop_open',
                        'release_notes',
                        'seep_bc_series', 'table_paste', *AUDIT_CHECK_MODULES,
@@ -21192,6 +21225,11 @@ def main():
         tests.append({'type': 'studio_results_teardown',
                       'file': 'Studio FEM results view closed',
                       'method': '-', 'source': 'studio_results_teardown'})
+        # Guard OK with nothing changed where the model's values are not the ones an
+        # editor would write (a new project, an unknown material, long numbers, DXF).
+        tests.append({'type': 'studio_unchanged_ok',
+                      'file': 'Studio OK with nothing changed',
+                      'method': '-', 'source': 'studio_unchanged_ok'})
         # Guard Help → Report a Problem…: the bug-report form opens with the version
         # and platform filled, and the form keeps the field ids and the option.
         tests.append({'type': 'report_problem',

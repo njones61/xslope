@@ -1287,9 +1287,11 @@ class BuildMeshDialog(QDialog):
         # box has no empty state, and "no value" is the default here. Same idiom as
         # the local Size field on a material zone or profile line.
         self.element_size_1d = QLineEdit()
-        _e1d = defaults.get("element_size_1d")
-        if _e1d is not None:
-            self.element_size_1d.setText(f"{float(_e1d):g}")
+        # Shown to six digits; while the text is untouched the size is the model's own.
+        self._size_1d_given = defaults.get("element_size_1d")
+        self._size_1d_shown = ("" if self._size_1d_given is None
+                               else f"{float(self._size_1d_given):g}")
+        self.element_size_1d.setText(self._size_1d_shown)
         self.element_size_1d.setPlaceholderText("follows the mesh element size")
         self.element_size_1d.setToolTip(ELEMENT_SIZE_1D_TIP)
         form.addRow("1D element size", self.element_size_1d)
@@ -1401,6 +1403,8 @@ class BuildMeshDialog(QDialog):
         that is not a positive number — ``accept`` reports that to the user rather
         than building a mesh at a size nobody asked for."""
         text = self.element_size_1d.text().strip()
+        if text == self._size_1d_shown:
+            return self._size_1d_given
         if not text:
             return None
         value = float(text)

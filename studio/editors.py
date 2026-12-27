@@ -66,9 +66,9 @@ USAGE_TOGGLE_LABEL = {"lem": "LEM", "fem": "FEM", "seep": "Seepage", "rel": "Rel
 # was FILLED from whenever the text is still the rendering of it, so a rounding can
 # only ever be seen, never saved.
 #
-# (The transient dialog's own _tseep_fmt renders at 10 digits instead. It edits its
-# values in place with no stored original to fall back on, so its display has to be
-# lossless; here the original is kept, which is what buys the shorter one.)
+# (The transient dialog's own _tseep_fmt shows as many digits as the number takes. It
+# edits its values in place with no stored original to fall back on, so its display has
+# to be lossless; here the original is kept, which is what buys the shorter one.)
 #
 # The digits are capped; the NOTATION is chosen by magnitude. A plain %g switches to
 # an exponent as soon as a value needs more than the significant digits it is allowed
@@ -10031,6 +10031,7 @@ class MatGeometryDialog(QDialog):
         for mid in self._mat_ids:
             m = materials[mid] if mid < len(materials) else {}
             self.mat_combo.addItem(f"{mid + 1}: {m.get('name', '')}")
+        self.mat_combo.setPlaceholderText("Choose a material")
         self.mat_combo.currentIndexChanged.connect(self._on_mat_changed)
         fields.addWidget(self.mat_combo, mat_row, 1)
         fields.setColumnStretch(1, 1)
@@ -10041,6 +10042,7 @@ class MatGeometryDialog(QDialog):
         self.size_edit = QLineEdit()
         self.size_edit.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self.size_edit.setPlaceholderText("global")
+        self._size_given, self._size_shown = None, ""    # the item's Size, and as shown
         # Fixed, not just capped: the material combo takes the row's stretch, and a
         # merely-capped Size edit collapses under it and scrolls its own value out of
         # sight — a declared refinement has to stay readable.
@@ -10228,12 +10230,21 @@ class MatGeometryDialog(QDialog):
                 return i
         return 0
 
-    def _combo_index(self, mat_id):
-        """Combo row for a mat_id, or 0 when it is unset / not offered."""
+    def _combo_index(self, mat_id, kind="material"):
+        """Combo row for an item's mat_id. A zone whose material is unset or not in
+        the model shows no material (-1) and keeps what it has until one is chosen;
+        an overlay, which has none, rests on the first."""
         try:
             return self._mat_ids.index(mat_id)
         except ValueError:
-            return 0
+            return -1 if (kind or "material") == "material" else 0
+
+    def _entered_size(self):
+        """The Size field as ``(ok, value)`` (:func:`_parse_opt_size`): the item's own
+        number while the field still shows it, since it is shown to six digits."""
+        if self.size_edit.text() == self._size_shown:
+            return True, self._size_given
+        return _parse_opt_size(self.size_edit.text())
 
     def _mat_id_at(self, index):
         """mat_id for a combo row, or None when the row is out of range."""
@@ -10274,7 +10285,7 @@ class MatGeometryDialog(QDialog):
             if mid is not None:
                 self._lines[self._cur]["mat_id"] = mid
             self._lines[self._cur]["kind"] = self._kind_at()
-            ok, size = _parse_opt_size(self.size_edit.text())
+            ok, size = self._entered_size()
             if ok:
                 self._lines[self._cur]["size"] = size
             if self.name_edit is not None and self._kind_at() == "joints":
@@ -10305,15 +10316,17 @@ class MatGeometryDialog(QDialog):
         if not valid:
             return
         self.mat_combo.blockSignals(True)
-        self.mat_combo.setCurrentIndex(self._combo_index(ln["mat_id"]))
+        self.mat_combo.setCurrentIndex(self._combo_index(ln["mat_id"], ln.get("kind")))
         self.mat_combo.blockSignals(False)
         if self.type_combo is not None:
             self.type_combo.blockSignals(True)
             self.type_combo.setCurrentIndex(self._type_index(ln.get("kind")))
             self.type_combo.blockSignals(False)
         self.size_edit.blockSignals(True)
-        _sz = ln.get("size")
-        self.size_edit.setText("" if _sz is None else f"{float(_sz):g}")
+        self._size_given = ln.get("size")
+        self._size_shown = ("" if self._size_given is None
+                            else f"{float(self._size_given):g}")
+        self.size_edit.setText(self._size_shown)
         self.size_edit.blockSignals(False)
         if self.name_edit is not None:
             self.name_edit.blockSignals(True)
@@ -10359,7 +10372,7 @@ class MatGeometryDialog(QDialog):
         self._record()
 
     def _on_size_changed(self, _text):
-        ok, size = _parse_opt_size(self.size_edit.text())
+        ok, size = self._entered_size()
         if ok and 0 <= self._cur < len(self._lines):
             self._lines[self._cur]["size"] = size
             item = self.list.item(self._cur)
@@ -10685,7 +10698,7 @@ class MatGeometryDialog(QDialog):
         for i, ln in enumerate(self._lines):
             name = f"{self._item_label} {i + 1}"
             if i == self._cur:
-                ok, _ = _parse_opt_size(self.size_edit.text())
+                ok, _ = self._entered_size()
                 if not ok:
                     QMessageBox.warning(
                         self, title,
@@ -11354,9 +11367,12 @@ def _tseep_optf(text):
 
 
 def _tseep_fmt(v):
-    """Display a stored float with enough precision to round-trip exactly, but clean
-    for round numbers (100.0 -> '100'). Blank for None."""
-    return "" if v is None else f"{v:.10g}"
+    """A stored float as text that reads back as the same number: ten digits where
+    they do (100.0 -> '100'), and every digit where they do not. Blank for None."""
+    if v is None:
+        return ""
+    text = f"{v:.10g}"
+    return text if float(text) == v else repr(float(v))
 
 
 TSEEP_HELP = {

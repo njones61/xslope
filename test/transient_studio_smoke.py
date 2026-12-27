@@ -592,12 +592,12 @@ def test_mainwindow():
         # analysis-time frame (§6): single -> seep_u; rapid -> seep_u/seep_u2
         mw.transient_seep_view.set_index(mw.transient_seep_view.frame_count() - 1)
         mw.doc.slope_data["seep_u"] = None
-        mw._apply_transient_analysis_frame(rapid=False)
+        mw._apply_transient_analysis_frame(mw.doc.slope_data, rapid=False)
         if mw.doc.slope_data.get("seep_u") is None:
             fails.append("analysis-time hook did not populate seep_u")
         mw.doc.slope_data["seep_u"] = None
         mw.doc.slope_data["seep_u2"] = None
-        mw._apply_transient_analysis_frame(rapid=True)
+        mw._apply_transient_analysis_frame(mw.doc.slope_data, rapid=True)
         if (mw.doc.slope_data.get("seep_u") is None
                 or mw.doc.slope_data.get("seep_u2") is None):
             fails.append("rapid analysis-time hook did not stage seep_u/seep_u2")

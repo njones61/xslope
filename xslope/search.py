@@ -130,9 +130,8 @@ class UnsolvedTrials:
     unclassified and suppresses the breakdown entirely, so no method is ever
     given a taxonomy that was assembled from a default.
 
-    Counting is per unique trial SURFACE. The depth optimizer re-evaluates its
-    own best depth at every step, so counting solver calls would report a surface
-    as several.
+    Counting is per unique trial SURFACE: a search can come back to one it has
+    already tried.
     """
 
     def __init__(self, method_name):
@@ -1018,6 +1017,9 @@ def circular_search(slope_data, method_name, rapid=False, seismic2=False, tol=1e
         best_solver_result = None
         depth_tol = depth_step * tol_frac
         iterations = 0
+        # Each step tries its best depth so far again, and a best depth on the floor is
+        # tried twice in one step: a circle already solved keeps its answer.
+        solved = {}
 
         while depth_step > depth_tol:
             depths = [
@@ -1027,6 +1029,12 @@ def circular_search(slope_data, method_name, rapid=False, seismic2=False, tol=1e
             ]
             fs_results = []
             for d in depths:
+                if d in solved:
+                    trial, tested = solved[d]
+                    fs_results.append(trial)
+                    circle_cache.extend(tested)
+                    continue
+                asked, n_tested = d, len(circle_cache)
                 test_circle = {'Xo': x, 'Yo': y, 'Depth': d, 'R': y - d}
                 # A trial ending outside the entry/exit window is moved onto its
                 # edge (_onto_window), and then carries the moved circle's depth:
@@ -1080,6 +1088,7 @@ def circular_search(slope_data, method_name, rapid=False, seismic2=False, tol=1e
                         "FS": FS,
                         "failure_surface": failure_surface
                     })
+                solved[asked] = (fs_results[-1], circle_cache[n_tested:])
 
             fs_results.sort(key=lambda t: t[0])
             best_fs, best_depth, best_df, best_surface, best_solver_result = fs_results[0]

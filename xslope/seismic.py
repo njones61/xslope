@@ -27,6 +27,7 @@ import numpy as np
 from . import solve
 from .advanced import seismic2_strength, seismic2_tag, seismic_two_stage
 from .slice import generate_slices
+from .tension_cutoff import follow_inputs
 
 #: The largest seismic coefficient the bracket search tries before it reports
 #: that the slope does not reach F = 1.
@@ -75,6 +76,7 @@ class _OneSurface:
         # The vertical force at k = 1: k_v/k times the soil weight, signed. It
         # scales with k as the horizontal one does (see yield_coefficient).
         self.kvw1 = self.df["kvw"].to_numpy(copy=True)
+        self.kv_ratio = kv_ratio
         self.method = method
         # The whole option (strength choice and factor) goes to each stage 2 solve;
         # seismic2_strength() also checks it here, once.
@@ -87,6 +89,7 @@ class _OneSurface:
         df = self.df.copy()
         df["kw"] = k * self.kw1
         df["kvw"] = k * self.kvw1
+        follow_inputs(df, k_seismic=k, k_vertical=k * self.kv_ratio)
         if self.seismic2:
             ok, res = seismic_two_stage(df, self.method, debug_level=0,
                                         strength=self.seismic2)

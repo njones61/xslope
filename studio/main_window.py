@@ -240,6 +240,13 @@ def _yield_note(bundle):
                       ).replace("\n", " ")
 
 
+def _solved_method(bundle, last_opts=None):
+    """The method a LEM solution was solved with: its own record, or the last run's
+    options for a bundle without one. The last run may have been cancelled, so its
+    options do not outrank the record."""
+    return (bundle or {}).get("method") or (last_opts or {}).get("method")
+
+
 def _ky_of_run(bundle, method=None):
     """``(k_y, phrase)`` from a yield coefficient run, for the Newmark dialog: the
     coefficient, and the method and surface it was found on. ``(None, None)``
@@ -652,6 +659,8 @@ class MainWindow(QMainWindow):
         # so a failed or cancelled march never lets the analysis through.
         self._pending_run = None
         self._pending_run_ok = False
+        # What the run in progress changes in the model once it finishes.
+        self._run_inputs = {}
         self._run_implemented = {"lem", "seep", "fem"}   # modes whose Run is wired up
         self._last_lem_opts = {}
         # Run LEM's search tolerances, one entry per surface family: a circular and a
@@ -1781,6 +1790,7 @@ class MainWindow(QMainWindow):
         self._last_lem_opts = {}
         self._last_mesh_opts = {}
         self._last_fem_opts = {}
+        self._run_inputs = {}         # a run still going was for the file before
         self._clear_result_tabs()
         # Restore saved solutions first so the default mode can see whether an FEM
         # solution exists, then pick the mode that fits this file.
@@ -2438,7 +2448,7 @@ class MainWindow(QMainWindow):
     # The transient controls that say where a stability run READS the march rather
     # than what it solves. A run that needs an instant the solution did not save
     # re-runs the march with that instant added (_start_remarch), which is also
-    # what happens when the Run dialog changes these (_store_transient_times).
+    # what happens when a run is started with these changed.
     TSEEP_READ_POINTS = ("stage_1", "stage_2", "stability_time")
 
     @classmethod
@@ -2507,7 +2517,18 @@ class MainWindow(QMainWindow):
         except Exception:
             return False
 
-    def invalidate_results(self, clear_mesh=False):
+    # Each cached analysis result and the views that draw it.
+    RESULT_CANVASES = {
+        "lem_solution": ("search_canvas", "solution_canvas"),
+        "reliability": ("reliability_canvas", "reliability_hist_canvas"),
+        "sensitivity": ("sens_canvas", "sens_curve_canvas"),
+        "design": ("design_canvas",),
+        "fs_vs_time": ("fs_time_canvas",),
+        "newmark": ("newmark_canvas",),
+        "fem_solution": ("fem_results_canvas",),
+    }
+
+    def invalidate_results(self, clear_mesh=False, engine=None):
         """Inputs changed (via an editor, the assistant, an undo or a new mesh), so
         the cached analysis solutions are stale — drop the result tabs and their
         cached results. ``clear_mesh`` (set when the geometry changed) also drops
@@ -2518,7 +2539,11 @@ class MainWindow(QMainWindow):
         kept when it still holds (``_seepage_result_holds``): the change left its
         mesh and every input its solve reads alone — a strength, a circle, a load,
         a seismic coefficient. Every other result is dropped: a stability or
-        finite element run reads nearly everything the editors edit."""
+        finite element run reads nearly everything the editors edit.
+
+        ``engine`` ("lem" or "fem") is for an input only that method reads (the
+        tension cutoff; K0 and Tension SRF): the other method's solution, and a
+        reliability or parametric study made with it, are kept."""
         if not self.doc.is_open:
             return
         keep_bc, keep_transient = set(), False
@@ -2534,10 +2559,14 @@ class MainWindow(QMainWindow):
         # result outlived the strengths and deviations it was sampled from.
         # The Mesh views are not results: they draw the inputs, so they stay and
         # are redrawn (_sync_mesh_views, below), or go with the mesh.
-        single = ["search_canvas", "solution_canvas", "reliability_canvas",
-                  "reliability_hist_canvas", "sens_canvas", "sens_curve_canvas",
-                  "design_canvas", "fs_time_canvas", "newmark_canvas",
-                  "fem_results_canvas"]
+        def made_with(key):
+            fem = (key == "fem_solution"
+                   or (self.doc.results.get(key) or {}).get("app_mode") == "fem")
+            return "fem" if fem else "lem"
+
+        stale = [key for key in self.RESULT_CANVASES
+                 if engine is None or made_with(key) == engine]
+        single = [a for key in stale for a in self.RESULT_CANVASES[key]]
         canvases = [getattr(self, a) for a in single]
         canvases += [c for bc, c in self.seep_solution_canvas.items()
                      if bc not in keep_bc]
@@ -2561,14 +2590,14 @@ class MainWindow(QMainWindow):
             setattr(self, a, None)
         # The FEM results toolbar's buttons went with its canvas; a later Run
         # menu update must not reach the deleted widgets.
-        self.fem_details_btn = None
-        self.fem_continue_btn = None
+        if "fem_solution" in stale:
+            self.fem_details_btn = None
+            self.fem_continue_btn = None
         self.seep_solution_canvas = {bc: c for bc, c in self.seep_solution_canvas.items()
                                      if bc in keep_bc}
         if not keep_transient:
             self.transient_seep_view = None
-        for key in ("lem_solution", "fem_solution", "design", "sensitivity",
-                    "fs_vs_time", "newmark", "reliability"):
+        for key in stale:
             self.doc.results.pop(key, None)
         self._clear_dropped_seep_fields(keep_bc, keep_transient)
         steady = {bc: b for bc, b in (self.doc.results.get("seep_solutions") or {}).items()
@@ -3245,10 +3274,11 @@ class MainWindow(QMainWindow):
         view = self.transient_seep_view
         return None if view is None else view.current_time
 
-    def _apply_transient_analysis_frame(self, rapid=False, time=None):
-        """Point the pending run at one instant of the loaded transient solution.
+    def _apply_transient_analysis_frame(self, sd, rapid=False, time=None):
+        """Point the pending run, on the model ``sd``, at one instant of the loaded
+        transient solution.
 
-        Places that frame's pore pressures into ``slope_data['seep_u']`` (and, for a
+        Places that frame's pore pressures into ``sd['seep_u']`` (and, for a
         rapid drawdown with stage times set, the stage_1/stage_2 frames into
         ``seep_u`` / ``seep_u2``) so an LEM or FEM run with ``u = seep`` reads the
         chosen instant. No transient result → untouched, and the steady field stands.
@@ -3259,11 +3289,9 @@ class MainWindow(QMainWindow):
 
         The write is TRANSACTIONAL and failure is LOUD. Staging a rapid drawdown can
         fail for real reasons — stage times with no saved frames, one stage blank,
-        stage 1 after stage 2 — and the earlier version wrote outside the document's
-        edit machinery and swallowed the exception, so a failed staging left the
-        previous stage-1 field in place and the run reported a factor of safety for
-        pore pressures nobody asked for. Now a failure rolls the model back and
-        returns False, and the caller abandons the run.
+        stage 1 after stage 2 — and a run that went ahead would report a factor of
+        safety for pore pressures nobody asked for. A failure leaves ``sd`` as it was
+        and returns False, and the caller abandons the run.
 
         Returns True when the run may proceed.
         """
@@ -3271,22 +3299,20 @@ class MainWindow(QMainWindow):
         if sol is None:
             return True
         from xslope.seep import apply_transient_stability_frame
-        sd = self.doc.slope_data
         ts = sd.get("tseep") or {}
         staged = rapid and ts.get("stage_1") is not None and ts.get("stage_2") is not None
-        self.doc.begin_edit("Seepage frame")
+        framed = dict(sd)
         try:
-            apply_transient_stability_frame(sd, sol, time=time, rapid=staged)
+            apply_transient_stability_frame(framed, sol, time=time, rapid=staged)
         except Exception as e:
             traceback.print_exc()
-            self.doc.rollback_edit()
             QMessageBox.warning(
                 self, "Transient seepage frame",
                 f"The run was not started: the pore pressures for this analysis could "
                 f"not be read out of the transient seepage solution.\n\n{e}")
             self.statusBar().showMessage("Run not started — no usable seepage frame.")
             return False
-        self.doc.commit_edit()
+        sd.update(framed)
         return True
 
     def _remarch_times_needed(self, opts):
@@ -3311,15 +3337,16 @@ class MainWindow(QMainWindow):
                 if not has_transient_frame(sol, t)
                 and t > 0 and (dur is None or t <= float(dur))]
 
-    def _store_transient_times(self, opts):
-        """Write the dialog's times back into the model where the file keeps them.
+    @staticmethod
+    def _run_transient_times(sd, opts):
+        """The model's ``tseep`` with the dialog's times in it, where they change it:
+        ``{"tseep": ...}``, or nothing.
 
         Stage times are model inputs shown at their point of use, so an edit always
         lands. The single-run stability time is different: the dialog choice governs
         this run only, and storing it is the explicit act that makes a scripted re-run
         reproduce it — hence the checkbox rather than an automatic write.
         """
-        sd = self.doc.slope_data
         st = opts.get("stage_times")
         seep_time = opts.get("seep_time")
         want = {}
@@ -3329,12 +3356,56 @@ class MainWindow(QMainWindow):
         if seep_time and seep_time.get("write_back"):
             want["stability_time"] = seep_time.get("time")
         if not want or sd.get("tseep") is None:
+            return {}
+        return {"tseep": {**sd["tseep"], **want}}
+
+    # What an edit made by a run is called in the undo list, by the model key it set.
+    _RUN_INPUT_LABELS = {
+        "tension_cutoff": "Tension cutoff", "k0": "K0", "tension_srf": "Tension SRF",
+        "surface_family": "Surface family", "circular": "Surface family",
+        "tseep": "Transient times", "seep_u": "Seepage frame",
+        "seep_u2": "Seepage frame", "seep_u_time": "Seepage frame",
+        "seep_u2_time": "Seepage frame"}
+
+    def _model_for_run(self, opts):
+        """The model a LEM or FEM run solves, or None when it cannot be run.
+
+        A Run dialog sets some of the model's own inputs (``opts["model_inputs"]``:
+        the tension cutoff, the surface family, K0, Tension SRF; and the transient
+        times), and a run against a transient seepage solution reads one of its
+        frames. They go into a copy of the model, which is what the run solves, and
+        reach the model itself when the run finishes (``_keep_run_inputs``). A run
+        that is cancelled or fails leaves the model, and the results shown for it, as
+        they were (Norm 1178a). With nothing changed it is the model itself."""
+        from .document import _same_value
+        sd = self.doc.slope_data
+        run = {**sd, **(opts.get("model_inputs") or {}),
+               **self._run_transient_times(sd, opts)}
+        self._run_inputs = {}
+        if not self._apply_transient_analysis_frame(
+                run, rapid=opts.get("rapid", False),
+                time=(opts.get("seep_time") or {}).get("time")):
+            return None
+        self._run_inputs = {k: v for k, v in run.items()
+                            if not _same_value(v, sd.get(k))}
+        return run if self._run_inputs else sd
+
+    def _keep_run_inputs(self):
+        """Put what a finished run set into the model, as one edit: saved with the
+        file and undoable. The other results solved under the old setting go, as they
+        do after any edit. A run that changed nothing records nothing."""
+        changed, self._run_inputs = self._run_inputs, {}
+        if not changed:
             return
-        if all(sd["tseep"].get(k) == v for k, v in want.items()):
-            return
-        self.doc.begin_edit("Transient times")
-        sd["tseep"] = {**sd["tseep"], **want}
+        names = dict.fromkeys(name for k, name in self._RUN_INPUT_LABELS.items()
+                              if k in changed)
+        self.doc.begin_edit(" and ".join(names) or "Run inputs")
+        self.doc.slope_data.update(changed)
         self.doc.commit_edit()
+        if "tension_cutoff" in changed:
+            self.invalidate_results(engine="lem")
+        if "k0" in changed or "tension_srf" in changed:
+            self.invalidate_results(engine="fem")
 
     # --- FEM -------------------------------------------------------------
     def run_fem(self):
@@ -3353,60 +3424,29 @@ class MainWindow(QMainWindow):
         if not dlg.exec():
             return
         opts = dlg.options()
-        self._store_fem_model_inputs(dlg.model_inputs())
         self._last_fem_opts = opts
-        self._store_transient_times(opts)
+        opts = {**opts, "model_inputs": dlg.model_inputs()}
         need = self._remarch_times_needed(opts)
         if need:
             self._start_remarch(need, ("fem", opts))
             return
         self._start_fem(opts)
 
-    def _store_lem_model_inputs(self, values):
-        """Put the tension cutoff a run was given into the model: a main-sheet input
-        set in the Run LEM dialog, so a change made there is an edit of the model,
-        saved with the file and undoable, like K0 from Run FEM. Nothing is recorded
-        when it is as the model had it."""
-        sd = self.doc.slope_data
-        changed = {k: v for k, v in values.items() if v != sd.get(k)}
-        if not changed:
-            return
-        self.doc.begin_edit("Tension cutoff")
-        sd.update(changed)
-        self.doc.commit_edit()
-
-    def _store_fem_model_inputs(self, values):
-        """Put the K0 and Tension SRF a run was given into the model.
-
-        They are main-sheet inputs set in the Run FEM dialog rather than in Global
-        parameters (Norm 1144a), so a change made there is an edit of the model:
-        saved with the file and undoable, like the 1D element size from Build Mesh.
-        Nothing is recorded when both are as the model had them, so opening the
-        dialog and running does not by itself mark the file changed."""
-        sd = self.doc.slope_data
-        changed = {k: v for k, v in values.items() if v != sd.get(k)}
-        if not changed:
-            return
-        names = {"k0": "K0", "tension_srf": "Tension SRF"}
-        self.doc.begin_edit(" and ".join(names[k] for k in changed))
-        sd.update(changed)
-        self.doc.commit_edit()
-
     def _start_fem(self, opts):
         """Begin the FEM run itself, once the seepage frame it reads is in hand."""
         # SSRM supports cooperative cancel (a single-trial solve is quick).
         supports_cancel = opts["analysis"] == "ssrm"
-        seep_time = opts.get("seep_time") or {}
         # A continued run solves on the model its trials were made on, so the
-        # seepage frame that model was built with is already in it.
-        if (opts.get("continue_from") is None
-                and not self._apply_transient_analysis_frame(
-                    rapid=False, time=seep_time.get("time"))):
-            return
+        # inputs and the seepage frame that model was built with are already in it.
+        model = self.doc.slope_data
+        if opts.get("continue_from") is None:
+            model = self._model_for_run(opts)
+            if model is None:
+                return
         self.statusBar().showMessage("Running FEM …")
         self.progress_bar.setRange(0, 0)
         self.progress_bar.setVisible(True)
-        self._fem_runner = FemRunner(self.doc.slope_data, opts, parent=self)
+        self._fem_runner = FemRunner(model, opts, parent=self)
         self._fem_runner.succeeded.connect(self._on_fem_succeeded)
         self._fem_runner.failed.connect(self._on_fem_failed)
         self._fem_runner.cancelled.connect(self._on_fem_cancelled)
@@ -3438,6 +3478,7 @@ class MainWindow(QMainWindow):
         return meta
 
     def _on_fem_succeeded(self, bundle):
+        self._keep_run_inputs()
         self.doc.results["fem_solution"] = bundle
         if self.doc.path:
             try:
@@ -3482,6 +3523,7 @@ class MainWindow(QMainWindow):
         if self._fem_runner is not None:
             self._fem_runner.deleteLater()
             self._fem_runner = None
+        self._run_inputs = {}
         self._update_run_actions()
 
     def _show_fem_data(self, _fem_data=None):
@@ -3724,7 +3766,13 @@ class MainWindow(QMainWindow):
             int(value), int(opts.get("max_iterations_ceiling") or 0))
         # The Run FEM dialog opens on the new value, so a later fresh run uses it.
         self._last_fem_opts = dict(opts)
-        self._start_fem({**opts, "continue_from": result})
+        # The run being continued may not be the last one the dialog started (that
+        # one may have been cancelled): its record is the one its trials were made
+        # under.
+        meta = (self.doc.results.get("fem_solution") or {}).get("meta") or {}
+        made = {k: meta[k] for k in ("tolerance", "F_min", "F_max", "ssr_exclude")
+                if k in meta}
+        self._start_fem({**opts, **made, "continue_from": result})
 
     def open_fem_details(self):
         """Open the non-modal reinforcement/pile details dialog.
@@ -3763,11 +3811,10 @@ class MainWindow(QMainWindow):
         if not dlg.exec():
             return
         opts = dlg.options()
-        self._store_lem_model_inputs(dlg.model_inputs())
         self._last_lem_opts = opts
         self._lem_search_tols = dlg.search_tolerances()
-        self._store_surface_family(opts.get("surface"))
-        self._store_transient_times(opts)
+        opts = {**opts, "model_inputs": {**dlg.model_inputs(),
+                                         **self._run_surface_family(opts.get("surface"))}}
         need = self._remarch_times_needed(opts)
         if need:
             self._start_remarch(need, ("lem", opts))
@@ -3776,9 +3823,8 @@ class MainWindow(QMainWindow):
 
     def _start_lem(self, opts):
         """Begin the LEM run itself, once the seepage frame(s) it reads are in hand."""
-        seep_time = opts.get("seep_time") or {}
-        if not self._apply_transient_analysis_frame(rapid=opts.get("rapid", False),
-                                                    time=seep_time.get("time")):
+        model = self._model_for_run(opts)
+        if model is None:
             return
         self.act_run.setEnabled(False)
         verb = {"auto_search": "Searching"}.get(opts["analysis"], "Running")
@@ -3787,7 +3833,7 @@ class MainWindow(QMainWindow):
         self.progress_bar.setVisible(True)
         self.cancel_btn.setEnabled(True)
         self.cancel_btn.setVisible(True)
-        self._runner = LemRunner(self.doc.slope_data, opts, parent=self)
+        self._runner = LemRunner(model, opts, parent=self)
         self._runner.succeeded.connect(self._on_lem_succeeded)
         self._runner.failed.connect(self._on_lem_failed)
         self._runner.cancelled.connect(self._on_lem_cancelled)
@@ -3795,12 +3841,13 @@ class MainWindow(QMainWindow):
         self._runner.finished.connect(self._on_lem_finished)
         self._runner.start()
 
-    def _store_surface_family(self, surface):
-        """Record which surface family this run chose, when the deck carries both.
+    def _run_surface_family(self, surface):
+        """The model keys that record which surface family this run chose, when the
+        deck carries both and the choice is new.
 
         The file stores and the dialog edits: a model defining both a circular and a
         non-circular surface has no way, in its geometry, to say which one it means,
-        and the circles simply win. The dialog's choice is written back into the
+        and the circles simply win. The dialog's choice goes into the
         model's ``surface_family`` — the ``main`` sheet's **Surface family** cell
         (D25), so it survives save and reload — and the legacy ``circular`` flag is
         kept in step with it, because that flag is what the runners, the plots and
@@ -3808,15 +3855,12 @@ class MainWindow(QMainWindow):
         """
         sd = self.doc.slope_data
         if not (sd.get("circles") and sd.get("non_circ")):
-            return                              # only one family: nothing to choose
+            return {}                           # only one family: nothing to choose
         want = "noncircular" if surface == "noncircular" else "circular"
         if (sd.get("surface_family") == want
                 and bool(sd.get("circular")) == (want == "circular")):
-            return
-        self.doc.begin_edit("Surface family")
-        sd["surface_family"] = want
-        sd["circular"] = want == "circular"
-        self.doc.commit_edit()
+            return {}
+        return {"surface_family": want, "circular": want == "circular"}
 
     def _cancel_run(self):
         runner = next((r for r in (self._runner, self._fem_runner, self._sens_runner,
@@ -3839,6 +3883,7 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(f"{label}  ({done}/{total})" if total > 0 else label)
 
     def _on_lem_succeeded(self, bundle):
+        self._keep_run_inputs()
         self.doc.results["lem_solution"] = bundle
         if bundle.get("search"):
             self._show_search(bundle["search"])
@@ -3864,6 +3909,7 @@ class MainWindow(QMainWindow):
         if self._runner is not None:
             self._runner.deleteLater()
             self._runner = None
+        self._run_inputs = {}
         self._update_run_actions()
 
     # --- report ----------------------------------------------------------
@@ -3878,21 +3924,19 @@ class MainWindow(QMainWindow):
         section that documents BC 1 and BC 2 documents them in that order, and the
         march after them, being the run between the states they hold.
 
-        The LEM bundle alone is carried with the method it was run under: the
-        runner emits the solution, and the method the user chose is the run
-        options', so the two are joined here rather than guessed from the result
-        dict. The rest of those options ride along too — a report asked for a
-        method this run did not solve runs it, and runs it the way this run was
-        run rather than inferring it from the answer.
+        The LEM bundle alone is carried with the method it was run under, and with
+        the rest of that run's options: a report asked for a method this run did
+        not solve runs it, and runs it the way this run was run rather than
+        inferring it from the answer.
         """
         out = {}
         bundle = self.doc.results.get("lem_solution")
         if bundle:
             opts = self._last_lem_opts or {}
-            method = opts.get("method")
             # The run's own record wins; the dialog's options are the fallback
-            # for a bundle that predates the runner recording them.
-            out["lem"] = [dict(bundle, method=method or bundle.get("method"),
+            # for a bundle that predates the runner recording them. They are the
+            # last run STARTED, which may have been cancelled.
+            out["lem"] = [dict(bundle, method=_solved_method(bundle, opts),
                                options=bundle.get("options") or dict(opts))]
         seep = self.doc.results.get("seep_solutions") or {}
         if seep:
@@ -3925,7 +3969,9 @@ class MainWindow(QMainWindow):
         solutions = self.report_solutions()
         dlg = ReportDialog(self, slope_data=self.doc.slope_data,
                            solutions=solutions, model_path=self.doc.path,
-                           default_method=(self._last_lem_opts or {}).get("method"),
+                           default_method=_solved_method(
+                               self.doc.results.get("lem_solution"),
+                               self._last_lem_opts),
                            settings=self.settings)
         if dlg.exec() != QDialog.Accepted:
             return
@@ -4132,8 +4178,8 @@ class MainWindow(QMainWindow):
         if not self.doc.is_open or self._mode != "lem":
             return
         sd = self.doc.slope_data
-        ky, source = _ky_of_run(self.doc.results.get("lem_solution"),
-                                (self._last_lem_opts or {}).get("method"))
+        bundle = self.doc.results.get("lem_solution")
+        ky, source = _ky_of_run(bundle, _solved_method(bundle, self._last_lem_opts))
         units = (normalize_unit_system(sd.get("unit_system"))
                  or infer_system_from_gamma_water(sd.get("gamma_water")) or "si")
         last = self.settings.value("newmark_last_record", "") or ""

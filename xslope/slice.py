@@ -23,6 +23,7 @@ from shapely.geometry import LineString, Point, MultiPoint, GeometryCollection
 from .mesh import find_element_containing_point, interpolate_at_point
 from .water import water_table_source
 from .hoekbrown import hb_tangent
+from .tension_cutoff import follow_inputs, slicer_inputs
 
 _ito_matsui_warned = False  # module-level flag: warn once about large H
 
@@ -492,6 +493,21 @@ def generate_failure_surface(ground_surface, circular, circle=None, non_circ=Non
             - If success is False:
                 result = error message string
     """
+    success, result, _cracked = _failure_surface_and_crack(
+        ground_surface, circular, circle=circle, non_circ=non_circ,
+        tcrack_depth=tcrack_depth, right_facing=right_facing)
+    return success, result
+
+
+def _failure_surface_and_crack(ground_surface, circular, circle=None, non_circ=None,
+                               tcrack_depth=0, right_facing=None):
+    """``generate_failure_surface``, and whether the surface ends at the tension crack.
+
+    Returns ``(success, result, cracked)``. A surface that lies wholly within the
+    crack's depth never reaches the bottom of the crack, so it is not cut there and
+    runs to the ground: ``cracked`` is then False, and no crack water acts on it.
+    """
+    cracked = False
     # --- Step 1: Build failure surface ---
     if circular and circle:
         Xo, Yo, depth, R = circle['Xo'], circle['Yo'], circle['Depth'], circle['R']
@@ -503,7 +519,7 @@ def generate_failure_surface(ground_surface, circular, circle=None, non_circ=Non
         failure_coords = [(pt['X'], pt['Y']) for pt in non_circ]
         failure_surface = LineString(failure_coords)
     else:
-        return False, "Either a circular or non-circular failure surface must be provided."
+        return False, "Either a circular or non-circular failure surface must be provided.", False
 
     # --- Step 2: Intersect with original ground surface to determine slope facing and toe ---
     if circular and circle:
@@ -521,9 +537,10 @@ def generate_failure_surface(ground_surface, circular, circle=None, non_circ=Non
         recovered = _recover_ends_via_tcrack(ground_surface, circle, tcrack_depth)
         if recovered is not None:
             points, success, tcrack_recovered = recovered, True, True
+            cracked = True
 
     if not success:
-        return False, msg
+        return False, msg, False
 
     x_min, x_max = points[0].x, points[1].x
     y_left, y_right = points[0].y, points[1].y
@@ -552,6 +569,7 @@ def generate_failure_surface(ground_surface, circular, circle=None, non_circ=Non
                 tcrack_points = []
 
         if len(tcrack_points) >= 1:
+            cracked = True
             # Sort tension crack intersection points by x
             tcrack_points = sorted(tcrack_points, key=lambda p: p.x)
 
@@ -591,7 +609,7 @@ def generate_failure_surface(ground_surface, circular, circle=None, non_circ=Non
 
     clipped_surface = LineString(filtered_coords)
 
-    return True, (x_min, x_max, y_left, y_right, clipped_surface)
+    return True, (x_min, x_max, y_left, y_right, clipped_surface), cracked
 
 
 def update_slice_materials(slice_df, materials):
@@ -672,6 +690,7 @@ def update_slice_materials(slice_df, materials):
         slice_df['ratio_flag'] = False
     slice_df['c1'] = c1; slice_df['phi1'] = phi1
     slice_df['d'] = dcol; slice_df['psi'] = psi
+    follow_inputs(slice_df, materials=materials)
     return slice_df
 
 
@@ -1320,6 +1339,56 @@ def pile_force_angle(x1, y1, x2, y2, right_facing=None):
     return degrees(atan2(d_u, y1 - y2))
 
 
+class CrackReslicer:
+    """Slices a surface again with a drawn tension crack of a given depth, for the
+    tension cutoff (``xslope.tension_cutoff``), which finds the slice its crack falls
+    in by removing whole slices and then places the crack inside that slice.
+
+    ``generate_slices`` puts one on each slice table it makes with the cutoff on,
+    under ``attrs['reslice']``. Calling it with a depth returns what
+    ``generate_slices`` returns for the same surface and options with the model's
+    crack depth set to that depth (and the facing set, where given). It holds the
+    model and lives in memory only: it pickles as an empty one, whose call returns
+    None, so a saved slice table never carries the model, and a table read back from
+    one keeps its crack at a slice edge.
+    """
+
+    def __init__(self, slope_data=None, kwargs=None):
+        self._slope_data = dict(slope_data) if slope_data is not None else None
+        self._kwargs = dict(kwargs or {})
+
+    def __call__(self, depth, right_facing=None):
+        if self._slope_data is None:
+            return None
+        sd = dict(self._slope_data)
+        sd['tcrack_depth'] = float(depth)
+        kwargs = dict(self._kwargs)
+        if right_facing is not None:
+            # A deep crack can leave the surface's ends at elevations that no longer
+            # tell which way it faces; the caller states it.
+            kwargs['right_facing'] = bool(right_facing)
+        return generate_slices(sd, debug=False, check_inputs=False, **kwargs)
+
+    def with_inputs(self, **inputs):
+        """A re-slicer for the same surface and options on the model with ``inputs``
+        changed, by their ``slope_data`` keys (``xslope.tension_cutoff.follow_inputs``)."""
+        if self._slope_data is None:
+            return self
+        return CrackReslicer({**self._slope_data, **inputs}, self._kwargs)
+
+    def __reduce_ex__(self, protocol):
+        return (self.__class__, ())
+
+    def __reduce__(self):
+        return (self.__class__, ())
+
+    def __copy__(self):
+        return self
+
+    def __deepcopy__(self, memo):
+        return self
+
+
 def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug=True,
                     composite=False, right_facing=None,
                     suction_phi_b=None, suction_cap=None, check_inputs=True,
@@ -1396,6 +1465,15 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
         - Automatically includes all geometry breakpoints in slice generation.
         - Must specify exactly one of 'circle' or 'non_circ'.
     """
+
+    # What the tension cutoff needs to slice this surface again with a drawn crack
+    # (CrackReslicer), taken before the body changes any of it.
+    reslice_kwargs = dict(circle=dict(circle) if circle else circle,
+                          non_circ=list(non_circ) if non_circ else non_circ,
+                          num_slices=num_slices, composite=composite,
+                          right_facing=right_facing, suction_phi_b=suction_phi_b,
+                          suction_cap=suction_cap, material_breakdown=material_breakdown,
+                          rapid=rapid)
 
     # === PREFLIGHT ===
     # The run gate. Everything the analysis needs and this model does not carry is
@@ -1641,8 +1719,9 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
             facing_override, _ = _resolve_right_facing(_ya, _yb, list(_cs0.coords), _xa, _xb)
 
     # Generate failure surface
-    success, result = generate_failure_surface(ground_surface, circular, circle=circle, non_circ=non_circ,
-                                               tcrack_depth=tcrack_depth, right_facing=facing_override)
+    success, result, ends_at_crack = _failure_surface_and_crack(
+        ground_surface, circular, circle=circle, non_circ=non_circ,
+        tcrack_depth=tcrack_depth, right_facing=facing_override)
     if success:
         x_min, x_max, y_left, y_right, clipped_surface = result
     else:
@@ -2452,8 +2531,9 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
         t_force = 0.0
         y_t_loc  = 0.0
 
-        # Only nonzero for the appropriate end‐slice:
-        if tcrack_water is not None and tcrack_water > 0:
+        # Only nonzero for the appropriate end‐slice, and only where the surface ends
+        # at the crack: one too shallow to reach it has no crack face to push on.
+        if ends_at_crack and tcrack_water is not None and tcrack_water > 0:
             # Horizontal resultant of water in tension crack (triangular distribution):
             #    t = (1/2) * γ_w * (d_tc)^2
             # Here, gamma_w is the unit weight of the crack‐water (y_w),
@@ -3265,6 +3345,8 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
                 _t = materials[int(_m) - 1].get('t_cut')
             _caps.append(np.nan if _t is None else float(_t))
         df['t_cut'] = np.asarray(_caps, dtype=float)
+        df.attrs['reslice'] = CrackReslicer(slope_data, reslice_kwargs)
+        df.attrs['slicer_inputs'] = slicer_inputs(df)
     # The facing the slicer used, for the tension cutoff alone: a cutoff that trims
     # slices from the uphill end needs to know which end that is, and it must not
     # re-derive it from a trimmed table whose ends no longer reach the ground. Kept

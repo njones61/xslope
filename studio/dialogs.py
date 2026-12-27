@@ -989,8 +989,8 @@ class RunFemDialog(QDialog):
         """K0 and Tension SRF as the model holds them after this run.
 
         Both are model inputs (main sheet) that are set here rather than in Global
-        parameters (Norm 1144a), so the run writes a change back into the model
-        (``MainWindow._store_fem_model_inputs``). A value the box shows as the
+        parameters (Norm 1144a), so a run that finishes writes a change back into
+        the model (``MainWindow._keep_run_inputs``). A value the box shows as the
         model has it is the model's own: K0 keeps its full precision (the box
         shows three decimals), and a blank Tension SRF stays blank while the box
         shows the engine default it stands for. Tension SRF is left as it was
@@ -1528,10 +1528,11 @@ class RunLemDialog(QDialog):
         self.tension_cutoff.setToolTip(
             "Crack the soil where a slice base is in more tension than its "
             "material's t_cut.\n\n"
-            "The uphill slices in tension are removed, so the slip surface ends at "
-            "a vertical dry crack, and the surface is solved again until the slice "
-            "at the crack is not in tension. A search finds the crack depth on "
-            "every surface it tries.\n\n"
+            "The slip surface ends at a vertical dry crack, just deep enough that "
+            "the slice against it is not in tension. A search finds the crack "
+            "depth on every surface it tries.\n\n"
+            "With a tension crack in Global parameters, the cutoff can only "
+            "deepen it.\n\n"
             "Materials with a blank t_cut carry tension as before.")
         form.addRow("", self.tension_cutoff)
 
@@ -1767,6 +1768,7 @@ class RunLemDialog(QDialog):
             self.surface.currentIndexChanged.connect(self._sync_tols)
         self.min_slip_on.toggled.connect(self._sync_tols)
         self.method.currentIndexChanged.connect(self._recheck)
+        self.tension_cutoff.toggled.connect(self._recheck)
         self.rapid.toggled.connect(self._exclusive_from_rapid)
         self.seismic2.toggled.connect(self._exclusive_from_seismic2)
         self.ky.toggled.connect(self._exclusive_from_ky)
@@ -1872,7 +1874,9 @@ class RunLemDialog(QDialog):
                 "grid_seed": (self.grid_seed.isChecked()
                               if hasattr(self, "grid_seed") else False),
                 "ky": self.ky.isChecked() if hasattr(self, "ky") else False,
-                "seep_frame": self._seep_frame()}
+                "seep_frame": self._seep_frame(),
+                # Set in this dialog, so the checks read it from here too.
+                **self.model_inputs()}
 
     def _seep_frame(self):
         """The transient frame(s) this run stages, as the model checks are told it.
@@ -1880,7 +1884,7 @@ class RunLemDialog(QDialog):
         With ``u = seep`` and no stored field the model is only incomplete if nothing
         is going to supply one — and the Seepage time group directly above the checks
         is exactly what supplies it: on OK, ``MainWindow._apply_transient_analysis_frame``
-        writes the chosen frame into ``seep_u`` (or refuses the run, loudly) before
+        writes the chosen frame into the run's ``seep_u`` (or refuses the run, loudly) before
         the solver is built. That is the same order a scripted run follows by calling
         ``apply_transient_stability_frame`` before the entry point whose gate then
         sees the field. This says so, so the gate can agree with both.

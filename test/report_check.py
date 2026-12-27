@@ -21425,9 +21425,19 @@ def test_main_window_action():
         got = mw.report_solutions()
         if not got.get("lem"):
             fails.append("the window offers no LEM solution to the report")
-        elif got["lem"][0].get("method") != "bishop":
+        elif got["lem"][0].get("method") != "spencer":
+            # The last run started (Bishop) may have been cancelled: the solution
+            # shown is still the Spencer one, and says so.
             fails.append(f"the solution carries method "
-                         f"{got['lem'][0].get('method')!r}, not the run's")
+                         f"{got['lem'][0].get('method')!r}, not the one it was "
+                         f"solved with")
+        # A solution with no method of its own takes the run options'.
+        mw.doc.results["lem_solution"] = {k: v for k, v in solutions["lem"][0].items()
+                                          if k != "method"}
+        got = mw.report_solutions()["lem"][0].get("method")
+        if got != "bishop":
+            fails.append(f"a solution that records no method carries {got!r}, not "
+                         f"the run's")
     finally:
         mw.close()
     return fails

@@ -1459,6 +1459,12 @@ class _Ctx:
         return self.sd.get("tension_srf")
 
     @property
+    def tension_cutoff(self):
+        """Whether the run has the limit equilibrium tension cutoff on. Named in the
+        selection by Studio's Run LEM dialog, where it is set, like :attr:`k0`."""
+        return bool(self.selection.get("tension_cutoff", self.sd.get("tension_cutoff")))
+
+    @property
     def slope_height(self):
         """The ground surface's vertical relief, or ``None`` when it has none."""
         ys = [p[1] for p in self.ground]
@@ -2810,8 +2816,8 @@ def _crack_water(ctx):
     if d <= 0:
         return (f"Water in crack = {w:g}, but Tension crack depth is "
                 f"{_fmt(ctx.sd.get('tcrack_depth'))}. There is no crack for the "
-                f"water to stand in, yet the full crack-water thrust is applied to "
-                f"the surface {_at_global('D11-D12')}.")
+                f"water to stand in, so its thrust would not be applied "
+                f"{_at_global('D11-D12')}.")
     if w > d + 1e-12:
         return (f"Water in crack = {w:g} exceeds Tension crack depth = {d:g}. The "
                 f"water cannot be deeper than the crack that holds it "
@@ -5760,16 +5766,14 @@ def _crack_deeper_than_slope(ctx):
         return None
     return (f"Tension crack depth = {d:g} reaches at or below the base of a slope "
             f"{h:g} high. No crack can form, and the surface generator silently "
-            f"falls back to the uncracked geometry -- while the thrust from Water in "
-            f"crack is still applied, because that force is computed from the water "
-            f"depth alone and never checks the crack {_at_global('D11')}.")
+            f"falls back to the uncracked geometry {_at_global('D11')}.")
 
 
 @rule("crack.water_with_tension_cutoff", ERROR, ("lem",),
       "A water-filled tension crack does not combine with the tension cutoff.",
       fields=("tcrack_depth", "tcrack_water"))
 def _crack_water_with_cutoff(ctx):
-    if not ctx.sd.get("tension_cutoff"):
+    if not ctx.tension_cutoff:
         return None
     d = _num(ctx.sd.get("tcrack_depth")) or 0.0
     w = _num(ctx.sd.get("tcrack_water")) or 0.0
@@ -5786,7 +5790,7 @@ def _crack_water_with_cutoff(ctx):
 @rule("lem.tension_cutoff_inert", INFO, ("lem",),
       "With every t_cut blank, the tension cutoff changes nothing.")
 def _tension_cutoff_inert(ctx):
-    if not ctx.sd.get("tension_cutoff"):
+    if not ctx.tension_cutoff:
         return None
     if any(m.get("t_cut") is not None for m in (ctx.sd.get("materials") or [])):
         return None
@@ -5833,7 +5837,7 @@ def _crack_cohesionless(ctx):
 
 
 @rule("crack.no_surface_intersection", WARNING, ("lem",),
-      "A crack that misses every surface applies no crack -- but still applies its water.",
+      "A crack that misses every surface applies no crack, and no crack water.",
       fields=("tcrack_depth",))
 def _crack_no_intersection(ctx):
     d = _num(ctx.sd.get("tcrack_depth"))
@@ -5854,9 +5858,8 @@ def _crack_no_intersection(ctx):
                 f"crack is applied to the analysis {where}.")
     return (f"Tension crack depth = {d:g} produces a crack surface that intersects "
             f"none of the failure surfaces this file defines, so no crack is applied "
-            f"to the analysis. The thrust from Water in crack ({w:g} deep) is "
-            f"applied anyway: it is computed from the water depth alone and never "
-            f"checks that a crack was formed {where}.")
+            f"to the analysis, and neither is the thrust from Water in crack "
+            f"({w:g} deep) {where}.")
 
 
 @rule("crack.ignored_by_fem", WARNING, ("fem",),

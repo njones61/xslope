@@ -1491,20 +1491,21 @@ def plot_failure_surface(ax, failure_surface):
         ax.plot(x_clip, y_clip, 'k-', linewidth=2, label="Failure Surface", gid="FAILURE_SURFACE")
 
 
-def plot_cutoff_crack(ax, slice_df, style=None, label='Tension Crack'):
-    """Plots the dry crack the limit equilibrium tension cutoff opened on a solved
-    surface (xslope.tension_cutoff), as a vertical line in the tension crack style
-    from the slip surface to the ground. Draws nothing where it opened none."""
+def plot_crack_face(ax, slice_df, slope_data=None, style=None, label='Tension Crack'):
+    """Plots the tension crack a solved surface ends at, as a vertical line in the
+    tension crack style from the slip surface to the ground: the crack the limit
+    equilibrium tension cutoff opened, or the one ``slope_data`` draws. Draws nothing
+    where the surface ends at the ground."""
     from .tension_cutoff import crack_face
-    face = crack_face(slice_df)
+    face = crack_face(slice_df, (slope_data or {}).get('tcrack_depth'))
     if face is None:
         return
     from .style import resolve_style, feature_style
     fs = feature_style(resolve_style(style), "tcrack")
     (x, y_b), (_x, y_t) = face
     ax.plot([x, x], [y_b, y_t], linestyle=fs.get('linestyle', ':'),
-            color=fs.get('color', 'red'), linewidth=max(fs.get('linewidth', 1.5), 2.0),
-            label=label, gid='CUTOFF_CRACK')
+            color=fs.get('color', 'magenta'), linewidth=max(fs.get('linewidth', 1.5), 2.0),
+            label=label, gid='TENSION_CRACK')
 
 def plot_slices(ax, slice_df, fill=True):
     """
@@ -2237,7 +2238,9 @@ def plot_derived_water_lines(ax, slope_data, style=None):
 
 def plot_tcrack_surface(ax, slope_data, style=None):
     """
-    Plots the tension crack surface as a thin dashed red line, clipped to max_depth.
+    Plots the tension crack depth as a thin dotted line below the ground surface,
+    clipped to max_depth. The depth is an input, so only the limit equilibrium inputs
+    plot draws it; a solved surface shows its crack instead (plot_crack_face).
 
     Parameters:
         ax: matplotlib Axes object
@@ -2252,7 +2255,7 @@ def plot_tcrack_surface(ax, slope_data, style=None):
 
     from .style import resolve_style, feature_style
     fs = feature_style(resolve_style(style), "tcrack")
-    color = fs.get('color', 'red')
+    color = fs.get('color', 'magenta')
     linestyle = fs.get('linestyle', ':')
     linewidth = fs.get('linewidth', 1.5)
 
@@ -2319,40 +2322,29 @@ def plot_tcrack_water_force(ax, slice_df, slope_data):
     if t_forces.max() == 0:
         return
 
-    # Get the slice with the tension crack force
+    # The force is a magnitude, positive on every slope, so its slice says which way the
+    # mass slides: the slicer puts it on the first slice of a right-facing slope (the
+    # crack at that slice's left side) and on the last slice of a left-facing one.
     tcrack_slice_idx = t_forces.idxmax()
     tcrack_slice = slice_df.loc[tcrack_slice_idx]
+    right_facing = tcrack_slice_idx == slice_df.index[0]
 
-    t_force = tcrack_slice['t']
-    y_rb = tcrack_slice['y_rb']
-    y_rt = tcrack_slice['y_rt']
+    # The triangle stands outside the slice, on the crack's far side, and its arrows
+    # point into the slice.
+    side = 'l' if right_facing else 'r'
+    x_base = tcrack_slice[f'x_{side}']
+    triangle_direction = -1 if right_facing else 1
 
-    # Determine if right-facing or left-facing based on sign of t
-    # Negative t means right-facing (force acts to the right, on left side of first slice)
-    # Positive t means left-facing (force acts to the left, on right side of last slice)
-    right_facing = t_force < 0
-
-    if right_facing:
-        # Water on left side of slice, triangle extends left (outside), arrows point right (into slice)
-        x_base = tcrack_slice['x_l']
-        triangle_direction = -1  # triangle extends left (outside the slice)
-        arrow_direction = 1      # arrows point right (into the slice)
-    else:
-        # Water on right side of slice, triangle extends right (outside), arrows point left (into slice)
-        x_base = tcrack_slice['x_r']
-        triangle_direction = 1   # triangle extends right (outside the slice)
-        arrow_direction = -1     # arrows point left (into the slice)
-
-    # Water surface is at ground level, bottom of water is at y_rb
-    y_water_top = y_rt  # top of water (at ground surface)
-    y_water_bottom = y_rb  # bottom of water (at failure surface)
-    water_depth = y_water_top - y_water_bottom
-
+    # The water stands on the bottom of the crack: a partly filled crack holds it below
+    # the ground surface, and a surface that ends at the ground has no crack to hold it.
+    y_water_bottom = tcrack_slice[f'y_{side}b']
+    water_depth = min(tcrack_water, tcrack_slice[f'y_{side}t'] - y_water_bottom)
     if water_depth <= 0:
         return
+    y_water_top = y_water_bottom + water_depth
 
     # Scale so that the base of the triangle equals the water depth
-    max_length = tcrack_water  # base of triangle = water depth
+    max_length = water_depth
 
     # Arrow head dimensions (same style as distributed loads)
     head_length = max_length / 8
@@ -3938,7 +3930,7 @@ def plot_inputs(
 
 # ========== Main Plotting Function =========
 
-def plot_solution(slope_data, slice_df, failure_surface, results, figsize=(12, 7), slice_numbers=False, seep_contours=True, save_png=False, save_dxf=False, dpi=300, legend_ncol="auto", legend_frame=False, show_title=True, show_legend=True, fig=None, style=None, frame="fill", pad_frac=0.035):
+def plot_solution(slope_data, slice_df, failure_surface, results, figsize=(12, 7), slice_numbers=False, seep_contours=True, save_png=False, save_dxf=False, dpi=300, legend_ncol="auto", legend_frame=False, show_title=True, show_legend=True, fig=None, style=None, frame="fill", pad_frac=0.035, tension_crack=True):
     """
     Plots the full solution including slices, numbers, thrust line, and base stresses.
 
@@ -3960,6 +3952,8 @@ def plot_solution(slope_data, slice_df, failure_surface, results, figsize=(12, 7
         pad_frac: Cushion for frame="content" and frame="slices", as a fraction of
             the larger of the framed content's two dimensions. Ignored for
             frame="fill".
+        tension_crack: Mark the tension crack the surface ends at, where it ends at
+            one, from the slip surface to the ground.
         fig: Optional existing Matplotlib Figure to draw into (used for embedding in a
             GUI canvas). When None (default) a new pyplot figure is created and shown;
             when provided, the figure is cleared and reused and plt.show() is skipped.
@@ -3979,7 +3973,8 @@ def plot_solution(slope_data, slice_df, failure_surface, results, figsize=(12, 7
     plot_slices(ax, slice_df, fill=False)
     from .tension_cutoff import surface_to_crack
     plot_failure_surface(ax, surface_to_crack(failure_surface, slice_df))
-    plot_cutoff_crack(ax, slice_df, style=style)
+    if tension_crack:
+        plot_crack_face(ax, slice_df, slope_data, style=style)
     # Drawn where the analysis reads it: as a material's pore-pressure source, as
     # the water table a gamma_sat weight split is measured from, or as the pool
     # whose weight loads the slope (piezo_line_used).
@@ -4040,7 +4035,6 @@ def plot_solution(slope_data, slice_df, failure_surface, results, figsize=(12, 7
                         break  # marker on the longest/first segment only
 
     plot_dloads(ax, slope_data, style=style)
-    plot_tcrack_surface(ax, slope_data, style=style)
     plot_tcrack_water_force(ax, slice_df, slope_data)
     plot_reinforcement_lines(ax, slope_data, style=style, solution=True)
     plot_piles(ax, slope_data, slice_df=slice_df, style=style, label_h=False)
@@ -4224,7 +4218,6 @@ def plot_circular_search_results(slope_data, fs_cache, search_path=None, circle_
     plot_base_geometry(ax, slope_data, style=style)
     plot_piezo_line(ax, slope_data, style=style)
     plot_dloads(ax, slope_data, style=style)
-    plot_tcrack_surface(ax, slope_data, style=style)
 
     # Plot all tested circles from circle_cache (light gray)
     if circle_cache:
@@ -4246,7 +4239,7 @@ def plot_circular_search_results(slope_data, fs_cache, search_path=None, circle_
         if surface is not None and not surface.is_empty:
             x, y = zip(*surface.coords)
             ax.plot(x, y, color='red', linestyle='-', linewidth=2, label='Critical Circle', gid='CRITICAL_SURFACE')
-            plot_cutoff_crack(ax, critical.get('slices'), style=style)
+            plot_crack_face(ax, critical.get('slices'), slope_data, style=style)
         # Plot critical circle center
         ax.plot(critical['Xo'], critical['Yo'], 'ro', markersize=5, gid='CIRCLE_CENTERS')
 
@@ -4312,7 +4305,6 @@ def plot_noncircular_search_results(slope_data, fs_cache, search_path=None, high
     plot_base_geometry(ax, slope_data, style=style)
     plot_piezo_line(ax, slope_data, style=style)
     plot_dloads(ax, slope_data, style=style)
-    plot_tcrack_surface(ax, slope_data, style=style)
 
     # Plot all failure surfaces from cache
     first_tested = True
@@ -4327,7 +4319,7 @@ def plot_noncircular_search_results(slope_data, fs_cache, search_path=None, high
         if i == 0:
             # Critical surface
             ax.plot(x, y, color='red', linestyle='-', linewidth=2, alpha=1.0, label='Critical Surface', gid='CRITICAL_SURFACE')
-            plot_cutoff_crack(ax, result.get('slices'), style=style)
+            plot_crack_face(ax, result.get('slices'), slope_data, style=style)
         else:
             # Tested surfaces
             label = 'Tested Surface' if first_tested else None
@@ -4406,18 +4398,18 @@ def plot_reliability_results(slope_data, reliability_data, figsize=(12, 7), save
     plot_base_geometry(ax, slope_data, style=style)
     plot_piezo_line(ax, slope_data, style=style)
     plot_dloads(ax, slope_data, style=style)
-    plot_tcrack_surface(ax, slope_data, style=style)
 
     # Plot reliability-specific failure surfaces
     fs_cache = reliability_data['fs_cache']
-    
+    from .tension_cutoff import surface_to_crack
+
     # Plot all failure surfaces
     added_plus_legend = False
     added_minus_legend = False
     for i, fs_data in enumerate(fs_cache):
         result = fs_data['result']
         name = fs_data['name']
-        failure_surface = result['failure_surface']
+        failure_surface = surface_to_crack(result['failure_surface'], result.get('slices'))
 
         # Convert failure surface to coordinates
         if hasattr(failure_surface, 'coords'):
@@ -4433,6 +4425,7 @@ def plot_reliability_results(slope_data, reliability_data, figsize=(12, 7), save
             # Highlight the MLV (critical) surface in red
             ax.plot(x_coords, y_coords, color='red', linewidth=3,
                    label=f'$F_{{MLV}}$ Surface (FS={result["FS"]:.3f})', zorder=10)
+            plot_crack_face(ax, result.get('slices'), slope_data, style=style)
         else:
             # Other surfaces in different colors
             if '+' in name:

@@ -505,9 +505,14 @@ def test_studio():
                                             "frames": [], "seep_data": None}
 
         # write-back: the dialog's choice becomes the model's, and survives the file.
-        mw._store_transient_times({"seep_time": {"time": 30.0, "write_back": True,
-                                                 "remarch": False},
-                                   "stage_times": None})
+        def finish(opts):
+            """What a run with these options leaves in the model once it finishes."""
+            if mw._model_for_run(opts) is None:
+                fails.append(f"a run was refused its seepage frame: {opts}")
+            mw._keep_run_inputs()
+
+        finish({"seep_time": {"time": 30.0, "write_back": True, "remarch": False},
+                "stage_times": None})
         if mw.doc.slope_data["tseep"].get("stability_time") != 30.0:
             fails.append("write-back did not reach the model")
         out = os.path.join(tmpdir, "saved.xlsx")
@@ -516,30 +521,28 @@ def test_studio():
             fails.append("the written-back stability time did not survive save/load")
 
         # without the tick, the file is untouched — the choice governs the run only.
-        mw._store_transient_times({"seep_time": {"time": 15.0, "write_back": False,
-                                                 "remarch": False},
-                                   "stage_times": None})
+        finish({"seep_time": {"time": 15.0, "write_back": False, "remarch": False},
+                "stage_times": None})
         if mw.doc.slope_data["tseep"].get("stability_time") != 30.0:
             fails.append("an unticked seepage time was written to the model anyway")
 
         # stage times are model inputs edited at the point of use: always stored.
-        mw._store_transient_times({"seep_time": None,
-                                   "stage_times": {"stage_1": 2.0, "stage_2": 30.0,
-                                                   "changed": True}})
+        finish({"seep_time": None,
+                "stage_times": {"stage_1": 2.0, "stage_2": 30.0, "changed": True}})
         if (mw.doc.slope_data["tseep"].get("stage_1"),
                 mw.doc.slope_data["tseep"].get("stage_2")) != (2.0, 30.0):
             fails.append("edited stage times did not reach the model")
 
         # the run gate reads the dialog's instant
         mw.doc.slope_data["seep_u"] = None
-        if not mw._apply_transient_analysis_frame(rapid=False, time=47.0):
+        if not mw._apply_transient_analysis_frame(mw.doc.slope_data, rapid=False, time=47.0):
             fails.append("a valid seepage time was refused")
         if _u_time(mw.doc.slope_data) != 47.0:
             fails.append(f"the run read t={_u_time(mw.doc.slope_data)}, want 47.0")
 
         # ...and with no instant given, the model's stability_time.
         mw.doc.slope_data["seep_u"] = None
-        mw._apply_transient_analysis_frame(rapid=False)
+        mw._apply_transient_analysis_frame(mw.doc.slope_data, rapid=False)
         if _u_time(mw.doc.slope_data) != 30.0:
             fails.append("the run did not fall back to the model's stability_time")
 
@@ -552,7 +555,7 @@ def test_studio():
                                       "stage_1": 2.0, "stage_2": 999.0}
         _warned.clear()
         undo_before = len(mw.doc.undo_labels())
-        if mw._apply_transient_analysis_frame(rapid=True) is not False:
+        if mw._apply_transient_analysis_frame(mw.doc.slope_data, rapid=True) is not False:
             fails.append("a failed rapid-drawdown staging let the run proceed")
         if not _warned:
             fails.append("a failed staging raised no dialog")
@@ -773,7 +776,7 @@ def test_run_with_march():
                                   if k in ("seep_u", "tseep", "time_unit")})
         mw.doc.results["transient_seep"] = {"mode": "transient", "transient": sol,
                                             "frames": [], "seep_data": None}
-        if not mw._apply_transient_analysis_frame(rapid=False, time=15.0):
+        if not mw._apply_transient_analysis_frame(mw.doc.slope_data, rapid=False, time=15.0):
             fails.append("the accept path refused a frame the solution carries")
         run_sd = mw.doc.slope_data
         if run_sd.get("seep_u_time") != 15.0:

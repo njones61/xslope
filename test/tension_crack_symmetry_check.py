@@ -12,20 +12,26 @@ mismatch: slice.py pre-negated the crack water force on right-facing slopes for
 Spencer's real-coordinate force balance, but the orientation-normalized methods
 consume it as a driving-positive magnitude and did not want that negation. The
 fix stores the force as a positive magnitude (like the seismic kw) and lets
-Spencer flip it in its own right-facing swap block. Two checks are pinned here:
+Spencer flip it in its own right-facing swap block. Four checks are pinned here:
 
   1. mirror symmetry — a model and its left-right reflection give the same FS for
-     every method, both dry and water-filled; and
+     every method, both dry and water-filled;
   2. physical sign — a water-filled crack must LOWER the FS relative to a dry
-     crack of the same depth (the water thrust is destabilizing).
+     crack of the same depth (the water thrust is destabilizing);
+  3. shallow surfaces — a surface that never reaches the bottom of the crack is not
+     cut by it, so the crack and its water leave its FS unchanged; and
+  4. drawing — on both facings the water's pressure triangle stands outside the
+     sliding mass at the crack, its arrows point into the mass, and it rises from
+     the bottom of the crack by the depth of the water.
 
 Run directly:  PYTHONPATH=. python3 test/tension_crack_symmetry_check.py
 """
 
 import contextlib
 import copy
-import os
 import io
+import math
+import os
 
 from shapely.affinity import scale
 from shapely.geometry import LineString
@@ -121,12 +127,101 @@ def check_water_lowers_fs():
     return failures
 
 
+def check_shallow_surface():
+    """A surface too shallow to reach the crack takes neither the crack nor its water."""
+    print("  a surface too shallow to reach the crack is left alone:")
+    failures = []
+
+    def shallow(water, depth):
+        d = _load(water)
+        d["tcrack_depth"] = depth
+        # A circle through two points of the slope face, sagging 60% of the crack's
+        # depth below the chord between them, so none of it is as deep as the crack.
+        pts = list(d["ground_surface"].coords)
+        (x1, y1), (x2, y2) = max(zip(pts, pts[1:]),
+                                 key=lambda s: abs(s[1][1] - s[0][1]))
+        (xa, ya), (xb, yb) = [(x1 + f * (x2 - x1), y1 + f * (y2 - y1)) for f in (0.1, 0.9)]
+        chord = math.hypot(xb - xa, yb - ya)
+        sag = 0.6 * TCRACK_DEPTH
+        R = ((chord / 2) ** 2 + sag ** 2) / (2 * sag)
+        up = (R - sag) / chord
+        Xo, Yo = (xa + xb) / 2 - up * (yb - ya), (ya + yb) / 2 + up * (xb - xa)
+        d["circles"] = [dict(Xo=Xo, Yo=Yo, Depth=Yo - R, R=R)]
+        return d
+
+    for facing in ("left-facing", "right-facing"):
+        fs = {}
+        for label, water, depth in (("no crack", 0.0, 0.0), ("dry", 0.0, TCRACK_DEPTH),
+                                    ("water", TCRACK_WATER, TCRACK_DEPTH)):
+            d = shallow(water, depth)
+            fs[label], sdf = _solve_all(d if facing == "left-facing" else
+                                        mirror_slope_data(d))
+            if sdf["t"].abs().max() > 0:
+                failures.append(f"shallow surface, {facing}: crack water is applied to a "
+                                f"surface the crack does not cut")
+        solved = [n for n, _ in METHODS if fs["no crack"][n] is not None]
+        off = [f"{n} {fs['no crack'][n]:.4f} -> {fs[k][n]}" for n in solved
+               for k in ("dry", "water") if fs[k][n] != fs["no crack"][n]]
+        print(f"    {facing:13s} bishop {fs['no crack']['bishop']:.4f} with no crack, "
+              f"{fs['water']['bishop']:.4f} with a crack holding water  "
+              f"{'WRONG' if off else 'ok'}")
+        if len(solved) < 3:
+            failures.append(f"shallow surface, {facing}: only {solved} solved it")
+        if off:
+            failures.append(f"shallow surface, {facing}: the crack changed the FS of a "
+                            f"surface it does not cut ({'; '.join(off)})")
+    return failures
+
+
+def check_drawing():
+    """The crack water is drawn on the crack, pushing the mass, as deep as it is."""
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from matplotlib.figure import Figure
+    from matplotlib.patches import FancyArrow
+    from xslope import plot
+    failures = []
+    print("  water is drawn outside the mass, pushing into it:")
+    base = _load(TCRACK_WATER)
+    for name, d in (("left-facing", base), ("right-facing", mirror_slope_data(base))):
+        _fs, sdf = _solve_all(d)
+        out = -1 if name == "right-facing" else 1
+        x, bottom = ((sdf["x_l"].iat[0], sdf["y_lb"].iat[0]) if out < 0 else
+                     (sdf["x_r"].iat[-1], sdf["y_rb"].iat[-1]))
+        fig = Figure()
+        FigureCanvasAgg(fig)
+        ax = fig.add_subplot()
+        plot.plot_tcrack_water_force(ax, sdf, d)
+        arrows = [p for p in ax.patches if isinstance(p, FancyArrow)]
+        outline = [p.get_xy() for p in ax.patches if not isinstance(p, FancyArrow)]
+        if len(outline) != 1 or not arrows:
+            failures.append(f"drawing, {name}: {len(outline)} triangles and "
+                            f"{len(arrows)} arrows")
+            continue
+        want = (sorted([x, x + out * TCRACK_WATER]), [bottom, bottom + TCRACK_WATER])
+        got = ([outline[0][:, 0].min(), outline[0][:, 0].max()],
+               [outline[0][:, 1].min(), outline[0][:, 1].max()])
+        tips = [a.get_xy()[0][0] for a in arrows]       # an arrow's outline starts at its tip
+        ok = (all(abs(g - w) < 1e-6 for gs, ws in zip(got, want) for g, w in zip(gs, ws))
+              and all(abs(t - x) < 1e-6 for t in tips))
+        print(f"    {name:13s} {'ok' if ok else 'WRONG'}")
+        if not ok:
+            failures.append(
+                f"drawing, {name}: the triangle covers x {got[0][0]:.2f} to {got[0][1]:.2f} "
+                f"and y {got[1][0]:.2f} to {got[1][1]:.2f}, with arrows ending at x = "
+                f"{tips[0]:.2f}; the crack is at x = {x:.2f} and its water covers x "
+                f"{want[0][0]:.2f} to {want[0][1]:.2f} and y {want[1][0]:.2f} to "
+                f"{want[1][1]:.2f}")
+    return failures
+
+
 def main():
     print("Tension-crack mirror-symmetry + physical-sign check:")
     failures = []
     failures += check_symmetry(0.0, "DRY")
     failures += check_symmetry(TCRACK_WATER, "WATER")
     failures += check_water_lowers_fs()
+    failures += check_shallow_surface()
+    failures += check_drawing()
     return failures
 
 

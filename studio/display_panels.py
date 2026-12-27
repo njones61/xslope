@@ -220,6 +220,7 @@ class SolutionDisplayPanel(_CheckboxPanel):
     _WITH_LEGEND = True
     _FIELDS = (
         ("slice_numbers", "Slice numbers", False),
+        ("tension_crack", "Tension crack", True),
         ("seep_contours", "Seepage contours", True),
     )
 

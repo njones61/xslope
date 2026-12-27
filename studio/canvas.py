@@ -476,6 +476,7 @@ class MplCanvas(QWidget):
             slope_data, slice_df, failure_surface, results,
             slice_numbers=opts.get("slice_numbers", False),
             seep_contours=opts.get("seep_contours", True),
+            tension_crack=opts.get("tension_crack", True),
             legend_ncol=opts.get("legend_ncol", "auto"), legend_frame=opts.get("legend_frame", False), show_title=opts.get("show_title", True), show_legend=opts.get("show_legend", True), fig=fig, style=style))
 
     def render_search(self, slope_data, search, opts=None, style=None):

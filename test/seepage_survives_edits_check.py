@@ -578,7 +578,7 @@ def test_stale_field_cleared(mw, tmp):
                                 ("k1", _bump("k1", 0.5), False)):
         mw.doc._dirty = False
         _quiet(mw.open_path, tpath)
-        ok = _quiet(mw._apply_transient_analysis_frame)
+        ok = _quiet(mw._apply_transient_analysis_frame, mw.doc.slope_data)
         frame = copy.deepcopy(_field(mw))
         t = mw.doc.slope_data.get("seep_u_time")
         if not ok or frame is None or t is None:
@@ -690,7 +690,7 @@ def test_kept_steady_field_restored(mw, tmp):
               "solved_from": mw._seepage_record(1)}
     mw.doc.results["seep_solutions"] = {1: steady}
     _quiet(mw._apply_seep_field, steady, 1)
-    _quiet(mw._apply_transient_analysis_frame)
+    _quiet(mw._apply_transient_analysis_frame, mw.doc.slope_data)
     out += _fail(not _equal(_field(mw), u0),
                  "the test could not stage a transient frame over the steady field")
     _edit(mw, "materials", _bump("Ss", 1e-4))          # the march reads it; set 1 not

@@ -566,6 +566,12 @@ remove the tension on this circle. The factor of safety is 1.261 with the crack 
 
 ![One circle ending at a vertical crack 1.6 m deep, dry on the left and full of water on the right, with the water pressure drawn as a blue triangle](images/tension_crack_water.png)
 
+With Spencer's method, a crack full of water can leave a red bar on the slice against the
+crack even when the crack is deep enough. Spencer tilts all the side forces at the same angle,
+but the water pushes horizontally, and the mismatch shows up as tension on that narrow slice.
+It has almost no effect on the factor of safety. To check, run Bishop or Morgenstern-Price: if
+the bar is gone, the crack is deep enough.
+
 ### Tension Cutoff
 
 A crack depth you enter applies to every slip surface, but the depth needed to remove the

@@ -5,7 +5,8 @@ Studio runs the same limit equilibrium, seepage, and finite element analyses as 
 **Seepage**, or **FEM**), then click **Run**. The button's label follows the mode: **Run
 LEM…**, **Run Seep…**, or **Run FEM…**. Each opens a dialog of run options. While an
 analysis runs, its progress shows in the [Log pane](interface.md#the-log-pane), and
-**Cancel** on the status bar stops it.
+**Cancel** on the status bar stops it. A canceled or failed run leaves the model and its
+earlier results as they were.
 
 ---
 
@@ -46,6 +47,7 @@ In **LEM** mode, **Run LEM…** opens this dialog:
 | **Analysis** | **Single surface** analyzes the first circle, or the non-circular surface, as entered. **Auto search** starts there and searches for the critical surface. |
 | **Surface** | Circular or non-circular, for a model that defines both. The choice is saved in the model. |
 | **Number of slices** | The number of slices in each surface. |
+| **Tension cutoff** | Ends a slip surface at a vertical dry crack where the soil at the crest would carry more tension than its `t_cut`. The choice is saved in the model. See [Tension Cutoff](../lem/overview.md#tension-cutoff). |
 | **Rapid drawdown** | Runs the three-stage [rapid drawdown](../lem/rapid.md) analysis. |
 | **Seismic** | **Find the yield coefficient k_y** finds the seismic coefficient at which the factor of safety is 1 (see [Yield Coefficient](../seismic/yield_coefficient.md)). **Two-stage seismic** runs the [two-stage pseudostatic analysis](../seismic/two_stage.md), and **Stage 2 strength** and **Strength factor** set how stage 2 takes the undrained strength. The two can be combined with each other, but not with **Rapid drawdown**. |
 | **Composite surfaces** | Lets a circle that cuts below the base of the model follow the base between the two crossings. Use it when the base is bedrock or a weak seam on bedrock, not when it is simply where the model stops. See [Composite Failure Surfaces](../lem/overview.md#composite-failure-surfaces). |
@@ -404,7 +406,7 @@ control how each trial is run and decided, and most can be left at their default
 [Solver page](../fem/solver.md#run-settings) explains each one and when to change it.
 
 **K0 initial stress** and **Tension SRF** are saved with the model. A change made here
-goes into the model when the run starts. How the sides of the model are held is part of
+goes into the model when the run finishes. How the sides of the model are held is part of
 the model too, and is set by **Side BC** in [Global parameters](editing.md#global-parameters).
 
 **SSR exclusions…** opens a list of the material zones. Untick a zone to keep it at full
@@ -458,7 +460,7 @@ Piles](../piles/fem.md#inspecting-the-results) explain how to read the results.
 ## Display options per view
 
 Each view has its own **Display** panel in the left dock, with the options for that plot,
-such as slice numbers on **LEM · Solution**, contours and flow lines on **Seep ·
+such as slice numbers and the tension crack on **LEM · Solution**, contours and flow lines on **Seep ·
 Solution**, and the plot type on **FEM · Solution**. Changing an option redraws the view
 without running the analysis again. See [The Display dock](interface.md#the-display-dock).
 

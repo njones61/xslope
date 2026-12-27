@@ -178,7 +178,7 @@ The reasons in parentheses are of three kinds.
 
 The breakdown appears only when XSLOPE has classified every failure message the method returned. Otherwise the line gives the count alone. Interslice tension does not cause a trial to be rejected; it is [reported instead](overview.md#interslice-tension).
 
-Two changes can help when many trials go unsolved. Another method's assumption may be satisfiable where this one's is not, so running a second method shows how much of the model the first method's answer covers. A surface with no solution because the soil near the crest is in tension becomes solvable once the model includes a tension crack, since the crack removes the slices whose cohesion the assumption cannot balance.
+Two changes can help when many trials go unsolved. Another method's assumption may be satisfiable where this one's is not, so running a second method shows how much of the model the first method's answer covers. A surface with no solution because the soil near the crest is in tension becomes solvable once the model includes a [tension crack](overview.md#tension-cracks), since the crack removes the slices whose cohesion the assumption cannot balance.
 
 ### Tension at the Crest
 
@@ -187,6 +187,8 @@ When the reported solution has substantial tension on the base of the slices at 
 ```
 Tension on the base of 3 slices near the crest. Consider adding a tension crack.
 ```
+
+The crack can be a depth you enter, or the [tension cutoff](overview.md#tension-cutoff) can find it on each trial surface.
 
 The crest end is the end of the slip surface where it meets the higher ground. Counting from that end, the run is the slices that are in base tension (negative effective normal force) and have cohesion; it stops at the first slice that is not. The note appears only when all of the following hold:
 

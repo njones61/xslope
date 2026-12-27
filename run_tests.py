@@ -1065,6 +1065,19 @@ def run_lem_test(test):
             LineString([(x, y - _d) for (x, y) in _gs.coords])
             if _d > 0 and _gs is not None and not _gs.is_empty else None)
 
+    # `tension_cutoff=on|off` and `t_cut=<stress>` override main!D17 and every
+    # material's t_cut, for LEM-1's step that turns the cutoff on in its shipped
+    # workbook. Absent keys leave the loaded model untouched.
+    _cutoff = str(test.get('tension_cutoff', '')).strip().lower()
+    if _cutoff:
+        if _cutoff not in ('on', 'off'):
+            return None, f"tension_cutoff must be on or off, not {_cutoff!r}"
+        slope_data['tension_cutoff'] = _cutoff == 'on'
+    _t_cut = str(test.get('t_cut', '')).strip()
+    if _t_cut:
+        for _m in slope_data.get('materials') or []:
+            _m['t_cut'] = float(_t_cut)
+
     # `seep=steady|transient` runs the model's own seepage first and stages the
     # field(s) a u = 'seep' run reads (see _stage_seep_fields).
     err = _stage_seep_fields(slope_data, test)

@@ -385,7 +385,7 @@ distribution — and some indicate a more serious problem than others.
 A thrust line running outside the slices near the crest is common and natural wherever
 the top of the slope is cohesive: that soil is in tension, the interslice forces
 reflect it, and the reconstructed thrust line falls outside the slice.
-The classical remedy is a tension crack, which removes the tension zone from the
+The classical remedy is a [tension crack](overview.md#tension-cracks), which removes the tension zone from the
 analysis — but a crack should be modeled only when the reference analysis or the field
 condition calls for one; adding a crack merely to tidy the thrust line changes the
 problem being solved. A deep-seated case like the Talbingo dam
@@ -398,7 +398,7 @@ the run adds one more note, for every method: "Tension on the base of N slices n
 the crest. Consider adding a tension crack." The note is not shown when a
 reinforcement or pile force acts on the slip surface, and the second sentence is
 left out when the model already has a crack. [Tension at the crest](search.md#tension-at-the-crest) gives the
-full rule.
+full rule, and the [tension cutoff](overview.md#tension-cutoff) finds the crack for you.
 
 Base tension on a cohesionless slice indicates a more serious problem: that slice has
 no strength at all under the solution. See the VP30 discussion in the

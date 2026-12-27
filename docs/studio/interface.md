@@ -135,8 +135,8 @@ side by side.
 
 The **Display** dock (under the Inputs tree) holds *per-view* plot options that
 follow the active tab — what to show, not how to solve. Examples:
-coordinate labels and legend columns on the Inputs view; slice numbers and seep
-contours on the LEM · Solution view; the variable to plot, contour levels, and
+coordinate labels and legend columns on the Inputs view; slice numbers, the tension
+crack, and seep contours on the LEM · Solution view; the variable to plot, contour levels, and
 flow lines/vectors on the Seep · Solution view; the pore pressure on FEM · Mesh;
 plot type, deformation controls, and the converged/at-failure field-state switch on
 FEM · Solution. Changing an option re-renders the cached result immediately — no

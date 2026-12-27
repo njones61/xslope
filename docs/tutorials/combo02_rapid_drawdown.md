@@ -98,7 +98,7 @@ The procedure needs three things an ordinary model doesn't:
   both blank means free-draining.
 - **A second water state**: Piezometric Line 2, a second seepage solution, or a
   transient frame. This page tries all three.
-- **Water loads** = `auto` (`main!D25`), so the reservoir load on the face and the
+- **Water loads** = `auto` (`main!D26`), so the reservoir load on the face and the
   pore pressure inside always agree on where the pool stands.
 
 ---

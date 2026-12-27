@@ -25,7 +25,7 @@ enter a section as profile lines with a material, how to search for the critical
 circular surface, and how to read the result closely enough to catch what a
 first model gets wrong.
 </div>
-<p><span class="tg-pill">profile lines</span><span class="tg-pill">one material</span><span class="tg-pill">Mohr-Coulomb</span><span class="tg-pill">starting circles</span><span class="tg-pill">circular search</span><span class="tg-pill">tension crack</span><span class="tg-pill">water in crack</span></p>
+<p><span class="tg-pill">profile lines</span><span class="tg-pill">one material</span><span class="tg-pill">Mohr-Coulomb</span><span class="tg-pill">starting circles</span><span class="tg-pill">circular search</span><span class="tg-pill">tension crack</span><span class="tg-pill">water in crack</span><span class="tg-pill">tension cutoff</span></p>
 <div class="tgm-model" markdown>**Completed model** — [xslope_simple_embankment.xlsx](../lem/files/xslope_simple_embankment.xlsx)</div>
 </div>
 
@@ -121,8 +121,9 @@ Most of this sheet is already right:
    numbers mean.
 2. Leave **Tension crack depth**, **Depth of water in crack**, **kh** and **kv** at
    `0`.
-3. Leave `main!D25` **Water loads** at `auto`.
-4. Leave **LEM method** and **Number of slices** blank. You choose both when you run.
+3. Leave **LEM method** and **Number of slices** blank. You choose both when you run.
+4. Leave `main!D17` **Tension cutoff (LEM)** at `NO` and `main!D26` **Water loads** at
+   `auto`.
 
 The worksheet then looks like this:
 
@@ -396,6 +397,37 @@ still 3% at 7.4 ft, and the last of it goes at about **7½ ft**. The factor of s
 at 7½ ft is **1.084**, the same as at 8 ft to three decimals. Either depth is
 reasonable; the uncracked 1.282 is not.
 
+### Using the tension cutoff
+
+So far every trial circle has been cut off at the same depth. The **tension cutoff** finds
+the depth instead, giving each circle a crack just deep enough to remove the tension from
+its slice bases. To compare it with the crack you entered:
+
+1. Click **Global parameters**, set **Tension crack depth** to `0`, and click **OK**.
+2. Click **Materials**, set **t_cut** to `0`, and click **OK**. This is the tensile
+   strength of the soil, and `0` means the soil carries no tension.
+3. Click **Run LEM…**, set **Method** to `Spencer` and **Analysis** to `Auto search`,
+   tick **Tension cutoff**, and click **Run**. The search takes longer this time, because
+   it solves each circle several times to find its crack.
+
+![Spencer with the tension cutoff on](images/lem01_solution_tension_cutoff.png){width=1000}
+
+**FS = 1.106**, 2.0% above the 1.084 with the 8 ft crack. The dotted magenta line is the
+crack, and the Log gives its depth and position:
+
+```text
+Tension cutoff: a dry crack 5.354 deep at x = 29.975 ends the sliding mass.
+```
+
+At 5.35 ft the red bars are gone: no slice has tension on its base. The amber strip still
+reports tension *between* the slices, on 15% of the interior boundaries, and the line of
+thrust leaves the sliding mass there. The cutoff doesn't act on that tension. The 7½ ft
+crack in the last step removed it as well, and the deeper crack leaves less cohesion near
+the crest, so its factor of safety is a little lower. Either answer is reasonable;
+[Tension Cracks](../lem/overview.md#tension-cracks) explains when to use each method.
+
+<!-- test: file=../lem/files/xslope_simple_embankment.xlsx, type=circular_search, num_slices=40, tcrack_depth=0, tension_cutoff=on, t_cut=0, fs_spencer=1.106, tolerance=0.002 -->
+
 ---
 
 ## Conclusion
@@ -407,6 +439,7 @@ This tutorial covered:
 - Spencer's method and its admissibility warnings.
 - Crest tension on a φ = 0 slope, fixed with a tension crack.
 - Water in the crack, and what it costs.
+- The tension cutoff, which finds a crack for each trial surface.
 
 **Where to go next:** [LEM-2](lem02_loads_on_the_crest.md) adds loads to this slope.
 

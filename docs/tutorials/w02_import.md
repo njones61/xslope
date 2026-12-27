@@ -110,11 +110,11 @@ typed. We open the materials editor, tick **LEM** alone under **Show parameters
 for:**, and fill in the three rows. Unit weights are pcf, cohesions psf and φ′
 degrees; the columns none of the three soils use stay blank:
 
-| name | γ | γsat | option | c | φ | c/p | r-elev | d | psi | u |
-| --- | :---: | :---: | --- | :---: | :---: | :---: | :---: | :---: | :---: | --- |
-| `embankment` | 125 | 130 | `mc` | 250 | 28 |  |  |  |  | `piezo` |
-| `silty clay` | 118 | 123 | `mc` | 700 | 0 |  |  |  |  | `none` |
-| `dense sand` | 132 | 137 | `mc` | 0 | 36 |  |  |  |  | `piezo` |
+| name | γ | γsat | option | c | φ | c/p | r-elev | d | psi | t_cut | u |
+| --- | :---: | :---: | :---: | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
+| `embankment` | 125 | 130 | `mc` | 250 | 28 |  |  |  |  |  | `piezo` |
+| `silty clay` | 118 | 123 | `mc` | 700 | 0 |  |  |  |  |  | `none` |
+| `dense sand` | 132 | 137 | `mc` | 0 | 36 |  |  |  |  |  | `piezo` |
 
 Then we open the distributed loads editor and set the surcharge to 600 psf at both
 of its points. That model is available as

@@ -64,7 +64,7 @@ The three build paths, the template's worksheets, what **Save As** writes, and `
 
 The smallest complete model — one material, one profile line, a rigid base — searched for its critical circle with Spencer's method, then read past the factor of safety to the crest tension its warnings expose.
 
-<p class="tut-tags"><span class="tut-tag">profile lines</span><span class="tut-tag">one material</span><span class="tut-tag">Mohr-Coulomb</span><span class="tut-tag">starting circles</span><span class="tut-tag">circular search</span><span class="tut-tag">tension crack</span><span class="tut-tag">water in crack</span></p>
+<p class="tut-tags"><span class="tut-tag">profile lines</span><span class="tut-tag">one material</span><span class="tut-tag">Mohr-Coulomb</span><span class="tut-tag">starting circles</span><span class="tut-tag">circular search</span><span class="tut-tag">tension crack</span><span class="tut-tag">water in crack</span><span class="tut-tag">tension cutoff</span></p>
 
 </div>
 </div>

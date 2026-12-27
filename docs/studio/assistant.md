@@ -187,10 +187,11 @@ The exchanges below are shortened examples; wording varies with the model.
 **How-to**: *"Where do I set a tension crack?"*
 
 > In **Global parameters** in Studio, or cells `main!D11` (crack depth) and
-> `main!D12` (water depth in the crack) in the workbook. Only the limit equilibrium
-> engine uses it; the finite element engine uses the material's tensile cutoff.
+> `main!D12` (water depth in the crack) in the workbook. Or tick **Tension cutoff** in
+> Run LEM, and XSLOPE finds the depth from each material's tensile strength, `t_cut`. The
+> finite element engine reads only `t_cut`.
 >
-> [Input checks](https://xslope.org/en/latest/usage/preflight/)
+> [Tension Cracks](https://xslope.org/en/latest/lem/overview/#tension-cracks)
 
 **Worked problems**: *"How do I model a tieback wall?"*
 

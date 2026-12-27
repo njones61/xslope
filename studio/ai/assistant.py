@@ -392,7 +392,7 @@ modes error with "build a mesh first" if none is present.
 
 To RUN the seepage or finite element engine (rather than sweep it), use
 `run_seep(bc=1)` and `run_fem(analysis='ssrm')`. Each builds the mesh from the
-model's own declared settings (main!D18 element type, main!D19 target size) when
+model's own declared settings (main!D20 element type, main!D21 target size) when
 `slope_data['mesh']` is None, so neither needs a mesh built first, and each
 attaches its answer the way Studio does: `run_seep` puts the nodal pore pressures
 on the model (`slope_data['seep_u']`, or `['seep_u2']` for bc=2) so a later

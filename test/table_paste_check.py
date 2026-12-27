@@ -1341,10 +1341,11 @@ _MAT_KEYS = ["name", "gamma", "gamma_sat", "option", "c", "phi", "cp", "r_elev",
 #: default the truncation leans on (u = 'none' on a new row) is asserted below.
 _MAT_HEADERS_DRY = _MAT_HEADERS[:6]
 #: The LEM view's row (Norm 1112a): a page with pore pressures ticks LEM alone under
-#: "Show parameters for:", so t_cut, E and nu are hidden and the table runs straight
-#: from psi to u. The paste skips hidden columns, so this block lands only in the
-#: LEM view, which is the leg's claim to check.
-_MAT_HEADERS_LEM = _MAT_HEADERS[:10] + ["u"]
+#: "Show parameters for:", so E and nu are hidden and the table runs straight from
+#: t_cut to u (t_cut shows there because the LEM tension cutoff reads it, 1159a). The
+#: paste skips hidden columns, so this block lands only in the LEM view, which is the
+#: leg's claim to check.
+_MAT_HEADERS_LEM = _MAT_HEADERS[:11] + ["u"]
 _MAT_KEY_OF = dict(zip(_MAT_HEADERS, _MAT_KEYS))
 
 

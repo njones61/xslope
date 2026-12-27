@@ -59,12 +59,12 @@ Click **Materials** and tick **LEM** alone under **Show parameters for:**. Click
 `name` cell. Unit weights are pcf and cohesions psf. The UTEXASED manual
 gives one unit weight per soil, so γsat is left blank:
 
-| name | γ | γsat | option | c | φ | c/p | r-elev | d | psi | u |
-| --- | :---: | :---: | --- | :---: | :---: | :---: | :---: | :---: | :---: | --- |
-| `Sand Fill` | 120 |  | `mc` | 0 | 37 |  |  |  |  | `piezo` |
-| `Sand` | 123 |  | `mc` | 0 | 33 |  |  |  |  | `piezo` |
-| `Soft Clay` | 118 |  | `mc` | 200 | 0 |  |  |  |  | `none` |
-| `Dense Sand` | 131 |  | `mc` | 0 | 37 |  |  |  |  | `piezo` |
+| name | γ | γsat | option | c | φ | c/p | r-elev | d | psi | t_cut | u |
+| --- | :---: | :---: | :---: | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
+| `Sand Fill` | 120 |  | `mc` | 0 | 37 |  |  |  |  |  | `piezo` |
+| `Sand` | 123 |  | `mc` | 0 | 33 |  |  |  |  |  | `piezo` |
+| `Soft Clay` | 118 |  | `mc` | 200 | 0 |  |  |  |  |  | `none` |
+| `Dense Sand` | 131 |  | `mc` | 0 | 37 |  |  |  |  |  | `piezo` |
 
 The sands read the piezometric line (`u` = `piezo`); the undrained clay's `u` is
 `none`. The editor then looks like this:

@@ -88,7 +88,7 @@ model left on `auto` would have none (see
 | Generalized Hoek-Brown | `hb` |
 | SHANSEP | `ratio`, approximately, see [Strength](#strength) |
 | Shear/Normal function | `pow`, a power curve fitted to the function's points |
-| Tensile Strength | `t_cut` |
+| Tensile Strength | `t_cut`, with the [tension cutoff](../lem/overview.md#tension-cutoff) on |
 | Unsaturated φ<sup>b</sup> | `phi_b`, with `s_cap` blank |
 | Water table | Piezometric line, see [Water](#water) |
 | R<sub>u</sub> | `u = ru` |
@@ -188,8 +188,10 @@ only.
   The OCR is not read, so where the clay is overconsolidated XSLOPE's strength is lower.
 - **Shear/Normal function.** The fitted power curve is given in the note; check it at low
   normal stress and past the table's last point.
-- **Tensile strength.** XSLOPE's limit equilibrium does not use `t_cut`, so where Slide2's
-  tension cutoff acts, XSLOPE's factor of safety is higher. A tension crack models it.
+- **Tensile strength.** It imports as `t_cut`, and the model's
+  [tension cutoff](../lem/overview.md#tension-cutoff) is turned on. A slip surface then
+  ends at a tension crack where the soil would carry more tension than that, as it does in
+  Slide2.
 - **Unsaturated strength.** Slide2's air-entry value is not a suction cap, so `s_cap` is
   blank; set one if the suction strength needs a limit.
 - **Anisotropic strengths** have no XSLOPE equivalent and import with whatever c and φ the

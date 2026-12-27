@@ -638,10 +638,13 @@ model the solution was obtained with.
 XSLOPE measures it one way for all four methods: the **fraction of interior slice
 boundaries** ($j = 1 \ldots n-1$; the two end boundaries carry no force by
 definition) whose resultant is tensile, with $Z$ taken in the physical convention,
-tension negative. The measure applies only where the field is *mixed* — some
-boundaries compressive, some tensile. Where every interior boundary carries the same
-sign, the fraction is 0 or 1, which reflects the sign convention rather than the
-mechanics, and no value is reported.
+tension negative.
+
+XSLOPE reports this only when some boundaries are in tension and others are in
+compression. Behind a near-vertical face, every boundary can be in tension, because the
+tall slices at the face pull on the lighter slices behind them. A tension crack at the
+crest can't remove tension that runs through the whole sliding mass, so XSLOPE gives no
+warning.
 
 The fraction is reported and does not stop the solution. It appears in `results['warnings']`
 alongside the base-tension and line-of-thrust notes, in the same words from every
@@ -651,7 +654,7 @@ method, and it changes no factor of safety:
 interslice tension on 69% of interior boundaries (min Z = -51.4 vs max compression 21.3)
 ```
 
-Any tension at all is reported, because no threshold separates a right answer from
+Otherwise any tension at all is reported, because no threshold separates a right answer from
 a wrong one: a slope solved without the tension crack it needs shows tension at the
 crest, and an undrained slope, where moment equilibrium fixes the factor of safety
 whatever the side forces do, can show it on a third of its boundaries while every

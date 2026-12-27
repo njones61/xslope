@@ -1516,10 +1516,11 @@ def interslice_tension_note(Z):
 
     MEASURE — the fraction of INTERIOR slice boundaries (j = 1 … n-1; the two end
     boundaries carry no force by definition) whose interslice resultant is
-    tensile, with ``Z`` in the physical convention (tension < 0). The measure is
-    only defined on a MIXED field: where every interior boundary carries the same
-    sign the fraction saturates at 0 or 1, the sign convention itself is what is
-    being read, and no verdict is offered.
+    tensile, with ``Z`` in the physical convention (tension < 0). The note is given
+    only on a MIXED field (Norm 1191a). Behind a near-vertical face every boundary
+    can be in tension, nails or no nails, because the tall slices at the face pull
+    on the lighter ones behind them; a crack at the crest cannot remove tension
+    that runs through the whole mass, so there is nothing for a note to suggest.
 
     THRESHOLD — any tension at all. Soil carries no tension, so a tensile
     interslice resultant is already a departure from the Mohr-Coulomb model the
@@ -1544,8 +1545,8 @@ def interslice_tension_note(Z):
         Bishop's exact phi = 0 moment factor of safety to four decimals, since at
         phi = 0 moment equilibrium fixes the answer whatever the interslice
         forces do;
-      * VP47, VP48 and VP60 report 100% and all four methods agree with each
-        other and with the vendor.
+      * VP47, VP48 and VP60 are in tension on every boundary, so they carry no
+        note, and their factors of safety agree with the vendor's.
 
     So the case that most needs the engineer's attention sits lowest on the
     measure and the highest readings are all correct: any refusal threshold is

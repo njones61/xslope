@@ -372,6 +372,9 @@ For the first slice, we can set $y_{t,1} = y_{lb}$ where $y_{lb}$ is the lower l
 subsequent slice,  $y_{t,i}$ is equal to $y_{t,i+1}$ from the previous slice. We can use that in equation (69) to 
 calculate $y_{t,i+1}$. We repeat this process for all slices until we reach the right side of the slope.
 
+If a tension crack at the end of the surface holds water, the line of thrust meets the crack where the water force acts,
+one third of the water depth above the bottom of the crack.
+
 ## Interpreting the Admissibility Warnings
 
 Every method that carries interslice forces — Spencer, Morgenstern–Price, Corps of

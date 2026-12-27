@@ -246,6 +246,27 @@ SPENCER_SWEEP_MAX_NFEV = 200
 SPENCER_TOL_REF = 1.0
 
 
+def _thrust_line_ends(slice_df, right_facing):
+    """Where the line of thrust meets the two ends of the sliding mass: (left, right).
+
+    No force acts on an end of the mass, and the line is drawn to the tip of the
+    slip surface there. The exception is the crack face when the crack holds water:
+    the water's force is what acts on that end, so the line meets it where the force
+    does. The interslice force is zero at both ends, so neither height enters the
+    line between them.
+    """
+    left = slice_df['y_lb'].values[0]
+    right = slice_df['y_rb'].values[-1]
+    crack = 0 if right_facing else -1
+    if slice_df['t'].values[crack] != 0:
+        y_water = slice_df['y_t'].values[crack]
+        if right_facing:
+            left = y_water
+        else:
+            right = y_water
+    return left, right
+
+
 def _thrust_outside_fraction(y_lt, y_lb, yt_l):
     """The fraction of interior boundaries whose line of thrust leaves the slice.
 
@@ -3298,12 +3319,12 @@ def spencer(slice_df, tol=1e-4, max_iter = 100, debug_level=0, residual_hook=Non
     # --- Compute line of thrust using Equation (69) ---
     yt_l = np.zeros(n)  # the y-coordinate of the line of thrust on the left side of the slice.
     yt_r = np.zeros(n)  # the y-coordinate of the line of thrust on the right side of the slice.
-    yt_l[0] = y_lb[0]  
+    yt_l[0], yt_end = _thrust_line_ends(slice_df, right_facing)
     sin_theta = np.sin(theta_rad)
     cos_theta = np.cos(theta_rad)
     for i in range(n):
         if i == n - 1:
-            yt_r[i] = y_rb[i]
+            yt_r[i] = yt_end
         else:
             yt_r[i] = y_b[i] - ((Mo_fin[i] - Z[i] * sin_theta * dx[i] / 2 - Z[i+1] * sin_theta * dx[i] / 2 - Z[i] * cos_theta * (yt_l[i] - y_b[i])) / (Z[i+1] * cos_theta))
             yt_l[i+1] = yt_r[i]
@@ -3453,10 +3474,10 @@ def _mp_line_of_thrust(slice_df, Z, theta_rad, right_facing, FS=1.0):
     st, ct = np.sin(theta_rad), np.cos(theta_rad)   # per boundary (length n+1)
     yt_l = np.zeros(n)
     yt_r = np.zeros(n)
-    yt_l[0] = y_lb[0]
+    yt_l[0], yt_end = _thrust_line_ends(slice_df, right_facing)
     for i in range(n):
         if i == n - 1:
-            yt_r[i] = y_rb[i]
+            yt_r[i] = yt_end
         else:
             denom = Z[i + 1] * ct[i + 1]
             if denom == 0:

@@ -12,17 +12,19 @@ mismatch: slice.py pre-negated the crack water force on right-facing slopes for
 Spencer's real-coordinate force balance, but the orientation-normalized methods
 consume it as a driving-positive magnitude and did not want that negation. The
 fix stores the force as a positive magnitude (like the seismic kw) and lets
-Spencer flip it in its own right-facing swap block. Four checks are pinned here:
+Spencer flip it in its own right-facing swap block. Five checks are pinned here:
 
   1. mirror symmetry — a model and its left-right reflection give the same FS for
      every method, both dry and water-filled;
   2. physical sign — a water-filled crack must LOWER the FS relative to a dry
      crack of the same depth (the water thrust is destabilizing);
   3. shallow surfaces — a surface that never reaches the bottom of the crack is not
-     cut by it, so the crack and its water leave its FS unchanged; and
+     cut by it, so the crack and its water leave its FS unchanged;
   4. drawing — on both facings the water's pressure triangle stands outside the
      sliding mass at the crack, its arrows point into the mass, and it rises from
-     the bottom of the crack by the depth of the water.
+     the bottom of the crack by the depth of the water; and
+  5. line of thrust — it meets the crack where the water's force acts, a third of
+     the water's depth above the bottom of the crack, and the bottom of a dry one.
 
 Run directly:  PYTHONPATH=. python3 test/tension_crack_symmetry_check.py
 """
@@ -38,7 +40,7 @@ from shapely.geometry import LineString
 
 from xslope.fileio import load_slope_data
 from xslope.slice import generate_slices
-from xslope.solve import oms, bishop, spencer, janbu, corps, lowe
+from xslope.solve import oms, bishop, spencer, janbu, corps, lowe, mprice
 
 _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODEL = os.path.join(_REPO, "docs/lem/files/xslope_acads_simple.xlsx")
@@ -173,6 +175,38 @@ def check_shallow_surface():
     return failures
 
 
+def check_line_of_thrust():
+    """The line of thrust meets the crack where the water in it pushes."""
+    print("  the line of thrust meets the crack at the water's force:")
+    failures = []
+    for water in (0.0, TCRACK_WATER, TCRACK_DEPTH):
+        base = _load(water)
+        for facing, d in (("left-facing", base), ("right-facing", mirror_slope_data(base))):
+            with contextlib.redirect_stdout(io.StringIO()):
+                ok, res = generate_slices(d, circle=d["circles"][0], num_slices=40)
+            assert ok, res
+            for name, fn in (("spencer", spencer), ("mprice", mprice)):
+                df = res[0].copy()
+                with contextlib.redirect_stdout(io.StringIO()):
+                    ok, r = fn(df)
+                where = f"line of thrust, {name}, {facing}, {water} of water"
+                if not ok:
+                    failures.append(f"{where}: no solution: {r}")
+                    continue
+                ends = [(df["yt_l"].iat[0], df["y_lb"].iat[0]),
+                        (df["yt_r"].iat[-1], df["y_rb"].iat[-1])]
+                crack, toe = ends if facing == "right-facing" else ends[::-1]
+                rise = crack[0] - crack[1]
+                if abs(rise - water / 3) > 1e-6:
+                    failures.append(f"{where}: it meets the crack {rise:.3f} above the "
+                                    f"bottom, not {water / 3:.3f}")
+                if abs(toe[0] - toe[1]) > 1e-9:
+                    failures.append(f"{where}: it leaves the toe off the slip surface")
+    print(f"    spencer and mprice, both facings, three water depths  "
+          f"{'WRONG' if failures else 'ok'}")
+    return failures
+
+
 def check_drawing():
     """The crack water is drawn on the crack, pushing the mass, as deep as it is."""
     from matplotlib.backends.backend_agg import FigureCanvasAgg
@@ -221,6 +255,7 @@ def main():
     failures += check_symmetry(TCRACK_WATER, "WATER")
     failures += check_water_lowers_fs()
     failures += check_shallow_surface()
+    failures += check_line_of_thrust()
     failures += check_drawing()
     return failures
 

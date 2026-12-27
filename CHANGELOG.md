@@ -6,6 +6,40 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
 
 ## Unreleased
 
+### New
+
+- LEM: the new tension cutoff ends each slip surface at a vertical crack just
+  deep enough to keep the tension on its slice bases within the soil's tensile
+  strength, `t_cut`. Turn it on with **Tension cutoff** in Run LEM. See
+  [Tension Cutoff](https://xslope.org/en/latest/lem/overview/#tension-cutoff).
+- Studio: a solution plot marks the tension crack with a dotted magenta line.
+  **Tension crack** on the Display panel turns it off.
+
+### Fixed
+
+- LEM: a slip surface too shallow to reach the tension crack was still loaded
+  with the crack's water, so its factor of safety came out too low.
+- Plots: the water in a partly filled tension crack was drawn up to the ground
+  surface.
+- Plots: with water in a tension crack, the line of thrust ended at the bottom
+  of the crack. It now ends where the water force acts.
+- Studio: a canceled or failed run left the settings chosen for it in the model.
+- Studio: after a canceled run, a report could name that run's method instead of
+  the one that produced the solution.
+
+### Changed
+
+- The input template is version 30. It adds **Tension cutoff (LEM)** to the main
+  sheet (D17), which moves the cells below it down one row. Older workbooks
+  still open. See
+  [Run options](https://xslope.org/en/latest/usage/input_template/#run-options).
+- Slide2 import: when a material has Slide2's Tensile Strength option on, the
+  imported model now has the tension cutoff on, so the limit equilibrium methods
+  use that strength. See
+  [Strength](https://xslope.org/en/latest/usage/rocscience/#strength).
+- Plots: the tension crack depth line is drawn only on the inputs plot.
+- LEM: the circular search runs faster.
+
 ## 1.2.1 — 2026-12-19
 
 ### New

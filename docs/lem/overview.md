@@ -559,26 +559,37 @@ smallest one that leaves no tension at the crest.
 **Depth of water in crack** adds the pressure of water standing in the crack. A crack full
 of water is the conservative assumption where rain or runoff can fill it.
 
+The figure shows one circle in an 8 m slope of clay with c = 20 kPa, φ = 15°, and
+γ = 19 kN/m³. The equation gives a first guess of 2.7 m, and a crack 1.6 m deep is enough to
+remove the tension on this circle. The factor of safety is 1.261 with the crack dry and
+1.241 with it full of water. The blue triangle is the water pressure on the crack face.
+
+![One circle ending at a vertical crack 1.6 m deep, dry on the left and full of water on the right, with the water pressure drawn as a blue triangle](images/tension_crack_water.png)
+
 ### Tension Cutoff
 
-The tension cutoff finds the crack for each slip surface:
+A crack depth you enter applies to every slip surface, but the depth needed to remove the
+tension differs from one surface to the next. The tension cutoff works out that depth for
+each surface, so there is no depth to guess.
+
+XSLOPE solves the surface and compares the normal stress on the slice bases with the tensile
+strength of the soil, `t_cut`. Where the tension at the uphill end is larger, XSLOPE ends the
+surface at a vertical crack just deep enough to bring that tension down to `t_cut`. During a
+search, each trial surface gets the crack it needs, and a surface with no excess tension gets
+none.
+
+The next figure shows the same circle. With no crack, the slices at the crest have tension on
+their bases, drawn in red. With the cutoff on and `t_cut` = 0, the circle ends at a crack
+1.5 m deep, and the factor of safety falls from 1.312 to 1.263.
+
+![One circle solved without a crack, with red tension bars on the bases of the slices at the crest, and with the tension cutoff on, ending at a vertical crack](images/tension_cutoff.png)
+
+To use the cutoff:
 
 1. Give each material its tensile strength, `t_cut`, in the Materials table. Use 0 for a
    soil that carries no tension.
 2. Tick **Tension cutoff** in the [Run LEM](../studio/analysis.md#limit-equilibrium-lem)
    dialog, or set **Tension cutoff (LEM)** to `YES` on the main sheet.
-
-XSLOPE solves the surface and compares the normal stress on the slice bases with `t_cut`.
-Where the tension at the uphill end is larger, the surface is cut off by a vertical crack,
-just deep enough to bring that tension down to `t_cut`. During a search, each trial surface
-gets the crack it needs, and a surface with no excess tension gets none.
-
-The figure shows one circle in an 8 m slope of clay with c = 20 kPa, φ = 15°, and
-γ = 19 kN/m³. With no crack, the slices at the crest have tension on their bases, drawn in
-red. With the cutoff on and `t_cut` = 0, the circle ends at a crack 1.5 m deep, and the
-factor of safety falls from 1.312 to 1.263.
-
-![One circle solved without a crack, with red tension bars on the bases of the slices at the crest, and with the tension cutoff on, ending at a vertical crack](images/tension_cutoff.png)
 
 The cutoff works with every method and with circular and non-circular surfaces, under these
 rules:

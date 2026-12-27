@@ -1,10 +1,13 @@
-"""Render docs/lem/images/tension_cutoff.png for the limit equilibrium overview.
+"""Render the two tension crack figures of the limit equilibrium overview.
 
-One circle in an 8 m slope of cohesive soil, solved with Bishop's method twice: on
-the left with no crack, where the slices at the crest have tension on their bases,
-and on the right with the tension cutoff on and a tensile strength of zero, where
-the surface ends at the crack. The circle is the critical one of the search with
-the cutoff on.
+Both show one circle in an 8 m slope of cohesive soil, solved with Bishop's method.
+The circle is the critical one of the search with the tension cutoff on.
+
+- docs/lem/images/tension_crack_water.png: a crack of a depth the user enters, dry on the
+  left and full of water on the right.
+- docs/lem/images/tension_cutoff.png: no crack on the left, where the slices at the
+  crest have tension on their bases, and the tension cutoff on, with a tensile
+  strength of zero, on the right.
 
 Run from the repo root:
     PYTHONPATH=. python3 tools/make_lem_tension_figures.py
@@ -31,11 +34,12 @@ from xslope.plot import plot_solution  # noqa: E402
 from xslope.search import circular_search, file_search_window, run_lem_analysis  # noqa: E402
 
 BASE = os.path.join(ROOT, "docs", "lem", "files", "xslope_simple_embankment.xlsx")
-OUT = os.path.join(ROOT, "docs", "lem", "images", "tension_cutoff.png")
+IMAGES = os.path.join(ROOT, "docs", "lem", "images")
 
 HEIGHT, CREST = 8.0, 14.0               # m
 SOIL = {"name": "clay", "gamma": 19.0, "c": 20.0, "phi": 15.0, "t_cut": 0.0}
 SLICES = 30
+CRACK = 1.6                             # m; the smallest, to 0.1 m, with no base tension
 
 
 def model():
@@ -64,6 +68,32 @@ def panel(sd, res, slices, surface, title, path):
     plt.close(fig)
 
 
+def pair(sd, circle, name, cases):
+    """Solve the circle for each (title, settings) case; draw them side by side."""
+    images = []
+    with tempfile.TemporaryDirectory() as folder:
+        for i, (title, settings) in enumerate(cases):
+            one = copy.deepcopy(sd)
+            one.update(settings, circles=[circle])
+            with contextlib.redirect_stdout(io.StringIO()):
+                run = run_lem_analysis(one, "bishop", analysis="single_surface",
+                                       num_slices=SLICES)
+            part = os.path.join(folder, f"{i}.png")
+            panel(one, run["results"], run["slice_df"], run["failure_surface"], title, part)
+            images.append(Image.open(part).convert("RGB"))
+            tension = int((run["slice_df"]["n_eff"] < 0).sum())
+            print(f"{title}: F = {run['results']['FS']:.3f}, {tension} slices in tension, "
+                  f"{run['results'].get('tension_cutoff')}")
+    both = Image.new("RGB", (sum(im.width for im in images), images[0].height), "white")
+    x = 0
+    for im in images:
+        both.paste(im, (x, 0))
+        x += im.width
+    out = os.path.join(IMAGES, name)
+    both.save(out)
+    print("->", os.path.relpath(out, ROOT))
+
+
 def main():
     sd = model()
     sd["tension_cutoff"] = True
@@ -72,29 +102,12 @@ def main():
     best = cache[0]
     circle = {"Xo": best["Xo"], "Yo": best["Yo"], "Depth": best["Depth"],
               "R": best["Yo"] - best["Depth"]}
-    parts = []
-    for cutoff in (False, True):
-        one = copy.deepcopy(sd)
-        one["tension_cutoff"], one["circles"] = cutoff, [circle]
-        with contextlib.redirect_stdout(io.StringIO()):
-            run = run_lem_analysis(one, "bishop", analysis="single_surface", num_slices=SLICES)
-        part = OUT.replace(".png", f"_{int(cutoff)}.png")
-        panel(one, run["results"], run["slice_df"], run["failure_surface"],
-              "Tension cutoff on" if cutoff else "No crack", part)
-        parts.append(part)
-        tension = int((run["slice_df"]["n_eff"] < 0).sum())
-        print(f"cutoff {cutoff}: F = {run['results']['FS']:.3f}, {tension} slices in tension, "
-              f"{run['results'].get('tension_cutoff')}")
-    images = [Image.open(p).convert("RGB") for p in parts]
-    both = Image.new("RGB", (sum(im.width for im in images), images[0].height), "white")
-    x = 0
-    for im in images:
-        both.paste(im, (x, 0))
-        x += im.width
-    both.save(OUT)
-    for p in parts:
-        os.remove(p)
-    print("->", os.path.relpath(OUT, ROOT))
+    off = {"tension_cutoff": False}
+    pair(sd, circle, "tension_crack_water.png", [
+        ("Dry crack", {**off, "tcrack_depth": CRACK, "tcrack_water": 0.0}),
+        ("Crack full of water", {**off, "tcrack_depth": CRACK, "tcrack_water": CRACK})])
+    pair(sd, circle, "tension_cutoff.png", [
+        ("No crack", off), ("Tension cutoff on", {"tension_cutoff": True})])
 
 
 if __name__ == "__main__":

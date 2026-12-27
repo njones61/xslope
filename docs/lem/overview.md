@@ -548,14 +548,13 @@ cutoff, which finds the depth from the tensile strength of the soil.
 
 Set **Tension crack depth** in [Global parameters](../studio/editing.md#global-parameters)
 or on the [main sheet](../usage/input_template.md#worksheet-main). Every slip surface then
-ends at a vertical crack of that depth. The theoretical depth in level ground is
+ends at a vertical crack of that depth. For a first guess, use the theoretical depth in level
+ground:
 
->>$z_c = \dfrac{2 c_d}{\gamma} \tan\left(45° + \dfrac{\phi_d}{2}\right)$
+>>$z_c = \dfrac{2 c}{\gamma} \tan\left(45° + \dfrac{\phi}{2}\right)$
 
-where $c_d$ and $\phi_d$ are the [developed strengths](#developed-shear-strength). They
-depend on the factor of safety, so the depth takes a few trials: run the analysis, compute
-the depth from the factor of safety, and repeat until the two agree. Then check that the
-solution shows no tension at the crest.
+This is usually deeper than needed. Run the analysis, then try shallower depths, and use the
+smallest one that leaves no tension at the crest.
 
 **Depth of water in crack** adds the pressure of water standing in the crack. A crack full
 of water is the conservative assumption where rain or runoff can fill it.

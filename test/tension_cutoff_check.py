@@ -63,6 +63,11 @@ O. A table whose inputs change after it is sliced: the crack is placed on a tabl
    Monte Carlo realizations at other strengths, give the factor of safety of a model
    sliced with those inputs. A table changed by hand keeps the change, with its crack
    at a slice edge.
+P. Several methods on one slice table: on LEM-1's circle with t_cut = 0, each of the
+   seven gives the factor of safety and the crack it gives on slices of its own, in any
+   order, and in a sweep of every method on one surface. The method that opened the
+   crack keeps it when it solves the table again, a method that finds no solution
+   leaves the table alone, and inputs changed on a cracked table stay changed.
 """
 
 import contextlib
@@ -797,6 +802,66 @@ def check_inputs_changed_after_slicing(fails):
                      f"{want}")
 
 
+def check_each_method_starts_uncracked(fails):
+    from xslope import solve
+    from xslope.sensitivity import _run_lem_point
+    sd = _uncracked(_load(_LEM1))
+    sd["tension_cutoff"] = True
+    for m in sd["materials"]:
+        m["t_cut"] = 0.0
+    circle = dict(sd["circles"][0])
+    methods = ("oms", "bishop", "janbu", "corps", "lowe", "spencer", "mprice")
+
+    def solved(method, df):
+        ok, res = _quiet(getattr(solve, method), df)
+        return ((float(res["FS"]), res["tension_cutoff"].get("depth", 0.0), len(df))
+                if ok else (None, str(res), len(df)))
+
+    alone = {m: solved(m, _slices(sd, circle=circle)[0]) for m in methods}
+    if len({round(d, 2) for _f, d, _n in alone.values() if not isinstance(d, str)}) < 4:
+        fails.append(f"P: the methods open the same crack, so the order proves nothing: {alone}")
+    for order in (methods, methods[::-1], ("spencer",) + methods):
+        df, _ = _slices(sd, circle=circle)
+        for m in order:
+            got = solved(m, df)
+            if got != alone[m]:
+                fails.append(f"P: {m} in the order {order} gives (FS, crack depth, slices) "
+                             f"{got}; on slices of its own it gives {alone[m]}")
+                break
+    rows = _quiet(_run_lem_point, copy.deepcopy(sd), methods, False, 40)
+    off = {x["method"]: x["fs"] for x in rows if x["fs"] != alone[x["method"]][0]}
+    if off:
+        fails.append(f"P: a sweep of every method on one surface gives {off}, not "
+                     f"{ {m: alone[m][0] for m in off} }")
+    # The same method again keeps its crack and its answer.
+    df, _ = _slices(sd, circle=circle)
+    first = solved("bishop", df)
+    again = solved("bishop", df)
+    if first[1:] != again[1:] or abs(first[0] - again[0]) > 1e-6:
+        fails.append(f"P: Bishop solved again on its own table goes from {first} to {again}")
+    # A method that finds no solution leaves the table, and the answer in it, alone.
+    kept = df.copy()
+    real = solve.lowe
+    from xslope.tension_cutoff import with_tension_cutoff
+
+    def lowe(slice_df):
+        return False, "no solution"
+
+    solve.lowe = with_tension_cutoff(lowe)
+    try:
+        ok, _res = _quiet(solve.lowe, df)
+    finally:
+        solve.lowe = real
+    if ok or len(df) != len(kept) or not (df["n_eff"] == kept["n_eff"]).all():
+        fails.append("P: a method that found no solution changed the table it was given")
+    # Inputs changed on a cracked table stay changed for the next method.
+    df["c"] = 400.0
+    _quiet(solve.janbu, df)
+    if set(df["c"]) != {400.0}:
+        fails.append("P: the next method went back to the slices from before c was changed, "
+                     f"with c {sorted(set(df['c']))}")
+
+
 def run():
     fails = []
     for check in (check_off_inert, check_hand_crack, check_tutorial_29, check_rapid,
@@ -804,7 +869,8 @@ def run():
                   check_unsolved_uncracked, check_crack_needs_tension,
                   check_plots, check_display_option, check_aim,
                   check_solved_once, check_run_keeps_or_stores_its_inputs,
-                  check_inputs_changed_after_slicing):
+                  check_inputs_changed_after_slicing,
+                  check_each_method_starts_uncracked):
         try:
             check(fails)
         except Exception as e:                 # a crash is a failure, named

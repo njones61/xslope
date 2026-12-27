@@ -150,6 +150,26 @@ def follow_inputs(slice_df, **inputs):
         slice_df.attrs['slicer_inputs'] = slicer_inputs(slice_df)
 
 
+class UncrackedSlices:
+    """The slice table as it was before a method's cutoff cracked it, kept on the
+    cracked table under ``attrs['uncracked']``: each method opens a crack of its own,
+    so another method given the cracked table starts from these slices.
+
+    ``solver`` names the method that opened the crack, and ``inputs`` is the
+    :func:`slicer_inputs` of the cracked table, which no longer matches once its inputs
+    are changed: the changed table is then the one to solve. Copies of a slice table
+    share one of these, so it is never changed in place."""
+
+    def __init__(self, table, solver, inputs=None):
+        self.table, self.solver, self.inputs = table, solver, inputs
+
+    def __copy__(self):
+        return self
+
+    def __deepcopy__(self, memo):
+        return self
+
+
 def without_tension_cutoff(fn):
     """``fn`` without the tension cutoff, for a procedure that applies the cutoff
     around its own stages; ``fn`` itself when it has none."""
@@ -192,18 +212,54 @@ def with_tension_cutoff(fn):
     the ones that were solved. The result and ``slice_df.attrs['tension_cutoff']``
     both say where the crack stands and how many slices of the original table it
     took.
+
+    A table another method already cracked is solved from the slices it had before
+    (:class:`UncrackedSlices`), so the order methods run in does not change their
+    answers. The method that opened the crack keeps it when it solves the table again.
     """
     try:
-        params = inspect.signature(fn).parameters
+        signature = inspect.signature(fn)
+        params = signature.parameters
     except (TypeError, ValueError):
-        params = ()
+        signature, params = None, ()
     takes_quick, takes_seeds = 'quick' in params, 'theta_seed' in params
+
+    def solver_of(slice_df, args, kwargs):
+        """What decides the crack: the method, or the one a drawdown or two-stage
+        seismic procedure runs, and Morgenstern-Price's interslice function."""
+        given = {}
+        if signature is not None:
+            try:
+                given = signature.bind_partial(slice_df, *args, **kwargs).arguments
+            except TypeError:
+                pass
+        return given.get('method_name') or fn.__name__, given.get('f_type')
+
+    def keep_uncracked(slice_df, args, kwargs):
+        before = slice_df.attrs.get('uncracked')
+        if before is not None:
+            slice_df.attrs['uncracked'] = UncrackedSlices(
+                before.table, solver_of(slice_df, args, kwargs), slicer_inputs(slice_df))
 
     @functools.wraps(fn)
     def wrapped(slice_df, *args, **kwargs):
+        before = slice_df.attrs.get('uncracked')
+        if before is not None:
+            if before.inputs != slicer_inputs(slice_df):
+                del slice_df.attrs['uncracked']
+            elif before.solver != solver_of(slice_df, args, kwargs):
+                sub = before.table.copy()
+                out = wrapped(sub, *args, **kwargs)
+                if out[0]:
+                    _replace(slice_df, sub)
+                    for key in ('uncracked', 'tension_cutoff'):
+                        slice_df.attrs.pop(key, None)
+                    slice_df.attrs.update(sub.attrs)
+                return out
         caps = tension_caps(slice_df)
         if caps is None:
             out = fn(slice_df, *args, **kwargs)
+            keep_uncracked(slice_df, args, kwargs)
             # A table an earlier solve already cracked may have no capped slice
             # left; it still ends at that crack.
             if (slice_df.attrs.get('tension_cutoff') or {}).get('slices_removed'):
@@ -218,10 +274,11 @@ def with_tension_cutoff(fn):
             reslice = None
         out = _solve_with_cutoff(fn, takes_quick, takes_seeds, slice_df, caps, reslice,
                                  args, kwargs)
+        # What the solve itself wrote (the tangent strengths of a curved envelope, a
+        # drawdown's stage strengths) is not a change of the inputs.
         if reslice is not None:
-            # What the solve itself wrote (the tangent strengths of a curved envelope,
-            # a drawdown's stage strengths) is not a change of the inputs.
             slice_df.attrs['slicer_inputs'] = slicer_inputs(slice_df)
+        keep_uncracked(slice_df, args, kwargs)
         return out
 
     wrapped._without_tension_cutoff = fn
@@ -699,6 +756,8 @@ def _solve_with_cutoff(fn, takes_quick, takes_seeds, slice_df, caps, reslice, ar
     if isinstance(res, dict):
         res = dict(res)
         res.pop('quick_unsettled', None)
+    if k and 'uncracked' not in slice_df.attrs:
+        slice_df.attrs['uncracked'] = UncrackedSlices(slice_df.copy(), None)
     if inside:
         _replace(slice_df, sub)
     else:

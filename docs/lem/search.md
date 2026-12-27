@@ -182,13 +182,13 @@ Two changes can help when many trials go unsolved. Another method's assumption m
 
 ### Tension at the Crest
 
-When the reported solution has substantial tension on the base of the slices at the crest end of the surface, XSLOPE adds a note to the solution's warnings. If the model has no tension crack, the note suggests one:
+When the reported solution has substantial tension on the base of the slices at the crest end of the surface, XSLOPE adds a note to the solution's warnings. If the model has no tension crack and the tension cutoff is off, the note suggests a remedy:
 
 ```
-Tension on the base of 3 slices near the crest. Consider adding a tension crack.
+Tension on the base of 3 slices near the crest. Consider adding a tension crack or turning on the tension cutoff.
 ```
 
-The crack can be a depth you enter, or the [tension cutoff](overview.md#tension-cutoff) can find it on each trial surface.
+A [tension crack](overview.md#entering-a-crack-depth) has the depth you enter; the [tension cutoff](overview.md#tension-cutoff) finds the depth on each trial surface.
 
 The crest end is the end of the slip surface where it meets the higher ground. Counting from that end, the run is the slices that are in base tension (negative effective normal force) and have cohesion; it stops at the first slice that is not. The note appears only when all of the following hold:
 
@@ -198,7 +198,7 @@ The crest end is the end of the slip surface where it meets the higher ground. C
 
 A slice's cohesion here includes any suction strength (a φ<sup>b</sup> value for its soil, with the base in suction). Suction adds shear strength, not tensile strength, so a run in suction is judged like any other.
 
-Slices whose base is shorter than 0.5% of the length of the slip surface are passed over in the count. If the model already has a tension crack and the run meets these conditions, the note gives the first sentence only. Smaller tension at the crest, tension elsewhere on the surface, and tension on cohesionless slices draw no note of this kind; the method's own notes report base tension on cohesionless slices. The note appears with the other warnings: in the run output, where the warnings print before the factor of safety, in the amber strip in Studio, in the report and in the assistant's account of the run. It does not change the factor of safety or which surface is reported. [Tutorial LEM-1](../tutorials/lem01_simple_embankment.md#the-fix-is-in-the-ground-not-the-settings) shows the remedy.
+Slices whose base is shorter than 0.5% of the length of the slip surface are passed over in the count. If the run meets these conditions but the model already has a tension crack or the tension cutoff is on, the note does not suggest one. Smaller tension at the crest, tension elsewhere on the surface, and tension on cohesionless slices draw no note of this kind; the method's own notes report base tension on cohesionless slices. The note appears with the other warnings: in the run output, where the warnings print before the factor of safety, in the amber strip in Studio, in the report and in the assistant's account of the run. It does not change the factor of safety or which surface is reported. [Tutorial LEM-1](../tutorials/lem01_simple_embankment.md#the-fix-is-in-the-ground-not-the-settings) tries both remedies.
 
 ## Visualization of Search Results
 

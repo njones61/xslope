@@ -245,7 +245,7 @@ RANKING_WORDS = ("rank lower", "moment measure", "ranking could not be measured"
 #: The crest-tension note on the tutorial embankment's uncracked Spencer answer,
 #: whose last four slices (at the crest) are in base tension.
 CREST_NOTE = ("Tension on the base of 4 slices near the crest. "
-              "Consider adding a tension crack.")
+              "Consider adding a tension crack or turning on the tension cutoff.")
 
 
 def leg_closed_form_is_the_shipped_residual():
@@ -793,7 +793,7 @@ def leg_crest_tension_threshold():
     n = len(df)
     crest = [n - 1, n - 2]
     want = ("Tension on the base of 2 slices near the crest. "
-            "Consider adding a tension crack.")
+            "Consider adding a tension crack or turning on the tension cutoff.")
 
     def expect(label, table, wanted):
         got = note(table, sd)

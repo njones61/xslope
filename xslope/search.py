@@ -1795,7 +1795,7 @@ def crest_tension_note(slice_df, slope_data):
       other.
     * With no tension crack in the model (``tcrack_depth`` zero or absent) the
       note is "Tension on the base of N slices near the crest. Consider adding a
-      tension crack." With a crack it is the first sentence alone: the tension is
+      tension crack or turning on the tension cutoff." With a crack it is the first sentence alone: the tension is
       reported and no remedy is suggested.
     * With the tension cutoff on (``tension_cutoff``), the tension left is where
       the soil has no t_cut, and the note says so, or where the crack has reached
@@ -1852,7 +1852,7 @@ def crest_tension_note(slice_df, slope_data):
         crack = 0.0
     if crack > 0:
         return note
-    return note + " Consider adding a tension crack."
+    return note + " Consider adding a tension crack or turning on the tension cutoff."
 
 
 def tension_cutoff_line(results):

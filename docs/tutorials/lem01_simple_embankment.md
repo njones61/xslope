@@ -323,15 +323,16 @@ The last lines of the Spencer run in Studio's **Log** pane show this:
 
 ```text
 [! unsolved trials] Spencer could not solve 49 of 173 trial surfaces (on 49, no interslice force inclination satisfies both force and moment equilibrium)
-[! crest tension] Tension on the base of 4 slices near the crest. Consider adding a tension crack.
+[! crest tension] Tension on the base of 4 slices near the crest. Consider adding a tension crack or turning on the tension cutoff.
 Critical FS = 1.282
 Sliding mass = 60,984.2 lb/ft over 50.94 ft of failure surface
 ```
 
 On 49 of the 173 circles, the tension near the crest is too large for Spencer to
-satisfy both force and moment equilibrium. The second line gives the remedy: a
-tension crack. Neither 1.282 nor 1.215 is right, because both count on tension near
-the crest that real soil can't carry: it cracks.
+satisfy both force and moment equilibrium. The second line gives two remedies, a
+tension crack and the tension cutoff, and we try both below. Neither 1.282 nor
+1.215 is right, because both count on tension near the crest that real soil can't
+carry: it cracks.
 
 ### Adding a tension crack {#the-fix-is-in-the-ground-not-the-settings}
 

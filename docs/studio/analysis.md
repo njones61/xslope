@@ -442,7 +442,7 @@ change only the shading, not the results. Lower **Strain max** when one local
 concentration takes the top of the scale and leaves the rest of the slip surface pale.
 **Material boundaries** draws the boundaries between material zones over the plot, so you
 can see which materials the mechanism passes through. In the figure below, Strain max is
-0.06 and the boundaries are on:
+0.03 and the boundaries are on:
 
 ![FEM · Solution with Strain max set and the material boundaries drawn](images/analysis_fem_solution_limits.png)
 

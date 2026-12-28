@@ -20,7 +20,7 @@ same place, at a factor of safety within 2% of Spencer's.
 
 <!-- test: file=files/xslope_simple_mult_layers_clay_fem.xlsx, type=fem_ssrm, expected_fs=1.223, element_type=tri6, target_size=2, tolerance=0.01, f_min=1.0, f_max=2.0, criterion=non_convergence, max_iter=12000, f_stand=1.21875, f_fail=1.2265625, check=edges, expected_elements=1581, expected_nodes=3306, benchmark=FEM-clay-two-layer -->
 
-![Spencer's critical circle and the strength-reduction shear band on the two-layer clay slope](images/fem_ssrm_lem_fem.png){width=748}
+![Spencer's critical circle and the strength-reduction shear band on the two-layer clay slope](images/fem_ssrm_lem_fem.png){width=758}
 
 XSLOPE's implementation is the viscoplastic elastic-perfectly-plastic algorithm of Griffiths &
 Lane (1999) and Smith & Griffiths (2004). The factor of safety comes from the

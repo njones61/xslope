@@ -337,7 +337,7 @@ method calls failure. The failed state comes from one extra solve at FS × 1.15 
 the factor of safety.
 
 Switch **Field state** to **Last converged**. Each state is scaled to its own range, so
-read the color bar: it tops out near **0.32**, about half the failed state's 0.67. The
+read the color bar: it tops out near **0.16**, about a quarter of the failed state's 0.67. The
 band is already there; past the critical factor it runs away:
 
 ![The converged state at F = 1.3672, scaled to its own strain range](images/fem01_shear_strain_converged.png){width=1000}

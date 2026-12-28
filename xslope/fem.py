@@ -14904,9 +14904,11 @@ def _solve_fem_newton(fem_data, F, prep, *, c_reduced, phi_reduced,
             _c_rep = _c_rep + sum(csuc_by_gp[e]) / n_gp
         yield_function_out[e] = mc_yield_invariants(sigm, dsbar, theta,
                                                     _c_rep, phi_reduced[e])
-        ep_avg = sum(ep_by_gp[e]) / n_gp
-        vp_shear_strain[e] = float(np.sqrt((ep_avg[0] - ep_avg[1]) ** 2
-                                           + ep_avg[2] ** 2))
+        # Half the principal strain difference, averaged over the Gauss points:
+        # the measure solve_fem's own iteration and compute_strains report.
+        vp_shear_strain[e] = sum(
+            sqrt(((ep[0] - ep[1]) / 2) ** 2 + (ep[2] / 2) ** 2)
+            for ep in ep_by_gp[e]) / n_gp
     if elastic_by_elem is not None:
         plastic_elements[elastic_by_elem] = False
 

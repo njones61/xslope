@@ -4470,8 +4470,8 @@ def fem01_plots():
     # The comparison the page's failure definition rests on: the same section at
     # the last trial that reached equilibrium. Autoscaled to its own range, the
     # way Studio draws every field state — the reader's screen and this figure
-    # agree, and the eightyfold gap between the two states' color bar maxima is
-    # the comparison the page teaches.
+    # agree, and the gap between the two states' color bar maxima is the
+    # comparison the page teaches.
     own = shared_panel_scales(fem_data, [last])
     both = shared_panel_scales(fem_data, [last, fail])
     print("   ranges      converged shear strain %s–%s · at failure %s–%s"

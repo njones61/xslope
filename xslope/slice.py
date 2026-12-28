@@ -23,7 +23,7 @@ from shapely.geometry import LineString, Point, MultiPoint, GeometryCollection
 from .mesh import find_element_containing_point, interpolate_at_point
 from .water import water_table_source
 from .hoekbrown import hb_tangent
-from .tension_cutoff import follow_inputs, slicer_inputs
+from .tension_cutoff import follow_inputs, slicer_inputs, standing_water
 
 _ito_matsui_warned = False  # module-level flag: warn once about large H
 
@@ -3438,6 +3438,7 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
         df['t_cut'] = np.asarray(_caps, dtype=float)
         df.attrs['reslice'] = CrackReslicer(slope_data, reslice_kwargs)
         df.attrs['slicer_inputs'] = slicer_inputs(df)
+        df.attrs['standing_water'] = standing_water(slope_data)
     # The facing the slicer used, for the tension cutoff alone: a cutoff that trims
     # slices from the uphill end needs to know which end that is, and it must not
     # re-derive it from a trimmed table whose ends no longer reach the ground. Kept

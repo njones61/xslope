@@ -440,7 +440,8 @@ slope_data = {
     'tension_cutoff': False,     # v30, main!D17. LEM only. True: where the slice bases at the
                                  #   uphill end of a surface are in more tension than their
                                  #   material's t_cut (None = no limit), the surface ends at a
-                                 #   vertical dry crack just deep enough to relieve it. A search
+                                 #   vertical dry crack just deep enough to relieve it. A surface
+                                 #   that starts under standing water gets no crack. A search
                                  #   finds the crack on every trial surface, so it takes several
                                  #   times longer. With tcrack_depth it can only deepen that
                                  #   crack. An error with tcrack_water > 0: enter the depth and

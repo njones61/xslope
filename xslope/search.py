@@ -1840,8 +1840,8 @@ def crest_tension_note(slice_df, slope_data):
         return None
     note = f"Tension on the base of {len(run)} slices near the crest."
     if slope_data.get("tension_cutoff"):
-        # The cutoff leaves tension only where it has no cap to apply, or where the
-        # crack has reached as far as the capped soil goes.
+        # The cutoff leaves tension only where it has no cap to apply, where the crack
+        # has reached as far as the capped soil goes, or under standing water.
         if "t_cut" in slice_df.columns and not np.isfinite(
                 float(slice_df["t_cut"].values[worst])):
             return note + " The tension cutoff is on, but the soil there has no t_cut."

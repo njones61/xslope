@@ -608,6 +608,9 @@ rules:
   depth.
 - The crack is dry. To include water, enter the depth the cutoff found as the tension crack
   depth, add the depth of water, and run with the cutoff off.
+- A slip surface that starts under standing water, such as a reservoir over the crest, gets
+  no crack. A crack there would fill with water, which has almost no effect on the factor of
+  safety.
 - The cutoff limits the tension on the slice bases. Tension between slices can remain, and
   is reported as described in [Interslice Tension](#interslice-tension).
 

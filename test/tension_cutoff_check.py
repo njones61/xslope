@@ -74,11 +74,16 @@ Q. A circle that only grazes the ground cuts no slices. With the cutoff on it gi
 R. Lowe and Corps on slices no moment method solves once they are cracked. On circles
    in Slide2 problems 99 and 70 and a GeoStudio slope their only other answers are 0.06
    to 0.10, where Bishop gives 1.8 to 3.0 before the crack. They find no solution
-   there, and say what they rejected the low answer against.
+   there, and say what they rejected the low answer against. The three slides start
+   under pools the check hides from the cutoff, as a pool entered by hand is.
 S. Lowe and Corps are judged by the moment factor of safety on the slices they solved,
    not on slices the moment method cracked for itself. The tieback wall of Slide2
    problem 59 has no tension at its head: with t_cut = 0 both methods open no crack and
    give the factor of safety they give with the cutoff off, 0.573 and 0.592.
+T. No crack under standing water. The crest of Slide2 problem 70 is under 30 ft of
+   water, and there each of the seven methods gives with t_cut = 0 what it gives with
+   the cutoff off. With the pool drawn down below the crest and the soil's cohesion
+   raised, the crack opens in the dry ground and stops short of the waterline.
 """
 
 import contextlib
@@ -916,6 +921,7 @@ def check_low_roots_on_cracked_slices(fails):
         for mat in sd["materials"]:
             mat["t_cut"] = 0.0
         df, _ = _slices(sd, circle)
+        df.attrs["standing_water"] = []        # as where the pool is a load by hand
         ok, before = without_tension_cutoff(solve.bishop)(df.copy())
         if not ok:
             fails.append(f"R: Bishop was meant to solve {name} before its crack")
@@ -960,6 +966,55 @@ def check_judged_on_its_own_slices(fails):
                              "slice is not in tension")
 
 
+def check_no_crack_under_water(fails):
+    from xslope import solve
+    circle = {"Xo": 47.6, "Yo": 95.3, "R": 82.2, "Depth": 13.1}
+    methods = ("oms", "bishop", "janbu", "spencer", "corps", "lowe", "mprice")
+    sd = _uncracked(_load(_VP70))
+    for mat in sd["materials"]:
+        mat["t_cut"] = 0.0
+    in_tension = 0
+    for m in methods:
+        out = {}
+        for on in (False, True):
+            sd["tension_cutoff"] = on
+            df, _ = _slices(sd, circle)
+            out[on] = getattr(solve, m)(df)
+        (ok0, r0), (ok1, r1) = out[False], out[True]
+        if ok0 != ok1 or (ok0 and abs(r0["FS"] - r1["FS"]) > 1e-9):
+            fails.append(f"T: {m} under the pool of Slide2 problem 70 gave "
+                         f"{r1['FS'] if ok1 else r1} with the cutoff on, "
+                         f"{r0['FS'] if ok0 else r0} with it off")
+        elif ok1:
+            in_tension += bool((df["n_eff"] < 0).any())
+            if r1["tension_cutoff"]["slices_removed"]:
+                fails.append(f"T: {m} opened a crack under the pool of Slide2 problem 70")
+    if not in_tension:
+        fails.append("T: no method had tension under the pool, so nothing was tested")
+
+    pool = 44.7
+    sd = _uncracked(_load(_VP70))
+    sd["piezo_line"] = [(x, pool) for x, _y in sd["piezo_line"]]
+    sd["tension_cutoff"] = True
+    for mat in sd["materials"]:
+        mat.update(t_cut=0.0, c=1000.0)
+    for hidden in (False, True):
+        df, _ = _slices(sd, {"Xo": 50.0, "Yo": 70.0, "R": 61.0, "Depth": 9.0})
+        if hidden:
+            df.attrs["standing_water"] = []
+        ok, res = solve.bishop(df)
+        crack = res["tension_cutoff"] if ok else {}
+        if not crack.get("slices_removed"):
+            fails.append("T: Bishop opened no crack in the dry crest above the pool "
+                         f"({crack or res})")
+        elif not hidden and crack["y_top"] < pool - 1e-6:
+            fails.append(f"T: the crack stands at ground level {crack['y_top']:.2f}, "
+                         f"under a pool at {pool}")
+        elif hidden and crack["y_top"] > pool - 0.1:
+            fails.append("T: the crack was meant to pass the waterline where the cutoff "
+                         f"does not know of the pool; it stands at {crack['y_top']:.2f}")
+
+
 def run():
     fails = []
     for check in (check_off_inert, check_hand_crack, check_tutorial_29, check_rapid,
@@ -971,7 +1026,8 @@ def run():
                   check_each_method_starts_uncracked,
                   check_circle_that_cuts_no_slices,
                   check_low_roots_on_cracked_slices,
-                  check_judged_on_its_own_slices):
+                  check_judged_on_its_own_slices,
+                  check_no_crack_under_water):
         try:
             check(fails)
         except Exception as e:                 # a crash is a failure, named

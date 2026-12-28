@@ -78,6 +78,13 @@ the steep one puts the uphill bases in large tension whatever the crack. So wher
 the two cracks come out on different solutions, the shallower is solved again from
 the clean one's, and its tension counts only if it is still there.
 
+No crack is put where the ground is under standing water. A crack there fills, and the
+water in it pushes the mass out as hard as the pore pressure on the bases it replaced,
+so it hardly changes the factor of safety. A dry one leaves the pool pushing on the
+slope with nothing against it: on Slide2's verification problem 70, whose crest is
+under 30 ft of water, a dry crack 4 ft deep takes Spencer from 1.594 to 2.263, and the
+same crack full of water gives 1.590.
+
 The cutoff wraps each limit equilibrium method in ``xslope.solve`` and the
 multi-stage procedures in ``xslope.advanced`` (rapid drawdown and the two-stage
 seismic analysis), which solve their stages on the method without it: a crack is
@@ -111,7 +118,7 @@ SAME_SOLUTION_DEG = 2.0
 #: table sliced again replaces as a set.
 SLICER_ATTRS = ('slicer_right_facing', 'facing_note', 'pile_report',
                 'reinf_crossings', 'mat_breakdown', 'right_facing', 'reslice',
-                'slicer_inputs')
+                'slicer_inputs', 'standing_water')
 
 #: The slice-table columns that carry the model's strengths, weights, water, and loads.
 SLICER_INPUT_COLUMNS = ('w', 'kw', 'kvw', 'c', 'phi', 'c1', 'phi1', 'd', 'psi', 'u', 'u2',
@@ -216,6 +223,24 @@ def _uphill_first(slice_df):
         rf = slice_df['y_lb'].iat[0] > slice_df['y_rb'].iat[-1]
     rf = bool(rf)
     return rf, (np.arange(n) if rf else np.arange(n)[::-1])
+
+
+def standing_water(slope_data):
+    """The (x, pressure) points of each pool that stands on a model's ground, as
+    ``xslope.water.with_water_loads`` derived it (before drawdown, where there is one).
+    ``generate_slices`` keeps it on the table (``attrs['standing_water']``)."""
+    from .water import derived_blocks
+    return [[(float(p['X']), float(p['Normal'])) for p in block]
+            for block in derived_blocks(slope_data)]
+
+
+def _under_water(slice_df, x):
+    """Whether the ground at ``x`` is under standing water."""
+    for pool in slice_df.attrs.get('standing_water') or ():
+        xs, ps = zip(*pool)
+        if xs[0] <= x <= xs[-1] and np.interp(x, xs, ps) > 1e-6 * max(ps):
+            return True
+    return False
 
 
 def _crack_of(sub, right_facing):
@@ -353,11 +378,13 @@ def _solve_with_cutoff(fn, takes_quick, takes_seeds, slice_df, caps, reslice, ar
                        kwargs):
     n = len(slice_df)
     right_facing, up = _uphill_first(slice_df)
-    # The uphill run of slices whose base material has a cap: the most the crack
-    # can take.
+    # The uphill run of slices whose base material has a cap, on ground clear of
+    # standing water: the most the crack can take.
+    head, foot = ('x_l', 'x_r') if right_facing else ('x_r', 'x_l')
     K = 0
-    for i in up:
-        if np.isfinite(caps[i]) and K < n - MIN_SLICES_KEPT:
+    for i in up if not _under_water(slice_df, slice_df[head].iat[up[0]]) else ():
+        if (np.isfinite(caps[i]) and K < n - MIN_SLICES_KEPT
+                and not _under_water(slice_df, slice_df[foot].iat[i])):
             K += 1
         else:
             break

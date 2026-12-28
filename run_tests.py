@@ -5446,7 +5446,8 @@ def _surface_family_persistence_checks(app):
     but kept it in memory, so it lasted exactly as long as the session -- reopen the
     file and the circles won again, silently. The amendment is the ``main`` sheet's
     Surface family cell, and this is the chain that has to hold end to end: the
-    dialog's choice -> the model's ``surface_family`` -> the saved cell -> the next
+    dialog's choice -> the run's own copy of the model -> the model's
+    ``surface_family`` once the run finishes -> the saved cell -> the next
     dialog's opening state. A single-family deck is the control: nothing asks, and
     nothing is written.
     """
@@ -5471,8 +5472,18 @@ def _surface_family_persistence_checks(app):
             pass
 
     class _Win:
+        _RUN_INPUT_LABELS = MainWindow._RUN_INPUT_LABELS
+
         def __init__(self, sd):
             self.doc = _Doc(sd)
+
+        def finish_run(self, surface):
+            """What a run with this surface choice leaves behind when it finishes;
+            returns the family the model carried while it was still running."""
+            self._run_inputs = MainWindow._run_surface_family(self, surface)
+            during = self.doc.slope_data.get("surface_family")
+            MainWindow._keep_run_inputs(self)
+            return during
 
     def _both_family_model():
         sd = load_slope_data(_repo('docs/inputs/slope/xslope_simple1.xlsx'))
@@ -5498,7 +5509,9 @@ def _surface_family_persistence_checks(app):
     # The write-back is the real one, driven through a stand-in document (building a
     # whole MainWindow offscreen would test the window, not the write-back).
     win = _Win(sd)
-    MainWindow._store_surface_family(win, opts["surface"])
+    if win.finish_run(opts["surface"]) is not None:
+        problems.append("surface_family: the choice reached the model before the run "
+                        "finished (a cancelled run would keep it)")
     if sd.get("surface_family") != "noncircular":
         problems.append(f"surface_family: the run's choice was stored as "
                         f"{sd.get('surface_family')!r}, not 'noncircular'")
@@ -5535,7 +5548,7 @@ def _surface_family_persistence_checks(app):
     dlg.deleteLater()
     app.processEvents()
     win = _Win(sd)
-    MainWindow._store_surface_family(win, chosen)
+    win.finish_run(chosen)
     if sd.get("surface_family") is not None or win.doc.edits:
         problems.append(f"surface_family: a single-family deck was given a stored "
                         f"family ({sd.get('surface_family')!r})")

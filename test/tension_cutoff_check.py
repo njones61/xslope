@@ -68,6 +68,9 @@ P. Several methods on one slice table: on LEM-1's circle with t_cut = 0, each of
    order, and in a sweep of every method on one surface. The method that opened the
    crack keeps it when it solves the table again, a method that finds no solution
    leaves the table alone, and inputs changed on a cracked table stay changed.
+Q. A circle that only grazes the ground cuts no slices. With the cutoff on it gives
+   the same empty slice table as with it off, and a Janbu search on Slide2 problem
+   93 (geotextile wall), which tries such a circle, runs to its end.
 """
 
 import contextlib
@@ -85,6 +88,7 @@ if _REPO not in sys.path:
 _KEY = os.path.join(_REPO, "docs", "lem", "files", "xslope_tension_KEY.xlsx")
 _LEM1 = os.path.join(_REPO, "docs", "lem", "files", "xslope_simple_embankment.xlsx")
 _VP60 = os.path.join(_REPO, "docs", "verification", "files", "rocscience", "vp060.xlsx")
+_VP93 = os.path.join(_REPO, "docs", "verification", "files", "rocscience", "vp093.xlsx")
 _RAPID = os.path.join(_REPO, "docs", "lem", "files", "xslope_earth_dam_rapid.xlsx")
 _T29 = os.path.join(os.path.expanduser("~"), "python_projects", "vendor_files",
                     "rocscience_downloads", "work", "Slide2-Deprecated-Tutorials-v9027",
@@ -862,6 +866,28 @@ def check_each_method_starts_uncracked(fails):
                      f"with c {sorted(set(df['c']))}")
 
 
+def check_circle_that_cuts_no_slices(fails):
+    from xslope.search import circular_search
+    from xslope.slice import generate_slices
+    sd = _load(_VP93)
+    circle = {"Xo": -10.946266165771487, "Yo": 25.21730639038086,
+              "Depth": 3.3316075648498535, "R": 21.885698825531005}
+    tables = {}
+    for on in (False, True):
+        sd["tension_cutoff"] = on
+        ok, res = _quiet(generate_slices, sd, circle=circle, num_slices=40)
+        tables[on] = len(res[0]) if ok else str(res)
+    if tables[False] != 0:
+        fails.append(f"Q: the circle was meant to cut no slices, but gave {tables[False]}")
+    if tables[True] != tables[False]:
+        fails.append(f"Q: a circle that cuts no slices gave {tables[True]} with the "
+                     f"cutoff on, {tables[False]} with it off")
+    sd["tension_cutoff"] = True
+    cache = _quiet(circular_search, sd, "janbu")[0]
+    if not cache or not cache[0]["FS"] > 0.0:
+        fails.append("Q: the Janbu search with the cutoff on found no factor of safety")
+
+
 def run():
     fails = []
     for check in (check_off_inert, check_hand_crack, check_tutorial_29, check_rapid,
@@ -870,7 +896,8 @@ def run():
                   check_plots, check_display_option, check_aim,
                   check_solved_once, check_run_keeps_or_stores_its_inputs,
                   check_inputs_changed_after_slicing,
-                  check_each_method_starts_uncracked):
+                  check_each_method_starts_uncracked,
+                  check_circle_that_cuts_no_slices):
         try:
             check(fails)
         except Exception as e:                 # a crash is a failure, named

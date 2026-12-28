@@ -3336,8 +3336,9 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
     # slice carries the tensile strength of its base material, NaN where that
     # material states none (no cap). The column exists only with the cutoff on, and
     # its presence is what turns the cutoff on in xslope.solve, so a model with the
-    # cutoff off produces the same slice table it always did.
-    if slope_data.get('tension_cutoff'):
+    # cutoff off produces the same slice table it always did. A circle that only
+    # grazes the ground cuts no slices, and its empty table stays as it is.
+    if slope_data.get('tension_cutoff') and len(df):
         _caps = []
         for _m in df['mat']:
             _t = None

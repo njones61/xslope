@@ -159,7 +159,7 @@ def _solve(model, mesh, max_iterations=FEM03_MAX_ITERATIONS, reference=False):
     """One strength reduction at the page's settings, on Studio's default path.
 
     On this wall the compiled Mohr-Coulomb kernel and the reference path do not
-    always agree (Part 2: FS >= 1.50 against 1.51), and the page prints what a
+    always agree (Part 2: a bound of 1.6719 against 1.6797), and the page prints what a
     reader's Studio shows, which is the compiled kernel the installers build in
     (owner, 584a). So the kernel is required here: a machine without it stops
     rather than drawing the reference answer under the page's numbers. The page's

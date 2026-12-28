@@ -12,6 +12,13 @@ What this file locks:
      lies between two below the line (the non-circular FEM sample). Every value is
      zero or more.
 
+     On the seepage model the elements the water table crosses are held too. A
+     hydrostatic field below a level water table, given to the solver as its
+     seepage solution, must come back at every integration point as the unit
+     weight of water times that point's depth below the table, and zero above it.
+     (Setting the negative nodal pressures to zero before interpolating put
+     pressure on soil above the water table and took some away below it.)
+
   2. ONE FIELD PER MATERIAL. On the mixed model a node on the boundary between
      the dry material and the one below it carries zero in the dry material's
      entry and a positive pressure in the other's: the field is never averaged
@@ -128,6 +135,55 @@ def check_solver_values():
         check(f"{name}: the solver's integration-point values, reproduced",
               compared > 0 and worst < 1e-8,
               f"{compared} points, worst difference {worst:.2e}")
+
+
+def check_elements_the_water_table_cuts():
+    from xslope.fem import _prepare_fem_model, build_fem_data
+    sd, fd0 = _model("seep")
+    mesh, gw = sd["mesh"], float(sd["gamma_water"])
+    y = np.asarray(mesh["nodes"], dtype=float)[:, 1]
+    # Off every node, so elements straddle it.
+    level = float(y.min() + 0.4137 * (y.max() - y.min()))
+    model = dict(sd, seep_u=gw * (level - y))
+    with contextlib.redirect_stdout(io.StringIO()):
+        fd = build_fem_data(model, mesh)
+        prep = _prepare_fem_model(fd)
+    nodes = np.asarray(fd["nodes"], dtype=float)
+    cut, points, worst, old_rule = 0, 0, 0.0, 0.0
+    for e, gps in enumerate(prep["elem_gp_data"]):
+        en = fd["elements"][e][:int(fd["element_types"][e])]
+        ye = nodes[en, 1]
+        crosses = ye.min() < level < ye.max()
+        cut += crosses
+        for g, gd in enumerate(gps):
+            truth = gw * max(0.0, level - float(gd["N"] @ ye))
+            worst = max(worst, abs(float(prep["u_gp"][e][g]) - truth))
+            points += 1
+            if crosses:
+                nodes_first = max(0.0, float(gd["N"] @ np.maximum(0.0, gw * (level - ye))))
+                old_rule = max(old_rule, abs(nodes_first - truth))
+    check("hydrostatic field: the water table cuts elements, where setting the "
+          "nodes to zero first would be off",
+          cut > 10 and old_rule > 0.1 * gw,
+          f"{cut} elements, up to {old_rule / gw:.2f} ft of water")
+    check("hydrostatic field: every integration point gets its own depth below "
+          "the water table",
+          points > 0 and worst < 1e-8 * gw * level,
+          f"{points} points, worst difference {worst / gw:.2e} ft of water")
+
+    # The dam's own seepage solution, in the elements its phreatic surface cuts.
+    with contextlib.redirect_stdout(io.StringIO()):
+        prep = _prepare_fem_model(fd0)
+    raw, cut, worst = np.asarray(fd0["u_signed"], dtype=float), 0, 0.0
+    for e, gps in enumerate(prep["elem_gp_data"]):
+        ue = raw[fd0["elements"][e][:int(fd0["element_types"][e])]]
+        if ue.min() < 0.0 < ue.max():
+            cut += 1
+            for g, gd in enumerate(gps):
+                worst = max(worst, abs(float(prep["u_gp"][e][g])
+                                       - max(0.0, float(gd["N"] @ ue))))
+    check("seepage solution: interpolated first, then negative values set to zero",
+          cut > 10 and worst < 1e-8, f"{cut} elements the phreatic surface cuts")
 
 
 def check_one_field_per_material():
@@ -329,8 +385,9 @@ def run():
     """Every check; returns the list of failures (empty = pass), the entry point
     run_tests.py's module checks call."""
     del FAILURES[:]
-    for fn in (check_solver_values, check_one_field_per_material,
-               check_water_table, check_plot, check_studio_panel):
+    for fn in (check_solver_values, check_elements_the_water_table_cuts,
+               check_one_field_per_material, check_water_table, check_plot,
+               check_studio_panel):
         try:
             fn()
         except Exception as exc:                              # noqa: BLE001

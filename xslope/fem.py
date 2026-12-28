@@ -2435,12 +2435,11 @@ def pore_pressure_by_material(fem_data):
 
     ``u_signed`` keeps the negative side, so its zero line is the water table: the
     piezometric line, or the seepage solution's phreatic surface. A plot contours
-    it and draws everything at or below zero as dry. (Inside an element the
-    phreatic surface cuts, the solver interpolates seepage pressures already set to
-    zero at the nodes, so it gives a small positive pressure above the surface --
-    at most about a foot of water on the Johnson dam's mesh. A piezometric line is
-    read point by point and has no such gap.) A seepage field saved without its
-    negative side has ``u_signed`` equal to ``u``.
+    it and draws everything at or below zero as dry. The solver reads a seepage
+    field the same way: it interpolates the signed nodal values to the integration
+    point and then sets a negative result to zero, so its zero line is the phreatic
+    surface too, inside the elements the surface cuts included. A seepage field
+    saved without its negative side has ``u_signed`` equal to ``u``.
 
     A node on the boundary between two materials whose water comes from different
     sources has one value in each material's entry, which is why the field is
@@ -2952,13 +2951,11 @@ def build_fem_data(slope_data, mesh=None, verbose=False, strict=True):
                 _ids.update(int(_n) for _n in elements[_e][:element_types[_e]])
             _src_nodes[_src] = np.array(sorted(_ids), dtype=int)
 
-    # Signed nodal pore pressure for the opt-in matric-suction option: identical to
-    # u below the water table, but NOT clamped above it, so the negative (suction)
-    # part of an unsaturated seepage field survives (the effective-normal u keeps its
-    # own clamp). None unless a seep field carries suction — mirrors the LEM fix in
-    # fd7344b, where interpolate_at_point gained signed=True. Consumed only by the
-    # suction machinery in solve_fem (gated on suction_phi_b), so it is inert by
-    # default.
+    # Signed nodal pore pressure of the seepage field: identical to u below the water
+    # table, but NOT clamped above it. The Gauss-point precompute interpolates this
+    # field and clamps afterwards, so an element the water table cuts gets the
+    # pressure at each point's own depth below it. The opt-in matric-suction option
+    # (suction_phi_b) reads the negative side as well. None without a seepage field.
     u_signed = None
     u_piezo = None          # nodal piezometric pore pressure (piezo materials)
     u_seep = None           # nodal seepage pore pressure, clamped (seep materials)
@@ -3023,8 +3020,7 @@ def build_fem_data(slope_data, mesh=None, verbose=False, strict=True):
             seep_u = slope_data["seep_u"]
             if isinstance(seep_u, np.ndarray) and len(seep_u) == n_nodes:
                 u_seep = np.maximum(0.0, np.asarray(seep_u, dtype=float))
-                # Keep the raw signed field for the suction option (see u_signed
-                # above). max(0, signed) == u, so the effective normal is unchanged.
+                # The raw signed field the Gauss points read (see u_signed above).
                 u_signed = np.asarray(seep_u, dtype=float)
             elif strict:
                 # (A drawing-only build says what is missing in its own title.)
@@ -4231,7 +4227,7 @@ def build_fem_data(slope_data, mesh=None, verbose=False, strict=True):
         # nodal fields below.
         "u": u,
         "u_seep": u_seep,  # clamped nodal seep field (seep materials; else None)
-        "u_signed": u_signed,  # raw (un-clamped) nodal seep field for the suction option; None if no seep suction
+        "u_signed": u_signed,  # raw (un-clamped) nodal seep field, the one the Gauss points read; None without one
         "sigma_v": sigma_v,  # nodal vertical soil stress (ru materials' nodes; else None)
         "ru_by_mat": ru_by_mat,  # each ru material's ratio, 0 on every other row
         # Each material's pore-pressure source, one of PORE_PRESSURE_OPTIONS. Every
@@ -5049,14 +5045,19 @@ def _prepare_fem_model(fem_data, *, dt_scale=1.0, suction_phi_b=None,
     # ---- Pore pressure at each Gauss point ----
     # Element by element, from the element's OWN material's source (see
     # build_fem_data): none is zero, piezo reads the piezometric line at the point,
-    # seep interpolates the seepage field over the element's nodes, ru is the
+    # seep interpolates the SIGNED seepage field over the element's nodes and clamps
+    # the result at zero (clamping the nodes first would put pressure above the water
+    # table and take some away below it, in every element the table cuts), ru is the
     # material's own ru times the soil column interpolated likewise. A fem_data
     # built before the sources were per material carries one source for every
     # element, which _pp_option_by_elem hands back unchanged.
     pp_option = fem_data.get("pp_option", "none")
     pp_by_elem = _pp_option_by_elem(fem_data)
     u_nodes = fem_data.get("u", np.zeros(n_nodes))
-    _u_seep_nodes = fem_data.get("u_seep")
+    _u_seep_nodes = fem_data.get("u_signed")
+    if _u_seep_nodes is None:
+        # a fem_data saved without the signed field
+        _u_seep_nodes = fem_data.get("u_seep")
     if _u_seep_nodes is None:
         # a fem_data from before per-material sources kept the seep field in "u"
         _u_seep_nodes = u_nodes
@@ -5130,17 +5131,13 @@ def _prepare_fem_model(fem_data, *, dt_scale=1.0, suction_phi_b=None,
     u_gp_signed = None
     if suction_active and bool(np.any((pp_by_elem == "piezo") | (pp_by_elem == "seep"))):
         u_gp_signed = []
-        u_nodes_signed = fem_data.get("u_signed")
-        if u_nodes_signed is None:
-            u_nodes_signed = _u_seep_nodes
-        u_nodes_signed = np.asarray(u_nodes_signed, dtype=float)
         for elem_idx in range(n_elements):
             src = pp_by_elem[elem_idx]
             if src == "piezo":
                 u_gp_signed.append(_piezo_gp(elem_idx, signed=True))
             elif src == "seep":
                 elem_nodes_idx = elements[elem_idx][:element_types[elem_idx]]
-                u_elem_nodes = u_nodes_signed[elem_nodes_idx]
+                u_elem_nodes = _u_seep_nodes[elem_nodes_idx]
                 u_gp_signed.append([float(gp_data['N'] @ u_elem_nodes)
                                     for gp_data in elem_gp_data[elem_idx]])
             else:

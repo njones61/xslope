@@ -869,10 +869,6 @@ the downstream shell:
 
 ![Pore pressure in the Johnson Reservoir dam](images/fem_ov_pore_pressure_seepage.png){width=800}
 
-In an element the phreatic surface cuts, the solver interpolates nodal pressures that were already
-set to zero above the surface, so it gives a small pressure just above it. On this dam's mesh that
-is at most about 1 ft of water.
-
 ## Exported files
 
 A solve is expensive, so its results are saved to disk: the stresses, strains and displacements

@@ -11756,7 +11756,9 @@ MODULE_CHECKS = {
         "The finite element pore-pressure view: each material's pore pressure "
         "reproduces the solver's own integration-point values for a piezometric "
         "line, a seepage solution and a model mixing a dry material with wet "
-        "ones; it is never averaged across a material boundary; its zero line "
+        "ones; in an element the water table cuts, a seepage solution gives each "
+        "integration point its own depth below the table; the pressure is never "
+        "averaged across a material boundary; its zero line "
         "is the water table; the plot draws dry ground white in the BGYR ramp "
         "with the water table over it; and Studio's FEM results panel offers "
         "it last with a ramp of its own."),

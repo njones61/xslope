@@ -91,7 +91,8 @@ Full bibliographic details for the author-year citations on this page are on the
 <!-- test: file=files/rocscience/vp049.xlsx, type=single_noncirc, num_slices=60, fs_janbu=1.469, fs_spencer=1.439, benchmark=VP49 -->
 <!-- test: file=files/rocscience/vp058.xlsx, type=single_circle, num_slices=60, fs_bishop=1.142, fs_spencer=1.140, fs_oms=1.120, benchmark=VP58 -->
 <!-- test: file=files/rocscience/vp059.xlsx, type=single_noncirc, num_slices=60, fs_janbu=0.579, fs_corps=0.577, fs_lowe=0.596, benchmark=VP59 -->
-<!-- test: file=files/rocscience/vp060.xlsx, type=single_noncirc, num_slices=60, fs_spencer=1.010, fs_janbu=1.074, benchmark=VP60 -->
+<!-- test: file=files/rocscience/vp060.xlsx, type=single_noncirc, num_slices=60, fs_spencer=1.062, fs_janbu=1.146, benchmark=VP60 -->
+<!-- test: file=files/rocscience/vp060_four_nails.xlsx, type=single_noncirc, num_slices=60, fs_spencer=1.010, fs_janbu=1.074, benchmark=VP60-four-nails -->
 <!-- test: file=files/rocscience/vp050.xlsx, type=single_noncirc, num_slices=60, fs_janbu=1.448, fs_spencer=1.576, benchmark=VP50 -->
 <!-- test: file=files/rocscience/vp051.xlsx, type=single_circle, num_slices=100, fs_oms=1.069, fs_bishop=1.278, fs_janbu=1.202, fs_corps=1.404, fs_lowe=1.297, fs_spencer=1.294, fs_mprice=1.304, benchmark=VP51 -->
 <!-- test: file=files/rocscience/vp052a.xlsx, type=circular_search, num_slices=50, fs_spencer=1.794, fs_bishop=1.793, benchmark=VP52-dry -->
@@ -267,7 +268,7 @@ Full bibliographic details for the author-year citations on this page are on the
 | [57](#vp57) | 🟢 | Slope, (2) materials, water table, tension crack, composite surfaces | composite: Spencer 1.397 vs Slide 1.400 (−0.2%) · circles-only: Spencer 1.419 vs Slide 1.422 (−0.2%) |  |
 | [58](#vp58) | 🟢 | Retaining wall, (8) materials, water table, grouted tieback | Spencer 1.140 vs Slide 1.145 (−0.4%) · Spencer 1.140 vs UTEXAS4 1.14 (0.0%) |  |
 | [59](#vp59) | 🟢 | Retaining wall, homogenous, water table, grouted tieback | Lowe-Karafiath 0.596 vs Slide 0.588 (+1.4%) | force-equilibrium methods; Spencer has no solution on this surface |
-| [60](#vp60) | 🟢 | Retaining wall, (2) materials, tension crack, distributed load, soil nails | Spencer 1.010 vs Slide 1.009 (+0.1%) |  |
+| [60](#vp60) | 🟢 | Retaining wall, (2) materials, tension crack, distributed load, soil nails | Without the top nail: Spencer 1.010 vs Slide 1.009 (+0.1%) · all five nails: Spencer 1.062 | The top nail crosses the tension crack. XSLOPE counts its force there. |
 | [61](#vp61) | 🟢 | Slope, homogenous, composite surfaces | power curve: Spencer 1.466 vs Slide 1.468 (−0.1%) · Mohr-Coulomb: Spencer 1.367 vs Slide 1.366 (+0.1%) |  |
 | [62](#vp62) | 🟢 | Slope, homogenous, ru pore pressure, seismic | dry, k<sub>c</sub> = 0.432: Spencer 1.001 vs Loukidis 1.000 (+0.1%) · r<sub>u</sub> = 0.5, k<sub>c</sub> = 0.132: Spencer 1.001 vs Loukidis 1.000 (+0.1%) | FS should be 1.0 at k<sub>c</sub> |
 | [63](#vp63) | 🟢 | Slope, (3) materials, seismic | Spencer 1.001 vs Loukidis 1.000 (+0.1%) · Spencer 1.001 vs Slide 0.991 (+1.0%) | noncircular search at the paper's k<sub>c</sub> = 0.155 |
@@ -1708,19 +1709,24 @@ is a cross-method bearing. None of them publishes the Corps of Engineers method.
 
 ## 🟢 VP60: Soil-nailed wall with tension crack and surcharges {#vp60}
 
-**Input files:** [vp060.xlsx](files/rocscience/vp060.xlsx)
+**Input files:** [vp060.xlsx](files/rocscience/vp060.xlsx) (all five nails) ·
+[vp060_four_nails.xlsx](files/rocscience/vp060_four_nails.xlsx) (without the top nail)
 
 Pockoski & Duncan (2000)'s seventh test slope: a 25-ft soil-nailed wall in undrained sandy clay
 (c = 800 psf, φ = 0) carrying a 250-psf crest surcharge plus a 500-psf strip over the first 7.3 ft,
 with a dry 7-ft tension crack and five passive nail rows at 15° (25,918 lb tensile at 5-ft spacing,
-bond 1,508 lb/ft). Evaluated on Slide's printed critical circle, truncated by the crack at its
-printed endpoint; at that geometry the top nail row passes above the truncated surface and does not
-participate.
+bond 1,508 lb/ft). The surface is Slide's printed critical circle, ending at the crack where Slide
+prints its end.
+
+The top nail crosses the tension crack above the end of the slip surface. XSLOPE counts its force
+there, which gives 1.062. Without that nail XSLOPE gives 1.010, close to Slide's 1.009.
 
 | Method | XSLOPE | Slide | UTEXAS4 | SLOPE/W | WINSTABL |
 |---|:---:|:---:|:---:|:---:|:---:|
-| Spencer | 1.010 | 1.009 (+0.1%) | 1.02 (−1.0%) | 1.02 (−1.0%) | 0.99 (+2.0%) |
-| Janbu (corrected) | 1.074 | 1.041 (simplified — cross-method) | 1.08 (simplified) | 1.07 (simplified) | 1.10 (simplified) |
+| Spencer, without the top nail | 1.010 | 1.009 (+0.1%) | 1.02 (−1.0%) | 1.02 (−1.0%) | 0.99 (+2.0%) |
+| Spencer, all five nails | 1.062 | 1.009 (+5.3%) | 1.02 (+4.1%) | 1.02 (+4.1%) | 0.99 (+7.3%) |
+| Janbu (corrected), without the top nail | 1.074 | 1.041 (simplified — cross-method) | 1.08 (simplified) | 1.07 (simplified) | 1.10 (simplified) |
+| Janbu (corrected), all five nails | 1.146 | 1.041 (simplified — cross-method) | 1.08 (simplified) | 1.07 (simplified) | 1.10 (simplified) |
 
 The nailed-wall codes and the limit-equilibrium codes disagree more with each other than the
 limit-equilibrium codes do among themselves:
@@ -1730,7 +1736,9 @@ limit-equilibrium codes do among themselves:
 | GOLD-NAIL | 0.91 |
 | SNAIL (wedge) | 0.84 |
 
-![vp060: inputs and representative solution](images/vp060.png)
+![The nailed wall with all five nails: inputs and Spencer solution](images/vp060.png)
+
+![The nailed wall without its top nail: inputs and Spencer solution](images/vp060_four_nails.png)
 
 ## 🟢 VP61: London clay, linear vs non-linear envelope (Baker ex. 3) {#vp61}
 

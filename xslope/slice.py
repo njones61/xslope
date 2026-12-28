@@ -1339,6 +1339,138 @@ def pile_force_angle(x1, y1, x2, y2, right_facing=None):
     return degrees(atan2(d_u, y1 - y2))
 
 
+def _reinforcement_data(slope_data):
+    """Each reinforcement line of the model as the slicer reads it: its geometry, its
+    capacity envelope, and how its force is applied."""
+    # Prepare reinforcement lines data. Preferred source is the raw
+    # 'reinforcement_lines' dicts, which carry the full capacity envelope
+    # (t_max/lp/tend) plus the v12 Dir/Appl settings; the available tension at a
+    # crossing is evaluated exactly via fileio.reinforce_available_tension.
+    #
+    # An EXPLICIT 'reinforcement_lines' list is the model's own statement about
+    # its reinforcement, the empty list included: a model that says it has no
+    # reinforcement lines has none. 'reinforce_lines' is DERIVED from that list
+    # (fileio.build_reinforce_lines), so falling back to it whenever the source
+    # was empty resurrected the reinforcement a user had just deleted -- "remove
+    # the reinforcement" silently did nothing, because the point lists built
+    # before the edit were still there and still crossed the surface. The legacy
+    # point-list path (tangent/active, interpolated on X) is therefore reached
+    # only when the model carries no 'reinforcement_lines' key at all --
+    # slope_data assembled by hand.
+    reinf_lines_data = []
+    _reinf_source = slope_data.get("reinforcement_lines")
+    if _reinf_source:
+        from .fileio import (reinforce_available_tension,  # shared envelope
+                             reinforce_limiting_term)
+        for _ri, r in enumerate(_reinf_source):
+            dxl = r["x2"] - r["x1"]
+            dyl = r["y2"] - r["y1"]
+            length = np.hypot(dxl, dyl)
+            if length == 0:
+                continue
+            # Line inclination in the same angular convention as the slice base
+            # angle alpha: measured from +x with the direction normalized so
+            # cos(psi) > 0 (left-to-right), and mirrored for right-facing slopes
+            # exactly as alpha/beta are.
+            if dxl < 0:
+                dxl, dyl = -dxl, -dyl
+            psi_line = atan2(dyl, dxl)   # radians
+            reinf_lines_data.append({
+                "geom": LineString([(r["x1"], r["y1"]), (r["x2"], r["y2"])]),
+                "envelope": (r["t_max"], r["lp1"], r["lp2"],
+                             r.get("tend1") or 0.0, r.get("tend2") or 0.0),
+                "pullout": r.get("_pullout_profile"),
+                # Bond and end capacity act only in the ground: a bar drawn past
+                # the ground surface develops from where it enters it.
+                "embed": r.get("_embed"),
+                "length": length,
+                "dir": _support_choice(r, "dir", ("tangent", "axial"),
+                                       "tangent", _ri, "Reinforcement line"),
+                "appl": _support_choice(r, "appl", ("active", "passive"),
+                                        "active", _ri, "Reinforcement line"),
+                "psi": psi_line,
+                "avail": reinforce_available_tension,
+                "limit": reinforce_limiting_term,
+                "index": _ri,
+                "claimed": set(),
+            })
+    elif _reinf_source is None and slope_data.get("reinforce_lines"):
+        for _ri, line in enumerate(slope_data["reinforce_lines"]):
+            xs = [pt["X"] for pt in line]
+            ts = [pt["T"] for pt in line]
+            geom = LineString([(pt["X"], pt["Y"]) for pt in line])
+            reinf_lines_data.append({"xs": xs, "ts": ts, "geom": geom,
+                                     "dir": "tangent", "appl": "active",
+                                     "index": _ri, "claimed": set()})
+    return reinf_lines_data
+
+
+def _bar_tension(bar, point):
+    """``(T, limit)``: the tension a reinforcement line has available at a point on
+    it, and the term of its capacity envelope that sets it."""
+    if "envelope" not in bar:
+        # legacy point-list path (hand-built slope_data): interp on X
+        return np.interp(point.x, bar["xs"], bar["ts"], left=0.0, right=0.0), None
+    s_along = bar["geom"].project(point)
+    t_mx, lp1, lp2, te1, te2 = bar["envelope"]
+    ends = (s_along, bar["length"] - s_along, t_mx, lp1, lp2, te1, te2)
+    ground = {"pullout": bar.get("pullout"), "embed": bar.get("embed")}
+    return bar["avail"](*ends, **ground), bar["limit"](*ends, **ground)
+
+
+def _bars_at_crack(bars, x, y_bottom, y_top, crossed=()):
+    """The force of each reinforcement line that crosses a tension crack standing at
+    ``x`` between ``y_bottom`` (the end of the slip surface) and ``y_top`` (the ground).
+
+    A crack parts the soil and leaves the line whole, so a line that is held in the
+    ground behind the crack still pulls on the sliding mass, at the point where it
+    leaves the mass. The tension is what the line's capacity envelope allows there.
+    It acts along the line whatever the line's direction setting: a crack opens
+    without shearing, so nothing turns the line toward the slip surface.
+
+    ``crossed`` holds ``(line, x, y)`` of the points already counted on a slice base,
+    so a line through the crack's bottom corner is counted once. Returns a list of dicts with ``line``,
+    ``x``, ``y``, ``T``, ``dir``, ``appl``, ``limit`` and ``psi`` (radians).
+    """
+    if not y_top > y_bottom:
+        return []
+    # A hair past the bottom corner, so rounding does not lose a line through it.
+    hair = 1e-9 * max(1.0, abs(y_bottom), abs(y_top))
+    face = LineString([(x, y_bottom - hair), (x, y_top)])
+    found = []
+    for bar in bars:
+        hit = face.intersection(bar["geom"])
+        if not isinstance(hit, Point) or hit.is_empty:
+            continue
+        if any(line == bar["index"] and hypot(hit.x - xc, hit.y - yc) < 1e3 * hair
+               for line, xc, yc in crossed):
+            continue
+        T, limit = _bar_tension(bar, hit)
+        psi = bar.get("psi")
+        if psi is None:              # legacy point-list path
+            (xa, ya), (xb, yb) = bar["geom"].coords[0], bar["geom"].coords[-1]
+            psi = atan2(yb - ya, xb - xa) if xb >= xa else atan2(ya - yb, xa - xb)
+        found.append({"line": bar["index"], "x": float(hit.x), "y": float(hit.y),
+                      "T": float(max(T, 0.0)), "dir": "axial", "appl": bar["appl"],
+                      "limit": limit, "psi": psi})
+    return found
+
+
+def _bar_sums(hit):
+    """What one line's force at a crossing adds to its slice, by column."""
+    T, psi = hit["T"], hit["psi"]
+    lead, total = ("pa", "p_active") if hit["appl"] == "active" else ("pp", "p_passive")
+    ci, si = cos(psi), sin(psi)
+    return {f"{lead}_cx": T * ci, f"{lead}_cy": T * si,
+            f"{lead}_mx": T * si * hit["x"], f"{lead}_my": T * ci * hit["y"], total: T}
+
+
+def _crack_record(hit, slice_no):
+    """The line's entry in ``attrs['reinf_crossings']`` for a crossing of the crack."""
+    keep = ("line", "x", "y", "T", "dir", "appl", "limit")
+    return {**{k: hit[k] for k in keep}, "slice": int(slice_no), "at_crack": True}
+
+
 class CrackReslicer:
     """Slices a surface again with a drawn tension crack of a given depth, for the
     tension cutoff (``xslope.tension_cutoff``), which finds the slice its crack falls
@@ -1368,6 +1500,14 @@ class CrackReslicer:
             # tell which way it faces; the caller states it.
             kwargs['right_facing'] = bool(right_facing)
         return generate_slices(sd, debug=False, check_inputs=False, **kwargs)
+
+    def bars_at_crack(self, x, y_bottom, y_top, crossed=()):
+        """The force of each reinforcement line that crosses a crack standing at ``x``
+        (:func:`_bars_at_crack`); none where the model is not at hand."""
+        if self._slope_data is None:
+            return []
+        return _bars_at_crack(_reinforcement_data(self._slope_data), x, y_bottom, y_top,
+                              crossed)
 
     def with_inputs(self, **inputs):
         """A re-slicer for the same surface and options on the model with ``inputs``
@@ -1593,66 +1733,7 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
     else:
         circular = False
 
-    # Prepare reinforcement lines data. Preferred source is the raw
-    # 'reinforcement_lines' dicts, which carry the full capacity envelope
-    # (t_max/lp/tend) plus the v12 Dir/Appl settings; the available tension at a
-    # crossing is evaluated exactly via fileio.reinforce_available_tension.
-    #
-    # An EXPLICIT 'reinforcement_lines' list is the model's own statement about
-    # its reinforcement, the empty list included: a model that says it has no
-    # reinforcement lines has none. 'reinforce_lines' is DERIVED from that list
-    # (fileio.build_reinforce_lines), so falling back to it whenever the source
-    # was empty resurrected the reinforcement a user had just deleted -- "remove
-    # the reinforcement" silently did nothing, because the point lists built
-    # before the edit were still there and still crossed the surface. The legacy
-    # point-list path (tangent/active, interpolated on X) is therefore reached
-    # only when the model carries no 'reinforcement_lines' key at all --
-    # slope_data assembled by hand.
-    reinf_lines_data = []
-    _reinf_source = slope_data.get("reinforcement_lines")
-    if _reinf_source:
-        from .fileio import (reinforce_available_tension,  # shared envelope
-                             reinforce_limiting_term)
-        for _ri, r in enumerate(_reinf_source):
-            dxl = r["x2"] - r["x1"]
-            dyl = r["y2"] - r["y1"]
-            length = np.hypot(dxl, dyl)
-            if length == 0:
-                continue
-            # Line inclination in the same angular convention as the slice base
-            # angle alpha: measured from +x with the direction normalized so
-            # cos(psi) > 0 (left-to-right), and mirrored for right-facing slopes
-            # exactly as alpha/beta are.
-            if dxl < 0:
-                dxl, dyl = -dxl, -dyl
-            psi_line = atan2(dyl, dxl)   # radians
-            reinf_lines_data.append({
-                "geom": LineString([(r["x1"], r["y1"]), (r["x2"], r["y2"])]),
-                "envelope": (r["t_max"], r["lp1"], r["lp2"],
-                             r.get("tend1") or 0.0, r.get("tend2") or 0.0),
-                "pullout": r.get("_pullout_profile"),
-                # Bond and end capacity act only in the ground: a bar drawn past
-                # the ground surface develops from where it enters it.
-                "embed": r.get("_embed"),
-                "length": length,
-                "dir": _support_choice(r, "dir", ("tangent", "axial"),
-                                       "tangent", _ri, "Reinforcement line"),
-                "appl": _support_choice(r, "appl", ("active", "passive"),
-                                        "active", _ri, "Reinforcement line"),
-                "psi": psi_line,
-                "avail": reinforce_available_tension,
-                "limit": reinforce_limiting_term,
-                "index": _ri,
-                "claimed": set(),
-            })
-    elif _reinf_source is None and slope_data.get("reinforce_lines"):
-        for _ri, line in enumerate(slope_data["reinforce_lines"]):
-            xs = [pt["X"] for pt in line]
-            ts = [pt["T"] for pt in line]
-            geom = LineString([(pt["X"], pt["Y"]) for pt in line])
-            reinf_lines_data.append({"xs": xs, "ts": ts, "geom": geom,
-                                     "dir": "tangent", "appl": "active",
-                                     "index": _ri, "claimed": set()})
+    reinf_lines_data = _reinforcement_data(slope_data)
     # One record per crossing of a reinforcement line by the failure surface,
     # carried out on df.attrs['reinf_crossings'] (as the piles' are on
     # 'pile_report') for the crossing table in the report and in Studio
@@ -2629,19 +2710,7 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
                 continue
             rl["claimed"].add(pt_key)
 
-            limit = None
-            if "envelope" in rl:
-                s_along = rl["geom"].project(intersec)
-                t_mx, lp1, lp2, te1, te2 = rl["envelope"]
-                t_i = rl["avail"](s_along, rl["length"] - s_along,
-                                  t_mx, lp1, lp2, te1, te2,
-                                  pullout=rl.get("pullout"), embed=rl.get("embed"))
-                limit = rl["limit"](s_along, rl["length"] - s_along,
-                                    t_mx, lp1, lp2, te1, te2,
-                                    pullout=rl.get("pullout"), embed=rl.get("embed"))
-            else:
-                # legacy point-list path (hand-built slope_data): interp on X
-                t_i = np.interp(intersec.x, rl["xs"], rl["ts"], left=0.0, right=0.0)
+            t_i, limit = _bar_tension(rl, intersec)
             # Recorded before the zero test: a crossing so near a free end that
             # it develops nothing is still a crossing, and the table says so.
             reinf_crossings.append({
@@ -2685,6 +2754,27 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
                 pp_my += t_i * ci * fy
 
         # Now p_sum is the TOTAL T‐pull acting at this slice's base.
+
+        # A line that leaves the sliding mass through the tension crack instead of
+        # through a base pulls on the slice that stands against the crack.
+        if ends_at_crack and reinf_lines_data and i == (0 if right_facing
+                                                        else len(all_xs) - 2):
+            face = (x_l, y_lb, y_lt) if right_facing else (x_r, y_rb, y_rt)
+            crossed = [(rl["index"], *pt) for rl in reinf_lines_data
+                       for pt in rl["claimed"]]
+            for hit in _bars_at_crack(reinf_lines_data, *face, crossed=crossed):
+                reinf_crossings.append(_crack_record(hit, i + 1))
+                add = _bar_sums(hit)
+                pa_cx += add.get("pa_cx", 0.0)
+                pa_cy += add.get("pa_cy", 0.0)
+                pa_mx += add.get("pa_mx", 0.0)
+                pa_my += add.get("pa_my", 0.0)
+                pp_cx += add.get("pp_cx", 0.0)
+                pp_cy += add.get("pp_cy", 0.0)
+                pp_mx += add.get("pp_mx", 0.0)
+                pp_my += add.get("pp_my", 0.0)
+                p_active += add.get("p_active", 0.0)
+                p_passive += add.get("p_passive", 0.0)
         # === END: "Reinforcement lines" ===
 
         # === BEGIN: "Pile lines" ===

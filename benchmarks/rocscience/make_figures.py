@@ -98,6 +98,7 @@ CASES = [
     ('vp058', 'circle', 'bishop'),
     ('vp059', 'noncirc', 'janbu'),
     ('vp060', 'noncirc', 'spencer'),
+    ('vp060_four_nails', 'noncirc', 'spencer'),
     ('vp106a', 'csearch', 'bishop'),
     ('vp106b', 'csearch', 'bishop'),
     ('vp106c', 'csearch', 'bishop'),

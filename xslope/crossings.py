@@ -38,7 +38,8 @@ QUANTITIES = (None, None, "length", "length", None, "force_per_len",
 DEFINITIONS = (
     "The reinforcement line, by its label.",
     "The slice whose base the crossing is on, numbered from the left edge of "
-    "the failure surface as in the slice table.",
+    "the failure surface as in the slice table. For a line that crosses a "
+    "tension crack, this is the slice against the crack.",
     "Horizontal coordinate of the crossing.",
     "Elevation of the crossing.",
     "Active lines act at their full available tension. Passive lines are "

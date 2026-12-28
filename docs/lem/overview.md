@@ -572,6 +572,9 @@ but the water pushes horizontally, and the mismatch shows up as tension on that 
 It has almost no effect on the factor of safety. To check, run Bishop or Morgenstern-Price: if
 the bar is gone, the crack is deep enough.
 
+A nail, anchor, or geosynthetic that crosses the crack keeps its force (see
+[Lines That Cross a Tension Crack](../reinforcement/lem.md#lines-that-cross-a-tension-crack)).
+
 ### Tension Cutoff
 
 A crack depth you enter applies to every slip surface, but the depth needed to remove the

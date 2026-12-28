@@ -1072,7 +1072,8 @@ surface crosses a line, with the slice, the point, the available tension `T`, th
 (`T`, or `T/F` for a passive line), and what limits `T` (`Tmax`, or pullout from end 1 or end 2),
 plus the lines the surface does not cross. It is the table Studio shows under the solution plot
 and the report prints; the slice table's `p_active`/`p_passive` columns sum the same forces per
-slice.
+slice. A line that crosses a tension crack above the end of the slip surface keeps its force: it
+is applied on the face of the crack, along the line, and the row names the slice against the crack.
 
 Support-type recipes, end 1 at the face or wall (column-by-column entries with typical values
 from the FHWA manuals: https://xslope.org/en/latest/reinforcement/types/):

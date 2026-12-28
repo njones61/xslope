@@ -200,6 +200,29 @@ def _crack_of(sub, right_facing):
     return {'x': x, 'y_bottom': y_b, 'y_top': y_t, 'depth': y_t - y_b}
 
 
+def _bar_at_crack(sub):
+    """Whether a reinforcement line pulls on this table across its tension crack."""
+    return any(r.get('at_crack') and r['T'] > 0
+               for r in sub.attrs.get('reinf_crossings') or [])
+
+
+def _bars_across(sub, k, right_facing, reslice):
+    """The reinforcement of a table whose k uphill slices were removed: a line that
+    crossed one of their bases now crosses the crack, and pulls on the slice against it."""
+    from .slice import _bar_sums, _crack_record
+    end = 0 if right_facing else len(sub) - 1
+    shift = k if right_facing else 0
+    records = [{**r, 'slice': r['slice'] - shift} for r in sub.attrs['reinf_crossings']
+               if 0 < r['slice'] - shift <= len(sub) and not r.get('at_crack')]
+    crack = _crack_of(sub, right_facing)
+    crossed = [(r['line'], r['x'], r['y']) for r in records]
+    for hit in reslice.bars_at_crack(crack['x'], crack['y_bottom'], crack['y_top'], crossed):
+        records.append(_crack_record(hit, end + 1))
+        for col, value in _bar_sums(hit).items():
+            sub.loc[end, col] += value
+    sub.attrs['reinf_crossings'] = records
+
+
 def with_tension_cutoff(fn):
     """``fn(slice_df, ...) -> (success, result)`` with the tension cutoff applied
     whenever ``slice_df`` carries tensile strengths (:func:`tension_caps`).
@@ -315,6 +338,8 @@ def _solve_with_cutoff(fn, takes_quick, takes_seeds, slice_df, caps, reslice, ar
             # The trimmed table's ends no longer both reach the ground, so its facing
             # cannot be read off its end elevations.
             sub.attrs['right_facing'] = right_facing
+            if reslice is not None and sub.attrs.get('reinf_crossings') is not None:
+                _bars_across(sub, k, right_facing, reslice)
         return sub
 
     def reach(sub):
@@ -324,6 +349,7 @@ def _solve_with_cutoff(fn, takes_quick, takes_seeds, slice_df, caps, reslice, ar
 
     memo = {}
     drawn = {}
+    barred = []              # drawn crack depths that failed with a bar at the crack
     tense = []               # drawn crack depths that solved with tension at the crack
     failed_at = []           # where the cracks of the failed quick trials stand
     tense_at = []            # where the cracks that solved with tension stand
@@ -436,6 +462,8 @@ def _solve_with_cutoff(fn, takes_quick, takes_seeds, slice_df, caps, reslice, ar
                         drawn[key] = (True, (res, sub, full))
                 else:
                     drawn[key] = (False, None)
+                    if _bar_at_crack(sub):
+                        barred.append(d)
                     if not full:
                         failed_at.append(reach(sub))
             ok, out = drawn[key]
@@ -460,7 +488,8 @@ def _solve_with_cutoff(fn, takes_quick, takes_seeds, slice_df, caps, reslice, ar
         i = k
         while True:
             (hi, best), reached_top = bisect(i)
-            if best is not None or i == last:
+            # Not past a bar the method could not solve at: see answer().
+            if best is not None or i == last or barred:
                 break
             i += 1
         if best is None:
@@ -706,6 +735,16 @@ def _solve_with_cutoff(fn, takes_quick, takes_seeds, slice_df, caps, reslice, ar
         """(success, result, solved table, slices removed, whether the crack was
         placed inside a slice)."""
         k, stepped = grown()
+        # A crack that parts the soil in front of a bar carries the bar's whole force
+        # on the slice against it, and the method can fail there and solve again only
+        # where the crack has passed most of the mass. A crack reached across such a
+        # failure is not the one that clears the tension: without a shorter answer
+        # from the full solves, the surface has no solution.
+        if stepped and any(not o and _bar_at_crack(table) for (j, _), (o, _r, _n, table)
+                           in memo.items() if j <= k):
+            if takes_quick and not confirm:
+                return False, None, None, k, False
+            return False, attempt(0, full=True)[1], None, k, False
         # Settle on a full solve at that length, reusing the trial's solve where it
         # was already a full one.
         ok, res, run, sub = attempt(k)

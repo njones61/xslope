@@ -1084,7 +1084,7 @@ def vp059():
     return 'vp059.xlsx'
 
 
-def vp060():
+def _vp060_slope_data():
     """Slide #60 / Pockoski & Duncan (2000) test slope 7: soil-nailed wall in
     undrained sandy clay (c=800, phi=0), dry 7-ft tension crack (printed
     right endpoint (17.157, 18.003) vs crest 25), and OVERLAPPING crest
@@ -1094,11 +1094,11 @@ def vp060():
     circle (center (-38.803, 54.156), R 66.622) also daylights on the front
     bench, so the toe arc is stored as non_circ, extended to ground and
     truncated by tcrack_depth. Five nail rows: heads (0,23)..(0,3) at 5-ft
-    spacing, 15 deg, axial+passive (Slide's nail default); at these
-    positions the top nail passes above the truncated surface and does not
-    act. t_max = 25918.14/5 = 5183.6 lb/ft, lp2 = 17.19 ft (bond 1508/5).
-    Targets: Slide Spencer 1.009 / Janbu simplified 1.041 (UTEXAS4 1.02 /
-    1.08). xslope 1.010 / 1.043."""
+    spacing, 15 deg, axial+passive (Slide's nail default). The top nail
+    crosses the tension crack 0.4 ft above the end of the slip surface, and
+    XSLOPE counts its force there. t_max = 25918.14/5 = 5183.6 lb/ft,
+    lp2 = 17.19 ft (bond 1508/5). Targets: Slide Spencer 1.009 / Janbu
+    simplified 1.041 (UTEXAS4 1.02 / 1.08)."""
     import math
     import numpy as np
     sd = load_slope_data(ACADS_1A)
@@ -1168,8 +1168,23 @@ def vp060():
                       'tend1': 0.0, 'tend2': 0.0, 'spacing': 1.0})
     sd['reinforcement_lines'] = lines
     sd['reinforce_lines'] = lines
-    save_slope_data_to_xlsx(sd, os.path.join(OUT, 'vp060.xlsx'))
+    return sd
+
+
+def vp060():
+    """The nailed wall with all five nails (_vp060_slope_data). Spencer 1.062."""
+    save_slope_data_to_xlsx(_vp060_slope_data(), os.path.join(OUT, 'vp060.xlsx'))
     return 'vp060.xlsx'
+
+
+def vp060_four_nails():
+    """The nailed wall without its top nail, the case the published factors match:
+    Spencer 1.010 against Slide's 1.009. The top nail crosses the tension crack and
+    not the slip surface, and the published programs appear to give it no force."""
+    sd = _vp060_slope_data()
+    sd['reinforcement_lines'] = sd['reinforce_lines'] = sd['reinforcement_lines'][1:]
+    save_slope_data_to_xlsx(sd, os.path.join(OUT, 'vp060_four_nails.xlsx'))
+    return 'vp060_four_nails.xlsx'
 
 
 def vp085a():
@@ -5772,7 +5787,7 @@ BUILDERS = [
     vp032a_fem, vp032b, vp032c, vp032c_fem, vp033, rs2_25_noncirc, vp034, vp035, vp036, vp037, vp039a,
     vp039b, vp039c, vp039d, vp040, vp041, vp042, vp043, vp044a, vp044b, vp044c, vp045a,
     vp045b, vp046, vp047, vp048, vp049, vp050, vp051, vp052a, vp052b, vp053, vp054a, vp054b,
-    vp055, vp056, vp057, vp058, vp059, vp060, vp061a, vp061b, vp062a, vp062b, vp063, vp064,
+    vp055, vp056, vp057, vp058, vp059, vp060, vp060_four_nails, vp061a, vp061b, vp062a, vp062b, vp063, vp064,
     vp065, vp066, vp067, vp067c, vp068, vp068_zone, vp069, vp069_fine, vp070a, vp070b,
     vp071a, vp071b, vp072a, vp072a_zone,
     vp072b, vp073, vp074, vp075, vp076a, vp076b, vp077a, vp077b, vp078, vp078b, vp078c,

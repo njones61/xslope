@@ -499,8 +499,8 @@ only if it is not certified standing is the trial cut short (`early_failure=Fals
 
 **Inconclusive at the ceiling.** A trial is still progressing if its mean out-of-balance force
 over the last 500 iterations is more than 1% below that of the 500 before (a quarter of the
-budget for small budgets, minimum 20). At the ceiling, such a trial, or one whose hybrid
-verdict is `AMBIGUOUS`, is left undecided unless the corrector certifies it standing.
+budget for small budgets, minimum 20). At the ceiling, such a trial, one whose movement is
+still dying away, or one whose hybrid verdict is `AMBIGUOUS`, is left undecided unless the corrector certifies it standing.
 The bisection does not count it as failed and continues below it.
 If it is still the top of the final bracket, the result is FS ≥ the standing bottom;
 raise the ceiling or the per-trial budget to go further.

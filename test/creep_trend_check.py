@@ -35,6 +35,17 @@ What this file locks:
      no extrapolated state, and the trial matches the one the row's stored
      result carries (docs/fem/files/xslope_griffiths2_fem_meta.json).
 
+  6. STILL SLOWING AT THE LAST LIMIT (seconds). The FEM-3 wall with one jointed
+     sheet, at F = 1.5703 with a hard limit of 3,000 iterations, is still slowing
+     when the limit comes and the corrector cannot finish it. The trial is
+     undecided: neither standing nor counted as failed, a higher limit can continue
+     it, and the summary says the run could not tell whether it would stop.
+
+  7. A REFUSED STEP IS HALVED (seconds). On the FEM-3 wall with its jointed liner
+     some steps the safeguard refuses are taken at half, a quarter, and so on. The
+     trial that comes to rest on the sheet wall at F = 1.5 rests where the ordinary
+     iteration leaves it.
+
 Run directly:  PYTHONPATH=. python3 test/creep_trend_check.py [--quick]
 Exits non-zero on any failure.
 """
@@ -345,12 +356,72 @@ def check_corrector_attempt():
           f"{t['u_ratio']:.6f} / {stored['u_ratio']:.6f}")
 
 
+def _tutorial_trial(benchmark, F, **options):
+    """One trial of a FEM-3 row of the block wall tutorial, on the row's own mesh."""
+    import contextlib
+    import io
+    from pathlib import Path
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    sys.path.insert(0, here)
+    import run_tests
+    page = Path(here, "docs", "tutorials", "fem03_block_wall_joints.md")
+    tag = next(t for t in run_tests.parse_test_tags(page)
+               if t.get("benchmark") == benchmark)
+    with contextlib.redirect_stdout(io.StringIO()):
+        fem_data, kwargs, _lo, _hi, tol = run_tests.build_fem_ssrm_case(dict(tag))
+        kwargs.update(options)
+        res = fem.solve_ssrm(fem_data, F_min=0.5, F_max=5.0, tolerance=tol,
+                             debug_level=0, trial_factors=[F], **kwargs)
+    return res["trials"][0]
+
+
+def check_slowing_at_the_last_limit():
+    print("\n6. still slowing at the last limit: undecided")
+    t = _tutorial_trial("FEM-3-sheet-jointed-ssrm", 1.5703,
+                        max_iterations=3000, max_iterations_ceiling=3000)
+    rd = t.get("stop_reading") or {}
+    check("the trial is still slowing at 3,000 iterations, unfinished by the corrector",
+          t["iterations"] == 3000 and rd.get("rule") == "slowing_refused"
+          and rd.get("trend") == "dying", f"{t['iterations']}, {rd.get('rule')}")
+    check("  it ends undecided, neither standing nor failed",
+          t["exit_reason"] == "inconclusive" and not fem._trial_stood(t)
+          and t["exit_reason"] in fem.SSRM_UNDECIDED_EXITS, t["exit_reason"])
+    check("  a higher limit can continue it", fem._trial_can_continue(t))
+    below = {"F": 1.5, "stable": True, "converged": True, "verdict": "CONVERGED",
+             "iterations": 1000, "exit_reason": "converged", "max_displacement": 0.01}
+    summary = fem.ssrm_run_summary(dict(_run([below, t], 1.5, 1.5703), FS=1.5,
+                                        fs_is_lower_bound=True))
+    check("  the summary says the run could not tell, and not that it failed",
+          "could not tell whether it would stop" in summary
+          and "counted as failed" not in summary, summary)
+
+
+def check_refused_step_is_halved():
+    print("\n7. a refused step is halved until the safeguard accepts it")
+    acc = _tutorial_trial("FEM-3-liner-jointed-ssrm", 1.296875, max_iterations=5000,
+                          max_iterations_ceiling=5000).get("accelerate") or {}
+    check("some refused steps are taken after halving, and are counted as accepted",
+          0 < acc.get("halved", 0) <= acc.get("accepted", 0)
+          and acc.get("smallest_alpha", 0.0) >= 1.0,
+          f"{acc.get('halved')} of {acc.get('accepted')} accepted steps, "
+          f"{acc.get('rejected')} refused")
+    fast = _tutorial_trial("FEM-3-sheet-jointed-ssrm", 1.5)
+    plain = _tutorial_trial("FEM-3-sheet-jointed-ssrm", 1.5, accelerate=False)
+    gap = abs(fast["max_displacement"] / plain["max_displacement"] - 1.0)
+    check("a trial that comes to rest rests where the ordinary iteration leaves it",
+          fast["converged"] and plain["converged"] and gap < 0.01,
+          f"{fast['iterations']} / {plain['iterations']} iterations, displacement "
+          f"{fast['max_displacement']:.6g} / {plain['max_displacement']:.6g}")
+
+
 def main():
     quick = "--quick" in sys.argv
     check_classes()
     check_ratio_not_count()
     check_recorded()
     check_sentences()
+    check_slowing_at_the_last_limit()
+    check_refused_step_is_halved()
     if not quick:
         check_corrector_attempt()
     print("\n" + "=" * 72)

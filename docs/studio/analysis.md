@@ -418,7 +418,7 @@ of safety, the final bracket, and the run time. If it reports an [inconclusive
 trial](../fem/solver.md#creep-trend), raise the **Iteration ceiling** or loosen the
 **Tolerance**. If it reports that the factor of safety depends on the iteration limit,
 raise **Max iterations per trial**. When the top trial of a search stopped at the
-iteration limit undecided, or was counted as failed while it was still slowing, **Continue
+iteration limit undecided, or was counted as failed while still moving slowly, **Continue
 with a higher limit…** on the **FEM · Solution** toolbar continues the run with a larger
 limit (see [Continuation](../fem/solver.md#creep-trend)).
 

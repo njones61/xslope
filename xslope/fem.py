@@ -529,9 +529,10 @@ def _trial_can_continue(trial):
     """Whether a higher iteration limit could still decide a recorded trial.
 
     True where the iteration limit is what stopped it: undecided at the limit
-    ('inconclusive'), or counted failed while still moving slowly or still
-    slowing -- the trials the closing summary says the factor of safety depends
-    on the iteration limit for. A trial that stood, that failed on any other
+    ('inconclusive'), or counted failed while still moving slowly -- the trials
+    the closing summary says the factor of safety depends on the iteration limit
+    for. ('slowing_refused' under 'iteration_cap' is how earlier versions
+    recorded a trial still slowing at the limit.) A trial that stood, that failed on any other
     rule, that the limit stopped while still moving fast (FAILED), or that ended
     on the yield gate (a rule that does not read the limit) is decided as far as
     a higher limit goes.
@@ -5661,9 +5662,12 @@ def _finisher_open_share(jd, open_mask, dload):
 #     sweep (each Gauss point's evp, each pair's slip_p and dil_p) scaled by the
 #     same alpha_k, so the carried state is the one the plain sweep would build
 #     from the scaled increment. Bars, piles and ties are stateless caps;
-#   * the SAFEGUARD: alpha != 1 is rejected when the scaled state would change any
+#   * the SAFEGUARD: alpha != 1 is refused when the scaled state would change any
 #     pair's status (open / slipping), trip the permanent residual latch, or add
-#     dilation (history that cannot be undone);
+#     dilation (history that cannot be undone). A step refused for a status or the
+#     latch is halved until the same test accepts it, and is taken at plain pace
+#     only when no multiplier above 1 passes; one refused for dilation is taken at
+#     plain pace at once, because no multiplier undoes the sweep's own dilation;
 #   * the readings: CHECON reads the unscaled increment g_k; the out-of-balance
 #     window averages the unscaled per-sweep body-load increments, so an accepted
 #     step's jump in the carried load vector is never read as a residual;
@@ -5684,8 +5688,8 @@ ACCELERATE_DEFAULT = 'jointed'
 #: large steps and the small ones win), which made RJ-2's failing edge three times
 #: slower and cost RS2-24a-noskin a converging trial at its allowance (rI §2.1,
 #: rJ). With the floor at 1 the accelerated sweep never goes slower than the plain
-#: one: a step the formula would shorten is taken at plain pace, and a step the
-#: safeguard refuses is taken at plain pace, never shortened.
+#: one: a step the formula would shorten is taken at plain pace, and the halving of
+#: a step the safeguard refuses stops at plain pace.
 _ACCEL_ALPHA_MIN = 1.0
 _ACCEL_ALPHA_MAX = 50.0
 #: Sweeps run plain before the multiplier may differ from 1. On the default driver
@@ -8944,6 +8948,8 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
                     two_sweep_mean=bool(_acc_mean),
                     accepted=0, rejected=0, rejected_status=0,
                     rejected_latch=0, rejected_dilation=0,
+                    # Steps accepted after halving (counted in `accepted` too).
+                    halved=0,
                     resets=0, resets_pair=0, resets_gp=0,
                     largest_alpha=1.0, smallest_alpha=1.0,
                     sum_alpha_accepted=0.0,
@@ -9663,9 +9669,11 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
                                   f"displacement evidence unreadable - "
                                   f"INCONCLUSIVE, neither converged nor failed")
                     if exit_reason == 'iteration_cap' and _tr == 'dying':
-                        # Slowing, but the corrector could not finish it: the
-                        # reading is kept for the closing summary, and the
-                        # classifier rules below.
+                        # Still slowing at the last limit it can have, and the
+                        # corrector could not finish it: neither converged nor
+                        # failed. Counted as failed, it would set the factor of
+                        # safety at a strength the slope may still stand at.
+                        exit_reason = 'inconclusive'
                         stop_reading = dict(_rd, rule='slowing_refused')
                     # The loop is about to end this trial on a RULE — the ceiling or
                     # the budget-extension heuristic declining — rather than on the
@@ -10457,15 +10465,12 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
                 if _alpha != 1.0 and has_joints:
                     # The safeguard: the scaled state may not change any pair's
                     # status, trip the residual latch or add dilation.
-                    _why = None
-                    if (_acc_ref_dil is not None
-                            and bool(np.any(joint_dil != _acc_ref_dil))):
-                        _why = 'rejected_dilation'
-                    else:
+                    def _acc_refusal(_a):
+                        """Why a step at multiplier `_a` is refused, or None."""
                         _u_try = u.copy()
-                        _u_try[free_dofs] = _acc_prev + _alpha * _acc_g
-                        _s_try = _acc_ref_slip + _alpha * (joint_slip
-                                                           - _acc_ref_slip)
+                        _u_try[free_dofs] = _acc_prev + _a * _acc_g
+                        _s_try = _acc_ref_slip + _a * (joint_slip
+                                                       - _acc_ref_slip)
                         # Read with the same one-sided band the sweep used,
                         # from this sweep's own code, so a pair the band holds
                         # slipping is not refused for a flip it never makes.
@@ -10480,10 +10485,27 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
                                         != joint_state_last["open"]))
                                 or bool(np.any(_st_try["slipping"]
                                                != joint_state_last["slipping"]))):
-                            _why = 'rejected_status'
-                        elif (joint_slipped is not None and bool(np.any(
+                            return 'rejected_status'
+                        if (joint_slipped is not None and bool(np.any(
                                 _st_try["slipping"] & ~joint_slipped))):
-                            _why = 'rejected_latch'
+                            return 'rejected_latch'
+                        return None
+
+                    if (_acc_ref_dil is not None
+                            and bool(np.any(joint_dil != _acc_ref_dil))):
+                        _why = 'rejected_dilation'
+                    else:
+                        _why = _acc_refusal(_alpha)
+                        if _why is not None:
+                            # Halve it until the same test passes; at 1 or below
+                            # the step is refused and taken at plain pace.
+                            _a_try = 0.5 * _alpha
+                            while (_a_try > 1.0
+                                   and _acc_refusal(_a_try) is not None):
+                                _a_try *= 0.5
+                            if _a_try > 1.0:
+                                _alpha, _why = _a_try, None
+                                _acc['halved'] += 1
                     if _why is not None:
                         _acc['rejected'] += 1
                         _acc[_why] += 1

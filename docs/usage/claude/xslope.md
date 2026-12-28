@@ -2212,8 +2212,8 @@ corrector (from where the trial is, then from where the movement is heading), an
 state counts as standing; movement that does not slow ends the trial as sliding
 (`exit_reason = 'not_slowing'`); movement still dying away that the corrector cannot finish, or
 with no clear trend, gets another `max_iterations` worth, up to `max_iterations_ceiling`
-(default 50000). A trial that reaches the ceiling with the out-of-balance force still falling is
-reported `inconclusive` and is NOT counted as a failure: `solve_ssrm` carries on below it,
+(default 50000). A trial that reaches the ceiling with its movement still dying away, or with the
+out-of-balance force still falling, is reported `inconclusive` and is NOT counted as a failure: `solve_ssrm` carries on below it,
 `result['inconclusive']` lists it and `result['note']` states it in a sentence. When such a trial
 is still the top of `final_interval` at the end, no failure was found, so `result['FS']` is the
 bracket's bottom and `result['fs_is_lower_bound']` is True — tell the user the factor of safety is
@@ -2222,7 +2222,7 @@ iterations per trial to go further. To go further without starting over, continu
 the same Python session: `solve_ssrm(fem_data, resume=result, max_iterations=N)` with `N` above
 the limit it used. `xslope.fem.ssrm_can_continue(result)` says whether a run can be (the
 iteration limit stopped its top trial: undecided at the limit, or counted failed while still
-slowing; a top trial that ended on the yield check cannot). The search follows the path a fresh run at the new limit
+moving slowly; a top trial that ended on the yield check cannot). The search follows the path a fresh run at the new limit
 takes, reusing decided trials and finishing the unfinished ones from where they stopped; the
 result is the whole run's (`trials` once each, a continued one with `resumed_from`;
 `result['resumed']` lists reused, continued and fresh trials; the summary names the F and the

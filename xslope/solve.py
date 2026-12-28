@@ -2004,7 +2004,9 @@ def _force_closure_root(residual, Z, N, det, poles, slice_df):
     ref, ref_name, ref_on = None, "moment factor of safety", "on these slices"
     if admissible:
         ref_method = bishop if _has_circle_center(slice_df) else spencer
-        ref = _solved_fs(ref_method, slice_df)
+        # Without the tension cutoff, which would open a crack of the reference's own
+        # and compare two different slides.
+        ref = _solved_fs(without_tension_cutoff(ref_method), slice_df)
         before = slice_df.attrs.get(MOMENT_BEFORE_CRACK)
         if ref is None and before is not None:
             ref = before.fs()

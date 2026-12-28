@@ -75,6 +75,10 @@ R. Lowe and Corps on slices no moment method solves once they are cracked. On ci
    in Slide2 problems 99 and 70 and a GeoStudio slope their only other answers are 0.06
    to 0.10, where Bishop gives 1.8 to 3.0 before the crack. They find no solution
    there, and say what they rejected the low answer against.
+S. Lowe and Corps are judged by the moment factor of safety on the slices they solved,
+   not on slices the moment method cracked for itself. The tieback wall of Slide2
+   problem 59 has no tension at its head: with t_cut = 0 both methods open no crack and
+   give the factor of safety they give with the cutoff off, 0.573 and 0.592.
 """
 
 import contextlib
@@ -91,6 +95,7 @@ if _REPO not in sys.path:
 
 _KEY = os.path.join(_REPO, "docs", "lem", "files", "xslope_tension_KEY.xlsx")
 _LEM1 = os.path.join(_REPO, "docs", "lem", "files", "xslope_simple_embankment.xlsx")
+_VP59 = os.path.join(_REPO, "docs", "verification", "files", "rocscience", "vp059.xlsx")
 _VP60 = os.path.join(_REPO, "docs", "verification", "files", "rocscience", "vp060.xlsx")
 _VP93 = os.path.join(_REPO, "docs", "verification", "files", "rocscience", "vp093.xlsx")
 _VP99 = os.path.join(_REPO, "docs", "verification", "files", "rocscience", "vp099.xlsx")
@@ -930,6 +935,31 @@ def check_low_roots_on_cracked_slices(fails):
         fails.append("R: no message names the factor of safety before the crack")
 
 
+def check_judged_on_its_own_slices(fails):
+    from xslope import solve
+    sd = _uncracked(_load(_VP59))
+    for mat in sd["materials"]:
+        mat["t_cut"] = 0.0
+    for m in ("corps", "lowe"):
+        fs = {}
+        for on in (False, True):
+            sd["tension_cutoff"] = on
+            df, _ = _slices(sd, non_circ=sd["non_circ"])
+            ok, res = getattr(solve, m)(df)
+            if not ok:
+                fails.append(f"S: {m} has no solution on Slide2 problem 59 with the "
+                             f"cutoff {'on' if on else 'off'} ({res[:160]})")
+                break
+            fs[on] = res["FS"]
+        else:
+            if abs(fs[True] - fs[False]) > 1e-9:
+                fails.append(f"S: {m} on Slide2 problem 59 gave {fs[True]:.3f} with the "
+                             f"cutoff on, {fs[False]:.3f} with it off")
+            if res["tension_cutoff"]["slices_removed"]:
+                fails.append(f"S: {m} opened a crack on Slide2 problem 59, whose uphill "
+                             "slice is not in tension")
+
+
 def run():
     fails = []
     for check in (check_off_inert, check_hand_crack, check_tutorial_29, check_rapid,
@@ -940,7 +970,8 @@ def run():
                   check_inputs_changed_after_slicing,
                   check_each_method_starts_uncracked,
                   check_circle_that_cuts_no_slices,
-                  check_low_roots_on_cracked_slices):
+                  check_low_roots_on_cracked_slices,
+                  check_judged_on_its_own_slices):
         try:
             check(fails)
         except Exception as e:                 # a crash is a failure, named

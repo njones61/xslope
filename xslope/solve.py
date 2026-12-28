@@ -24,7 +24,8 @@ from .advanced import rapid_drawdown, seismic_two_stage
 # A method's own calls to another method (Spencer's Bishop seed) solve the table
 # they were handed: without_tension_cutoff, so a cutoff never trims a table that a
 # solve in progress is reading.
-from .tension_cutoff import with_tension_cutoff, without_tension_cutoff
+from .tension_cutoff import (MOMENT_BEFORE_CRACK, with_tension_cutoff,
+                             without_tension_cutoff)
 from .hoekbrown import hb_tangent
 from .preflight import method_surface_reason
 
@@ -1875,6 +1876,16 @@ def _force_closure(slice_df, theta_list, right_facing=False):
     return residual, N, Z, det, poles
 
 
+def _solved_fs(method, slice_df):
+    """The factor of safety ``method`` gives on a copy of these slices, or None."""
+    try:
+        ok, res = method(slice_df.copy())
+        fs = float(res['FS']) if ok else np.nan
+    except Exception:
+        return None
+    return fs if np.isfinite(fs) and fs > 0 else None
+
+
 def _force_closure_root(residual, Z, N, det, poles, slice_df):
     """Bracket every root of the force-closure residual and return the physical one.
 
@@ -1907,7 +1918,9 @@ def _force_closure_root(residual, Z, N, det, poles, slice_df):
     measures above, and among the roots that remain the one nearest it is returned,
     nearness measured as a ratio since a factor of safety is one. The screen is
     one-sided: these methods read above the moment answer by construction. Where
-    the reference does not solve, the smallest surviving root is returned. The
+    the reference does not solve on slices the tension cutoff cracked, its answer
+    on the surface before the crack stands in for it. Where there is none of either,
+    the smallest surviving root is returned. The
     roots that were passed over are named in `results['warnings']` with the measure
     each failed. When no root passes, the failure says so; no other method's factor
     of safety is ever substituted.
@@ -1978,16 +1991,18 @@ def _force_closure_root(residual, Z, N, det, poles, slice_df):
     # The moment-equilibrium answer on the same slices — Bishop's method on a
     # circular surface, Spencer's otherwise. It does two jobs: it screens out a
     # root that stands far below it, and it breaks the tie among the roots that
-    # survive. Solved once, and only when there is something left to judge.
-    ref = None
+    # survive. Solved once, and only when there is something left to judge. On slices
+    # the tension cutoff cracked, no moment method may solve, and that is where the
+    # spurious branch goes unseen: the answer on the surface before the crack judges
+    # those (Lowe on Slide2 problem 99 reads 0.10 to 0.17 on circles where Bishop
+    # gives about 3).
+    ref, ref_on = None, "on these slices"
     if admissible:
         ref_method = bishop if _has_circle_center(slice_df) else spencer
-        try:
-            ok_r, res_r = ref_method(slice_df.copy())
-            if ok_r and np.isfinite(res_r['FS']) and res_r['FS'] > 0:
-                ref = float(res_r['FS'])
-        except Exception:
-            ref = None
+        ref = _solved_fs(ref_method, slice_df)
+        before = slice_df.attrs.get(MOMENT_BEFORE_CRACK)
+        if ref is None and before is not None:
+            ref, ref_on = before.fs(), "on this surface before its tension crack"
 
     # A root that reads far BELOW the moment answer is the spurious branch, even
     # where it looks clean on the three measures above: on the eight-layer slope's
@@ -2000,7 +2015,7 @@ def _force_closure_root(residual, Z, N, det, poles, slice_df):
         for r in admissible:
             if r * FE_MAX_BELOW_MOMENT < ref:
                 rejected.append((r, f"{ref / r:.0f}x below the moment factor of "
-                                    f"safety ({ref:.3f}) on these slices"))
+                                    f"safety ({ref:.3f}) {ref_on}"))
             else:
                 kept.append(r)
         admissible = kept

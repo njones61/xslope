@@ -71,6 +71,10 @@ P. Several methods on one slice table: on LEM-1's circle with t_cut = 0, each of
 Q. A circle that only grazes the ground cuts no slices. With the cutoff on it gives
    the same empty slice table as with it off, and a Janbu search on Slide2 problem
    93 (geotextile wall), which tries such a circle, runs to its end.
+R. Lowe and Corps on slices no moment method solves once they are cracked. On circles
+   in Slide2 problems 99 and 70 and a GeoStudio slope their only other answers are 0.06
+   to 0.10, where Bishop gives 1.8 to 3.0 before the crack. They find no solution
+   there, and say what they rejected the low answer against.
 """
 
 import contextlib
@@ -89,6 +93,9 @@ _KEY = os.path.join(_REPO, "docs", "lem", "files", "xslope_tension_KEY.xlsx")
 _LEM1 = os.path.join(_REPO, "docs", "lem", "files", "xslope_simple_embankment.xlsx")
 _VP60 = os.path.join(_REPO, "docs", "verification", "files", "rocscience", "vp060.xlsx")
 _VP93 = os.path.join(_REPO, "docs", "verification", "files", "rocscience", "vp093.xlsx")
+_VP99 = os.path.join(_REPO, "docs", "verification", "files", "rocscience", "vp099.xlsx")
+_VP70 = os.path.join(_REPO, "docs", "verification", "files", "rocscience", "vp070a.xlsx")
+_GS43 = os.path.join(_REPO, "docs", "verification", "files", "geostudio", "gs2_43.xlsx")
 _RAPID = os.path.join(_REPO, "docs", "lem", "files", "xslope_earth_dam_rapid.xlsx")
 _T29 = os.path.join(os.path.expanduser("~"), "python_projects", "vendor_files",
                     "rocscience_downloads", "work", "Slide2-Deprecated-Tutorials-v9027",
@@ -888,6 +895,41 @@ def check_circle_that_cuts_no_slices(fails):
         fails.append("Q: the Janbu search with the cutoff on found no factor of safety")
 
 
+def check_low_roots_on_cracked_slices(fails):
+    from xslope import solve
+    from xslope.tension_cutoff import MOMENT_BEFORE_CRACK, without_tension_cutoff
+    named = False
+    for name, path, m, circle in (
+            ("Slide2 problem 99", _VP99, "lowe",
+             {"Xo": 450.0, "Yo": 506.0, "R": 490.2, "Depth": 15.8}),
+            ("Slide2 problem 70", _VP70, "lowe",
+             {"Xo": 45.0, "Yo": 95.0, "R": 90.0, "Depth": 5.0}),
+            ("GeoStudio slope 2_43", _GS43, "corps",
+             {"Xo": 68.15, "Yo": 769.4, "R": 117.42, "Depth": 651.98})):
+        sd = _uncracked(_load(path))
+        sd["tension_cutoff"] = True
+        for mat in sd["materials"]:
+            mat["t_cut"] = 0.0
+        df, _ = _slices(sd, circle)
+        ok, before = without_tension_cutoff(solve.bishop)(df.copy())
+        if not ok:
+            fails.append(f"R: Bishop was meant to solve {name} before its crack")
+            continue
+        ok, res = getattr(solve, m)(df)
+        if ok and res["FS"] * solve.FE_MAX_BELOW_MOMENT < before["FS"]:
+            fails.append(f"R: {m} on {name} gave {res['FS']:.3f} with the cutoff on, "
+                         f"where Bishop gives {before['FS']:.3f} before the crack")
+        elif ok:
+            fails.append(f"R: {m} on {name} solved ({res['FS']:.3f}); the circle was "
+                         "meant to have no solution with the cutoff on")
+        else:
+            named = named or "before its tension crack" in res
+        if MOMENT_BEFORE_CRACK in df.attrs:
+            fails.append(f"R: {m} left its moment factor of safety on {name}'s slices")
+    if not named:
+        fails.append("R: no message names the factor of safety before the crack")
+
+
 def run():
     fails = []
     for check in (check_off_inert, check_hand_crack, check_tutorial_29, check_rapid,
@@ -897,7 +939,8 @@ def run():
                   check_solved_once, check_run_keeps_or_stores_its_inputs,
                   check_inputs_changed_after_slicing,
                   check_each_method_starts_uncracked,
-                  check_circle_that_cuts_no_slices):
+                  check_circle_that_cuts_no_slices,
+                  check_low_roots_on_cracked_slices):
         try:
             check(fails)
         except Exception as e:                 # a crash is a failure, named

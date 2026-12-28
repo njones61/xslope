@@ -170,6 +170,36 @@ class UncrackedSlices:
         return self
 
 
+#: The methods that judge their roots against a moment method's factor of safety on the
+#: same slices (``xslope.solve._force_closure_root``), and the slice-table attribute
+#: that holds the one to use where the moment method cannot solve the cracked slices.
+JUDGED_BY_MOMENT = ('corps', 'lowe')
+MOMENT_BEFORE_CRACK = 'moment_before_crack'
+
+
+class MomentBeforeCrack:
+    """The moment factor of safety of a surface before the cutoff cracked it, Bishop's
+    on a circular surface and Spencer's otherwise, solved when it is first asked for.
+    It is on a table's attributes only while the cutoff is solving that table, and
+    copies of the table share it."""
+
+    def __init__(self, table):
+        self._table, self._solved = table, None
+
+    def fs(self):
+        if self._solved is None:
+            from . import solve
+            method = solve.bishop if solve._has_circle_center(self._table) else solve.spencer
+            self._solved = (solve._solved_fs(without_tension_cutoff(method), self._table),)
+        return self._solved[0]
+
+    def __copy__(self):
+        return self
+
+    def __deepcopy__(self, memo):
+        return self
+
+
 def without_tension_cutoff(fn):
     """``fn`` without the tension cutoff, for a procedure that applies the cutoff
     around its own stages; ``fn`` itself when it has none."""
@@ -270,6 +300,7 @@ def with_tension_cutoff(fn):
         if before is not None:
             if before.inputs != slicer_inputs(slice_df):
                 del slice_df.attrs['uncracked']
+                before = None
             elif before.solver != solver_of(slice_df, args, kwargs):
                 sub = before.table.copy()
                 out = wrapped(sub, *args, **kwargs)
@@ -280,6 +311,16 @@ def with_tension_cutoff(fn):
                     slice_df.attrs.update(sub.attrs)
                 return out
         caps = tension_caps(slice_df)
+        if fn.__name__ not in JUDGED_BY_MOMENT or (caps is None and before is None):
+            return solved(slice_df, caps, args, kwargs)
+        slice_df.attrs[MOMENT_BEFORE_CRACK] = MomentBeforeCrack(
+            slice_df if before is None else before.table)
+        try:
+            return solved(slice_df, caps, args, kwargs)
+        finally:
+            slice_df.attrs.pop(MOMENT_BEFORE_CRACK, None)
+
+    def solved(slice_df, caps, args, kwargs):
         if caps is None:
             out = fn(slice_df, *args, **kwargs)
             keep_uncracked(slice_df, args, kwargs)
@@ -340,6 +381,13 @@ def _solve_with_cutoff(fn, takes_quick, takes_seeds, slice_df, caps, reslice, ar
             sub.attrs['right_facing'] = right_facing
             if reslice is not None and sub.attrs.get('reinf_crossings') is not None:
                 _bars_across(sub, k, right_facing, reslice)
+        return sub
+
+    def judged(sub):
+        """A table sliced again, with the moment factor of safety its method's answers
+        are judged against (:class:`MomentBeforeCrack`), which the slicer cannot write."""
+        if MOMENT_BEFORE_CRACK in slice_df.attrs:
+            sub.attrs[MOMENT_BEFORE_CRACK] = slice_df.attrs[MOMENT_BEFORE_CRACK]
         return sub
 
     def reach(sub):
@@ -433,7 +481,7 @@ def _solve_with_cutoff(fn, takes_quick, takes_seeds, slice_df, caps, reslice, ar
             sub = out[1][0]
             if len(sub) < MIN_SLICES_KEPT or 't_cut' not in sub.columns:
                 return None
-            return sub
+            return judged(sub)
 
         def trial(d, full=False):
             """(result, table, whether the solve was a full one) where the drawn
@@ -651,7 +699,9 @@ def _solve_with_cutoff(fn, takes_quick, takes_seeds, slice_df, caps, reslice, ar
             if not out or not out[0] or out[1][0] is None:
                 return None
             tab = out[1][0]
-            return tab if len(tab) >= MIN_SLICES_KEPT and 't_cut' in tab.columns else None
+            if len(tab) < MIN_SLICES_KEPT or 't_cut' not in tab.columns:
+                return None
+            return judged(tab)
 
         def side_angle(res):
             return res.get('theta') if isinstance(res, dict) else None
@@ -796,7 +846,9 @@ def _solve_with_cutoff(fn, takes_quick, takes_seeds, slice_df, caps, reslice, ar
         res = dict(res)
         res.pop('quick_unsettled', None)
     if k and 'uncracked' not in slice_df.attrs:
-        slice_df.attrs['uncracked'] = UncrackedSlices(slice_df.copy(), None)
+        table = slice_df.copy()
+        table.attrs.pop(MOMENT_BEFORE_CRACK, None)
+        slice_df.attrs['uncracked'] = UncrackedSlices(table, None)
     if inside:
         _replace(slice_df, sub)
     else:

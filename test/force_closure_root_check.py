@@ -68,6 +68,11 @@ WHAT IS CHECKED
   denominator refuses them;
 * on each model's own Corps critical surface, Corps reads within 5% of Spencer
   on the identical slices — the agreement every other model in the corpus shows;
+* with a crack entered too deep, the roots of a surface Bishop does not solve are
+  judged by Spencer's answer, then by Janbu's, and a surface no other method solves
+  has no solution: the James Bay dike on two circles its searches used to settle on,
+  at 0.13 (Corps) and 0.16 (Lowe), and the tieback wall of Slide2 problem 59, whose
+  answers stand;
 * the two no-root failures classify as no_admissible_solution and the base
   tension refusal as inadmissible, so a search reports them by class;
 * a mutation: the unbracketed secant restored, which puts the low branch back.
@@ -84,6 +89,7 @@ import numpy as np
 warnings.filterwarnings('ignore')
 
 from scipy.optimize import newton
+from shapely.geometry import LineString
 
 from xslope import solve
 from xslope.fileio import load_slope_data
@@ -413,6 +419,71 @@ def leg_corps_tracks_spencer_on_its_critical_surface():
     return fails
 
 
+def _cracked_slices(model, depth, circle=None):
+    """A model's slices under a crack of the given depth, on a circle or on the
+    model's own non-circular surface."""
+    sd = load_slope_data(model)
+    sd['tension_cutoff'] = False
+    sd['tcrack_depth'], sd['tcrack_water'] = depth, 0.0
+    sd['tcrack_surface'] = LineString(
+        [(x, y - depth) for x, y in sd['ground_surface'].coords]) if depth else None
+    where = {'circle': dict(circle)} if circle else {'non_circ': sd['non_circ']}
+    ok, res = generate_slices(sd, num_slices=NUM_SLICES, **where)
+    if not ok:
+        raise AssertionError(f"could not slice {os.path.basename(model)}: {res}")
+    return res[0]
+
+
+def leg_surfaces_bishop_does_not_solve():
+    """Where Bishop has no answer, another method judges the roots, or none stands."""
+    fails = []
+    james_bay = os.path.join(REPO, 'docs', 'lem', 'files', 'xslope_james_bay.xlsx')
+    wall = os.path.join(REPO, 'docs', 'verification', 'files', 'rocscience', 'vp059.xlsx')
+
+    # No method solves this circle: nothing drives the mass.
+    df = _cracked_slices(james_bay, 6.0, _circle(25.428, 108.887, 93.934))
+    solved = [m for m in ('oms', 'bishop', 'janbu', 'spencer')
+              if getattr(solve, m)(df.copy())[0]]
+    if solved:
+        fails.append(f"James Bay, 6 m crack: {solved} were meant to have no solution")
+    ok, res = solve.corps(df.copy())
+    if ok:
+        fails.append(f"James Bay, 6 m crack: corps gave {res['FS']:.3f} on a circle no "
+                     "other method solves")
+    elif "no other method has a solution" not in res:
+        fails.append(f"James Bay, 6 m crack: corps does not say why: {res[:120]!r}")
+
+    # Spencer solves this one and Bishop does not.
+    df = _cracked_slices(james_bay, 8.0, _circle(33.259, 31.505, 30.685))
+    ok_b, _ = solve.bishop(df.copy())
+    ok_s, res_s = solve.spencer(df.copy())
+    ok, res = solve.lowe(df.copy())
+    if ok_b or not ok_s:
+        fails.append("James Bay, 8 m crack: Spencer alone was meant to solve the circle")
+    elif not ok:
+        fails.append(f"James Bay, 8 m crack: lowe has no solution ({res[:120]})")
+    elif abs(res['FS'] / res_s['FS'] - 1.0) > 0.10:
+        fails.append(f"James Bay, 8 m crack: lowe gave {res['FS']:.3f}, Spencer "
+                     f"{res_s['FS']:.3f}")
+    else:
+        print(f"  James Bay       lowe {res['FS']:.3f} beside Spencer's {res_s['FS']:.3f}")
+
+    # Neither Bishop nor Spencer solves the wall; Janbu does, and the answers stand.
+    df = _cracked_slices(wall, 0.0)
+    ok_s, _ = solve.spencer(df.copy())
+    ok_j, res_j = solve.janbu(df.copy())
+    if ok_s or not ok_j:
+        fails.append("Slide2 problem 59: Janbu alone was meant to solve the wall")
+    for m in ('corps', 'lowe'):
+        ok, res = getattr(solve, m)(df.copy())
+        if not ok:
+            fails.append(f"Slide2 problem 59: {m} has no solution ({res[:120]})")
+        elif ok_j and abs(res['FS'] / res_j['FS'] - 1.0) > 0.10:
+            fails.append(f"Slide2 problem 59: {m} gave {res['FS']:.3f}, Janbu "
+                         f"{res_j['FS']:.3f}")
+    return fails
+
+
 def leg_failures_are_classified():
     """A search must be able to say which kind of failure it skipped."""
     fails = []
@@ -485,6 +556,7 @@ LEGS = [
      leg_a_weightless_mass_is_not_a_special_case),
     ("corps reads Spencer's branch on its critical surface",
      leg_corps_tracks_spencer_on_its_critical_surface),
+    ("surfaces Bishop does not solve", leg_surfaces_bishop_does_not_solve),
     ("failures are classified", leg_failures_are_classified),
     ("mutations", leg_mutations),
 ]

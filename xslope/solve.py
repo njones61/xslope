@@ -1918,10 +1918,11 @@ def _force_closure_root(residual, Z, N, det, poles, slice_df):
     measures above, and among the roots that remain the one nearest it is returned,
     nearness measured as a ratio since a factor of safety is one. The screen is
     one-sided: these methods read above the moment answer by construction. Where
-    the reference does not solve on slices the tension cutoff cracked, its answer
-    on the surface before the crack stands in for it. Where there is none of either,
-    the smallest surviving root is returned. The
-    roots that were passed over are named in `results['warnings']` with the measure
+    the reference does not solve, the roots are judged by the first of these there is:
+    its answer on the surface before the tension cutoff cracked it, Spencer's on these
+    slices, Janbu's. Where no method solves, no root is accepted.
+
+    The roots that were passed over are named in `results['warnings']` with the measure
     each failed. When no root passes, the failure says so; no other method's factor
     of safety is ever substituted.
 
@@ -1991,18 +1992,33 @@ def _force_closure_root(residual, Z, N, det, poles, slice_df):
     # The moment-equilibrium answer on the same slices — Bishop's method on a
     # circular surface, Spencer's otherwise. It does two jobs: it screens out a
     # root that stands far below it, and it breaks the tie among the roots that
-    # survive. Solved once, and only when there is something left to judge. On slices
-    # the tension cutoff cracked, no moment method may solve, and that is where the
-    # spurious branch goes unseen: the answer on the surface before the crack judges
-    # those (Lowe on Slide2 problem 99 reads 0.10 to 0.17 on circles where Bishop
-    # gives about 3).
-    ref, ref_on = None, "on these slices"
+    # survive. Solved once, and only when there is something left to judge.
+    #
+    # Where it does not solve, the spurious branch would go unseen, and a search
+    # finds it. On slices the tension cutoff cracked, the answer on the surface before
+    # the crack judges the roots (Lowe on Slide2 problem 99 reads 0.10 to 0.17 on
+    # circles where Bishop gives about 3). Otherwise Spencer's or Janbu's does: Janbu
+    # is the only other method that solves the tieback wall of Slide2 problem 59. A
+    # surface no other method solves has no answer here either: with a 6 m crack in the
+    # James Bay dike, Corps read 0.13 on circles that nothing drives.
+    ref, ref_name, ref_on = None, "moment factor of safety", "on these slices"
     if admissible:
         ref_method = bishop if _has_circle_center(slice_df) else spencer
         ref = _solved_fs(ref_method, slice_df)
         before = slice_df.attrs.get(MOMENT_BEFORE_CRACK)
         if ref is None and before is not None:
-            ref, ref_on = before.fs(), "on this surface before its tension crack"
+            ref = before.fs()
+            if ref is not None:
+                ref_on = "on this surface before its tension crack"
+        if ref is None and ref_method is bishop:
+            ref = _solved_fs(without_tension_cutoff(spencer), slice_df)
+        if ref is None:
+            ref, ref_name = (_solved_fs(without_tension_cutoff(janbu), slice_df),
+                             "Janbu factor of safety")
+        if ref is None:
+            rejected += [(r, "no other method has a solution on these slices")
+                         for r in admissible]
+            admissible = []
 
     # A root that reads far BELOW the moment answer is the spurious branch, even
     # where it looks clean on the three measures above: on the eight-layer slope's
@@ -2010,15 +2026,14 @@ def _force_closure_root(residual, Z, N, det, poles, slice_df):
     # 9.115, on a march whose base factor never falls under 0.94 and whose side
     # forces stay at 0.72 of the load. Reading far ABOVE is not the same thing and
     # is not screened; see FE_MAX_BELOW_MOMENT.
-    if ref is not None and admissible:
-        kept = []
-        for r in admissible:
-            if r * FE_MAX_BELOW_MOMENT < ref:
-                rejected.append((r, f"{ref / r:.0f}x below the moment factor of "
-                                    f"safety ({ref:.3f}) {ref_on}"))
-            else:
-                kept.append(r)
-        admissible = kept
+    kept = []
+    for r in admissible:
+        if r * FE_MAX_BELOW_MOMENT < ref:
+            rejected.append((r, f"{ref / r:.0f}x below the {ref_name} "
+                                f"({ref:.3f}) {ref_on}"))
+        else:
+            kept.append(r)
+    admissible = kept
 
     named = ", ".join(f"FS={r:.3f} ({why})" for r, why in sorted(rejected))
     if not admissible:
@@ -2027,16 +2042,10 @@ def _force_closure_root(residual, Z, N, det, poles, slice_df):
         return None, (FORCE_EQ_NO_ROOT +
                       f"{FE_FS_MIN:g} to {FE_FS_MAX:g}")
 
-    FS_opt = admissible[0]
-    if len(admissible) > 1:
-        if ref is not None:
-            # Distance measured as a RATIO, not a difference: a factor of safety is
-            # strength over demand, so a root at a fifth of the moment answer is
-            # further from it than one at twice, and an arithmetic distance calls
-            # those two a tie.
-            FS_opt = min(admissible, key=lambda r: (abs(np.log(r / ref)), r))
-        else:
-            FS_opt = min(admissible)
+    # Distance measured as a RATIO, not a difference: a factor of safety is strength
+    # over demand, so a root at a fifth of the moment answer is further from it than
+    # one at twice, and an arithmetic distance calls those two a tie.
+    FS_opt = min(admissible, key=lambda r: (abs(np.log(r / ref)), r))
 
     warns = []
     passed_over = [f"FS={r:.3f} (admissible)" for r in sorted(admissible) if r != FS_opt]

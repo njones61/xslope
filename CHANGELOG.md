@@ -26,6 +26,30 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
 - Studio: a canceled or failed run left the settings chosen for it in the model.
 - Studio: after a canceled run, a report could name that run's method instead of
   the one that produced the solution.
+- LEM: a nail, anchor, or geosynthetic that crosses the tension crack above the
+  end of the slip surface now keeps its force. The force used to be left out. See
+  [Lines That Cross a Tension Crack](https://xslope.org/en/latest/reinforcement/lem/#lines-that-cross-a-tension-crack).
+- FEM: pore pressures from a seepage solution were too high just above the water
+  table. The factor of safety changes slightly on some models. See
+  [Pore pressures](https://xslope.org/en/latest/fem/overview/#pore-pressure-options).
+- FEM: at the last converged trial, the shear strain plot could show twice the
+  actual strain. Factors of safety weren't affected. To correct the plot on a
+  saved model, run it again. See
+  [Finite element (FEM)](https://xslope.org/en/latest/studio/analysis/#finite-element-fem).
+- FEM: a strength reduction trial still slowing down at the iteration limit could
+  count as failed. It now counts as undecided, and the run reports a lower bound,
+  FS ≥. See
+  [Trials that reach the iteration limit](https://xslope.org/en/latest/fem/solver/#creep-trend).
+- Studio: a circle imported from a DXF changed radius after **OK** in the Circles
+  editor, or after saving and reopening the file. See
+  [DXF import and export](https://xslope.org/en/latest/studio/analysis/#dxf-import-and-export).
+- Studio: a zone or profile line whose material number isn't in the model became
+  material 1 when you pressed **OK** in its editor. The editor now asks you to
+  choose a material.
+- Studio: **OK** in an editor with nothing changed could discard the results and
+  the mesh, or mark the file as changed.
+- Studio: **OK** rounded long numbers in mesh sizes and transient seepage
+  settings.
 
 ### Changed
 
@@ -39,6 +63,8 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   [Strength](https://xslope.org/en/latest/usage/rocscience/#strength).
 - Plots: the tension crack depth line is drawn only on the inputs plot.
 - LEM: the circular search runs faster.
+- FEM: strength reduction runs faster on the slowest models with joints. See
+  [Running a Jointed Model](https://xslope.org/en/latest/fem/joints/#running-a-jointed-model).
 
 ## 1.2.1 — 2026-12-19
 

@@ -29,6 +29,9 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
 - LEM: a nail, anchor, or geosynthetic that crosses the tension crack above the
   end of the slip surface now keeps its force. The force used to be left out. See
   [Lines That Cross a Tension Crack](https://xslope.org/en/latest/reinforcement/lem/#lines-that-cross-a-tension-crack).
+- LEM: with a very deep tension crack entered, a Corps of Engineers or Lowe &
+  Karafiath search could report a false, very low factor of safety. See
+  [Solving for the factor of safety](https://xslope.org/en/latest/lem/force_eq/#solving-for-the-factor-of-safety).
 - FEM: pore pressures from a seepage solution were too high just above the water
   table. The factor of safety changes slightly on some models. See
   [Pore pressures](https://xslope.org/en/latest/fem/overview/#pore-pressure-options).

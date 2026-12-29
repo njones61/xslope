@@ -23,6 +23,17 @@ def _fs(st):
     return b["results"]["FS"], b
 
 
+def _to_solution(st, w):
+    """A search ends on LEM · Search, and the page has the reader click LEM · Solution."""
+    vt = st.mw.view_tabs
+    w.check(vt.tabText(vt.currentIndex()) == "LEM · Search",
+            "the run ends on the %r tab" % vt.tabText(vt.currentIndex()))
+    at = [i for i in range(vt.count())
+          if vt.isTabVisible(i) and vt.tabText(i) == "LEM · Solution"]
+    w.require(at, "there is no LEM · Solution tab to click")
+    vt.setCurrentIndex(at[0])
+
+
 def _strip(st):
     sv = st.mw.solution_canvas
     if sv is None:
@@ -146,10 +157,10 @@ def walk(w):
             set_field(dlg, "Analysis", "Auto search")
         _secs, log = st.run_lem(run_dlg)
         fs, b = _fs(st)
-        w.expect("Spencer's FS", fs, r"\*\*FS = (1\.\d+)\*\*\. In Studio")
+        w.expect("Spencer's FS", fs, r"\*\*FS = (1\.\d+)\*\*\. An amber strip")
         strip = _strip(st)
         w.check(strip != "", "no amber warning strip after the Spencer run")
-        block = p.code_block(r"Studio's \*\*Log\*\* pane show this")
+        block = p.code_block(r"lines of the Spencer run:")
         for line in block:
             w.check(line.strip() in log, "the Log does not print the page's line %r" % line.strip())
         crit = b["search"]["fs_cache"][0]
@@ -171,10 +182,12 @@ def walk(w):
         w.check(not box[0].isChecked(), "%r is already ticked" % label)
         box[0].setChecked(True)
         st.wait(lambda: len(canvas.figure.axes) == 2, 60, "the color bar %r draws" % label)
+        _to_solution(st, w)
 
     with w.step("Comparing with Bishop's method"):
         st.run_lem(_lem("Bishop's Simplified"))
         fs, b = _fs(st)
+        _to_solution(st, w)
         w.expect("Bishop's FS", fs, r"Bishop finds \*\*FS = (1\.\d+)\*\*")
         crit = b["search"]["fs_cache"][0]
         w.expect("Bishop's radius", crit["R"] if "R" in crit else crit["Yo"] - crit["Depth"],
@@ -198,6 +211,7 @@ def walk(w):
         st.edit("Global parameters", crack)
         st.run_lem(as_left)
         fs, b = _fs(st)
+        _to_solution(st, w)
         w.expect("cracked Bishop FS", fs, r"\*\*FS = (1\.\d+)\*\*, and the red bars are gone")
         w.check(_red(b) == 0, "%d base-stress bars are red with the 8 ft crack" % _red(b))
         w.check(_strip(st) == "", "the cracked run still shows the amber strip: %r" % _strip(st))
@@ -211,6 +225,7 @@ def walk(w):
         st.edit("Global parameters", lambda dlg: set_field(dlg, "Water in crack", wd))
         st.run_lem(as_left)
         fs, b = _fs(st)
+        _to_solution(st, w)
         w.expect("water-filled Bishop FS", fs, r"\*\*FS = (1\.\d+)\*\*, 6\.5% below")
         w.check(_red(b) == 0, "%d base-stress bars are red with the crack full" % _red(b))
         w.expect("P_w on the crack face", float(b["slice_df"]["t"].values[-1]),
@@ -219,11 +234,12 @@ def walk(w):
         w.require(float(st.data.get("tcrack_water") or 0) == 0.0, "Water in crack did not go back to 0")
 
     with w.step("Finding the minimum crack depth"):
-        for depth, red, _said in p.table(r"and run Bishop again for each:")[1:]:
+        for depth, red, _said in p.table(r"on the \*\*LEM · Solution\*\* tab:")[1:]:
             st.edit("Global parameters",
                     lambda dlg, d=depth: set_field(dlg, "Tension crack depth", d))
             st.run_lem(as_left)
             fs, b = _fs(st)
+            _to_solution(st, w)
             w.check(_red(b) == int(red), "%d bars are red at a %s ft crack, not the "
                     "page's %s" % (_red(b), depth, red))
             w.expect("FS at a %s ft crack" % depth, fs,
@@ -239,8 +255,9 @@ def walk(w):
             tick(dlg, "Tension cutoff", True)
         _s, log = st.run_lem(cutoff)
         fs, b = _fs(st)
+        _to_solution(st, w)
         w.expect("FS with the tension cutoff", fs, r"\*\*FS = (1\.\d+)\*\*, with no red bars")
-        for line in p.code_block(r"The Log gives the depth and position of the crack"):
+        for line in p.code_block(r"The \*\*Log\*\* pane gives the depth and position of the crack"):
             w.check(line.strip() in log, "the Log does not print the page's line %r" % line.strip())
         w.check(_red(b) == 0, "a slice still has tension on its base")
         w.check(_strip(st) == "", "the cutoff run shows the amber strip: %r" % _strip(st))

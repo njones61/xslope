@@ -59,6 +59,9 @@ Whichever you choose, rejoin at [Running the analysis](#running-the-analysis).
 
 ## A — Building it with the AI assistant {#a-building-it-with-the-ai-assistant}
 
+Studio's assistant reads a drawing or a description of the slope and builds the model.
+You then check it.
+
 ### What you need first
 
 The assistant is bring-your-own-model: it does nothing until you give it a provider
@@ -92,6 +95,8 @@ The assistant builds into the open project, and each change is a step you can un
 Nothing is saved until you use **Save As**.
 
 ### Check its work
+
+Compare the **Inputs** tree and the canvas with this list:
 
 - One material: γ `125` pcf, `mc`, c `500` psf, φ = 0.
 - No piezometric line.
@@ -266,8 +271,8 @@ Click **OK**.
 
 ## Running the analysis
 
-First compare the model on the Inputs view with this; a geometry error is cheaper
-to find here than in a factor of safety:
+Click the **LEM · Inputs** tab and compare your model with this figure. A geometry
+error is easier to find here than in a factor of safety:
 
 ![The finished model](images/lem01_inputs_geometry.png){width=1000}
 
@@ -287,10 +292,15 @@ Click **Run LEM…**:
 
 ## Exploring the results
 
+The run adds two tabs above the canvas: **LEM · Search** shows every circle the search
+tried, and **LEM · Solution** shows the slices and stresses on the critical circle. We
+start with the search, then use the solution to decide whether the answer can be
+trusted.
+
 ### The search result and its warnings {#the-search-result-and-the-warnings-that-come-with-it}
 
-The search-results plot shows every circle tried in gray and the critical one in
-red. Here the center never left (10, 40), so the starting circle is the critical
+When the run finishes, Studio opens the **LEM · Search** tab. Every circle tried is
+gray, and the critical one is red. Here the center never left (10, 40), so the starting circle is the critical
 one:
 
 ![The circular search](images/lem01_search.png){width=660}
@@ -303,19 +313,23 @@ Display panel:
 Red is the lowest factor of safety and blue the highest. At the centers left gray,
 Spencer found no solution.
 
-Spencer's solution on the critical circle:
+Now click the **LEM · Solution** tab to see Spencer's solution on the critical circle:
 
 ![Spencer's critical surface](images/lem01_solution_search.png){width=1000}
 
-**FS = 1.282**. In Studio, an amber strip across the top lists *admissibility
+**FS = 1.282**. An amber strip across the top of the tab lists *admissibility
 warnings*: interslice tension, a line of thrust outside the slices on about half
 the boundaries, and tension on the base of 4 slices near the crest. The solution
 needs the soil near the crest to carry tension, which soil can't do.
 
 ### Comparing with Bishop's method {#reading-the-anomaly}
 
-Click **Run LEM…**, set **Method** to `Bishop's Simplified`, leave **Analysis** on
-`Auto search`, and click **Run**:
+Those warnings are a good reason to check the answer with a second method:
+
+1. Click **Run LEM…**, set **Method** to `Bishop's Simplified`, leave **Analysis** on
+   `Auto search`, and click **Run**.
+2. Studio opens **LEM · Search** again. Click the **LEM · Solution** tab to see
+   Bishop's solution.
 
 ![Bishop's critical surface](images/lem01_solution_bishop.png){width=1000}
 
@@ -327,7 +341,8 @@ slope is held together in tension.
 With φ = 0, every moment-equilibrium method (Bishop, Spencer, Morgenstern-Price)
 gives the same factor of safety on the same circle. So Spencer would also give
 1.215 on Bishop's circle; it reports 1.282 because it couldn't solve that circle.
-The last lines of the Spencer run in Studio's **Log** pane show this:
+To see this, scroll up in the **Log** pane, at the bottom of the window, to the last
+lines of the Spencer run:
 
 ```text
 [! unsolved trials] Spencer could not solve 49 of 173 trial surfaces (on 49, no interslice force inclination satisfies both force and moment equilibrium)
@@ -349,10 +364,13 @@ torn open. For a soil with cohesion and no friction, its theoretical depth is
 
 $$ z_c = \frac{2c}{\gamma} = \frac{2 \times 500}{125} = 8 \text{ ft} $$
 
+To add the crack and search again:
+
 1. Click **Global parameters**, set **Tension crack depth** to `8`, leave **Water in
    crack** at `0` for a dry crack, and click **OK**.
 2. Click **Run LEM…**, leave **Method** on `Bishop's Simplified` and **Analysis** on
    `Auto search`, and click **Run**.
+3. Click the **LEM · Solution** tab.
 
 ![Bishop on the cracked model](images/lem01_solution_cracked.png){width=1000}
 
@@ -373,6 +391,7 @@ the slope, so a full crack is the conservative case. To fill the 8 ft crack:
 
 1. Click **Global parameters**, set **Water in crack** to `8`, and click **OK**.
 2. Click **Run LEM…**, leave the settings as they are, and click **Run**.
+3. Click the **LEM · Solution** tab.
 
 ![Bishop on the cracked model with the crack full of water](images/lem01_solution_crack_water.png){width=1000}
 
@@ -392,8 +411,9 @@ Set **Water in crack** back to `0` in **Global parameters** before going on.
 
 ### Finding the minimum crack depth {#how-deep-does-the-crack-really-need-to-be}
 
-The theoretical depth is usually deeper than needed. In **Global parameters**, set
-**Tension crack depth** to a few smaller values, and run Bishop again for each:
+The theoretical depth is usually deeper than needed. To find the shortest crack that
+removes the tension, set **Tension crack depth** in **Global parameters** to each depth
+below, run Bishop again, and count the red bars on the **LEM · Solution** tab:
 
 | Crack depth (ft) | Slices in tension | FS |
 | :---: | :---: | :---: |
@@ -418,10 +438,11 @@ is zero.
 3. Click **Run LEM…**, tick **Tension cutoff**, leave the other settings as they are, and
    click **Run**. The search takes longer this time, because XSLOPE works out a crack for
    every trial circle.
+4. Click the **LEM · Solution** tab.
 
 ![Bishop with the tension cutoff on](images/lem01_solution_tension_cutoff.png){width=1000}
 
-**FS = 1.096**, with no red bars. The Log gives the depth and position of the crack:
+**FS = 1.096**, with no red bars. The **Log** pane gives the depth and position of the crack:
 
 ```text
 Tension cutoff: a dry crack 5.942 deep at x = 29.883 ends the sliding mass.

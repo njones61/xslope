@@ -66,7 +66,7 @@ Click **Materials** and tick **LEM** alone under **Show parameters for:**. Click
 degrees. The columns none of the three soils use are left empty:
 
 | name | γ | γsat | option | c | φ | c/p | r-elev | d | psi | t_cut | u |
-| --- | :---: | :---: | :---: | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
+| --- | :---: | :---: | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
 | `soil 1` | 125 | 130 | `mc` | 400 | 30 |  |  |  |  |  | `piezo` |
 | `soil 2` | 122 | 127 | `mc` | 600 | 28 |  |  |  |  |  | `piezo` |
 | `soil 3` | 115 | 118 | `mc` | 900 | 12 |  |  |  |  |  | `piezo` |

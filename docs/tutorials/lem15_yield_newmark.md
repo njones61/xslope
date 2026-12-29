@@ -42,7 +42,7 @@ Open**. It is the starter file of LEM-14, a 15 ft slope at 2:1 in one soil, dry,
 toe. Open **Materials** and set the **Show parameters for:** toggles to **LEM** alone:
 
 | name | γ (pcf) | γsat (pcf) | option | c (psf) | φ | c/p | r-elev | d | psi | t_cut | u |
-| --- | :---: | :---: | :---: | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
+| --- | :---: | :---: | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
 | fill | 135 | | mc | 60 | 23 | 0 | 0 | 0 | 0 | 0 | none |
 
 ![The fill with the R envelope](images/lem14_studio_materials_r_dry.png)

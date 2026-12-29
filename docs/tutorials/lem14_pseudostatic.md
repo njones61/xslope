@@ -87,7 +87,7 @@ Open **Materials** and set the **Show parameters for:** toggles to **LEM** alone
 fill, with the R envelope as its strength:
 
 | name | γ (pcf) | γsat (pcf) | option | c (psf) | φ | c/p | r-elev | d | psi | t_cut | u |
-| --- | :---: | :---: | :---: | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
+| --- | :---: | :---: | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
 | fill | 135 | | mc | 60 | 23 | 0 | 0 | 0 | 0 | 0 | none |
 
 ![The fill with the R envelope](images/lem14_studio_materials_r_dry.png)
@@ -121,7 +121,7 @@ The two-stage analysis needs the drained strengths and the K<sub>c</sub> = 1 env
 K<sub>c</sub> = 1 envelope:
 
 | name | γ (pcf) | γsat (pcf) | option | c (psf) | φ | c/p | r-elev | d | psi | t_cut | u |
-| --- | :---: | :---: | :---: | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
+| --- | :---: | :---: | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
 | fill | 135 | | mc | 0 | 45 | 0 | 0 | 64 | 24.4 | 0 | none |
 
 ![The fill with c′, φ′, d, and ψ](images/lem14_studio_materials_two_stage.png)
@@ -263,7 +263,7 @@ Two-stage seismic stages on the critical circle: Stage 1 (static) FS = 2.0855, S
 To put the R envelope back, open **Materials** and enter the row below, with d and ψ set back to 0:
 
 | name | γ (pcf) | γsat (pcf) | option | c (psf) | φ | c/p | r-elev | d | psi | t_cut | u |
-| --- | :---: | :---: | :---: | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
+| --- | :---: | :---: | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
 | fill | 135 | | mc | 60 | 23 | 0 | 0 | 0 | 0 | 0 | piezo |
 
 ![The fill with the R envelope and u = piezo](images/lem14_studio_materials_r.png)

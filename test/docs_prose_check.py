@@ -70,6 +70,8 @@ Each rule is a name, a scope and a pattern. The groups:
 ``alignment``  a table column set right-aligned (``---:``). Number columns
                are centered (``:---:``) and text columns left; a page of
                session transcripts (``*transcript*.md``) is printed as it ran.
+``table``      a table whose separator row has more or fewer cells than its
+               header row: the page then prints the bars as text.
 
 The rules from ``punchline`` down are docs-only, except ``voice``, which also
 covers program strings; program strings keep the first group. ``SELFTEST`` plants a violation for every rule and a near-miss
@@ -418,6 +420,11 @@ def selftest() -> list[str]:
                        ("|:--|:---:|:---:|", False), ("|---|:-:|", False)):
         if bool(_SEP_ROW.match(text) and _RIGHT_CELL.search(text)) != must:
             fails.append(f"selftest [alignment] {'missed' if must else 'false hit'}: {text!r}")
+    for text, must in (("| a | b |\n| --- | --- | --- |", True), ("| a | b |\n| --- |", True),
+                       ("| a | |\n| --- | :---: |", False), ("| a \\| b |\n| --- |", False)):
+        head, sep = text.split("\n")
+        if (_n_cells(head) != _n_cells(sep)) != must:
+            fails.append(f"selftest [table] {'missed' if must else 'false hit'}: {text!r}")
     return fails
 
 _FENCE = re.compile(r"^\s*(```|~~~)")
@@ -438,6 +445,26 @@ def _right_aligned(md: Path):
             m = _RIGHT_CELL.search(ln)
             if m:
                 yield n, ln.strip(), m
+
+
+def _n_cells(row: str) -> int:
+    """How many cells a table row has (an escaped bar is not a divider)."""
+    return len(re.split(r"(?<!\\)\|", row.strip())[1:-1])
+
+
+def _broken_tables(md: Path):
+    """The separator rows whose cell count differs from the header row's above."""
+    fence, above = False, ""
+    for n, ln in enumerate(md.read_text(encoding="utf-8").splitlines(), 1):
+        if _FENCE.match(ln):
+            fence = not fence
+        elif not fence and _SEP_ROW.match(ln) and above.lstrip().startswith("|"):
+            want, got = _n_cells(above), _n_cells(ln)
+            if want != got:
+                yield n, above.strip(), "%d cells under %d" % (got, want)
+        above = ln
+
+
 _COMMENT = re.compile(r"<!--.*?-->", re.S)
 _INLINE_CODE = re.compile(r"`[^`\n]*`")
 _LINK_TARGET = re.compile(r"\]\([^)]*\)")
@@ -559,6 +586,8 @@ def scan_page(md: Path):
                 hits.append((rule, rel, line, m.group(0), text))
     for line, text, m in _right_aligned(md):
         hits.append(("alignment", rel, line, m.group(0), text))
+    for line, text, count in _broken_tables(md):
+        hits.append(("table", rel, line, count, text))
     return hits
 
 

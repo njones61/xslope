@@ -60,7 +60,7 @@ Click **Materials** and tick **LEM** alone under **Show parameters for:**. Click
 gives one unit weight per soil, so γsat is left blank:
 
 | name | γ | γsat | option | c | φ | c/p | r-elev | d | psi | t_cut | u |
-| --- | :---: | :---: | :---: | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
+| --- | :---: | :---: | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
 | `Sand Fill` | 120 |  | `mc` | 0 | 37 |  |  |  |  |  | `piezo` |
 | `Sand` | 123 |  | `mc` | 0 | 33 |  |  |  |  |  | `piezo` |
 | `Soft Clay` | 118 |  | `mc` | 200 | 0 |  |  |  |  |  | `none` |

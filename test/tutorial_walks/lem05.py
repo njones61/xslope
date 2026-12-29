@@ -218,9 +218,10 @@ def walk(w):
         n_boxes = len(st.dialogs.boxes)
         st.run_lem(lambda dlg: (set_field(dlg, "Method", "Spencer"), set_field(dlg, "Analysis", "Auto search")))
         boxes = st.dialogs.boxes[n_boxes:]
-        refusal = p.find(r"stops the run at once, with \*\*(.+?)\*\*").group(1).strip()
-        w.check(any(refusal in msg for _k, _t, msg in boxes),
-                "no box reading %r (boxes: %s)" % (refusal, boxes))
+        p.find(r"stops the run at once, with a message that gives the segment and its\s+slope")
+        w.check(any("the segment from (30, -5.8) to (35, 10) slopes at 72.4°" in msg
+                    for _k, _t, msg in boxes),
+                "no box giving the segment and its slope (boxes: %s)" % (boxes,))
         st.trigger("Edit", "Undo")
         w.require(abs(float(st.data["non_circ"][-1]["X"]) - before) < 1e-9,
                   "Undo did not put the crest point back")

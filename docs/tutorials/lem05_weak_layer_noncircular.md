@@ -236,9 +236,9 @@ Spencer satisfies both force and moment equilibrium and is the one to report.
 
 The search rejects any surface with a segment steeper than 65°, and the first
 surface it tests is the one entered. A starting surface with a steeper end ramp
-therefore stops the run at once, with **Search produced no valid surfaces.** The
-weak-zone generator keeps its ramps at 60° or less, here 28° at the toe and 60° at
-the crest.
+therefore stops the run at once, with a message that gives the segment and its
+slope. The weak-zone generator keeps its ramps at 60° or less, here 28° at the toe
+and 60° at the crest.
 
 ### Where the track belongs inside the seam {#where-the-track-belongs-inside-the-seam}
 

@@ -1302,7 +1302,48 @@ def circular_search(slope_data, method_name, rapid=False, seismic2=False, tol=1e
     _report_unsolved()
     return sorted_fs_cache, converged, search_path, circle_cache
 
-def noncircular_search(slope_data, method_name, rapid=False, seismic2=False, diagnostic=True, movement_distance=4.0, shrink_factor=0.8, fs_tol=0.001, max_iter=100, move_tol=0.1, num_slices=30, max_base_angle=65.0, max_kink_back=MAX_KINK_BACK, cancel_check=None, min_slip_depth=None):
+def _plain(v):
+    """A coordinate or an angle as a person writes it: two decimals, no zeros after."""
+    t = f"{float(v):.2f}".rstrip("0").rstrip(".")
+    return "0" if t == "-0" else t
+
+
+def _too_steep(points, limit, x=None):
+    """Which segment of a surface is steeper than ``limit`` degrees, in words: the
+    one over ``x`` when that one is, else the steepest."""
+    p = np.asarray(points, dtype=float).reshape(-1, 2)
+    d = np.abs(np.diff(p, axis=0))
+    ang = np.degrees(np.arctan2(d[:, 1], d[:, 0]))
+    k = int(np.argmax(ang))
+    if x is not None:
+        over = [i for i in range(len(ang)) if p[i, 0] <= x <= p[i + 1, 0] and ang[i] > limit]
+        k = max(over, key=lambda i: ang[i]) if over else k
+    # Enough decimals that the slope never reads the same as the limit it is over.
+    digits = next((n for n in range(1, 6) if round(ang[k], n) > limit), 6)
+    (x1, y1), (x2, y2) = p[k], p[k + 1]
+    return (f"the segment from ({_plain(x1)}, {_plain(y1)}) to ({_plain(x2)}, {_plain(y2)}) "
+            f"slopes at {ang[k]:.{digits}f}°, and the search allows at most "
+            f"{_plain(limit)}°. Move one of these points to flatten it.")
+
+
+def _not_sliced(points, slope_data, message):
+    """The slicer's reason for refusing a surface, in terms of the surface's points."""
+    low = float(np.asarray(points, dtype=float).reshape(-1, 2)[:, 1].min())
+    domain = slope_data.get('domain_polygon')
+    if domain is not None and low < domain.bounds[1] - 1e-6:
+        return (f"it reaches y = {_plain(low)}, below the bottom of the model at "
+                f"y = {_plain(domain.bounds[1])}. Raise its lowest points.")
+    if "intersection points" in message:
+        return ("it doesn't meet the ground surface at both ends. Move its end points "
+                "onto the ground.")
+    if "outside the domain polygon" in message:
+        return "it passes outside the model. Move its points inside."
+    if message.startswith("Failure surface "):
+        return "it " + message[len("Failure surface "):]
+    return message
+
+
+def noncircular_search(slope_data, method_name, rapid=False, seismic2=False, diagnostic=True, movement_distance=4.0, shrink_factor=0.8, fs_tol=0.001, max_iter=100, move_tol=0.1, num_slices=30, max_base_angle=65.0, max_kink_back=MAX_KINK_BACK, cancel_check=None, min_slip_depth=None, refused_out=None):
     """
     Non-circular search using the specified solver.
 
@@ -1353,6 +1394,11 @@ def noncircular_search(slope_data, method_name, rapid=False, seismic2=False, dia
         (:func:`kinks_back`). A vertex entered with a larger bend keeps that bend
         as its own limit, so an entered surface is never refused for its shape.
         Default :data:`MAX_KINK_BACK`; None turns the guard off.
+    refused_out : dict or None
+        When a dict is passed and the search cannot start from the surface entered,
+        its ``'why'`` receives the reason, a sentence written for the person who
+        entered the surface. The search then returns no surfaces, as it does without
+        it.
 
     Returns:
     --------
@@ -1368,8 +1414,8 @@ def noncircular_search(slope_data, method_name, rapid=False, seismic2=False, dia
             "template.")
 
     # Gate once at the entry, not per trial -- see circular_search. This is also
-    # what turns "the starting surface is not viable" into the real reason when the
-    # method cannot use a non-circular surface at all.
+    # what gives the real reason when the method cannot use a non-circular surface
+    # at all.
     _refuse_two_staged(rapid, seismic2)
     preflight(slope_data, 'rapid' if rapid else ('seismic2' if seismic2 else 'lem'),
               {'surface': 'noncircular', 'search': True,
@@ -1423,8 +1469,9 @@ def noncircular_search(slope_data, method_name, rapid=False, seismic2=False, dia
         points[i] = [new_x, new_y]
         return True
 
-    def evaluate_surface(points, distance, fs_cache=None):
-        """Evaluate factor of safety for current surface configuration"""
+    def evaluate_surface(points, distance, fs_cache=None, why=None):
+        """Evaluate factor of safety for current surface configuration. A surface
+        that is refused adds its reason to the list ``why``, when one is passed."""
         if fs_cache is None:
             fs_cache = {}
             
@@ -1442,6 +1489,8 @@ def noncircular_search(slope_data, method_name, rapid=False, seismic2=False, dia
                                         np.maximum(np.abs(seg[:, 0]), 1e-300)))
         hidden_riser = (np.abs(seg[:, 0]) < 1e-2) & (seg_ang > max_base_angle)
         if hidden_riser.any():
+            if why is not None:
+                why.append(_too_steep(points, max_base_angle))
             return float('inf'), None, None, None, fs_cache
 
         # A surface bent back down into the mass is refused before it is
@@ -1455,27 +1504,41 @@ def noncircular_search(slope_data, method_name, rapid=False, seismic2=False, dia
                                           num_slices=num_slices, check_inputs=False,
                                           rapid=rapid)
         if not success:
+            if why is not None:
+                why.append(_not_sliced(points, slope_data, str(result)))
             return float('inf'), None, None, None, fs_cache
             
         df_slices, failure_surface = result
         # A trial the slicer accepts but cuts into no slices (it lies along or above
         # the ground) is rejected like any other inadmissible trial, not raised on.
         if df_slices is None or len(df_slices) == 0 or 'alpha' not in df_slices:
+            if why is not None:
+                why.append("no soil lies above it.")
             return float('inf'), None, None, None, fs_cache
 
         # Admissibility guard: reject surfaces with an over-steep base segment. A
         # near-vertical base (typically running up to the toe) is geometrically
         # unrealistic and is the spurious low-FS minimum the coordinate-descent
         # search would otherwise slide into (worst for Spencer/Lowe).
-        if np.abs(df_slices['alpha'].values).max() > max_base_angle:
+        steep = np.abs(df_slices['alpha'].values)
+        if steep.max() > max_base_angle:
+            if why is not None:
+                why.append(_too_steep(points, max_base_angle,
+                                      float(df_slices['x_c'].iat[int(steep.argmax())])))
             return float('inf'), None, None, None, fs_cache
 
         # Reject surfaces with negligible net driving force (flat / non-failure).
         if _net_driving_too_small(df_slices):
+            if why is not None:
+                why.append("the weight of the soil above it drives almost no sliding.")
             return float('inf'), None, None, None, fs_cache
 
         # Optional minimum-slip-depth filter: drop surficial skins on demand.
         if _too_shallow(df_slices, min_slip_depth):
+            if why is not None:
+                deepest = float((df_slices['y_ct'] - df_slices['y_cb']).max())
+                why.append(f"it is {_plain(deepest)} deep at most, and the search's "
+                           f"minimum slip depth is {_plain(min_slip_depth)}.")
             return float('inf'), None, None, None, fs_cache
 
         if rapid:
@@ -1487,6 +1550,9 @@ def noncircular_search(slope_data, method_name, rapid=False, seismic2=False, dia
         FS = solver_result['FS'] if solver_success else float('inf')
         if not (FS > 0):  # reject non-positive / NaN factor of safety
             FS = float('inf')
+        if why is not None and not np.isfinite(FS):
+            why.append(str(solver_result) if not solver_success
+                       else "the method finds no positive factor of safety on it.")
         
         # Cache result
         key = tuple(map(tuple, points))
@@ -1519,16 +1585,18 @@ def noncircular_search(slope_data, method_name, rapid=False, seismic2=False, dia
     search_path = []
     
     # Evaluate initial surface
+    why = []
     FS, df_slices, failure_surface, solver_result, fs_cache = evaluate_surface(
-        points, movement_distance, fs_cache)
-    
-    # A dead starting surface (slice generation or the solver failed on it)
-    # leaves failure_surface=None; the search loop can't recover from that, so
-    # report "no valid surface" instead of crashing on best_surface.coords.
+        points, movement_distance, fs_cache, why=why)
+
+    # The search moves the points of a surface that has a factor of safety, so a
+    # starting surface without one ends it here, with the reason.
     if failure_surface is None or not np.isfinite(FS):
-        print("[❌ noncircular_search] the starting surface is not viable "
-              "(slice generation or the solver failed on it) — adjust the "
-              "non_circ starting points.")
+        reason = "The search can't start from this surface: " + (
+            why[0] if why else "it has no factor of safety.")
+        print(f"[❌ noncircular_search] {reason}")
+        if refused_out is not None:
+            refused_out['why'] = reason
         return [], False, []
 
     # Initialize best surface with initial evaluation
@@ -2030,9 +2098,12 @@ def run_lem_analysis(slope_data, method, analysis="auto_search", surface="circul
             if announce:
                 print(f"Searching for the critical non-circular surface with "
                       f"{method.upper()}{tag}…")
+            refused = {}
             fs_cache, converged, search_path = noncircular_search(
                 slope_data, method, rapid=rapid, seismic2=seismic2, num_slices=num_slices,
-                diagnostic=diagnostic, cancel_check=cancel_check, **kw)
+                diagnostic=diagnostic, cancel_check=cancel_check, refused_out=refused, **kw)
+            if refused:
+                raise AnalysisError(refused["why"])
             # The unsolved-trial disclosure is the circular search's; the
             # non-circular branch scores a solver failure the same way it scores
             # a geometric rejection and cannot yet tell them apart.

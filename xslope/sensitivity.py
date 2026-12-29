@@ -545,8 +545,12 @@ def _run_lem_point(sd, methods, search, num_slices, search_opts=None):
                                      best.get('solver_result'), best.get('slices'),
                                      sd, unsolved)})
                 else:
+                    refused = {}
                     out = noncircular_search(sd, method, num_slices=num_slices,
+                                             refused_out=refused,
                                              **noncircular_search_opts(kw))
+                    if refused:
+                        raise ValueError(refused["why"])
                     best = out[0][0]
                     fs = best.get('FS')
                     rows.append({'method': method, 'fs': fs, 'success': fs is not None,
@@ -1353,10 +1357,14 @@ def _run_rapid_point(sd, methods, num_slices, search_opts=None,
                     row['R'] = best['Yo'] - best['Depth']
                 row['Xo'], row['Yo'] = best.get('Xo'), best.get('Yo')
             else:
+                refused = {}
                 out = noncircular_search(sd, method, rapid=True,
                                          num_slices=num_slices,
                                          cancel_check=cancel_check,
+                                         refused_out=refused,
                                          **noncircular_search_opts(kw))
+                if refused:
+                    raise ValueError(refused["why"])
                 best = out[0][0]
             fs = best.get('FS')
             row['fs'] = fs

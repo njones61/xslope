@@ -13270,6 +13270,10 @@ AUDIT_CHECK_MODULES = {
     # default, each in the color of its place in the order, the color bar's ends, and
     # Studio's Color search results box and Color ramp.
     'search_colors': ('search_colors_check.py', 'lem'),
+    # A non-circular search that cannot start from the surface entered says why: the
+    # segment that is too steep and its slope, an end off the ground, a point below
+    # the model; in Studio's Run LEM box, reliability, and the parametric runs.
+    'noncircular_start': ('noncircular_start_check.py', 'lem'),
     # Spencer's sweep of the admissible band descends from all its starts in one
     # calculation: each start ends where SciPy's bounded least squares does, and the
     # residuals and the band taken many points at a time equal those taken singly.

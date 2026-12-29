@@ -281,6 +281,8 @@ this slope 0.30 against its own full-pool stage-1 figure of 1.498.
 
 <!-- test: file=files/xslope_johnson_rapid_start.xlsx, type=circular_search, method=spencer, rapid=true, num_slices=40, expected_fs=1.196, tolerance=0.005 -->
 
+Click the **LEM · Solution** tab to see the critical circle:
+
 ![The three-stage answer from the piezometric pair](images/combo02_solution_piezo.png){width=1000}
 
 The figure is the governing stage's own state, not stage 1's: the pale blue band
@@ -505,6 +507,8 @@ radius of 168.78 ft:
 | 1 | full pool, drained | 1.5646 |
 | 2 | drawn down, undrained core | **1.2104** |
 | 3 | drawn down, drained | not required |
+
+Click the **LEM · Solution** tab to see the new circle:
 
 ![The three-stage answer from two steady solutions](images/combo02_solution_steady.png){width=1000}
 
@@ -732,6 +736,8 @@ pool the schedule has reached at t = 50 — elevation 110, 624 psf at its deepes
 | 1 | full pool, drained | 1.5654 |
 | 2 | drawn down, undrained core | 1.0368 |
 | 3 | drawn down, drained | **1.0366** |
+
+The **LEM · Solution** tab shows the critical circle:
 
 ![The three-stage answer from the transient frames](images/combo02_solution_transient.png){width=1000}
 

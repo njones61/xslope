@@ -171,6 +171,8 @@ Critical FS = 1.276
 Sliding mass = 1,279,440.6 lb/ft over 284.28 ft of failure surface
 ```
 
+Click the **LEM · Solution** tab to see the critical circle:
+
 ![Spencer's critical circle](images/combo01_lem_solution.png){width=1000}
 
 **Spencer's method gives FS = 1.276** on a circle centered at (505.97, 258.32)

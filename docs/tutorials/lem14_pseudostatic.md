@@ -71,6 +71,9 @@ Open**. The Inputs plot draws the section and the starting circle the search wil
 
 ## Part 1 — The dry slope {#part-1-the-dry-slope}
 
+Part 1 solves the slope with no water in it, first in one stage and then in two. The seismic coefficient is the same
+throughout, so the answers differ only because of the strength each procedure gives the fill.
+
 ### Entering the seismic coefficient
 
 Open **Global parameters** and set **Horizontal seismic coefficient k_h** to `0.15`. Leave **Vertical seismic
@@ -106,7 +109,8 @@ at 40 and every box under **Seismic** clear:
 
 ![Run LEM for the one-stage analysis](images/lem14_studio_run_lem.png)
 
-Click **Run**. The search settles on a circle that runs from just behind the crest to the toe:
+Click **Run**. The search settles on a circle that runs from just behind the crest to the toe. Click the
+**LEM · Solution** tab to see it:
 
 ![The one-stage analysis with the R envelope, dry: FS = 0.956](images/lem14_dry_one_stage.png){width=1000}
 
@@ -141,7 +145,7 @@ Two-stage seismic stages on the critical circle: Stage 1 (static) FS = 2.3499, S
 ```
 
 Stage 1 solves the slope before the earthquake, with the drained strengths, and gives 2.35. Stage 2 gives the factor of
-safety of the two-stage analysis:
+safety of the two-stage analysis, which the **LEM · Solution** tab shows:
 
 ![The two-stage analysis with the Kc = 1 envelope, dry: FS = 1.068](images/lem14_dry_two_stage.png){width=1000}
 
@@ -199,6 +203,9 @@ so the result is judged against the minimum of the method that set the reduction
 ---
 
 ## Part 2 — Adding a water table {#part-2-adding-a-water-table}
+
+Part 2 adds a water table and repeats the one-stage and two-stage runs, to show how much the pore pressure takes off
+each factor of safety.
 
 ### Entering the water table
 
@@ -268,8 +275,8 @@ To put the R envelope back, open **Materials** and enter the row below, with d a
 
 ![The fill with the R envelope and u = piezo](images/lem14_studio_materials_r.png)
 
-Run LEM with **Two-stage seismic** clear. The critical circle now passes below the toe and comes out on the level ground
-in front of it. The blue band along its base is the pore pressure on each slice:
+Run LEM with **Two-stage seismic** clear, and click the **LEM · Solution** tab. The critical circle now passes below the
+toe and comes out on the level ground in front of it. The blue band along its base is the pore pressure on each slice:
 
 ![The one-stage analysis with the R envelope and the water table: FS = 0.843](images/lem14_wet_one_stage.png){width=1000}
 

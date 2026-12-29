@@ -307,7 +307,8 @@ increments until the factor of safety stops moving by more than 0.0005.
 **The factor of safety at full pool is 1.531, on the downstream face.** The
 critical circle is centered at (103.00, 56.86), tangent to the rock at elevation
 0, breaking at the crest at (58.08, 22.00) and daylighting at the toe at
-(109.16, 0.33), carrying 5,589.9 kN/m of dam over 57.96 m of surface.
+(109.16, 0.33), carrying 5,589.9 kN/m of dam over 57.96 m of surface. Click the
+**LEM · Solution** tab to see it:
 
 ![Spencer at full pool: the critical circle is on the downstream face](images/combo03_solution_full.png){width=1000}
 
@@ -337,7 +338,7 @@ the dam** — center (5.20, 66.05) against the full-pool run's (103.00, 56.86).
 Three days of fall have taken the pool from elevation 18 to 16.93, and that one
 meter of water is enough to make the upstream slope critical: the reservoir load that held it
 down is coming off, while the pore pressures inside it have barely begun to
-drain.
+drain. The **LEM · Solution** tab shows the new circle:
 
 ![Spencer on day 5, one meter into the fall](images/combo03_solution_t5.png){width=1000}
 
@@ -478,7 +479,8 @@ reported, which is why **Re-search the critical surface at each step** matters.
 #### The critical time step
 
 On day 35, near the end of the drawdown, the critical surface is on the upstream
-slope:
+slope. To see it, click **Run → Run LEM…**, set **Saved frame** to `t = 35 day`, click
+**Run**, and click the **LEM · Solution** tab:
 
 ![Spencer on day 35, near the end of the drawdown](images/combo03_solution_min.png){width=1000}
 

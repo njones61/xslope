@@ -106,8 +106,8 @@ provides:
 <!-- test: file=../lem/files/xslope_piles.xlsx, type=single_circle, circle_index=0, method=spencer, num_slices=40, expected_fs=2.645, tolerance=0.005 -->
 
 **FS = 1.845**, on a circle centered at (3.79, 27.05) with a radius of 32.11,
-tangent at elevation −5.06. The solution plot marks the two points where it cuts
-the piles:
+tangent at elevation −5.06. Click the **LEM · Solution** tab, which marks the two points
+where it cuts the piles:
 
 ![Spencer on the surface the search found](images/lem12_solution.png){width=1000}
 
@@ -135,7 +135,8 @@ To see what the piles contribute, take them out and search again:
 
 1. Click **Piles**, click **Table view**, select both rows, click **Remove pile**,
    and click **OK**.
-2. Click **Run LEM…**, set **Analysis** to `Auto search`, and click **Run**:
+2. Click **Run LEM…**, set **Analysis** to `Auto search`, and click **Run**.
+3. Click the **LEM · Solution** tab:
 
 ![Spencer on the same slope with no piles](images/lem12_solution_nopiles.png){width=1000}
 
@@ -254,7 +255,9 @@ is modeled with its force stated directly, as in
 [LEM-9](lem09_tieback_wall.md#the-problem). At 3 ft spacing, the **Model checks**
 panel warns that S/D is below the applicable range.
 
-Searching at 12 ft finds a different critical surface:
+Now search at 12 ft: click **Run LEM…**, set **Analysis** to `Auto search`, click
+**Run**, and click the **LEM · Solution** tab. The search finds a different critical
+surface:
 
 ![Spencer at 12 ft spacing](images/lem12_solution_wide.png){width=1000}
 
@@ -265,6 +268,8 @@ held this shallower surface above 1.845; at 12 ft they don't, and it governs. So
 the fixed-surface sweep shows only the trend, and any spacing being considered
 needs its own search. [VP106](../verification/rocscience.md#vp106) runs this sweep
 on a published case.
+
+Set **S** back to `6` on both rows before going on.
 
 ---
 
@@ -285,7 +290,8 @@ printed:
 
 On the search's critical circle, solved alone, both give 1.845: a stated force
 and a computed one enter the equations the same way. They differ when the surface moves. Click **Run LEM…**, set **Analysis** to
-`Auto search`, and click **Run** to search with the stated forces:
+`Auto search`, and click **Run** to search with the stated forces. Click the
+**LEM · Solution** tab to see the result:
 
 ![Spencer with the force stated instead of computed](images/lem12_solution_statedh.png){width=1000}
 
@@ -319,7 +325,7 @@ Every search so far started from the file's circle, which reaches the rigid base
 
 ![The Run LEM dialog with grid search on](images/lem12_studio_run_lem_grid.png)
 
-Click **Run**:
+Click **Run**, then click the **LEM · Solution** tab:
 
 ![Spencer with grid seeding](images/lem12_solution_bypass.png){width=1000}
 

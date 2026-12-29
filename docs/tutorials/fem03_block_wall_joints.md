@@ -239,6 +239,10 @@ are holding the fill back by their weight alone. Part 2 adds the geogrid.
 
 ## Part 2 — The same wall with geogrid
 
+Three layers of geogrid now tie the block column back into the fill. We enter them,
+rebuild the mesh, and run the strength reduction again, to see how far they raise the
+factor of safety above 1.137.
+
 ### Entering the three layers
 
 Three geogrid layers sit on every second course joint, at 0.6, 1.8, and 3.0 m, and run

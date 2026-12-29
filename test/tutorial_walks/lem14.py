@@ -71,7 +71,7 @@ def walk(w):
                     "the starter's material reads %s, not the page's %s" % (got, r_dry))
         _run(st)
         w.expect("dry one-stage FS", st.results["lem_solution"]["results"]["FS"],
-                 r"to the toe: .*?\*\*FS = (0\.\d+)\.\*\*")
+                 r"to the toe\. Click the .*?\*\*FS = (0\.\d+)\.\*\*")
 
     blocks = {}
     for m_ in re.finditer(r"```text\n(Critical FS = [\d.]+\n[^`]+?)```", p.text):

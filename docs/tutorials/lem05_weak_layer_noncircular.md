@@ -196,14 +196,20 @@ Click **Run LEM…** and choose **Method** = `Spencer` and **Analysis** =
 
 ![Run LEM on the non-circular model](images/lem05_studio_run_lem.png)
 
+Click **Run**.
+
 ---
 
 ## Exploring the results
 
+We start with the surface the search finds and the methods that can solve it. Then we
+look at what limits the surface, and compare it with the best circle on the same
+section.
+
 ### What the search found {#what-the-search-found}
 
-When the search completes, the search-results plot shows every surface it tried
-and the critical one in red:
+When the run finishes, Studio opens the **LEM · Search** tab, with every surface the
+search tried in gray and the critical one in red:
 
 ![The Spencer search on the four points](images/lem05_search.png){width=1000}
 
@@ -212,6 +218,8 @@ points slid toward the toe along y = −5.8, stretching the run from 19.3 ft to
 23.1 ft, and the end points slid along the ground. With all four points
 `Free`, the search reaches only **1.727**, and with the seam points `Fixed`,
 **1.763**.
+
+Click the **LEM · Solution** tab to see the slices on the critical surface:
 
 ![Spencer on the surface the search found](images/lem05_solution.png){width=1000}
 
@@ -259,7 +267,8 @@ through the frictional sands are shorter. That is why the generator runs the tra
 
 1. Click **Circles**, then click **Generate starting circles…**.
 2. Click **Run LEM…**, set **Method** to `Spencer`, **Analysis** to `Auto search`,
-   and **Surface** to `Circular`, and click **Run**:
+   and **Surface** to `Circular`, and click **Run**.
+3. Click the **LEM · Solution** tab:
 
 ![Spencer's critical circle on the same section](images/lem05_solution_circle.png){width=1000}
 

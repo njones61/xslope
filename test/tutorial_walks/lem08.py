@@ -189,7 +189,7 @@ def walk(w):
         w.expect("FS", b["results"]["FS"], r"\*\*FS = (1\.\d+)\*\*, on a circle centered")
         w.expect("center x", crit["Xo"], r"centered at \((−\d+\.\d+), \d+\.\d+\) with a radius")
         w.expect("center y", crit["Yo"], r"centered at \(−\d+\.\d+, (\d+\.\d+)\) with a radius")
-        w.expect("radius", crit["Yo"] - crit["Depth"], r"with a radius of (\d+\.\d+)\. The solution")
+        w.expect("radius", crit["Yo"] - crit["Depth"], r"with a radius of (\d+\.\d+)\. Click the")
         xs = [c[0] for c in b["failure_surface"].coords]
         w.expect("crest exit", max(xs), r"comes out on the crest at x ≈ (\d+)")
         w.expect("sliding mass", float(b["slice_df"]["w"].sum()), r"It weighs ([\d,]+) lb/ft")

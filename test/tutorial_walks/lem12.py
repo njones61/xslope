@@ -133,7 +133,7 @@ def walk(w):
         w.expect("center x", crit["Xo"], r"centered at \((\d+\.\d+), \d+\.\d+\) with a radius of \d+\.\d+, tangent")
         w.expect("center y", crit["Yo"], r"centered at \(\d+\.\d+, (\d+\.\d+)\) with a radius of \d+\.\d+, tangent")
         w.expect("radius", _radius(crit), r"with a radius of (\d+\.\d+), tangent")
-        w.expect("tangent elevation", crit["Depth"], r"tangent at elevation (−\d+\.\d+)\. The solution plot")
+        w.expect("tangent elevation", crit["Depth"], r"tangent at elevation (−\d+\.\d+)\. Click the")
         w.expect("height above the base", crit["Depth"] - float(st.data["max_depth"]),
                  r"whose lowest point is (\d+\.\d+) ft above the base")
         xs = [x for x, _y in b["failure_surface"].coords]

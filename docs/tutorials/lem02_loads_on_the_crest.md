@@ -93,10 +93,15 @@ Click **Run LEM…**, choose **Method** = `Spencer` and **Analysis** =
 
 ## Exploring the results
 
+We look first at what the surcharge does to the factor of safety and the critical
+circle. Then we find the cohesion that would carry it, and enter the same force as a
+line load.
+
 ### The effect of the surcharge {#what-the-surcharge-did}
 
-The solution plot draws the critical circle the search settled on, with the base
-stresses under it and the surcharge standing on the crest:
+When the run finishes, Studio opens the **LEM · Search** tab. Click the
+**LEM · Solution** tab to see the critical circle, with the base stresses under it and
+the surcharge standing on the crest:
 
 ![Spencer on the loaded model](images/lem02_solution_load.png){width=1000}
 
@@ -202,7 +207,7 @@ and the only value a dead weight ever needs. `P` is a
 magnitude and must be positive; the direction lives entirely in the angle.
 
 Click **OK**. Then click **Run LEM…**, choose **Method** = `Spencer` and **Analysis** =
-`Auto search`, and click **Run**:
+`Auto search`, and click **Run**. Click the **LEM · Solution** tab to see the result:
 
 ![Spencer with the line load](images/lem02_solution_lload.png){width=1000}
 

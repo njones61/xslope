@@ -224,19 +224,25 @@ Click **Run LEM…** and choose **Method** = `Spencer` and **Analysis** =
 
 ![The Run LEM dialog on the reinforced model](images/lem08_studio_run_lem.png)
 
+Click **Run**.
+
 ---
 
 ## Exploring the results
 
+We look first at the critical circle and the tension it picks up from each layer. Then
+we take the reinforcement out and change its length, to see what it adds to the factor
+of safety.
+
 ### What the search finds
 
-When the search completes, the search-results plot shows the circles it tried in
-gray and the critical circle in red:
+When the run finishes, Studio opens the **LEM · Search** tab, with the circles the
+search tried in gray and the critical circle in red:
 
 ![The circular search](images/lem08_search.png){width=1000}
 
 **FS = 1.588**, on a circle centered at (−5.13, 46.65) with a radius of 46.93.
-The solution plot draws that circle with the reinforcement it crosses:
+Click the **LEM · Solution** tab to see that circle with the reinforcement it crosses:
 
 ![Spencer on the critical circle](images/lem08_solution.png){width=1000}
 
@@ -282,7 +288,8 @@ Now take the six lines out and search again:
 
 1. Click **Reinforcement lines**, click **Table view**, select all six rows, click
    **Remove line**, and click **OK**.
-2. Click **Run LEM…**, set **Analysis** to `Auto search`, and click **Run**:
+2. Click **Run LEM…**, set **Analysis** to `Auto search`, and click **Run**.
+3. Click the **LEM · Solution** tab:
 
 ![Spencer on the unreinforced section](images/lem08_solution_bare.png){width=1000}
 

@@ -121,7 +121,7 @@ Click **Run LEM…** and choose **Method** = `Spencer` and **Analysis** =
 
 ![The Run LEM dialog on the loaded model](images/lem13_studio_run_lem.png)
 
-Click **Run**:
+Click **Run**, then click the **LEM · Solution** tab:
 
 ![Spencer's critical circle](images/lem13_spencer.png){width=1000}
 

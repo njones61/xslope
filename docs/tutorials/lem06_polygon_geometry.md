@@ -150,14 +150,20 @@ Click **Run LEM…** and choose **Method** = `Spencer` and **Analysis** =
 
 ![The Run LEM dialog on the polygon model](images/lem06_studio_run_lem.png)
 
+Click **Run**.
+
 ---
 
 ## Exploring the results
 
+We start with the search on the section as built. Then we try a circle that cuts below
+the bedrock, and weaken the foundation to see the critical surface move down to it.
+
 ### What the search finds
 
-When the search completes, the search-results plot shows every circle it tried in
-gray, the path its refinement followed in green, and the critical circle in red:
+When the run finishes, Studio opens the **LEM · Search** tab, with every circle the
+search tried in gray, the path its refinement followed in green, and the critical
+circle in red:
 
 ![The circular search](images/lem06_search.png){width=1000}
 
@@ -165,7 +171,7 @@ gray, the path its refinement followed in green, and the critical circle in red:
 gray circles stop short of the hatched base: the search can't try a circle that
 leaves the model.
 
-The solution plot draws the critical circle with the base stresses:
+Click the **LEM · Solution** tab to see the critical circle with the base stresses:
 
 ![Spencer on the critical circle](images/lem06_solution.png){width=1000}
 
@@ -189,7 +195,8 @@ crack.
    first circle, and click **Run**. The run fails with *Failure surface extends outside the domain
    polygon*: the arc leaves the model between about x = 12 and x = 34.
 3. Click **Run LEM…** again, tick **Composite surfaces (truncate circles at the
-   base)**, and click **Run**:
+   base)**, and click **Run**. A single-surface run opens on the **LEM · Solution**
+   tab:
 
 ![Spencer on the truncated circle](images/lem06_solution_composite.png){width=1000}
 
@@ -212,7 +219,8 @@ Which layer controls depends on the soils:
    400.
 2. Click **Circles** and set the first circle's **Depth** back to `-10.7887`.
 3. Click **Run LEM…**, set **Analysis** to `Auto search`, untick **Composite
-   surfaces**, and click **Run**:
+   surfaces**, and click **Run**.
+4. Click the **LEM · Solution** tab:
 
 ![Spencer on the same section with a weak foundation](images/lem06_solution_weak.png){width=1000}
 

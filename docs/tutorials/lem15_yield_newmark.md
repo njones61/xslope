@@ -95,8 +95,8 @@ k_y = 0.1266 on the circle with the lowest yield coefficient.
 ```
 
 The static critical circle has a factor of safety of 1.309 before the earthquake and a yield coefficient of 0.1275. The
-search found a circle with a slightly lower yield coefficient, 0.1266. The LEM Solution view shows that circle, solved at
-k<sub>h</sub> = k<sub>y</sub>, so its factor of safety is 1:
+search found a circle with a slightly lower yield coefficient, 0.1266. Click the **LEM · Solution** tab to see that circle. It is
+solved at k<sub>h</sub> = k<sub>y</sub>, so its factor of safety is 1:
 
 ![The circle with the lowest yield coefficient, solved at k = k_y: FS = 1.000](images/lem15_ky_solution.png){width=1000}
 

@@ -13283,6 +13283,10 @@ AUDIT_CHECK_MODULES = {
     # animation (pauses when hidden, absent on transient results).
     'flow_trace': ('flow_trace_check.py', 'roundtrip'),
     'flow_trace_studio': ('flow_trace_studio_check.py', 'roundtrip'),
+    # A run keeps the model it started on: Open, New, and the imports go to a second
+    # Studio during a run, the file the run is on is refused, and results never land
+    # on, or are saved beside, another model.
+    'second_window': ('second_window_check.py', 'roundtrip'),
     # Studio's plot tools (996a): Save image… on every plot's right-click menu
     # (never a pan, a zoom box, a pick or an edit), charts with no toolbar, zoom or
     # pan, the cross-section views keeping theirs; the Materials editor's opening

@@ -33,7 +33,7 @@ from xslope.fileio import default_template_path
 from xslope.package import (FEM_SOLUTION_SIDECARS as _FEM_SOLUTION_SIDECARS,
                             PACKAGE_EXT, is_package, pack, package_contents, unpack)
 
-from . import links, urlscheme
+from . import links, second_window, urlscheme
 from .canvas import MplCanvas
 from .dialogs import (
     BuildMeshDialog, DxfImportDialog, GszImportDialog, ReliabilityDialog,
@@ -654,6 +654,10 @@ class MainWindow(QMainWindow):
         self._report_runner = None
         self._update_dl_runner = None    # in-flight update download (Help → Updates)
         self._mesh_busy = False
+        # Counts the models opened here, and which one the mesh being built is for:
+        # each run carries the count it started at (_for_another_model).
+        self._loaded_id = 0
+        self._mesh_loaded_id = 0
         # A stability run waiting on a transient re-march: ("lem"|"fem", options).
         # ``_pending_run_ok`` records whether that re-march actually produced frames,
         # so a failed or cancelled march never lets the analysis through.
@@ -1221,7 +1225,54 @@ class MainWindow(QMainWindow):
         self._populate_inputs_tree()
 
     # --- new / open / recent ---------------------------------------------
+    # --- a run keeps the model it started on ------------------------------
+    def _run_going(self):
+        """Whether a run is going: an analysis, a mesh, or a report."""
+        return (self._runner is not None or self._seep_runner is not None
+                or self._fem_runner is not None or self._sens_runner is not None
+                or self._rel_runner is not None
+                or self._report_runner is not None or self._mesh_busy)
+
+    def _open_in_second_window(self, argument):
+        """Open what was asked for in a second Studio, leaving this model to its run.
+
+        ``argument`` is a file, or a key of ``second_window.ACTIONS``. A file that is
+        already open here is refused instead: both windows would save results under
+        its name.
+        """
+        name = os.path.basename(str(argument))
+        action = argument in second_window.ACTIONS
+        here = self.doc.path
+        if (not action and here and os.path.exists(here) and os.path.exists(argument)
+                and os.path.samefile(here, argument)):
+            QMessageBox.information(
+                self, "Run in progress",
+                f"{name} is already open, and a run is going on it. To open it again, "
+                f"wait for the run to finish or cancel it.")
+            return
+        try:
+            second_window.start(argument, second_window.beside(self))
+        except OSError as exc:
+            traceback.print_exc()
+            QMessageBox.warning(
+                self, "Run in progress",
+                f"A run is going, and a second window could not be started for "
+                f"{'the new project' if action else name}. Wait for the run to finish "
+                f"or cancel it, then try again.\n\n{exc}")
+            return
+        self.statusBar().showMessage(
+            ("Opening a second window" if action else f"Opening {name} in a second window")
+            + ". The run continues in this one.")
+
+    def _for_another_model(self, runner):
+        """Whether ``runner`` started on a model that is no longer the open one. Its
+        results are dropped: shown or saved here, they would pass for this model's."""
+        return getattr(runner, "loaded_id", self._loaded_id) != self._loaded_id
+
     def new_project(self):
+        if self._run_going():
+            self._open_in_second_window("--new")
+            return
         if not self._confirm_discard():
             return
         self.log.clear()          # the log described the project being replaced
@@ -1268,7 +1319,8 @@ class MainWindow(QMainWindow):
         return super().eventFilter(obj, event)
 
     def open_path(self, path):
-        if not self._confirm_discard():
+        going = self._run_going()
+        if not going and not self._confirm_discard():
             return
         if is_package(path):
             # A package is transport: unpack it to loose files first, then open the
@@ -1277,6 +1329,9 @@ class MainWindow(QMainWindow):
             path = self._unpack_package(path)
             if not path:
                 return
+        if going:
+            self._open_in_second_window(path)
+            return
         try:
             self.doc.load(path)
         except Exception as exc:  # ValueError from the loader, or anything else
@@ -1473,6 +1528,9 @@ class MainWindow(QMainWindow):
         ignore. Geometry populates the features; non-geometric properties come in
         as editable placeholders. Left unsaved so the user fills those in and
         Saves As."""
+        if self._run_going():
+            self._open_in_second_window("--import-dxf")
+            return
         if not self._confirm_discard():
             return
         start = os.path.dirname(self._recent[0]) if self._recent else ""
@@ -1532,6 +1590,9 @@ class MainWindow(QMainWindow):
         import does not bring across (among others SLOPE/W's search definition and
         strength or pore-pressure options XSLOPE does not have) comes back as notes
         and is shown, not dropped quietly. Left unsaved so the user reviews it and Saves As."""
+        if self._run_going():
+            self._open_in_second_window("--import-geostudio")
+            return
         if not self._confirm_discard():
             return
         start = os.path.dirname(self._recent[0]) if self._recent else ""
@@ -1592,6 +1653,9 @@ class MainWindow(QMainWindow):
         import routinely arrives with no failure circle — the document still opens for editing (the caveat says
         so) and the user defines circles afterward. Left unsaved so the user reviews
         it and Saves As."""
+        if self._run_going():
+            self._open_in_second_window("--import-slide2")
+            return
         if not self._confirm_discard():
             return
         start = os.path.dirname(self._recent[0]) if self._recent else ""
@@ -1654,6 +1718,9 @@ class MainWindow(QMainWindow):
         editing (the caveat says so) and the user defines circles afterward, same as
         a search-only Slide2 import. Left unsaved so the user reviews it and Saves
         As."""
+        if self._run_going():
+            self._open_in_second_window("--import-rs2")
+            return
         if not self._confirm_discard():
             return
         start = os.path.dirname(self._recent[0]) if self._recent else ""
@@ -1777,6 +1844,7 @@ class MainWindow(QMainWindow):
 
     # --- document signal handlers ---------------------------------------
     def _on_loaded(self):
+        self._loaded_id += 1          # see _for_another_model
         self.act_save.setEnabled(True)
         self.act_save_as.setEnabled(True)
         self.act_export_dxf.setEnabled(True)
@@ -2030,10 +2098,7 @@ class MainWindow(QMainWindow):
         self.act_run.setText({"lem": "Run &LEM…", "seep": "Run &Seep…",
                               "fem": "Run &FEM…"}.get(mode, "Run…"))
         open_ = self.doc.is_open
-        busy = (self._runner is not None or self._seep_runner is not None
-                or self._fem_runner is not None or self._sens_runner is not None
-                or self._rel_runner is not None
-                or self._report_runner is not None or self._mesh_busy)
+        busy = self._run_going()
         has_mesh = open_ and self.doc.slope_data.get("mesh") is not None
         # The Parametric study has a version for every mode (LEM: FS; FEM: FS via
         # SSRM; Seep: discharge q). Always visible; the FEM/Seep sweeps run on the
@@ -2803,6 +2868,7 @@ class MainWindow(QMainWindow):
             self.doc.slope_data["element_size_1d"] = opts["element_size_1d"]
             self.doc.commit_edit()
         self._mesh_busy = True
+        self._mesh_loaded_id = self._loaded_id
         self._update_run_actions()    # disable Run/Build while meshing
         self.statusBar().showMessage("Building mesh …")
         self.progress_bar.setRange(0, 0)
@@ -2816,6 +2882,9 @@ class MainWindow(QMainWindow):
         self._mesh_requested.emit(self.doc.slope_data, opts)
 
     def _on_mesh_succeeded(self, mesh):
+        if self._mesh_busy and self._mesh_loaded_id != self._loaded_id:
+            self._mesh_done()
+            return
         self.doc.slope_data["mesh"] = mesh   # used by Inputs render, Seep and FEM
         self.doc.results["mesh"] = mesh
         # A new mesh invalidates any previously computed seep/FEM solution (and the
@@ -2903,6 +2972,7 @@ class MainWindow(QMainWindow):
         self._seep_run_record = {w: self._seepage_record(w)
                                  for w in (1, 2, "transient")}
         self._seep_runner = SeepRunner(self.doc.slope_data, opts, parent=self)
+        self._seep_runner.loaded_id = self._loaded_id
         self._seep_runner.succeeded.connect(self._on_seep_succeeded)
         self._seep_runner.failed.connect(self._on_seep_failed)
         self._seep_runner.cancelled.connect(self._on_seep_cancelled)
@@ -2915,6 +2985,8 @@ class MainWindow(QMainWindow):
         self._seep_runner.start()
 
     def _on_seep_succeeded(self, bundle):
+        if self._for_another_model(self._seep_runner):
+            return
         if bundle.get("mode") == "transient":
             self._on_transient_seep_succeeded(bundle)
             return
@@ -3049,6 +3121,7 @@ class MainWindow(QMainWindow):
         self._seep_run_record = {w: self._seepage_record(w)
                                  for w in (1, 2, "transient")}
         self._seep_runner = SeepRunner(self.doc.slope_data, opts, parent=self)
+        self._seep_runner.loaded_id = self._loaded_id
         self._seep_runner.succeeded.connect(self._on_seep_succeeded)
         self._seep_runner.failed.connect(self._on_seep_failed)
         self._seep_runner.cancelled.connect(self._on_seep_cancelled)
@@ -3447,6 +3520,7 @@ class MainWindow(QMainWindow):
         self.progress_bar.setRange(0, 0)
         self.progress_bar.setVisible(True)
         self._fem_runner = FemRunner(model, opts, parent=self)
+        self._fem_runner.loaded_id = self._loaded_id
         self._fem_runner.succeeded.connect(self._on_fem_succeeded)
         self._fem_runner.failed.connect(self._on_fem_failed)
         self._fem_runner.cancelled.connect(self._on_fem_cancelled)
@@ -3478,6 +3552,8 @@ class MainWindow(QMainWindow):
         return meta
 
     def _on_fem_succeeded(self, bundle):
+        if self._for_another_model(self._fem_runner):
+            return
         self._keep_run_inputs()
         self.doc.results["fem_solution"] = bundle
         if self.doc.path:
@@ -3721,10 +3797,7 @@ class MainWindow(QMainWindow):
         btn = self.fem_continue_btn
         if btn is None:
             return
-        busy = (self._runner is not None or self._seep_runner is not None
-                or self._fem_runner is not None or self._sens_runner is not None
-                or self._rel_runner is not None
-                or self._report_runner is not None or self._mesh_busy)
+        busy = self._run_going()
         btn.setVisible(self._fem_continuable() is not None)
         btn.setEnabled(not busy)
 
@@ -3834,6 +3907,7 @@ class MainWindow(QMainWindow):
         self.cancel_btn.setEnabled(True)
         self.cancel_btn.setVisible(True)
         self._runner = LemRunner(model, opts, parent=self)
+        self._runner.loaded_id = self._loaded_id
         self._runner.succeeded.connect(self._on_lem_succeeded)
         self._runner.failed.connect(self._on_lem_failed)
         self._runner.cancelled.connect(self._on_lem_cancelled)
@@ -3883,6 +3957,8 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(f"{label}  ({done}/{total})" if total > 0 else label)
 
     def _on_lem_succeeded(self, bundle):
+        if self._for_another_model(self._runner):
+            return
         self._keep_run_inputs()
         self.doc.results["lem_solution"] = bundle
         if bundle.get("search"):
@@ -4253,6 +4329,7 @@ class MainWindow(QMainWindow):
         self.cancel_btn.setEnabled(True)
         self.cancel_btn.setVisible(True)
         self._rel_runner = ReliabilityRunner(self.doc.slope_data, opts, parent=self)
+        self._rel_runner.loaded_id = self._loaded_id
         self._rel_runner.succeeded.connect(self._on_rel_succeeded)
         self._rel_runner.failed.connect(self._on_rel_failed)
         self._rel_runner.cancelled.connect(self._on_rel_cancelled)
@@ -4262,6 +4339,8 @@ class MainWindow(QMainWindow):
         self._rel_runner.start()
 
     def _on_rel_succeeded(self, bundle):
+        if self._for_another_model(self._rel_runner):
+            return
         self.doc.results["reliability"] = bundle
         rel = bundle["reliability"]
         engine = bundle.get("engine")
@@ -4455,6 +4534,7 @@ class MainWindow(QMainWindow):
         self._sens_mode = self._mode      # its result views are filed under this mode
         self._sens_runner = SensitivityRunner(self.doc.slope_data, opts, parent=self,
                                              transient=self.transient_solution())
+        self._sens_runner.loaded_id = self._loaded_id
         self._sens_runner.succeeded.connect(self._on_sens_succeeded)
         self._sens_runner.failed.connect(self._on_sens_failed)
         self._sens_runner.cancelled.connect(self._on_sens_cancelled)
@@ -4463,6 +4543,8 @@ class MainWindow(QMainWindow):
         self._sens_runner.start()
 
     def _on_sens_succeeded(self, bundle):
+        if self._for_another_model(self._sens_runner):
+            return
         # The result belongs to the mode its study ran in (1137a).
         bundle.setdefault("app_mode", self._sens_mode)
         if bundle.get("kind") == "fs_vs_time":

@@ -295,7 +295,15 @@ one:
 
 ![The circular search](images/lem01_search.png){width=660}
 
-Spencer's solution on that circle:
+To color the circles by factor of safety, tick **Color search results** on the
+Display panel:
+
+![Spencer's search, with the circles colored by factor of safety](images/lem01_search_colored.png){width=760}
+
+Red is the lowest factor of safety and blue the highest. At the centers left gray,
+Spencer found no solution.
+
+Spencer's solution on the critical circle:
 
 ![Spencer's critical surface](images/lem01_solution_search.png){width=1000}
 
@@ -315,18 +323,6 @@ Bishop finds **FS = 1.215** on a smaller, shallower circle — radius 33.4 again
 Spencer's 40.0, breaking out of the crest at x = 36 rather than x = 45. The red
 base-stress bars at the crest end mean a negative normal stress: the top of the
 slope is held together in tension.
-
-To see how the search got there, color the circles it tried by factor of safety:
-
-1. Click the **LEM · Search** tab.
-2. On the Display panel, tick **Color search results**.
-
-![Bishop's search, with the circles colored by factor of safety](images/lem01_search_colored.png){width=760}
-
-Red is the lowest factor of safety and blue the highest. The green arrows follow the
-center from the starting circle to the critical one, and the factor of safety rises on
-both sides of the critical circle. The steps on the color bar are uneven because the
-search tries most of its circles close to the critical one.
 
 With φ = 0, every moment-equilibrium method (Bishop, Spencer, Morgenstern-Price)
 gives the same factor of safety on the same circle. So Spencer would also give

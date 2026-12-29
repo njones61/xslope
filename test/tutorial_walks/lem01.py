@@ -160,6 +160,18 @@ def walk(w):
         w.check(abs(crit["Xo"] - 10) < 1e-6 and abs(crit["Yo"] - 40) < 1e-6,
                 "the center left (10, 40): (%.2f, %.2f)" % (crit["Xo"], crit["Yo"]))
 
+        # The search leads to its own tab, whose Display panel has the box to tick.
+        label = p.find(r"tick \*\*([^*]+)\*\* on the\s+Display panel").group(1)
+        vt = st.mw.view_tabs
+        canvas = vt.currentWidget()
+        w.check(vt.tabText(vt.currentIndex()) == "LEM · Search",
+                "the run ends on the %r tab" % vt.tabText(vt.currentIndex()))
+        box = [b for b in st.mw._display_panels[canvas]._boxes.values() if b.text() == label]
+        w.require(box, "the LEM · Search Display panel has no %r box" % label)
+        w.check(not box[0].isChecked(), "%r is already ticked" % label)
+        box[0].setChecked(True)
+        st.wait(lambda: len(canvas.figure.axes) == 2, 60, "the color bar %r draws" % label)
+
     with w.step("Comparing with Bishop's method"):
         st.run_lem(_lem("Bishop's Simplified"))
         fs, b = _fs(st)
@@ -169,20 +181,6 @@ def walk(w):
                  r"radius (\d+\.\d) against Spencer's")
         xs = [x for x, _ in b["failure_surface"].coords]
         w.expect("Bishop's exit x", max(xs), r"crest at x = (\d+) rather")
-
-        m = p.find(r"Click the \*\*([^*]+)\*\* tab\.\s+2\. On the Display panel, tick "
-                   r"\*\*([^*]+)\*\*")
-        tab, label = m.group(1), m.group(2)
-        vt = st.mw.view_tabs
-        at = [i for i in range(vt.count()) if vt.isTabVisible(i) and vt.tabText(i) == tab]
-        w.require(at, "there is no %r tab showing" % tab)
-        vt.setCurrentIndex(at[0])
-        canvas = vt.currentWidget()
-        box = [b for b in st.mw._display_panels[canvas]._boxes.values() if b.text() == label]
-        w.require(box, "the %s tab's Display panel has no %r box" % (tab, label))
-        w.check(not box[0].isChecked(), "%r is already ticked" % label)
-        box[0].setChecked(True)
-        st.wait(lambda: len(canvas.figure.axes) == 2, 60, "the color bar %r draws" % label)
 
         # From here on the page leaves Run LEM's settings as the Bishop run left them.
         def as_left(dlg):

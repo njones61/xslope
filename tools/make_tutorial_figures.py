@@ -328,6 +328,8 @@ def lem01_plots():
     crit_sp = fs_cache[0]
     capture("lem01_search.png", plot_circular_search_results, sd, fs_cache, path,
             circle_cache=circles, frame="content")
+    capture("lem01_search_colored.png", plot_circular_search_results, sd, fs_cache,
+            path, circle_cache=circles, frame="content", color_by_fs=True)
     capture("lem01_solution_search.png", plot_solution, sd, crit_sp["slices"],
             crit_sp["failure_surface"], crit_sp["solver_result"], frame="content")
 
@@ -335,8 +337,6 @@ def lem01_plots():
     # (red bars) is drawn by the plot itself and is the anomaly the page reads.
     fs_cache_b, path_b, circles_b = search(sd, "bishop")
     crit_b = fs_cache_b[0]
-    capture("lem01_search_colored.png", plot_circular_search_results, sd, fs_cache_b,
-            path_b, circle_cache=circles_b, frame="content", color_by_fs=True)
     capture("lem01_solution_bishop.png", plot_solution, sd, crit_b["slices"],
             crit_b["failure_surface"], crit_b["solver_result"], frame="content")
 

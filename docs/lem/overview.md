@@ -554,7 +554,8 @@ ground:
 >>$z_c = \dfrac{2 c}{\gamma} \tan\left(45° + \dfrac{\phi}{2}\right)$
 
 This is usually deeper than needed. Run the analysis, then try shallower depths, and use the
-smallest one that leaves no tension at the crest.
+smallest one that leaves no tension at the crest. A crack deeper than the slip surface
+doesn't cut it, and the surface is solved as if there were no crack.
 
 **Depth of water in crack** adds the pressure of water standing in the crack. A crack full
 of water is the conservative assumption where rain or runoff can fill it.

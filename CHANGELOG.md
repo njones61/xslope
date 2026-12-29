@@ -46,6 +46,10 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
 - LEM: with a tension crack entered, a slip surface that starts under standing
   water could get too high a factor of safety. It no longer gets a crack. See
   [Entering a Crack Depth](https://xslope.org/en/latest/lem/overview/#entering-a-crack-depth).
+- LEM: when the tension crack entered is deeper than the critical slip surface,
+  the crack doesn't cut it and has no effect. The crest tension warning now says
+  so. See
+  [Entering a Crack Depth](https://xslope.org/en/latest/lem/overview/#entering-a-crack-depth).
 - FEM: pore pressures from a seepage solution were too high just above the water
   table. The factor of safety changes slightly on some models. See
   [Pore pressures](https://xslope.org/en/latest/fem/overview/#pore-pressure-options).

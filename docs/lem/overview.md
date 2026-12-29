@@ -627,14 +627,6 @@ cutoff saves the trial runs, and its crack fits each surface. The two give simil
 of safety; [Tutorial LEM-1](../tutorials/lem01_simple_embankment.md#using-the-tension-cutoff)
 compares them on one slope.
 
-In a script, set both inputs on the model:
-
-```python
-slope_data['tension_cutoff'] = True
-for material in slope_data['materials']:
-    material['t_cut'] = 0.0      # no tensile strength
-```
-
 The finite element method uses the same `t_cut` as a limit on the tensile stress in the
 soil; see [Tensile strength in the SSRM](../fem/solver.md#tensile-strength-in-ssrm).
 

@@ -61,8 +61,8 @@ full solve succeeds, but a failure matters only where no tension shows between i
 and the crack the cutoff arrives at: past a crack that solves and is still in
 tension, the crack has to deepen whatever the shorter one would have said. So the
 crack is found on quick trials first, and where a failed one could matter it is
-found again with each failure confirmed by a full solve (about a second each for
-Spencer, against milliseconds for a quick one). The length the cutoff settles on is
+found again with each failure confirmed by a full solve (about 0.2 s each for
+Spencer, against milliseconds for a quick one that solves). The length the cutoff settles on is
 solved in full unless its quick solve already returned the root the full solve
 would.
 

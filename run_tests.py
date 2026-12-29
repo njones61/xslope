@@ -13270,6 +13270,10 @@ AUDIT_CHECK_MODULES = {
     # default, each in the color of its place in the order, the color bar's ends, and
     # Studio's Color search results box and Color ramp.
     'search_colors': ('search_colors_check.py', 'lem'),
+    # Spencer's sweep of the admissible band descends from all its starts in one
+    # calculation: each start ends where SciPy's bounded least squares does, and the
+    # residuals and the band taken many points at a time equal those taken singly.
+    'spencer_descents': ('spencer_descents_check.py', 'lem'),
     # The flow trace: paths, equal-flux seeding, no particle off the mesh, the loop
     # seam and the GIF exporter; and Studio's Flow trace box, play bar and Save
     # animation (pauses when hidden, absent on transient results).

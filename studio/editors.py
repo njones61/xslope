@@ -1687,6 +1687,42 @@ def _set_usage_legend(lbl, fields, enabled):
         lbl.show()                      # open it as a window of its own
 
 
+class RunLock:
+    """An open input editor while a run is going (Norm 1223a): everything in it can be
+    looked at, and OK waits, with a line beside it saying why. The run solves the model
+    it started on, so a change made under it would leave its results on inputs they
+    were not solved from."""
+
+    GOING = "The inputs can't be changed during a run."
+    CHANGED = ("The run changed one of the inputs. To make changes, close this editor "
+               "and open it again.")
+
+    def __init__(self, dialog):
+        self.stale = False              # the run put an input of its own in the model
+        self._boxes = [bb for bb in dialog.findChildren(QDialogButtonBox)
+                       if bb.button(QDialogButtonBox.Ok) is not None]
+        self.note = QLabel()
+        self.note.setWordWrap(True)
+        self.note.hide()
+        for bb in self._boxes[-1:]:
+            layout = bb.parentWidget().layout()
+            at = layout.indexOf(bb)
+            layout.removeWidget(bb)
+            row = QHBoxLayout()
+            row.addWidget(self.note, 1)
+            row.addWidget(bb)
+            layout.insertLayout(at, row)
+
+    def hold(self, going):
+        """OK waits while ``going``, and for good once ``stale``: this editor would
+        write back the value the run replaced."""
+        held = going or self.stale
+        for bb in self._boxes:
+            bb.button(QDialogButtonBox.Ok).setEnabled(not held)
+        self.note.setText(self.GOING if going else self.CHANGED if held else "")
+        self.note.setVisible(held)
+
+
 def _ok_cancel(dialog, layout):
     bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
     bb.accepted.connect(dialog.accept)

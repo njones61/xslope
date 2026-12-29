@@ -347,6 +347,9 @@ def _session():
 
         mesh_signature = staticmethod(MainWindow.mesh_signature)
 
+        def _run_going(self):
+            return False
+
         def invalidate_results(self, clear_mesh=False):
             self.invalidated += 1
             # What the real sweep does to the document: every cached solution

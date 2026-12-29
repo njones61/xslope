@@ -48,7 +48,7 @@ from .display_panels import (
     SearchDisplayPanel, SeepDisplayPanel, SolutionDisplayPanel,
 )
 from .document import ProjectDocument
-from .editors import CATEGORY_EDITORS
+from .editors import CATEGORY_EDITORS, RunLock
 from .runners import (FemRunner, LemRunner, MeshWorker, ReliabilityRunner,
                       ReportRunner, SeepRunner, SensitivityRunner,
                       resume_cycle_gc, suspend_cycle_gc)
@@ -654,6 +654,7 @@ class MainWindow(QMainWindow):
         self._report_runner = None
         self._update_dl_runner = None    # in-flight update download (Help → Updates)
         self._mesh_busy = False
+        self._editor_lock = None         # the open input editor's (_apply_run_lock)
         # Counts the models opened here, and which one the mesh being built is for:
         # each run carries the count it started at (_for_another_model).
         self._loaded_id = 0
@@ -1232,6 +1233,15 @@ class MainWindow(QMainWindow):
                 or self._fem_runner is not None or self._sens_runner is not None
                 or self._rel_runner is not None
                 or self._report_runner is not None or self._mesh_busy)
+
+    def _apply_run_lock(self):
+        """While a run is going the model can be looked at and not changed: an open
+        editor's OK waits, and so do Undo and Redo."""
+        going = self._run_going()
+        self.act_undo.setEnabled(self.doc.can_undo() and not going)
+        self.act_redo.setEnabled(self.doc.can_redo() and not going)
+        if self._editor_lock is not None:
+            self._editor_lock.hold(going)
 
     def _open_in_second_window(self, argument):
         """Open what was asked for in a second Studio, leaving this model to its run.
@@ -2079,8 +2089,7 @@ class MainWindow(QMainWindow):
                                           style=self.doc.style or None)
             except Exception:
                 traceback.print_exc()
-        self.act_undo.setEnabled(self.doc.can_undo())
-        self.act_redo.setEnabled(self.doc.can_redo())
+        self._apply_run_lock()
 
     def _on_mode_changed(self, index):
         self._mode = MODES[index][1]
@@ -2094,6 +2103,7 @@ class MainWindow(QMainWindow):
         """Keep the single Run action's label and the Build Mesh action in sync
         with the current mode: Run text follows LEM/Seep/FEM; Build Mesh shows only
         in Seep/FEM (LEM needs no mesh); Seep/FEM Run is gated on a built mesh."""
+        self._apply_run_lock()
         mode = self._mode
         self.act_run.setText({"lem": "Run &LEM…", "seep": "Run &Seep…",
                               "fem": "Run &FEM…"}.get(mode, "Run…"))
@@ -2290,7 +2300,13 @@ class MainWindow(QMainWindow):
             dlg = editor.build(self.doc.slope_data, self, select=select)
         else:
             dlg = editor.build(self.doc.slope_data, self)
-        if dlg.exec():
+        self._editor_lock = RunLock(dlg)
+        self._apply_run_lock()
+        try:
+            accepted = dlg.exec()
+        finally:
+            self._editor_lock = None
+        if accepted:
             mesh_before = self.mesh_signature(self.doc.slope_data)
             self.doc.begin_edit(f"Edit {self.EDIT_LABELS.get(category, category)}")
             try:
@@ -3475,6 +3491,8 @@ class MainWindow(QMainWindow):
         self.doc.begin_edit(" and ".join(names) or "Run inputs")
         self.doc.slope_data.update(changed)
         self.doc.commit_edit()
+        if self._editor_lock is not None:
+            self._editor_lock.stale = True
         if "tension_cutoff" in changed:
             self.invalidate_results(engine="lem")
         if "k0" in changed or "tension_srf" in changed:
@@ -3899,7 +3917,6 @@ class MainWindow(QMainWindow):
         model = self._model_for_run(opts)
         if model is None:
             return
-        self.act_run.setEnabled(False)
         verb = {"auto_search": "Searching"}.get(opts["analysis"], "Running")
         self.statusBar().showMessage(f"{verb} {opts['method']} …")
         self.progress_bar.setRange(0, 0)
@@ -3913,6 +3930,7 @@ class MainWindow(QMainWindow):
         self._runner.cancelled.connect(self._on_lem_cancelled)
         self._runner.progress.connect(self._on_run_progress)
         self._runner.finished.connect(self._on_lem_finished)
+        self._update_run_actions()
         self._runner.start()
 
     def _run_surface_family(self, surface):
@@ -4540,6 +4558,7 @@ class MainWindow(QMainWindow):
         self._sens_runner.cancelled.connect(self._on_sens_cancelled)
         self._sens_runner.progress.connect(self._on_run_progress)
         self._sens_runner.finished.connect(self._on_sens_finished)
+        self._update_run_actions()
         self._sens_runner.start()
 
     def _on_sens_succeeded(self, bundle):

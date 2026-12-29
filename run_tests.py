@@ -13287,6 +13287,10 @@ AUDIT_CHECK_MODULES = {
     # Studio during a run, the file the run is on is refused, and results never land
     # on, or are saved beside, another model.
     'second_window': ('second_window_check.py', 'roundtrip'),
+    # The model can be looked at and not changed during a run: OK waits in every
+    # editor, Undo and Redo are off, and the assistant reads a copy; all of it comes
+    # back when the run ends, and the run's answer is the one for its own inputs.
+    'run_lock': ('run_lock_check.py', 'roundtrip'),
     # Studio's plot tools (996a): Save image… on every plot's right-click menu
     # (never a pan, a zoom box, a pick or an edit), charts with no toolbar, zoom or
     # pan, the cross-section views keeping theirs; the Materials editor's opening

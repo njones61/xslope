@@ -26,6 +26,10 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   surface.
 - Plots: with water in a tension crack, the line of thrust ended at the bottom
   of the crack. It now ends where the water force acts.
+- Studio: opening another file during a run put the run's results in the newly
+  opened file, and could overwrite that file's saved results. The file now opens
+  in a second Studio window, and the run finishes in the first. See
+  [Opening and saving files](https://xslope.org/en/latest/studio/editing/#opening-and-saving-files).
 - Studio: a canceled or failed run left the settings chosen for it in the model.
 - Studio: after a canceled run, a report could name that run's method instead of
   the one that produced the solution.

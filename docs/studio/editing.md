@@ -525,6 +525,9 @@ Studio reads and writes the same Excel files as the `xslope` library.
 | **Save** | Writes back to the same file and updates the mesh, results, and styles files beside it. |
 | **Save As** | Writes a new file from the blank template. |
 
+You can open another file while a run is going. It opens in a second Studio window,
+and the run finishes in the first. **New** and the imports work the same way.
+
 A project is the workbook plus the files beside it. **File → Export Project
 Package…** zips them into one `.xslz` file (see
 [Project Packaging](../usage/packaging.md)).

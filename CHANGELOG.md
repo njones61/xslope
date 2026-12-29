@@ -74,6 +74,9 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
 - LEM: the circular search runs faster.
 - LEM: searches with Spencer's method run faster on models where many trial
   surfaces have no solution, including some reinforced slopes.
+- LEM: when a non-circular search can't start from the surface entered, the
+  message now says why, for example which segment is too steep. See
+  [Non-Circular Failure Surfaces](https://xslope.org/en/latest/lem/search/#non-circular-failure-surfaces).
 - FEM: strength reduction runs faster on the slowest models with joints. See
   [Running a Jointed Model](https://xslope.org/en/latest/fem/joints/#running-a-jointed-model).
 

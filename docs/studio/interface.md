@@ -104,7 +104,7 @@ analysis adds its result tabs and switches to them:
 | Tab | Shown after | Content |
 | --- | --- | --- |
 | **LEM · Inputs**, **Seep · Inputs**, **FEM · Inputs** | always | The model geometry and inputs, as each mode draws them. |
-| **LEM · Search** | an automated search | All trial surfaces, the critical surface, and the search path. |
+| **LEM · Search** | an automated search | All trial surfaces, the critical surface, and the search path. The surfaces can be colored by factor of safety. |
 | **LEM · Solution** | any LEM solve | The critical surface with slices, base stresses, and thrust line. |
 | **LEM · Reliability** | a Taylor series reliability run | The most-likely-value surface with the F⁺ and F⁻ surfaces. |
 | **Seep · Mesh** | Build Mesh | The mesh and the seepage boundary conditions. |

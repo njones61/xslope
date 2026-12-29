@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QSpinBox, QWidget,
 )
 
-from xslope.colormaps import RAMP_CHOICES
+from xslope.colormaps import FS_RAMP_CHOICES, RAMP_CHOICES
 from xslope.plot_fem import (PORE_PRESSURE_CMAP,
                               SHEAR_STRAIN_LABEL, SSRM_CURVE_LABEL)
 from .dialogs import SEEP_VARIABLES
@@ -163,14 +163,14 @@ def _cmap_icon(name):
     return QIcon(QPixmap.fromImage(img))
 
 
-def _make_cmap_combo(default):
-    """A QComboBox of the curated color ramps, each shown with a gradient preview,
-    with ``default`` (a matplotlib colormap name) pre-selected. ``currentData()``
-    returns the selected colormap name to pass through as ``cmap=…``."""
+def _make_cmap_combo(default, choices=RAMP_CHOICES):
+    """A QComboBox of the curated color ramps (``choices``), each shown with a gradient
+    preview, with ``default`` (a matplotlib colormap name) pre-selected.
+    ``currentData()`` returns the selected colormap name to pass through as ``cmap=…``."""
     combo = QComboBox()
     combo.setIconSize(_CMAP_ICON_SIZE)
-    names = [name for name, _ in RAMP_CHOICES]
-    for name, label in RAMP_CHOICES:
+    names = [name for name, _ in choices]
+    for name, label in choices:
         combo.addItem(_cmap_icon(name), label, name)
     if default not in names:   # keep an off-list default selectable
         combo.addItem(_cmap_icon(default), default, default)
@@ -228,7 +228,24 @@ class SolutionDisplayPanel(_CheckboxPanel):
 class SearchDisplayPanel(_CheckboxPanel):
     """Display options for an LEM auto-search plot."""
     _WITH_LEGEND = True
-    _FIELDS = (("highlight_fs", "Highlight critical surface", True),)
+    _FIELDS = (("highlight_fs", "Highlight critical surface", True),
+               ("color_by_fs", "Color search results", False))
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        box = self._boxes["color_by_fs"]
+        box.setToolTip("Color the trial surfaces and circle centers by factor of safety.")
+        self.cmap = _make_cmap_combo("Spectral", FS_RAMP_CHOICES)
+        self.cmap.setToolTip("Color ramp, with the lowest factor of safety at the left.")
+        self.cmap.setEnabled(box.isChecked())
+        box.toggled.connect(self.cmap.setEnabled)
+        self.cmap.currentIndexChanged.connect(self._emit)
+        form = self.layout()
+        row, _role = form.getWidgetPosition(box)
+        form.insertRow(row + 1, "Color ramp", self.cmap)
+
+    def options(self):
+        return {**super().options(), "cmap": self.cmap.currentData()}
 
 
 class ReliabilityDisplayPanel(_CheckboxPanel):

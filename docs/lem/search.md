@@ -212,6 +212,12 @@ Similarly, `plot_noncircular_search_results()` (in xslope/plot.py) follows the s
 
 Both plotting functions accept optional parameters for figure size, whether to save the plot as a PNG file, and the DPI resolution for saved figures. The `highlight_fs` parameter can be set to `False` to give all surfaces equal visual weight, which is useful when examining the entire population of explored surfaces rather than focusing solely on the critical case.
 
+Set `color_by_fs=True` to color the trial surfaces and circle centers by factor of safety, with a color bar. This shows how sharply the factor of safety rises away from the critical surface, and whether a second group of surfaces, in another part of the slope, comes close to it. In Studio, tick **Color search results** on the Display panel of **LEM · Search**.
+
+![A circular search with its trial circles colored by factor of safety](../tutorials/images/lem01_search_colored.png)
+
+The colors are spread evenly over the surfaces in order of factor of safety, so the steps on the color bar are uneven: a search tries most of its surfaces close to the minimum. Centers where no circle could be solved are gray. The `cmap` parameter sets the color ramp, whose low end is the lowest factor of safety (default `Spectral`).
+
 ## Example Usage
 
 The following example demonstrates a complete workflow for performing an automated circular failure surface search and visualizing the results:

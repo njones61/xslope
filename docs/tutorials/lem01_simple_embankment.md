@@ -316,6 +316,18 @@ Spencer's 40.0, breaking out of the crest at x = 36 rather than x = 45. The red
 base-stress bars at the crest end mean a negative normal stress: the top of the
 slope is held together in tension.
 
+To see how the search got there, color the circles it tried by factor of safety:
+
+1. Click the **LEM · Search** tab.
+2. On the Display panel, tick **Color search results**.
+
+![Bishop's search, with the circles colored by factor of safety](images/lem01_search_colored.png){width=760}
+
+Red is the lowest factor of safety and blue the highest. The green arrows follow the
+center from the starting circle to the critical one, and the factor of safety rises on
+both sides of the critical circle. The steps on the color bar are uneven because the
+search tries most of its circles close to the critical one.
+
 With φ = 0, every moment-equilibrium method (Bishop, Spencer, Morgenstern-Price)
 gives the same factor of safety on the same circle. So Spencer would also give
 1.215 on Bishop's circle; it reports 1.282 because it couldn't solve that circle.

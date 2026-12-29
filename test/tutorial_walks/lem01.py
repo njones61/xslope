@@ -170,6 +170,20 @@ def walk(w):
         xs = [x for x, _ in b["failure_surface"].coords]
         w.expect("Bishop's exit x", max(xs), r"crest at x = (\d+) rather")
 
+        m = p.find(r"Click the \*\*([^*]+)\*\* tab\.\s+2\. On the Display panel, tick "
+                   r"\*\*([^*]+)\*\*")
+        tab, label = m.group(1), m.group(2)
+        vt = st.mw.view_tabs
+        at = [i for i in range(vt.count()) if vt.isTabVisible(i) and vt.tabText(i) == tab]
+        w.require(at, "there is no %r tab showing" % tab)
+        vt.setCurrentIndex(at[0])
+        canvas = vt.currentWidget()
+        box = [b for b in st.mw._display_panels[canvas]._boxes.values() if b.text() == label]
+        w.require(box, "the %s tab's Display panel has no %r box" % (tab, label))
+        w.check(not box[0].isChecked(), "%r is already ticked" % label)
+        box[0].setChecked(True)
+        st.wait(lambda: len(canvas.figure.axes) == 2, 60, "the color bar %r draws" % label)
+
         # From here on the page leaves Run LEM's settings as the Bishop run left them.
         def as_left(dlg):
             w.check(value(field(dlg, "Method")) == "Bishop's Simplified",

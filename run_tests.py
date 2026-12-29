@@ -13266,6 +13266,10 @@ AUDIT_CHECK_MODULES = {
     # forces; Slide2's Tutorial 29 at 0.791; rapid drawdown; save and load; the
     # preflight rules; and Studio's Run LEM box and the t_cut column's tag.
     'tension_cutoff': ('tension_cutoff_check.py', 'lem'),
+    # A search's trial surfaces and circle centers colored by factor of safety: off by
+    # default, each in the color of its place in the order, the color bar's ends, and
+    # Studio's Color search results box and Color ramp.
+    'search_colors': ('search_colors_check.py', 'lem'),
     # The flow trace: paths, equal-flux seeding, no particle off the mesh, the loop
     # seam and the GIF exporter; and Studio's Flow trace box, play bar and Save
     # animation (pauses when hidden, absent on transient results).

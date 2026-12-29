@@ -499,6 +499,9 @@ Editing an input clears the results that depended on it:
   every edit, and go only with the mesh.
 - Undo and redo follow the same rules.
 
+The inputs can't be changed during a run. You can open an editor to check a value,
+but **OK**, Undo, and Redo are gray until the run finishes or you cancel it.
+
 ---
 
 ## Styles

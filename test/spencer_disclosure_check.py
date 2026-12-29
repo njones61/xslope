@@ -244,6 +244,10 @@ RANKING_WORDS = ("rank lower", "moment measure", "ranking could not be measured"
 
 #: The crest-tension note on the tutorial embankment's uncracked Spencer answer,
 #: whose last four slices (at the crest) are in base tension.
+#: What follows the first sentence when the slide is shallower than the crack entered.
+MISSED_CRACK = (" The tension crack is deeper than this slip surface, so it doesn't cut "
+                "it. Enter a smaller depth, or set the depth to 0 and turn on the "
+                "tension cutoff.")
 CREST_NOTE = ("Tension on the base of 4 slices near the crest. "
               "Consider adding a tension crack or turning on the tension cutoff.")
 
@@ -676,12 +680,12 @@ def leg_phrases_read_as_approved():
     return fails
 
 
-def _crest_run(tcrack):
-    """The tutorial embankment's Spencer search, the way Studio runs it."""
+def _crest_run(tcrack, method='spencer'):
+    """The tutorial embankment's search (Spencer's unless told), the way Studio runs it."""
     sd = load_slope_data(MODEL)
     sd['tcrack_depth'] = tcrack
     sd['tcrack_water'] = 0.0
-    bundle, text = _quiet(xsearch.run_lem_analysis, sd, 'spencer',
+    bundle, text = _quiet(xsearch.run_lem_analysis, sd, method,
                           analysis='auto_search', surface='circular',
                           num_slices=NUM_SLICES)
     return sd, bundle, text
@@ -751,6 +755,49 @@ def leg_crest_tension_note():
         fails.append(f"the mirror reads differently: left {nl!r}, right {nr!r}")
     else:
         print(f"  crest note   both facings on Bishop's circle: {nl!r}")
+    return fails
+
+
+def leg_crack_deeper_than_the_slide():
+    """A crack deeper than the critical slide cuts nothing, and the note says so.
+
+    Bishop's search on the 20 ft tutorial embankment: with a 16 ft and an 18 ft crack
+    the critical circle never gets that deep, keeps its crest tension, and the note
+    adds what to do. With a 2 ft crack the circle is cut and still has crest tension,
+    and with the crack under a pool there is nothing to enter: first sentence alone.
+    """
+    fails = []
+    for depth in (16.0, 18.0):
+        sd, bundle, text = _crest_run(depth, 'bishop')
+        df = bundle['slice_df']
+        deepest = float((df['y_ct'] - df['y_cb']).max())
+        if deepest >= depth:
+            fails.append(f"{depth:g} ft crack: the critical slide is {deepest:.2f} ft "
+                         f"deep, so this case no longer tests a missed crack")
+        notes = [w for w in bundle['results'].get('warnings') or [] if 'near the crest' in w]
+        if len(notes) != 1 or not notes[0].endswith(" slices near the crest." + MISSED_CRACK):
+            fails.append(f"{depth:g} ft crack, missed by the critical slide: {notes}")
+        elif f"[⚠️ crest tension] {notes[0]}" not in text:
+            fails.append(f"{depth:g} ft crack: the note was not printed with the run")
+        else:
+            print(f"  missed crack {depth:g} ft, slide {deepest:.1f} ft deep: "
+                  f"FS {bundle['results']['FS']:.3f}, the note says so")
+    sd, bundle, _text = _crest_run(2.0, 'bishop')
+    df = bundle['slice_df']
+    notes = [w for w in bundle['results'].get('warnings') or [] if 'near the crest' in w]
+    if len(notes) != 1 or not notes[0].endswith("slices near the crest."):
+        fails.append(f"2 ft crack, which cuts the slide: {notes}")
+    else:
+        print(f"  missed crack 2 ft, cuts the slide: {notes[0]!r}")
+    _sd, bundle, _text = _crest_run(18.0, 'bishop')
+    pooled = xsearch.standing_water
+    try:
+        xsearch.standing_water = lambda _sd: [[(-100.0, 1.0), (500.0, 1.0)]]
+        note = xsearch.crest_tension_note(bundle['slice_df'], _sd)
+    finally:
+        xsearch.standing_water = pooled
+    if note is None or not note.endswith("slices near the crest."):
+        fails.append(f"a missed crack under a pool: {note!r}")
     return fails
 
 
@@ -942,6 +989,7 @@ LEGS = [
     ("the phrases read as approved", leg_phrases_read_as_approved),
     ("the docs quote the line that is printed", leg_docs_quote_matches_the_shipped_line),
     ("the crest-tension advice", leg_crest_tension_note),
+    ("a crack deeper than the slide", leg_crack_deeper_than_the_slide),
     ("the crest-tension threshold", leg_crest_tension_threshold),
     ("a clean search stays silent", leg_clean_search_is_silent),
     ("mutations", leg_mutations),

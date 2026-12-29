@@ -119,7 +119,8 @@ SAME_SOLUTION_DEG = 2.0
 #: table sliced again replaces as a set.
 SLICER_ATTRS = ('slicer_right_facing', 'facing_note', 'pile_report',
                 'reinf_crossings', 'mat_breakdown', 'right_facing', 'reslice',
-                'slicer_inputs', 'standing_water', 'no_crack')
+                'slicer_inputs', 'standing_water', 'no_crack',
+                'missed_crack')
 
 #: The slice-table columns that carry the model's strengths, weights, water, and loads.
 SLICER_INPUT_COLUMNS = ('w', 'kw', 'kvw', 'c', 'phi', 'c1', 'phi1', 'd', 'psi', 'u', 'u2',

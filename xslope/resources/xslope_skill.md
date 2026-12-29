@@ -1727,7 +1727,9 @@ Method notes:
   at least 2 slices at the crest end of the reported surface have cohesion and base tension, the
   worst of them at least half its cohesion: "Tension on
   the base of N slices near the crest. Consider adding a tension crack or turning on the
-  tension cutoff." (first sentence only when the model already has a crack or the cutoff is on). It is not shown when a reinforcement or pile force acts on
+  tension cutoff." (first sentence only when the model already has a crack or the cutoff is on; when the
+  crack entered is deeper than the reported surface it does not cut it, and the note says so:
+  enter a smaller depth, or set it to 0 and turn on the cutoff). It is not shown when a reinforcement or pile force acts on
   the slip surface. Suction strength (phi_b) counts toward a slice's cohesion here and does
   not silence the note: suction adds shear strength, not tensile strength. The run prints its warnings before the factor of safety. When you call `circular_search` directly, get the same note
   with `xslope.search.crest_tension_note(fs_cache[0]['slices'], slope_data)`. If it suggests a

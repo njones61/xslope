@@ -3472,6 +3472,10 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
     # An entered crack left out for the water standing over it, for the Log.
     if uphill_end in (STARTS_UNDER_WATER, CRACK_UNDER_WATER):
         df.attrs['no_crack'] = uphill_end
+    # An entered crack this surface never gets deep enough to reach, for the crest
+    # tension note (search.crest_tension_note).
+    elif uphill_end == AT_GROUND and tcrack_depth and tcrack_depth > 0:
+        df.attrs['missed_crack'] = float(tcrack_depth)
 
     # Surface a flat-arc facing note in the returned data (rather than guessing
     # silently). Only set on a symmetric flat arc with no override; None otherwise.

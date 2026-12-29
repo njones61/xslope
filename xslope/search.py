@@ -1832,6 +1832,13 @@ _SUPPORT_COLUMNS = ('p', 'p_pt', 'pa_cx', 'pa_cy', 'pp_cx', 'pp_cy',
                     'h_pile', 'h_pile_pas')
 
 
+#: What the crest tension note adds when the crack entered is deeper than the slip
+#: surface, which is then solved as if the model had no crack.
+MISSED_CRACK_ADVICE = (" The tension crack is deeper than this slip surface, so it "
+                       "doesn't cut it. Enter a smaller depth, or set the depth to 0 "
+                       "and turn on the tension cutoff.")
+
+
 def crest_tension_note(slice_df, slope_data):
     """The note on base tension at the crest end of a solved surface, or None.
 
@@ -1866,6 +1873,9 @@ def crest_tension_note(slice_df, slope_data):
       note is "Tension on the base of N slices near the crest. Consider adding a
       tension crack or turning on the tension cutoff." With a crack it is the first sentence alone: the tension is
       reported and no remedy is suggested.
+    * Where that crack is deeper than the surface, so it does not cut it (the
+      slicer's ``missed_crack``), the first sentence is followed by
+      ``MISSED_CRACK_ADVICE``: enter a smaller depth, or use the cutoff.
     * Where the surface starts under standing water the note is the first sentence
       alone too: no crack forms there (``xslope.tension_cutoff``).
     * With the tension cutoff on (``tension_cutoff``), the tension left is where
@@ -1922,8 +1932,11 @@ def crest_tension_note(slice_df, slope_data):
     except (TypeError, ValueError):
         crack = 0.0
     head = slice_df["x_r"].values[-1] if y_right > y_left else slice_df["x_l"].values[0]
-    if crack > 0 or under_water(standing_water(slope_data), float(head)):
+    if under_water(standing_water(slope_data), float(head)):
         return note
+    if crack > 0:
+        missed = slice_df.attrs.get("missed_crack") is not None
+        return note + MISSED_CRACK_ADVICE if missed else note
     return note + " Consider adding a tension crack or turning on the tension cutoff."
 
 

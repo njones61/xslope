@@ -14,6 +14,9 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   [Tension Cutoff](https://xslope.org/en/latest/lem/overview/#tension-cutoff).
 - Studio: a solution plot marks the tension crack with a dotted magenta line.
   **Tension crack** on the Display panel turns it off.
+- Studio: the trial surfaces of an automated search can be colored by factor of
+  safety. Turn on **Color search results** on the Display panel of **LEM · Search**.
+  See [Visualization of Search Results](https://xslope.org/en/latest/lem/search/#visualization-of-search-results).
 
 ### Fixed
 
@@ -32,6 +35,9 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
 - LEM: with a very deep tension crack entered, a Corps of Engineers or Lowe &
   Karafiath search could report a false, very low factor of safety. See
   [Solving for the factor of safety](https://xslope.org/en/latest/lem/force_eq/#solving-for-the-factor-of-safety).
+- LEM: with a tension crack entered, a slip surface that starts under standing
+  water could get too high a factor of safety. It no longer gets a crack. See
+  [Entering a Crack Depth](https://xslope.org/en/latest/lem/overview/#entering-a-crack-depth).
 - FEM: pore pressures from a seepage solution were too high just above the water
   table. The factor of safety changes slightly on some models. See
   [Pore pressures](https://xslope.org/en/latest/fem/overview/#pore-pressure-options).

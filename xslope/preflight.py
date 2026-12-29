@@ -3577,8 +3577,8 @@ def _seep_field_no_consumer(ctx):
 
 
 @rule("seep_field.mixed_with_piezo", WARNING, ("lem", "fem"),
-      "A material left at u = piezo beside materials at u = seep reads the line, "
-      "not the seepage solution.")
+      "Some materials read the piezometric line while others read the seepage "
+      "solution.")
 def _seep_field_mixed_with_piezo(ctx):
     # A model built with a piezometric line keeps it when a seepage solution is
     # added, so a material whose u is not switched from piezo to seep goes on reading

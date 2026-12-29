@@ -216,16 +216,23 @@ def check_no_jump():
           f"{res['FS'] if ok else res} / {plain:.4f}")
 
 
-def main():
+def run():
+    """Failures as a list, for run_tests.py."""
+    FAILURES.clear()
     check_by_hand()
     check_one_force()
     check_mirror()
     check_trimmed()
     check_no_jump()
+    return list(FAILURES)
+
+
+def main():
+    failures = run()
     print("\n" + "=" * 72)
-    if FAILURES:
-        print(f"{len(FAILURES)} bar-at-crack check(s) FAILED:")
-        for f in FAILURES:
+    if failures:
+        print(f"{len(failures)} bar-at-crack check(s) FAILED:")
+        for f in failures:
             print(f"  - {f}")
         sys.exit(1)
     print("All bar-at-crack checks passed.")

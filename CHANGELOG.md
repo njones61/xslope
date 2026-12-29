@@ -72,6 +72,8 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   [Strength](https://xslope.org/en/latest/usage/rocscience/#strength).
 - Plots: the tension crack depth line is drawn only on the inputs plot.
 - LEM: the circular search runs faster.
+- LEM: searches with Spencer's method run faster on models where many trial
+  surfaces have no solution, including some reinforced slopes.
 - FEM: strength reduction runs faster on the slowest models with joints. See
   [Running a Jointed Model](https://xslope.org/en/latest/fem/joints/#running-a-jointed-model).
 

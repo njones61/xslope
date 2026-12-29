@@ -7117,6 +7117,17 @@ PREFLIGHT_RULE_SPECS = [
     dict(rule='seep_field.no_consumer', base=PREFLIGHT_BASE_LEM, mode='dict',
          mutation=lambda sd: _pf_set(_pf_mats(sd, u='none'), seep_u=[0.0, 0.0, 0.0]),
          expect='no material takes its pore pressure from it'),
+    # The line is kept and every material but one is switched from piezo to seep. The
+    # control finishes the switch, line still in place, and must be silent.
+    dict(rule='seep_field.mixed_with_piezo', base=PREFLIGHT_BASE_LEM, mode='dict',
+         mutation=lambda sd: _pf_mat(_pf_mats(sd, u='seep'), 0, u='piezo'),
+         control=lambda sd: _pf_mats(sd, u='seep'),
+         expect='takes its pore pressure from the piezometric line (u = piezo), while'),
+    dict(rule='seep_field.mixed_with_piezo', base=PREFLIGHT_BASE_LEM, mode='dict',
+         analysis='fem',
+         mutation=lambda sd: _pf_mat(_pf_mats(sd, u='seep'), 0, u='piezo'),
+         control=lambda sd: _pf_mats(sd, u='seep'),
+         expect='If the seepage solution should apply to'),
     # The transient counterpart: the same u = seep materials, but the RUN states
     # that it will stage one instant of a transient march into the model before the
     # solver starts. The selection is the mutation — that fact is API-only, which is

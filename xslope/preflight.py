@@ -3576,6 +3576,39 @@ def _seep_field_no_consumer(ctx):
             "seepage run was not meant to feed this analysis.")
 
 
+@rule("seep_field.mixed_with_piezo", WARNING, ("lem", "fem"),
+      "A material left at u = piezo beside materials at u = seep reads the line, "
+      "not the seepage solution.")
+def _seep_field_mixed_with_piezo(ctx):
+    # A model built with a piezometric line keeps it when a seepage solution is
+    # added, so a material whose u is not switched from piezo to seep goes on reading
+    # the line. piezo.line_missing speaks once the line is deleted and
+    # seep_field.no_consumer once no material reads the solution; this is the case
+    # between them. A WARNING, since a mix can be meant.
+    if len(ctx.piezo) < 2:
+        return None
+    on = {"piezo": [], "seep": []}
+    for i, m in ctx.pore_pressure_materials():
+        u = str(m.get("u", "")).strip().lower()
+        if u in on:
+            on[u].append(str(m.get("name") or "").strip() or f"Material {i + 1}")
+    line, seep = on["piezo"], on["seep"]
+    if not (line and seep):
+        return None
+
+    def _names(names):
+        if len(names) <= 2:
+            return " and ".join(names)
+        return ", ".join(names[:-1]) + ", and " + names[-1]
+
+    one = len(line) == 1
+    return (f"{_names(line)} {'takes its' if one else 'take their'} pore pressure "
+            f"from the piezometric line (u = piezo), while {_names(seep)} "
+            f"{'takes its' if len(seep) == 1 else 'take theirs'} from the seepage "
+            f"solution (u = seep). If the seepage solution should apply to "
+            f"{_names(line)} too, set {'its' if one else 'their'} u to seep {_AT_MAT}.")
+
+
 @rule("seep_field.missing", ERROR, ("lem", "fem"),
       "A material with u = seep needs a solved pore-pressure field.")
 def _seep_field_missing(ctx):

@@ -17,6 +17,9 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
 - Studio: the trial surfaces of an automated search can be colored by factor of
   safety. Turn on **Color search results** on the Display panel of **LEM · Search**.
   See [Visualization of Search Results](https://xslope.org/en/latest/lem/search/#visualization-of-search-results).
+- Model check: a warning when some materials read the piezometric line while
+  others read the seepage solution. See
+  [Preflight Input Checks](https://xslope.org/en/latest/usage/preflight/).
 
 ### Fixed
 
@@ -50,6 +53,10 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   the crack doesn't cut it and has no effect. The crest tension warning now says
   so. See
   [Entering a Crack Depth](https://xslope.org/en/latest/lem/overview/#entering-a-crack-depth).
+- Transient seepage: while a reservoir was rising, the inflow reported at a saved
+  time could be far too high. Heads and pore pressures weren't affected. To
+  correct the inflow on a saved model, run it again. See
+  [Per-frame inflow and outflow](https://xslope.org/en/latest/seep/transient/#per-frame-outputs-and-why-inflow-outflow).
 - FEM: pore pressures from a seepage solution were too high just above the water
   table. The factor of safety changes slightly on some models. See
   [Pore pressures](https://xslope.org/en/latest/fem/overview/#pore-pressure-options).

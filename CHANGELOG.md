@@ -67,6 +67,10 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   the mesh, or mark the file as changed.
 - Studio: **OK** rounded long numbers in mesh sizes and transient seepage
   settings.
+- Slide2 import: soil nails now come in as nails on the reinforce sheet, with
+  their tensile capacity, the plate capacity at the face, and the bond
+  strength. Before, they were skipped with a note. See
+  [Rocscience Import](https://xslope.org/en/latest/usage/rocscience/#supports).
 
 ### Changed
 

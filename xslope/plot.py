@@ -2582,6 +2582,8 @@ def plot_circles(ax, slope_data, style=None):
 
     circles = slope_data['circles']
     tcrack_depth = slope_data.get('tcrack_depth', 0)
+    from .tension_cutoff import standing_water
+    pools = standing_water(slope_data) if tcrack_depth else None
 
     for i, circle in enumerate(circles):
         Xo = circle['Xo']
@@ -2594,7 +2596,8 @@ def plot_circles(ax, slope_data, style=None):
 
         # Plot the portion of the circle in the slope (clipped to tension crack if present)
         ground_surface = slope_data['ground_surface']
-        success, result = generate_failure_surface(ground_surface, circular=True, circle=circle, tcrack_depth=tcrack_depth)
+        success, result = generate_failure_surface(ground_surface, circular=True, circle=circle,
+                                                   tcrack_depth=tcrack_depth, pools=pools)
         if not success:
             print(f"Warning: Circle {i+1} (Xo={Xo:.2f}, Yo={Yo:.2f}, R={R:.2f}) could not be plotted: {result}")
             continue

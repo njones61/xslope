@@ -790,12 +790,15 @@ def export_dxf(slope_data, dxf_path, version=_DEFAULT_VERSION):
     if circles:
         from .slice import generate_failure_surface
         _ensure_layer(doc, 'SEARCH_CIRCLES', 1)
+        from .tension_cutoff import standing_water
         tcrack_depth = slope_data.get('tcrack_depth', 0) or 0
+        pools = standing_water(slope_data) if tcrack_depth else None
         for c in circles:
             arc = None
             if ground_surface is not None:
                 ok, res = generate_failure_surface(ground_surface, circular=True,
-                                                   circle=c, tcrack_depth=tcrack_depth)
+                                                   circle=c, tcrack_depth=tcrack_depth,
+                                                   pools=pools)
                 if ok:
                     clipped = res[4]
                     arc = _dedupe_consecutive(clipped.coords)

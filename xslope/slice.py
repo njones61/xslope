@@ -23,7 +23,7 @@ from shapely.geometry import LineString, Point, MultiPoint, GeometryCollection
 from .mesh import find_element_containing_point, interpolate_at_point
 from .water import water_table_source
 from .hoekbrown import hb_tangent
-from .tension_cutoff import follow_inputs, slicer_inputs, standing_water
+from .tension_cutoff import follow_inputs, slicer_inputs, standing_water, under_water
 
 _ito_matsui_warned = False  # module-level flag: warn once about large H
 
@@ -474,8 +474,15 @@ def _resolve_right_facing(y_left, y_right, surface_coords, x_min, x_max,
     return False, note
 
 
+#: How the uphill end of a failure surface ends (:func:`_failure_surface_and_crack`):
+#: at the ground, at the tension crack, or at the ground because standing water covers
+#: the place the surface starts, or the place the crack would stand.
+AT_GROUND, AT_CRACK = 'ground', 'crack'
+STARTS_UNDER_WATER, CRACK_UNDER_WATER = 'starts under water', 'crack under water'
+
+
 def generate_failure_surface(ground_surface, circular, circle=None, non_circ=None, tcrack_depth=0,
-                             right_facing=None):
+                             right_facing=None, pools=None):
     """
     Generates a failure surface based on either a circular or non-circular definition.
 
@@ -485,6 +492,8 @@ def generate_failure_surface(ground_surface, circular, circle=None, non_circ=Non
         circle (dict, optional): Dictionary with keys 'Xo', 'Yo', 'Depth', and 'R'.
         non_circ (list, optional): List of dicts with keys 'X', 'Y', and 'Movement'.
         tcrack_depth (float, optional): Tension crack depth.
+        pools (list, optional): The water standing on the ground
+            (``xslope.tension_cutoff.standing_water``), where no crack forms.
 
     Returns:
         tuple: (success, result)
@@ -493,21 +502,24 @@ def generate_failure_surface(ground_surface, circular, circle=None, non_circ=Non
             - If success is False:
                 result = error message string
     """
-    success, result, _cracked = _failure_surface_and_crack(
+    success, result, _end = _failure_surface_and_crack(
         ground_surface, circular, circle=circle, non_circ=non_circ,
-        tcrack_depth=tcrack_depth, right_facing=right_facing)
+        tcrack_depth=tcrack_depth, right_facing=right_facing, pools=pools)
     return success, result
 
 
 def _failure_surface_and_crack(ground_surface, circular, circle=None, non_circ=None,
-                               tcrack_depth=0, right_facing=None):
-    """``generate_failure_surface``, and whether the surface ends at the tension crack.
+                               tcrack_depth=0, right_facing=None, pools=None):
+    """``generate_failure_surface``, and how the surface's uphill end ends.
 
-    Returns ``(success, result, cracked)``. A surface that lies wholly within the
+    Returns ``(success, result, end)``. A surface that lies wholly within the
     crack's depth never reaches the bottom of the crack, so it is not cut there and
-    runs to the ground: ``cracked`` is then False, and no crack water acts on it.
+    runs to the ground: ``end`` is then ``AT_GROUND``, and no crack water acts on it.
+    A surface that starts under standing water, or whose crack would stand under it,
+    runs to the ground too (see ``xslope.tension_cutoff``).
     """
-    cracked = False
+    given_facing = right_facing
+    end = AT_GROUND
     # --- Step 1: Build failure surface ---
     if circular and circle:
         Xo, Yo, depth, R = circle['Xo'], circle['Yo'], circle['Depth'], circle['R']
@@ -519,7 +531,7 @@ def _failure_surface_and_crack(ground_surface, circular, circle=None, non_circ=N
         failure_coords = [(pt['X'], pt['Y']) for pt in non_circ]
         failure_surface = LineString(failure_coords)
     else:
-        return False, "Either a circular or non-circular failure surface must be provided.", False
+        return False, "Either a circular or non-circular failure surface must be provided.", end
 
     # --- Step 2: Intersect with original ground surface to determine slope facing and toe ---
     if circular and circle:
@@ -537,12 +549,13 @@ def _failure_surface_and_crack(ground_surface, circular, circle=None, non_circ=N
         recovered = _recover_ends_via_tcrack(ground_surface, circle, tcrack_depth)
         if recovered is not None:
             points, success, tcrack_recovered = recovered, True, True
-            cracked = True
+            end = AT_CRACK
 
     if not success:
-        return False, msg, False
+        return False, msg, end
 
     x_min, x_max = points[0].x, points[1].x
+    start = x_min, x_max
     y_left, y_right = points[0].y, points[1].y
     # Byte-identical to `y_left > y_right` for a normal slope; the asymmetry rule
     # only engages on a flat arc (equal-elevation crossings, formerly rejected).
@@ -569,7 +582,7 @@ def _failure_surface_and_crack(ground_surface, circular, circle=None, non_circ=N
                 tcrack_points = []
 
         if len(tcrack_points) >= 1:
-            cracked = True
+            end = AT_CRACK
             # Sort tension crack intersection points by x
             tcrack_points = sorted(tcrack_points, key=lambda p: p.x)
 
@@ -585,6 +598,15 @@ def _failure_surface_and_crack(ground_surface, circular, circle=None, non_circ=N
                 new_right = tcrack_points[-1]
                 x_max = new_right.x
                 y_right = new_right.y
+
+    if end == AT_CRACK and pools:
+        starts, crack = (start[0], x_min) if right_facing else (start[1], x_max)
+        if under_water(pools, starts) or under_water(pools, crack):
+            success, result, _end = _failure_surface_and_crack(
+                ground_surface, circular, circle=circle, non_circ=non_circ,
+                right_facing=given_facing)
+            return success, result, (STARTS_UNDER_WATER if under_water(pools, starts)
+                                     else CRACK_UNDER_WATER)
 
     # --- Step 4: Clip the failure surface between intersection x-range ---
     # Filter coordinates within the x-range
@@ -609,7 +631,7 @@ def _failure_surface_and_crack(ground_surface, circular, circle=None, non_circ=N
 
     clipped_surface = LineString(filtered_coords)
 
-    return True, (x_min, x_max, y_left, y_right, clipped_surface), cracked
+    return True, (x_min, x_max, y_left, y_right, clipped_surface), end
 
 
 def update_slice_materials(slice_df, materials):
@@ -1800,9 +1822,11 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
             facing_override, _ = _resolve_right_facing(_ya, _yb, list(_cs0.coords), _xa, _xb)
 
     # Generate failure surface
-    success, result, ends_at_crack = _failure_surface_and_crack(
+    success, result, uphill_end = _failure_surface_and_crack(
         ground_surface, circular, circle=circle, non_circ=non_circ,
-        tcrack_depth=tcrack_depth, right_facing=facing_override)
+        tcrack_depth=tcrack_depth, right_facing=facing_override,
+        pools=standing_water(slope_data) if tcrack_depth and tcrack_depth > 0 else None)
+    ends_at_crack = uphill_end == AT_CRACK
     if success:
         x_min, x_max, y_left, y_right, clipped_surface = result
     else:
@@ -3444,6 +3468,10 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
     # re-derive it from a trimmed table whose ends no longer reach the ground. Kept
     # under its own key so no solver reads it (see 'right_facing' below).
     df.attrs['slicer_right_facing'] = bool(right_facing)
+
+    # An entered crack left out for the water standing over it, for the Log.
+    if uphill_end in (STARTS_UNDER_WATER, CRACK_UNDER_WATER):
+        df.attrs['no_crack'] = uphill_end
 
     # Surface a flat-arc facing note in the returned data (rather than guessing
     # silently). Only set on a symmetric flat arc with no override; None otherwise.

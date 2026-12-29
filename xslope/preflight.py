@@ -5769,6 +5769,25 @@ def _crack_deeper_than_slope(ctx):
             f"falls back to the uncracked geometry {_at_global('D11')}.")
 
 
+@rule("crack.under_water", ERROR, ("lem",),
+      "No tension crack forms where the whole slope is under water.",
+      fields=("tcrack_depth",))
+def _crack_under_water(ctx):
+    d = _num(ctx.sd.get("tcrack_depth"))
+    if d is None or d <= 0 or len(ctx.ground) < 2:
+        return None
+    from .tension_cutoff import under_water
+    pools = [[(float(p["X"]), float(p["Normal"])) for p in block]
+             for block in _derived(ctx, 1)["blocks"]]
+    xs = [x for x, _y in ctx.ground] + [x for pool in pools for x, _p in pool]
+    if not pools or not all(under_water(pools, x) for x in xs):
+        return None
+    when = " before drawdown" if "rapid" in ctx.analyses else ""
+    return (f"Tension crack depth = {d:g}, but the whole slope is under water{when}. A "
+            f"crack there fills with water, which has almost no effect on the factor of "
+            f"safety. Set the crack depth to 0 {_at_global('D11')}.")
+
+
 @rule("crack.water_with_tension_cutoff", ERROR, ("lem",),
       "A water-filled tension crack does not combine with the tension cutoff.",
       fields=("tcrack_depth", "tcrack_water"))

@@ -413,6 +413,8 @@ slope_data = {
                                  #   Auto-filled from unit_system; override for seawater/brine.
     'tcrack_depth': 0.0,         # tension-crack depth (0 if none). An LEM construction only —
                                  #   the FEM represents a crack through mat!t_cut and ignores it.
+                                 #   A surface that starts under standing water gets no crack, and
+                                 #   preflight refuses a crack where the whole slope is under water.
     'tcrack_water': 0.0,         # water depth in the crack (0 if none). Not with 'tension_cutoff'
     'k_seismic':    0.0,         # horizontal seismic coefficient (0 if none). The LEM takes its
                                  #   MAGNITUDE and applies it in the failure-driving direction;

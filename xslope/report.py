@@ -7209,6 +7209,9 @@ def _method_section(slope_data, bundle, note, method, opts, counter, figure_dir,
                 f"x = {crack['x']:.4g}: the base of the slice beyond it was in more "
                 f"tension than its material's t_cut, so the sliding mass ends at the "
                 f"crack."))
+        from .search import no_crack_line
+        if no_crack_line(slice_df):
+            res.blocks.append(Prose(no_crack_line(slice_df)))
     elif figure is not None:
         text = (f"{where} draws the {named} with the force on the base of each "
                 f"slice.")

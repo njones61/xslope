@@ -6308,6 +6308,8 @@ def run_deps_declared_test(test):
 #: Sample files the mutation tests break copies of. Each is preflight-clean for
 #: its analysis, which is what makes it usable as a negative control.
 PREFLIGHT_BASE_LEM = _repo('docs/inputs/slope/xslope_dam.xlsx')
+#: A slope whose ground is all under one pool.
+PREFLIGHT_BASE_SUBMERGED = _repo('docs/verification/files/rocscience/vp070a.xlsx')
 PREFLIGHT_BASE_SEEP = _repo('docs/inputs/seep/xslope_earth_dam1.xlsx')
 PREFLIGHT_BASE_FEM = _repo('docs/fem/files/xslope_griffiths1.xlsx')
 PREFLIGHT_BASE_NONCIRC = _repo('docs/verification/files/rocscience/vp047.xlsx')
@@ -7660,6 +7662,11 @@ PREFLIGHT_RULE_SPECS = [
          control=lambda sd: _pf_set(sd, tension_cutoff=False, tcrack_depth=2.0,
                                     tcrack_water=1.0),
          expect="take the water's thrust"),
+    # A crack in a slope that is wholly under water; the same slope with no crack is
+    # the control. (test/tension_cutoff_check.py covers a pool partway up.)
+    dict(rule='crack.under_water', base=PREFLIGHT_BASE_SUBMERGED, mode='excel',
+         mutation=lambda sd: _pf_set(sd, tcrack_depth=4.0),
+         expect='the whole slope is under water'),
     dict(rule='lem.tension_cutoff_inert', base=PREFLIGHT_BASE_LEM, mode='excel',
          mutation=lambda sd: _pf_mats(_pf_set(sd, tension_cutoff=True), t_cut=None),
          control=lambda sd: _pf_mats(_pf_set(sd, tension_cutoff=True), t_cut=0.0),

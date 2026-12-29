@@ -31,7 +31,8 @@ from .generators import (generate_noncircular_surface, generate_starting_circles
                          rank_weak_zones, slope_geometry)
 from .fileio import NONCIRC_MOVEMENTS, noncirc_movement
 from .preflight import preflight
-from .slice import crossings_above_center, generate_slices
+from .slice import STARTS_UNDER_WATER, crossings_above_center, generate_slices
+from .tension_cutoff import standing_water, under_water
 
 # A valid limit-equilibrium failure surface must have a meaningful net gravitational
 # driving force. A surface under flat ground (e.g. a circle in a reservoir bottom)
@@ -1797,6 +1798,8 @@ def crest_tension_note(slice_df, slope_data):
       note is "Tension on the base of N slices near the crest. Consider adding a
       tension crack or turning on the tension cutoff." With a crack it is the first sentence alone: the tension is
       reported and no remedy is suggested.
+    * Where the surface starts under standing water the note is the first sentence
+      alone too: no crack forms there (``xslope.tension_cutoff``).
     * With the tension cutoff on (``tension_cutoff``), the tension left is where
       the soil has no t_cut, and the note says so, or where the crack has reached
       as far as the capped soil goes, and the note is the first sentence alone.
@@ -1850,7 +1853,8 @@ def crest_tension_note(slice_df, slope_data):
         crack = float(slope_data.get("tcrack_depth") or 0.0)
     except (TypeError, ValueError):
         crack = 0.0
-    if crack > 0:
+    head = slice_df["x_r"].values[-1] if y_right > y_left else slice_df["x_l"].values[0]
+    if crack > 0 or under_water(standing_water(slope_data), float(head)):
         return note
     return note + " Consider adding a tension crack or turning on the tension cutoff."
 
@@ -1863,6 +1867,17 @@ def tension_cutoff_line(results):
         return None
     return (f"Tension cutoff: a dry crack {tc['depth']:.3f} deep at "
             f"x = {tc['x']:.3f} ends the sliding mass.")
+
+
+def no_crack_line(slice_df):
+    """The Log's line for a solved surface that got no tension crack, though the model
+    has a crack depth, because standing water covers the ground there; None otherwise."""
+    why = getattr(slice_df, "attrs", {}).get("no_crack")
+    if why is None:
+        return None
+    return ("No tension crack on this surface: "
+            + ("it starts under standing water." if why == STARTS_UNDER_WATER
+               else "the crack would be under standing water."))
 
 
 def _attach_crest_tension_note(results, slice_df, slope_data):
@@ -2040,8 +2055,10 @@ def run_lem_analysis(slope_data, method, analysis="auto_search", surface="circul
         if announce:
             tail = "" if converged else "  (search did not fully converge)"
             print(f"Critical FS = {results.get('FS'):.3f}{tail}")
-            if tension_cutoff_line(results):
-                print(tension_cutoff_line(results))
+            for line in (tension_cutoff_line(results),
+                         no_crack_line(critical.get("slices"))):
+                if line:
+                    print(line)
             if "stage1_FS" in results:
                 s3_txt = ("not required" if not results.get("stage3_run")
                           else f"{results['stage3_FS']:.4f}")
@@ -2121,8 +2138,9 @@ def run_lem_analysis(slope_data, method, analysis="auto_search", surface="circul
         print(line)
     if bundle["results"] is not None and announce:
         print(f"FS = {bundle['results'].get('FS'):.3f}")
-        if tension_cutoff_line(bundle["results"]):
-            print(tension_cutoff_line(bundle["results"]))
+        for line in (tension_cutoff_line(bundle["results"]), no_crack_line(slice_df)):
+            if line:
+                print(line)
         drained = no_low_k_sentence(bundle["results"],
                                     analyzed_surface_noun(False, circular))
         if drained:

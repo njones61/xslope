@@ -84,6 +84,12 @@ T. No crack under standing water. The crest of Slide2 problem 70 is under 30 ft 
    water, and there each of the seven methods gives with t_cut = 0 what it gives with
    the cutoff off. With the pool drawn down below the crest and the soil's cohesion
    raised, the crack opens in the dry ground and stops short of the waterline.
+U. A crack depth the user enters follows the same rule. Preflight refuses one where the
+   whole slope is under water (Slide2 problem 70), and allows one on Slide2 problem 97,
+   a dam whose crest is dry. There a slide that starts under the pool, or whose crack
+   would stand under it, gets no crack and no crack water: each method gives what it
+   gives with no crack entered, and the Log says so. One that starts on the crest keeps
+   its crack. The crest tension note suggests no crack under a pool.
 """
 
 import contextlib
@@ -103,6 +109,7 @@ _LEM1 = os.path.join(_REPO, "docs", "lem", "files", "xslope_simple_embankment.xl
 _VP59 = os.path.join(_REPO, "docs", "verification", "files", "rocscience", "vp059.xlsx")
 _VP60 = os.path.join(_REPO, "docs", "verification", "files", "rocscience", "vp060.xlsx")
 _VP93 = os.path.join(_REPO, "docs", "verification", "files", "rocscience", "vp093.xlsx")
+_VP97 = os.path.join(_REPO, "docs", "verification", "files", "rocscience", "vp097.xlsx")
 _VP99 = os.path.join(_REPO, "docs", "verification", "files", "rocscience", "vp099.xlsx")
 _VP70 = os.path.join(_REPO, "docs", "verification", "files", "rocscience", "vp070a.xlsx")
 _GS43 = os.path.join(_REPO, "docs", "verification", "files", "geostudio", "gs2_43.xlsx")
@@ -1015,6 +1022,81 @@ def check_no_crack_under_water(fails):
                          f"does not know of the pool; it stands at {crack['y_top']:.2f}")
 
 
+def check_no_entered_crack_under_water(fails):
+    from xslope import slice as slicer, solve
+    from xslope.preflight import preflight
+    from xslope.search import crest_tension_note, run_lem_analysis
+
+    def refused(sd, analysis="lem"):
+        return [f.message for f in preflight(sd, analysis).errors
+                if f.rule_id == "crack.under_water"]
+
+    deep = _uncracked(_load(_VP70))
+    if refused(deep):
+        fails.append("U: preflight refused Slide2 problem 70 with no crack entered")
+    deep["tcrack_depth"] = 4.0
+    if len(refused(deep)) != 1 or "before drawdown" in refused(deep)[0]:
+        fails.append(f"U: a 4 ft crack on Slide2 problem 70, all under water: {refused(deep)}")
+    if "before drawdown" not in "".join(refused(deep, "rapid")):
+        fails.append("U: a drawdown of Slide2 problem 70 with a crack was not refused")
+
+    sd = _uncracked(_load(_VP97))
+    sd["tension_cutoff"] = False
+    cracked = dict(sd, tcrack_depth=4.2, tcrack_water=2.0)
+    if refused(cracked):
+        fails.append("U: preflight refused a crack on Slide2 problem 97, whose crest is dry")
+
+    def circle(xo, yo, r):
+        return {"Xo": xo, "Yo": yo, "R": r, "Depth": yo - r}
+
+    moved = 0
+    for c, why in ((circle(82.5, 95.0, 75.0), slicer.STARTS_UNDER_WATER),
+                   (circle(112.5, 80.0, 75.0), slicer.CRACK_UNDER_WATER),
+                   (circle(140.0, 140.0, 105.0), None)):
+        plain, df = _slices(sd, c)[0], _slices(cracked, c)[0]
+        if df.attrs.get("no_crack") != why:
+            fails.append(f"U: {c}: no_crack is {df.attrs.get('no_crack')}, not {why}")
+        if why is None:
+            if not (df["t"].max() > 0 and len(df) and df["y_lt"].iat[0] - df["y_lb"].iat[0]
+                    + df["y_rt"].iat[-1] - df["y_rb"].iat[-1] > 4.0):
+                fails.append("U: a circle that starts on the dry crest lost its crack")
+            continue
+        real = slicer.standing_water
+        slicer.standing_water = lambda _sd: []
+        try:
+            hidden = _slices(cracked, c)[0]
+        finally:
+            slicer.standing_water = real
+        for m in ("oms", "bishop", "janbu", "spencer", "corps", "lowe", "mprice"):
+            (ok0, r0), (ok1, r1), (ok2, r2) = (getattr(solve, m)(t.copy())
+                                               for t in (plain, df, hidden))
+            if ok0 != ok1 or (ok0 and abs(r0["FS"] - r1["FS"]) > 1e-9):
+                fails.append(f"U: {m} on {c} gave {r1['FS'] if ok1 else r1} with a crack "
+                             f"entered, {r0['FS'] if ok0 else r0} with none")
+            moved += bool(ok0 and (not ok2 or abs(r2["FS"] - r0["FS"]) > 0.02))
+    if moved < 7:
+        fails.append(f"U: the crack changed only {moved} answers where the pool was "
+                     "hidden, so little was tested")
+
+    out = io.StringIO()
+    model = dict(cracked, circles=[circle(82.5, 95.0, 75.0)], circular=True)
+    with contextlib.redirect_stdout(out):
+        run_lem_analysis(model, "bishop", analysis="single_surface")
+    if "No tension crack on this surface: it starts under standing water." not in out.getvalue():
+        fails.append(f"U: the Log does not say the crack was left out: {out.getvalue()[-300:]}")
+
+    deep["tcrack_depth"] = 0.0
+    df = _slices(deep, {"Xo": 47.6, "Yo": 95.3, "R": 82.2, "Depth": 13.1})[0]
+    df["n_eff"] = 1.0
+    df["c"] = 100.0
+    end = -1 if df["y_rt"].iat[-1] > df["y_lt"].iat[0] else 0
+    for i in ((end, end - 1, end - 2) if end else (0, 1, 2)):
+        df.iloc[i, df.columns.get_loc("n_eff")] = -200.0 * df["dl"].iat[i]
+    note = crest_tension_note(df, dict(deep, tension_cutoff=False))
+    if note is None or "Consider" in note:
+        fails.append(f"U: the crest tension note under a pool reads {note!r}")
+
+
 def run():
     fails = []
     for check in (check_off_inert, check_hand_crack, check_tutorial_29, check_rapid,
@@ -1027,7 +1109,8 @@ def run():
                   check_circle_that_cuts_no_slices,
                   check_low_roots_on_cracked_slices,
                   check_judged_on_its_own_slices,
-                  check_no_crack_under_water):
+                  check_no_crack_under_water,
+                  check_no_entered_crack_under_water):
         try:
             check(fails)
         except Exception as e:                 # a crash is a failure, named

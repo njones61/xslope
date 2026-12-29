@@ -2057,10 +2057,12 @@ def _circle_arc(slope_data, Xo, Yo, R, depth):
     try:
         from shapely.geometry import LineString
         from xslope.slice import generate_failure_surface
+        from xslope.tension_cutoff import standing_water
+        crack = slope_data.get("tcrack_depth", 0)
         ok, res = generate_failure_surface(
             ground_surface, circular=True,
             circle={"Xo": Xo, "Yo": Yo, "Depth": depth, "R": R},
-            tcrack_depth=slope_data.get("tcrack_depth", 0))
+            tcrack_depth=crack, pools=standing_water(slope_data) if crack else None)
         if not ok:
             return None
         clipped = res[4]

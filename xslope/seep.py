@@ -5217,10 +5217,10 @@ def run_transient_seepage(seep_data, tseep_data, theta=1.0, lumped=True,
         return float(sum(W.sum() for W in _stored_water(sasm, hh - y)))
 
     def _frame_flows(rate, flux, dir_mask):
-        """Boundary inflow and outflow (rates) for a saved frame.
+        """Boundary inflow and outflow (rates) over one accepted step.
 
         ``rate`` is the boundary flow at each fixed-head and active exit-face node
-        over the step that ended at the frame: the node's flow into the mesh
+        over the step: the node's flow into the mesh
         (``theta K h + (1 - theta) K_old h_old`` at that row) plus the water its own
         storage took up over the step, divided by the step length. For the initial
         condition, a steady state, it is ``K h``. Positive is inflow. The specified
@@ -5308,7 +5308,17 @@ def run_transient_seepage(seep_data, tseep_data, theta=1.0, lumped=True,
     mb_frames = [{"time": 0.0, "stored_change": 0.0, "cumulative_inflow": 0.0,
                   "closure": 0.0}]
     cum_inflow = 0.0            # net boundary inflow, accumulated over accepted steps
-    last_flow = [None]          # (rate, flux, dir_mask) of the last accepted step
+    # The flows a saved frame reports (see ``_frame_flows``). A step in which rising
+    # water reaches a node takes in, at once, the water that wets the soil around that
+    # node: a small volume, but a rate without limit as the step that lands on the
+    # saved time gets shorter. That water belongs to the climb from the node before it,
+    # so such a step reports the mean flows since the water last reached a node (or
+    # since the last breakpoint of a series, where the climb changes its pace). Any
+    # other step reports its own flows.
+    paces = {float(b) for b in tseep_data.get("breakpoints", [])}
+    frame_flow = (_in0, _out0)
+    held = _dir0                # fixed-head and active exit nodes, last accepted step
+    climb = [0.0, 0.0, 0.0]     # volume in, volume out, and time since then
     active = np.zeros(n_nodes, dtype=bool)   # exit-face active set, warm-started
     # Exit-face nodes of the last accepted step. A node that was already on the
     # exit face keeps its active/inactive state from that step as the warm start;
@@ -5683,7 +5693,14 @@ def run_transient_seepage(seep_data, tseep_data, theta=1.0, lumped=True,
             active = new_active
             max_free_p[0] = max(max_free_p[0], wet_probe[0])
             cum_inflow += flow[0]
-            last_flow[0] = flow[1:4]
+            step_in, step_out = _frame_flows(*flow[1:4])
+            climb = [climb[0] + step_in * dt_try, climb[1] + step_out * dt_try,
+                     climb[2] + dt_try]
+            frame_flow = (step_in, step_out)
+            if np.any(flow[3] & ~flow[4] & ~held):     # the water reached a node
+                frame_flow = (climb[0] / climb[2], climb[1] / climb[2])
+                climb = [0.0, 0.0, 0.0]
+            held = flow[3]
             prev_exit[0] = flow[4]
             dt_history.append(dt_try)
             # Progress + cancellation: report the simulated-time fraction and honor an
@@ -5705,12 +5722,13 @@ def run_transient_seepage(seep_data, tseep_data, theta=1.0, lumped=True,
         if cancelled:
             break
         # landed exactly on t_target -> save frame with the boundary inflow/outflow
-        # of the step that ended here (no dual flow-function solve).
+        # there (no dual flow-function solve).
         sc = _stored(h) - stored0
         closure = abs(sc - cum_inflow) / max(abs(cum_inflow), 1e-3 * stored_scale, 1e-30)
-        in_s, out_s = _frame_flows(*last_flow[0])
         frames.append({"time": t_target, "head": h.copy(), "u": gamma_w * (h - y),
-                       "inflow": in_s, "outflow": out_s})
+                       "inflow": frame_flow[0], "outflow": frame_flow[1]})
+        if t_target in paces:
+            climb = [0.0, 0.0, 0.0]
         mb_frames.append({"time": t_target, "stored_change": sc,
                           "cumulative_inflow": cum_inflow, "closure": closure})
         if verbose:

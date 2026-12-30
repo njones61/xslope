@@ -80,7 +80,7 @@ The **main** worksheet provides global parameters that apply to all analyses and
 
 | Cell | Units | Description |
 | --- | --- | --- |
-| **Template version** | | The template format the file was made from. The current version is **28** |
+| **Template version** | | The template format the file was made from. The current version is **30** |
 | **Units** | | Unit system: `SI` or `Imperial`. Blank infers it from the unit weight of water |
 | **Time** | | Time unit for every time-bearing quantity: `sec`, `min`, `hr`, `day`, or `yr`. The **tseep** sheet requires it |
 | **Unit weight of water** (γw) | [F/L³] | Used in pore pressure calculations. With **Units** set, blank takes the standard value |
@@ -112,7 +112,8 @@ heads to pore pressures, and the seismic coefficients add horizontal and vertica
 slice in a limit equilibrium analysis. A tension crack at the top of the slope, for cohesive soils, reduces the
 chance that negative (tensile) normal forces develop on the upper part of the failure surface, where they
 are unconservative in the limit equilibrium method. Filling the crack with water is more conservative still,
-because the water in the crack pushes on the sliding mass.
+because the water in the crack pushes on the sliding mass. [Tension Cracks](../lem/overview.md#tension-cracks)
+explains how to choose the depth, and the **Tension cutoff (LEM)** run option finds it for you.
 
 **Dimensional notation.** The field descriptions on this page give each quantity's dimensions in
 brackets, built from three base dimensions: **[L]** length, **[F]** force, and **[t]** time. The page
@@ -148,6 +149,7 @@ the dialogs again from the values it declares.
 | --- | --- | --- |
 | **LEM method** | | Limit-equilibrium method this model is built for: `oms`, `janbu`, `bishop`, `corps`, `lowe`, `spencer`, `mprice`, or `all` |
 | **Number of slices** | | The slice count for limit-equilibrium runs. Minimum 2; blank uses the solver default |
+| **Tension cutoff (LEM)** | | `YES` or `NO`: whether a limit-equilibrium run cracks the soil at the crest where the tension exceeds a material's `t_cut` |
 | **K0 initial stress (FEM)** | | At-rest lateral earth pressure coefficient for the FEM's **initial stress state**. Blank uses gravity turn-on |
 | **Tension SRF (FEM)** | | `YES` or `NO`: whether the tensile-strength cap (`t_cut`) is reduced along with c and tan φ during a strength reduction |
 | **Mesh element type** | | `tri3`, `tri6`, `quad4`, `quad8`, or `quad9`: the element type the Build Mesh dialog opens on |
@@ -161,6 +163,8 @@ the dialogs again from the values it declares.
 </div>
 
 **LEM method.** `all` asks for every method, which a Python script can run in turn; the Studio run dialog solves one method at a time and opens on its own default instead. Any other value is an error when the file loads.
+
+**Tension cutoff (LEM).** With `YES`, a slip surface whose upper slices are in more tension than the `t_cut` of their material ends at a vertical dry crack instead, just deep enough to relieve it. `NO`, or a blank cell, turns it off. It needs a `t_cut` on the materials that can crack, and it does not combine with water in a tension crack. See [Tension Cutoff](../lem/overview.md#tension-cutoff).
 
 **K0 initial stress (FEM).** The cell decides how the initial stress is built:
 
@@ -214,7 +218,7 @@ These columns hold each material's unit weight, strength, and stiffness:
 | **c/p** | | With `ratio`: strength ratio S<sub>u</sub>/σ′<sub>v</sub> |
 | **r-elev** | [L] | Elevation the strength gain starts from (`cp`; not read with `ratio`) |
 | **d**, **psi** | [F/L²], [deg] | Kc = 1 envelope for [rapid drawdown](../lem/rapid.md) and the [two-stage seismic analysis](../seismic/two_stage.md), read on `mc` materials only |
-| **t_cut** | [F/L²] | Tensile strength cap (FEM only) |
+| **t_cut** | [F/L²] | Tensile strength |
 | **E** | [F/L²] | Young's modulus (FEM only) |
 | **nu** | | Poisson's ratio (FEM only) |
 | **u** | | Pore pressure source: `piezo`, `seep`, `ru`, or `none` (blank means `none`) |
@@ -276,13 +280,17 @@ beside it presses on its face. Use `seep` or `piezo` for a permeable wall or roc
 same pore pressure as its neighbors, with no push at its face. Its **phi_b** and **s_cap** are
 not read.
 
-**Tensile cap (t_cut).** Only the FEM reads it; the LEM uses a
-[tension crack](#worksheet-main) instead. `0` means no tension. Blank lets an `mc`
-material carry the tension its envelope implies, c / tan φ, and leaves a `cp`
-material with no limit at all, which can hold a steep crest together in a
-strength reduction and raise the factor of safety. Set it for cohesive soils, and
-always when matching an RS2 or Plaxis model. See
-[Tensile strength in the SSRM](../fem/solver.md#tensile-strength-in-ssrm).
+**Tensile strength (t_cut).** The most tension the soil can carry. `0` means none, which
+suits most soils.
+
+- The LEM reads it when [Tension cutoff (LEM)](#run-options) is on: a slip surface cracks at
+  the crest where the tension on its slices is larger. A blank cell sets no limit. See
+  [Tension Cutoff](../lem/overview.md#tension-cutoff).
+- The FEM always reads it. Blank lets an `mc` material carry the tension its envelope
+  implies, c / tan φ, and leaves a `cp` material with no limit at all, which can hold a
+  steep crest together in a strength reduction and raise the factor of safety. Set it for
+  cohesive soils, and always when matching an RS2 or Plaxis model. See
+  [Tensile strength in the SSRM](../fem/solver.md#tensile-strength-in-ssrm).
 
 **Suction (phi_b, s_cap).** A positive **phi_b** adds strength s × tan φ<sup>b</sup>
 from the suction s above the water table. Both engines read it, and only for `mc`,

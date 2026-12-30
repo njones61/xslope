@@ -50,8 +50,8 @@ VP16, cut into 30 slices, F = 1.084 at theta = -26.3 degrees where the other
 crossing reads 1.114 — within 0.1% of Bishop's answer on the same slices — and on
 the critical non-circular surface of VP9, 0.580 where the other reads 1.529.
 
-Sweeping the band settles it and costs about a hundred times what the cascade
-does, which a search cannot pay on every trial, so the reported root is first
+Sweeping the band settles it and costs about ten times what the cascade
+does, which a search should not pay on every trial, so the reported root is first
 read for the signature the wrong branch carries: a line of thrust outside the
 slice on most of its boundaries. That measure is already computed for the
 solution's warnings, so it costs nothing, and the bar

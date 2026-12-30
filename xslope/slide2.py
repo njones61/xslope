@@ -42,8 +42,8 @@ fitted power curve, SHANSEP as the undrained strength ratio, the tensile strengt
 the unsaturated phi_b, the water table (plain or Hu Auto) and ru, a finite element
 groundwater analysis (steady or transient) as XSLOPE's own seepage model, a rapid
 drawdown's drawdown line and undrained envelopes, the horizontal and vertical seismic
-coefficients, tiebacks, geosynthetics and end-anchored supports, RSPile piles (in
-part), distributed loads, weak layers as thin zones, a specified circle or
+coefficients, tiebacks, soil nails, geosynthetics and end-anchored supports, RSPile
+piles (in part), distributed loads, weak layers as thin zones, a specified circle or
 non-circular surface, a search's slope limits and slip-center grid as the search
 window, the methods to run, a tension crack and its water, the number of slices, and
 the standard deviations of Normal random variables. Everything else in the file is
@@ -163,14 +163,15 @@ _CIRC_SEARCH_NAMES = {_CIRC_GRID: "grid search", _CIRC_SLOPE: "slope search",
 
 # Slide2 support types ('anchor types' type), decoded from the files that use them and
 # from each type's own key prefix: 1 End Anchored ('ea_' keys), 2 Grouted Tieback
-# ('gt_' keys, Tutorial 06), 4 Geosynthetic (Tutorial 37), 7 RSPile pile (Tutorial
-# 30), 9 User Defined (the 'user defined support' records). No file we hold carries a
-# soil nail, micro-pile or any other type, so their codes are not pinned.
-_SUP_END_ANCHORED, _SUP_TIEBACK, _SUP_GEOSYNTHETIC = 1, 2, 4
+# ('gt_' keys, Tutorial 06), 3 Soil Nail ('sn_' keys, a user's model), 4 Geosynthetic
+# (Tutorial 37), 7 RSPile pile (Tutorial 30), 9 User Defined (the 'user defined
+# support' records). No file we hold carries a micro-pile or any other type, so their
+# codes are not pinned.
+_SUP_END_ANCHORED, _SUP_TIEBACK, _SUP_SOIL_NAIL, _SUP_GEOSYNTHETIC = 1, 2, 3, 4
 _SUP_RSPILE, _SUP_USER = 7, 9
 _SUPPORT_NAMES = {_SUP_END_ANCHORED: "end anchored", _SUP_TIEBACK: "grouted tieback",
-                  _SUP_GEOSYNTHETIC: "geosynthetic", _SUP_RSPILE: "RSPile pile",
-                  _SUP_USER: "user-defined"}
+                  _SUP_SOIL_NAIL: "soil nail", _SUP_GEOSYNTHETIC: "geosynthetic",
+                  _SUP_RSPILE: "RSPile pile", _SUP_USER: "user-defined"}
 # 'fa', the force application: 0 Active (Method A; Tutorial 30 and Tutorial 06's
 # default for a tieback), 1 Passive (Method B; Tutorial 37).
 _FA_ACTIVE, _FA_PASSIVE = 0, 1
@@ -969,24 +970,25 @@ def _strength(name, props, functions=None, hb=None, ocr=None):
         if "mat_tensile" not in props:
             return fields, gamma, tcode, [], False
         # Slide2's Tensile Strength option: the key is written only when the box is
-        # checked, with the strength as its value (0 by default). It is the same cap as
-        # XSLOPE's t_cut, which the FEM applies. Slide2's limit equilibrium uses it too
-        # (Tutorial 29, "Tensile Strength Option"): where a slice base would carry more
-        # tension than the cap, Slide2 adjusts that slice so its effective normal stress
-        # is zero, which forms a tension crack on its own -- the tutorial's slope drops
-        # from 1.9 to 0.73, the same as a dry tension crack drawn by hand. XSLOPE's limit
-        # equilibrium does not read t_cut.
+        # checked, with the strength as its value (0 by default). It is XSLOPE's t_cut,
+        # which the FEM applies as a tensile cap and the limit equilibrium applies with
+        # the tension cutoff on (xslope.tension_cutoff), which the import turns on for
+        # the model. Slide2's limit equilibrium (Tutorial 29, "Tensile Strength
+        # Option") adjusts a slice whose base would carry more tension than the cap so
+        # its effective normal stress is zero, which forms a tension crack on its own:
+        # the tutorial's slope drops from 1.9 to 0.73, the same as a dry tension crack
+        # drawn by hand. XSLOPE's cutoff removes those slices, which ends the surface
+        # at a vertical dry crack, and its Spencer search on the tutorial gives 0.740.
         t = _fnum(props.get("mat_tensile"), 0.0)
         fields["t_cut"] = t
         return fields, gamma, tcode, [
             f"material '{name}' has Slide2's tensile strength option on, with a tensile "
-            f"strength of {t:g}. It was imported as t_cut = {t:g}, which XSLOPE's finite "
-            f"element analysis applies. Slide2's limit equilibrium also uses it: where a "
-            f"slice base would be in tension, Slide2 sets that base's effective normal "
-            f"stress to zero, which acts as a tension crack. XSLOPE's limit equilibrium "
-            f"methods do not use t_cut, so where the slip surface puts this material in "
-            f"tension, XSLOPE's factor of safety will be higher than Slide2's. Add a "
-            f"tension crack to model it in the limit equilibrium analysis."], False
+            f"strength of {t:g}. It was imported as t_cut = {t:g}, and the model's "
+            f"tension cutoff (main {main_sheet_cell('tension_cutoff')}) was turned on, "
+            f"so the limit equilibrium methods crack a slice base in this material "
+            f"where it is in more tension than that and end the slip surface at a "
+            f"vertical dry crack, as Slide2's option forms a tension crack. The finite "
+            f"element analysis applies t_cut as a tensile cap."], False
     if tcode == _UNDRAINED_TYPE:
         ctype = int(_fnum(props.get("ctype", 0)))
         # aniso_surface is a per-scenario flag; -1 means no anisotropic surface.
@@ -1046,6 +1048,12 @@ def _supports(d, sections, ground_surface, support_names, has_loads):
       tieback in the files, that is exactly Tmax = min(cap, bs Lb), Lp1 = 0 and
       Lp2 = Tmax / bs. A weaker plate caps Tmax at pc, which is exact in the free
       length and low in the bonded length, with a note.
+    * Soil nail (3): bonded over its whole length. Pullout is ``bs`` times the length
+      behind the crossing and stripping is the plate ``pc`` at the face plus ``bs``
+      times the length in front of it, so the force is min(cap, pc + bs d1, bs d2),
+      with d1 measured from the end at the face. That is exactly Tmax = cap,
+      Lp1 = Lp2 = cap / bs and Tend = pc at the face end, as in Slide's verification
+      problem 47.
     * Geosynthetic (4): the long-term strength ``ts`` per unit width, the connection
       strength at the slope face, and pullout from the overburden on both faces,
       2 (a + sigma'_v tan(phi)) times the coverage, which is XSLOPE's Adhesion and
@@ -1153,6 +1161,47 @@ def _supports(d, sections, ground_surface, support_names, has_loads):
                 f"tensile capacity and the bond over the bonded length, the head end is "
                 f"fully anchored (Lp1 = 0), and Lp2 = Tmax / bond strength from the far "
                 f"end, which is Slide2's force diagram"
+                + ("; " + "; ".join(extra) if extra else ""))
+            continue
+
+        if code == _SUP_SOIL_NAIL:
+            cap, bs = _fnum(t.get("cap"), 0.0), _fnum(t.get("bs"), 0.0)
+            pc = _fnum(t.get("pc"), cap)
+            if bs <= 0:
+                notes.append(
+                    f"{n} soil nail(s) '{label}' were NOT imported: it has no bond "
+                    f"strength, so Slide2 gives it no pullout capacity. Enter them on "
+                    f"the reinforce sheet; without them XSLOPE's factor of safety will "
+                    f"be lower than Slide2's")
+                continue
+            fo = int(_fnum(t.get("fo_flag"), _FO_PARALLEL))
+            direction = "axial" if fo == _FO_PARALLEL else "tangent"
+            if fo != _FO_PARALLEL:
+                extra.append(f"Slide2's force orientation is code {fo}, not Parallel to "
+                             f"Reinforcement; it was given XSLOPE's tangent direction, "
+                             f"so check its Dir")
+            if int(_fnum(t.get("shear_cap_flag"), 0)) or int(_fnum(t.get("comp_cap_flag"), 0)):
+                extra.append("Slide2 also gives it a shear or compressive capacity, "
+                             "which was not imported, so XSLOPE's factor of safety is "
+                             "lower there")
+            if int(_fnum(t.get("bst"), 0)):
+                extra.append(f"its bond strength type ({int(_fnum(t.get('bst')))}) was "
+                             f"read as a constant bond strength of {bs:g}")
+            lp = cap / bs
+            for a in items:
+                face1 = end_nearest_ground(a)
+                rows.append(_support_row(a["p1"], a["p2"], label, "nail", direction,
+                                         appl, cap, sp, lp1=lp, lp2=lp,
+                                         tend1=pc if face1 else 0.0,
+                                         tend2=0.0 if face1 else pc))
+            notes.append(
+                f"{n} soil nail(s) '{label}' imported on the reinforce sheet as Type "
+                f"nail, {appl}, "
+                f"{'along the bar' if direction == 'axial' else 'tangent to the slip surface'}"
+                f", at a spacing of {sp:g}: Tmax = the tensile capacity {cap:g}, Tend = "
+                f"the plate capacity {pc:g} at the end at the slope face, and Lp1 = Lp2 "
+                f"= {lp:.4g}, the length over which the bond strength {bs:g} per unit "
+                f"length develops Tmax, which is Slide2's force diagram"
                 + ("; " + "; ".join(extra) if extra else ""))
             continue
 
@@ -2575,6 +2624,9 @@ def slide2_to_slope_data(d, scenario=None, stage=None):
         "k_vertical": k_vertical,
         "max_depth": None,
         "num_slices": num_slices,
+        # Slide2's Tensile Strength option is a limit equilibrium cutoff, so a model
+        # that uses it on any material turns XSLOPE's on (see _material).
+        "tension_cutoff": any(m.get("t_cut") is not None for m in materials),
         "profile_lines": [],
         "polygons": polygons,
         "domain_polygon": domain_polygon,

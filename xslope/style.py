@@ -56,7 +56,9 @@ def default_style_sheet():
             "dloads2_derived": {"color": "mediumturquoise", "linewidth": 1.5},
             # No linestyle — the max-depth line carries hatch marks, always solid.
             "max_depth": {"color": "black", "linewidth": 1.5},
-            "tcrack": {"color": "red", "linestyle": ":", "linewidth": 1.5},
+            # Magenta, which no other limit equilibrium plot element uses: the crack
+            # stands beside the end of the line of thrust, which is red.
+            "tcrack": {"color": "magenta", "linestyle": ":", "linewidth": 1.5},
             # One style shared by both circular and non-circular failure surfaces.
             "failure_surface": {"color": "red", "linestyle": "--", "linewidth": 1.5},
             # Seepage BCs (set 1; set 2 keeps distinct defaults). Head + exit face

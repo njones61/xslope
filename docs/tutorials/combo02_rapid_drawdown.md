@@ -98,7 +98,7 @@ The procedure needs three things an ordinary model doesn't:
   both blank means free-draining.
 - **A second water state**: Piezometric Line 2, a second seepage solution, or a
   transient frame. This page tries all three.
-- **Water loads** = `auto` (`main!D25`), so the reservoir load on the face and the
+- **Water loads** = `auto` (`main!D26`), so the reservoir load on the face and the
   pore pressure inside always agree on where the pool stands.
 
 ---
@@ -280,6 +280,8 @@ there was nothing lower to substitute. Stage 2 governs, and the drawdown costs
 this slope 0.30 against its own full-pool stage-1 figure of 1.498.
 
 <!-- test: file=files/xslope_johnson_rapid_start.xlsx, type=circular_search, method=spencer, rapid=true, num_slices=40, expected_fs=1.196, tolerance=0.005 -->
+
+Click the **LEM · Solution** tab to see the critical circle:
 
 ![The three-stage answer from the piezometric pair](images/combo02_solution_piezo.png){width=1000}
 
@@ -505,6 +507,8 @@ radius of 168.78 ft:
 | 1 | full pool, drained | 1.5646 |
 | 2 | drawn down, undrained core | **1.2104** |
 | 3 | drawn down, drained | not required |
+
+Click the **LEM · Solution** tab to see the new circle:
 
 ![The three-stage answer from two steady solutions](images/combo02_solution_steady.png){width=1000}
 
@@ -732,6 +736,8 @@ pool the schedule has reached at t = 50 — elevation 110, 624 psf at its deepes
 | 1 | full pool, drained | 1.5654 |
 | 2 | drawn down, undrained core | 1.0368 |
 | 3 | drawn down, drained | **1.0366** |
+
+The **LEM · Solution** tab shows the critical circle:
 
 ![The three-stage answer from the transient frames](images/combo02_solution_transient.png){width=1000}
 

@@ -86,7 +86,7 @@ Now we run the search. Click **Run LEM…** and choose **Method** = `Spencer` an
 ![The Run LEM dialog on the loaded model](images/lem07_studio_run_lem.png)
 
 Click **Run**. The search refines the file's circle onto a surface close to
-the slope face:
+the slope face. Click the **LEM · Solution** tab to see it:
 
 ![Spencer on the power envelope](images/lem07_baker_pow.png){width=1000}
 
@@ -114,7 +114,8 @@ the two fields `mc` uses:
 
 The plot is now a straight line, meeting the strength axis at c′ = 11.64 kPa.
 Click **OK**. Then click **Run LEM…**, set **Method** to `Spencer` and **Analysis**
-to `Auto search`, and click **Run**:
+to `Auto search`, and click **Run**. Click the **LEM · Solution** tab to see the
+result:
 
 ![Spencer on the Mohr-Coulomb envelope](images/lem07_baker_mc.png){width=1000}
 
@@ -150,12 +151,13 @@ Open the first and run Spencer's search on it:
 1. Open the file. It carries a mesh, so Studio opens it on **FEM**.
 2. Switch the mode strip to **LEM** (`Ctrl+1`).
 3. Click **Run LEM…**, set **Method** to `Spencer` and **Analysis** to
-   `Auto search`, and click **Run**:
+   `Auto search`, and click **Run**.
+4. Click the **LEM · Solution** tab:
 
 ![Spencer on the London clay power curve](images/lem07_london_pow.png){width=1000}
 
-**FS = 1.466**, against Slide's 1.468 and Baker's 1.48. Now the second model, again
-with the mode strip on **LEM**:
+**FS = 1.466**, against Slide's 1.468 and Baker's 1.48. Now open the second model and
+follow the same steps, again with the mode strip on **LEM**:
 
 ![Spencer on the London clay Mohr-Coulomb fit](images/lem07_london_mc.png){width=1000}
 
@@ -206,7 +208,7 @@ slices** to `50`:
 
 ![The Run LEM dialog on the layered model](images/lem07_studio_low_run_lem.png)
 
-Click **Run**:
+Click **Run**, then click the **LEM · Solution** tab:
 
 ![Bishop on the depth-varying strength](images/lem07_low_cp.png){width=1000}
 
@@ -236,7 +238,8 @@ The plot flattens to a horizontal line:
 ![The constant-strength material](images/lem07_studio_low_materials_const.png)
 
 Click **OK**. Then click **Run LEM…**, set **Method** to `Bishop's Simplified`,
-**Analysis** to `Auto search`, and **Number of slices** to `50`, and click **Run**:
+**Analysis** to `Auto search`, and **Number of slices** to `50`, and click **Run**.
+Click the **LEM · Solution** tab to see the result:
 
 ![Bishop on a constant undrained strength](images/lem07_low_const.png){width=1000}
 
@@ -316,7 +319,8 @@ two to three times stronger.
 ### Searching with both clays as ratios
 
 Click **OK**. Then click **Run LEM…**, set **Method** to `Bishop's Simplified`,
-**Analysis** to `Auto search`, and **Number of slices** to `50`, and click **Run**:
+**Analysis** to `Auto search`, and **Number of slices** to `50`, and click **Run**.
+Click the **LEM · Solution** tab to see the result:
 
 ![Bishop with both clays as strength ratios](images/lem07_low_ratio_both.png){width=1000}
 

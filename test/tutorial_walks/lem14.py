@@ -64,14 +64,14 @@ def walk(w):
     with w.step("One stage with the R envelope"):
         m = st.data["materials"][0]
         got = [m["name"], m["gamma"], m.get("gamma_sat"), m["option"], m["c"], m["phi"], m.get("cp"),
-               m.get("r_elev"), m.get("d"), m.get("psi"), m["u"]]
+               m.get("r_elev"), m.get("d"), m.get("psi"), m.get("t_cut"), m["u"]]
         for want, have in zip(r_dry, got):
             w.check(want == str(have) or (want == "" and have in (None, "", 0)) or
                     (_f(want) is not None and _f(want) == _f(have)),
                     "the starter's material reads %s, not the page's %s" % (got, r_dry))
         _run(st)
         w.expect("dry one-stage FS", st.results["lem_solution"]["results"]["FS"],
-                 r"to the toe: .*?\*\*FS = (0\.\d+)\.\*\*")
+                 r"to the toe\. Click the .*?\*\*FS = (0\.\d+)\.\*\*")
 
     blocks = {}
     for m_ in re.finditer(r"```text\n(Critical FS = [\d.]+\n[^`]+?)```", p.text):

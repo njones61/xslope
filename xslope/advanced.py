@@ -14,6 +14,8 @@
 
 import numpy as np
 
+from .tension_cutoff import with_tension_cutoff, without_tension_cutoff
+
 
 #: What every place that shows a rapid drawdown result says when the surface
 #: crosses no material with d and ψ — the Log, the Analysis Report and Studio's
@@ -352,7 +354,9 @@ def seismic_two_stage(df, method_name, debug_level=1, strength="interpolated"):
         return False, "seismic_two_stage needs a stage 2 strength: 'interpolated' or 'kc1'."
 
     from . import solve
-    method_func = getattr(solve, method_name)
+    # The method without the tension cutoff: the cutoff wraps this whole
+    # procedure instead, so every stage solves the same slices.
+    method_func = without_tension_cutoff(getattr(solve, method_name))
 
     caller_df = df
     df = df.copy()
@@ -477,7 +481,9 @@ def rapid_drawdown(df, method_name, debug_level=1):
 
     # Import solve module and get the method function
     from . import solve
-    method_func = getattr(solve, method_name)
+    # The method without the tension cutoff: the cutoff wraps this whole
+    # procedure instead, so every stage solves the same slices.
+    method_func = without_tension_cutoff(getattr(solve, method_name))
 
     # Work on a copy: the analysis overwrites strength and load columns (Stage 2
     # swaps in the drawdown pore pressures / loads and undrained strengths), so do
@@ -678,6 +684,14 @@ def rapid_drawdown(df, method_name, debug_level=1):
     result['stage3_drained'] = drained_flags
 
     return True, result
+
+
+# The tension cutoff (xslope.tension_cutoff) wraps each multi-stage procedure as a
+# whole, and its stages solve on the method without it: a crack is found on the
+# procedure's governing answer, so stage 1's consolidation stresses and the later
+# stages always belong to the same slices.
+rapid_drawdown = with_tension_cutoff(rapid_drawdown)
+seismic_two_stage = with_tension_cutoff(seismic_two_stage)
 
 
 # ---------------------------------------------------------------------------

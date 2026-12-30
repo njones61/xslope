@@ -23,8 +23,9 @@ it, on that file too:
    12. THE LAYER-TOP NOTE (fileio.cp_from_layer_top) pointed the wrong way: XSLOPE's
       strength is the higher one where the top is lower.
   Slide2, batch B (features the file holds that XSLOPE can represent)
-   B1. SUPPORTS: a grouted tieback's envelope is Slide2's force diagram point for
-       point; geosynthetics, end anchored supports and RSPile piles (Tutorials 06, 37).
+   B1. SUPPORTS: a grouted tieback's and a soil nail's envelopes are Slide2's force
+       diagrams point for point; geosynthetics, end anchored supports and RSPile piles
+       (Tutorials 06, 37).
    B2. DISTRIBUTED LOADS, normal and vertical (Tutorials 02 and 12).
    B3. RAPID DRAWDOWN by Duncan, Wright and Wong: line 2 and d = 64.1, psi = 24.4 from
        c_R = 60, phi_R = 23 on phi' = 45 (Tutorial 17).
@@ -553,7 +554,8 @@ anchor types:
   anchor2 = type: 4 fa: 1 ts: 40 fo_flag: 1 anch: 2 po_type: 1 po_adh: 2 po_fric: 30 cov_perc: 80 ss_mod: 1 conn_strength_depth_dep: 0 conn_strength: 30 gg_ue: 1
   anchor3 = type: 1 fa: 0 sp: 1.5 cap: 50 fo_flag: 1 fo_ang: 30 ea_common_type: empty
   anchor4 = type: 7 fa: 0 sp: 3 cap: 100 resistance_type: 2 rspile_filename: C:\\Data Files\\pile model.rspile2
-  anchor5 = type: 3 fa: 0 sp: 1 cap: 10
+  anchor5 = type: 3 fa: 1 sp: 1.2 cap: 110 factor_flag: 0 pc: 30 bst: 0 bs: 15 shear_cap_flag: 0 comp_cap_flag: 0 fo_flag: 1 fo_ang: 30 sn_tensile_capacity: 110 sn_plate_capacity: 30
+  anchor6 = type: 5 fa: 0 sp: 1 cap: 10
 
 pullout strengths:
   anchor2:
@@ -568,6 +570,7 @@ material properties:
   Bar C    red: 0  green: 255  blue: 0
   Pile D    red: 255  green: 0  blue: 255
   Nail E    red: 255  green: 0  blue: 0
+  Other F    red: 128  green: 128  blue: 0
 
 vertices:
   1 x: 0  y: 0
@@ -606,6 +609,8 @@ anchors:
   3 x1: 16 y1: 15.6 x2: 30 y2: 13  material: anchor3 group_id: 3
   4 x1: 30 y1: 18 x2: 30 y2: 2  material: anchor4 group_id: 4
   5 x1: 6 y1: 9.6 x2: 20 y2: 8  material: anchor5 group_id: 5
+  6 x1: 21 y1: 6 x2: 7 y2: 10.2  material: anchor5 group_id: 5
+  7 x1: 8 y1: 10.8 x2: 18 y2: 9  material: anchor6 group_id: 6
 
 forces:
   1 type: 0 x1: 35 y1: 18 x2: 25 y2: 18 angle: 270 load: 50 load2: 50 stage2: 0
@@ -668,9 +673,16 @@ def _slide2_force_diagram(s, L, cap, pc, bs, lb):
     return min(cap, pc + bs * (s - lf), bs * (L - s))
 
 
+def _slide2_nail_diagram(s, L, cap, pc, bs):
+    """Slide2's soil nail force at distance s from its head (the end at the face):
+    the smallest of the tensile capacity, stripping (the plate plus the bond in front
+    of the point) and pullout (the bond behind it)."""
+    return min(cap, pc + bs * s, bs * (L - s))
+
+
 def check_s2_supports():
-    """B1. Tiebacks, geosynthetics and end anchored supports onto the reinforce sheet,
-    RSPile piles onto the piles sheet; Tutorials 06 and 37."""
+    """B1. Tiebacks, soil nails, geosynthetics and end anchored supports onto the
+    reinforce sheet, RSPile piles onto the piles sheet; Tutorials 06 and 37."""
     import math as _m
     from xslope.fileio import reinforce_available_tension
     fails = []
@@ -725,9 +737,34 @@ def check_s2_supports():
         fails.append(f"the RSPile pile came in as {piles}")
     if not _has(cav, "RSPile", "pile model.rspile2", "H, the force"):
         fails.append("the RSPile pile's note does not name its RSPile model and H")
-    if "Nail E" in rows or not _has(cav, "Nail E", "NOT imported", "lower"):
+    nails = [r for r in sd["reinforcement_lines"] if r["label"] == "Nail E"]
+    if len(nails) != 2:
+        fails.append(f"{len(nails)} of the 2 soil nails were imported")
+    for k, nl in enumerate(nails):
+        if (nl["type"], nl["dir"], nl["appl"], nl["spacing"]) != ("nail", "axial",
+                                                                 "passive", 1.2):
+            fails.append(f"soil nail {k + 1} came in as {nl['type']} {nl['dir']} "
+                         f"{nl['appl']} spacing {nl['spacing']}")
+        # The first nail is drawn from the face, the second toward it.
+        p1, p2 = (nl["x1"], nl["y1"]), (nl["x2"], nl["y2"])
+        L = _m.dist(p1, p2)
+        head_first = k == 0
+        worst = 0.0
+        for j in range(101):
+            d1 = L * j / 100
+            s = d1 if head_first else L - d1
+            want = _slide2_nail_diagram(s, L, 110.0, 30.0, 15.0) / 1.2
+            got = reinforce_available_tension(d1, L - d1, nl["t_max"], nl["lp1"],
+                                              nl["lp2"], nl["tend1"], nl["tend2"])
+            worst = max(worst, abs(want - got))
+        if worst > 1e-9:
+            fails.append(f"soil nail {k + 1}'s envelope misses Slide2's force diagram "
+                         f"by {worst:.3g}")
+    if not _has(cav, "Nail E", "soil nail", "plate capacity 30"):
+        fails.append("the soil nails' note does not name them and their plate")
+    if "Other F" in rows or not _has(cav, "Other F", "NOT imported", "lower"):
         fails.append("a support type the import does not read was imported or not named")
-    if sd.get("reinforce_lines") is None or len(sd["reinforce_lines"]) != 3:
+    if sd.get("reinforce_lines") is None or len(sd["reinforce_lines"]) != 5:
         fails.append("the LEM point lists were not built for the imported lines")
 
     t06 = _tutorial("Tutorial 06 Support.slmd")

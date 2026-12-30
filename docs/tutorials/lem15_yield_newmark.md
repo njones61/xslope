@@ -41,9 +41,9 @@ Download [xslope_pseudostatic_start.xlsx](files/xslope_pseudostatic_start.xlsx) 
 Open**. It is the starter file of LEM-14, a 15 ft slope at 2:1 in one soil, dry, with one starting circle through the
 toe. Open **Materials** and set the **Show parameters for:** toggles to **LEM** alone:
 
-| name | γ (pcf) | γsat (pcf) | option | c (psf) | φ | c/p | r-elev | d | psi | u |
-| --- | :---: | :---: | --- | :---: | :---: | :---: | :---: | :---: | :---: | --- |
-| fill | 135 | | mc | 60 | 23 | 0 | 0 | 0 | 0 | none |
+| name | γ (pcf) | γsat (pcf) | option | c (psf) | φ | c/p | r-elev | d | psi | t_cut | u |
+| --- | :---: | :---: | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
+| fill | 135 | | mc | 60 | 23 | 0 | 0 | 0 | 0 | 0 | none |
 
 ![The fill with the R envelope](images/lem14_studio_materials_r_dry.png)
 
@@ -95,8 +95,8 @@ k_y = 0.1266 on the circle with the lowest yield coefficient.
 ```
 
 The static critical circle has a factor of safety of 1.309 before the earthquake and a yield coefficient of 0.1275. The
-search found a circle with a slightly lower yield coefficient, 0.1266. The LEM Solution view shows that circle, solved at
-k<sub>h</sub> = k<sub>y</sub>, so its factor of safety is 1:
+search found a circle with a slightly lower yield coefficient, 0.1266. Click the **LEM · Solution** tab to see that circle. It is
+solved at k<sub>h</sub> = k<sub>y</sub>, so its factor of safety is 1:
 
 ![The circle with the lowest yield coefficient, solved at k = k_y: FS = 1.000](images/lem15_ky_solution.png){width=1000}
 

@@ -989,8 +989,8 @@ class RunFemDialog(QDialog):
         """K0 and Tension SRF as the model holds them after this run.
 
         Both are model inputs (main sheet) that are set here rather than in Global
-        parameters (Norm 1144a), so the run writes a change back into the model
-        (``MainWindow._store_fem_model_inputs``). A value the box shows as the
+        parameters (Norm 1144a), so a run that finishes writes a change back into
+        the model (``MainWindow._keep_run_inputs``). A value the box shows as the
         model has it is the model's own: K0 keeps its full precision (the box
         shows three decimals), and a blank Tension SRF stays blank while the box
         shows the engine default it stands for. Tension SRF is left as it was
@@ -1287,9 +1287,11 @@ class BuildMeshDialog(QDialog):
         # box has no empty state, and "no value" is the default here. Same idiom as
         # the local Size field on a material zone or profile line.
         self.element_size_1d = QLineEdit()
-        _e1d = defaults.get("element_size_1d")
-        if _e1d is not None:
-            self.element_size_1d.setText(f"{float(_e1d):g}")
+        # Shown to six digits; while the text is untouched the size is the model's own.
+        self._size_1d_given = defaults.get("element_size_1d")
+        self._size_1d_shown = ("" if self._size_1d_given is None
+                               else f"{float(self._size_1d_given):g}")
+        self.element_size_1d.setText(self._size_1d_shown)
         self.element_size_1d.setPlaceholderText("follows the mesh element size")
         self.element_size_1d.setToolTip(ELEMENT_SIZE_1D_TIP)
         form.addRow("1D element size", self.element_size_1d)
@@ -1401,6 +1403,8 @@ class BuildMeshDialog(QDialog):
         that is not a positive number — ``accept`` reports that to the user rather
         than building a mesh at a size nobody asked for."""
         text = self.element_size_1d.text().strip()
+        if text == self._size_1d_shown:
+            return self._size_1d_given
         if not text:
             return None
         value = float(text)
@@ -1519,6 +1523,22 @@ class RunLemDialog(QDialog):
         self.num_slices.setRange(5, 500)
         self.num_slices.setValue(int(defaults.get("num_slices", 40)))
         form.addRow("Number of slices", self.num_slices)
+
+        # The limit equilibrium tension cutoff (main sheet, Tension cutoff (LEM)). A
+        # model input the dialog writes back, like K0 in Run FEM: it opens on what the
+        # file says, and a change is an edit of the model.
+        self.tension_cutoff = QCheckBox("Tension cutoff")
+        self.tension_cutoff.setChecked(bool(slope_data.get("tension_cutoff")))
+        self.tension_cutoff.setToolTip(
+            "Crack the soil where a slice base is in more tension than its "
+            "material's t_cut.\n\n"
+            "The slip surface ends at a vertical dry crack, just deep enough that "
+            "the slice against it is not in tension. A search finds the crack "
+            "depth on every surface it tries.\n\n"
+            "With a tension crack in Global parameters, the cutoff can only "
+            "deepen it.\n\n"
+            "Materials with a blank t_cut carry tension as before.")
+        form.addRow("", self.tension_cutoff)
 
         self.rapid = QCheckBox("Rapid drawdown")
         self.rapid.setChecked(bool(defaults.get("rapid", False)))
@@ -1752,6 +1772,7 @@ class RunLemDialog(QDialog):
             self.surface.currentIndexChanged.connect(self._sync_tols)
         self.min_slip_on.toggled.connect(self._sync_tols)
         self.method.currentIndexChanged.connect(self._recheck)
+        self.tension_cutoff.toggled.connect(self._recheck)
         self.rapid.toggled.connect(self._exclusive_from_rapid)
         self.seismic2.toggled.connect(self._exclusive_from_seismic2)
         self.ky.toggled.connect(self._exclusive_from_ky)
@@ -1857,7 +1878,9 @@ class RunLemDialog(QDialog):
                 "grid_seed": (self.grid_seed.isChecked()
                               if hasattr(self, "grid_seed") else False),
                 "ky": self.ky.isChecked() if hasattr(self, "ky") else False,
-                "seep_frame": self._seep_frame()}
+                "seep_frame": self._seep_frame(),
+                # Set in this dialog, so the checks read it from here too.
+                **self.model_inputs()}
 
     def _seep_frame(self):
         """The transient frame(s) this run stages, as the model checks are told it.
@@ -1865,7 +1888,7 @@ class RunLemDialog(QDialog):
         With ``u = seep`` and no stored field the model is only incomplete if nothing
         is going to supply one — and the Seepage time group directly above the checks
         is exactly what supplies it: on OK, ``MainWindow._apply_transient_analysis_frame``
-        writes the chosen frame into ``seep_u`` (or refuses the run, loudly) before
+        writes the chosen frame into the run's ``seep_u`` (or refuses the run, loudly) before
         the solver is built. That is the same order a scripted run follows by calling
         ``apply_transient_stability_frame`` before the entry point whose gate then
         sees the field. This says so, so the gate can agree with both.
@@ -1983,12 +2006,22 @@ class RunLemDialog(QDialog):
         # surface), so they are re-evaluated here rather than only at open.
         self._recheck()
 
+    def model_inputs(self):
+        """The model inputs this dialog sets: the tension cutoff. A model whose file
+        says nothing about it (before template version 30) keeps None while the box
+        stays clear, so opening the dialog and running does not change the model."""
+        stored = self._sd.get("tension_cutoff")
+        if self.tension_cutoff.isChecked() == bool(stored):
+            return {"tension_cutoff": stored}
+        return {"tension_cutoff": self.tension_cutoff.isChecked()}
+
     def options(self):
         return {
             "method": self.method.currentData(),
             "analysis": self.analysis.currentData(),
             "surface": self._surface_value(),
             "num_slices": self.num_slices.value(),
+            "tension_cutoff": self.tension_cutoff.isChecked(),
             "rapid": self.rapid.isChecked(),
             # False, the stage 2 strength choice ("interpolated" / "kc1"), or, with
             # a strength factor below 1, {"strength": ..., "factor": ...}.

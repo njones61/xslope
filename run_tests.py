@@ -1065,6 +1065,19 @@ def run_lem_test(test):
             LineString([(x, y - _d) for (x, y) in _gs.coords])
             if _d > 0 and _gs is not None and not _gs.is_empty else None)
 
+    # `tension_cutoff=on|off` and `t_cut=<stress>` override main!D17 and every
+    # material's t_cut, for LEM-1's step that turns the cutoff on in its shipped
+    # workbook. Absent keys leave the loaded model untouched.
+    _cutoff = str(test.get('tension_cutoff', '')).strip().lower()
+    if _cutoff:
+        if _cutoff not in ('on', 'off'):
+            return None, f"tension_cutoff must be on or off, not {_cutoff!r}"
+        slope_data['tension_cutoff'] = _cutoff == 'on'
+    _t_cut = str(test.get('t_cut', '')).strip()
+    if _t_cut:
+        for _m in slope_data.get('materials') or []:
+            _m['t_cut'] = float(_t_cut)
+
     # `seep=steady|transient` runs the model's own seepage first and stages the
     # field(s) a u = 'seep' run reads (see _stage_seep_fields).
     err = _stage_seep_fields(slope_data, test)
@@ -5433,7 +5446,8 @@ def _surface_family_persistence_checks(app):
     but kept it in memory, so it lasted exactly as long as the session -- reopen the
     file and the circles won again, silently. The amendment is the ``main`` sheet's
     Surface family cell, and this is the chain that has to hold end to end: the
-    dialog's choice -> the model's ``surface_family`` -> the saved cell -> the next
+    dialog's choice -> the run's own copy of the model -> the model's
+    ``surface_family`` once the run finishes -> the saved cell -> the next
     dialog's opening state. A single-family deck is the control: nothing asks, and
     nothing is written.
     """
@@ -5458,8 +5472,19 @@ def _surface_family_persistence_checks(app):
             pass
 
     class _Win:
+        _RUN_INPUT_LABELS = MainWindow._RUN_INPUT_LABELS
+
         def __init__(self, sd):
             self.doc = _Doc(sd)
+            self._editor_lock = None         # no input editor is open
+
+        def finish_run(self, surface):
+            """What a run with this surface choice leaves behind when it finishes;
+            returns the family the model carried while it was still running."""
+            self._run_inputs = MainWindow._run_surface_family(self, surface)
+            during = self.doc.slope_data.get("surface_family")
+            MainWindow._keep_run_inputs(self)
+            return during
 
     def _both_family_model():
         sd = load_slope_data(_repo('docs/inputs/slope/xslope_simple1.xlsx'))
@@ -5485,7 +5510,9 @@ def _surface_family_persistence_checks(app):
     # The write-back is the real one, driven through a stand-in document (building a
     # whole MainWindow offscreen would test the window, not the write-back).
     win = _Win(sd)
-    MainWindow._store_surface_family(win, opts["surface"])
+    if win.finish_run(opts["surface"]) is not None:
+        problems.append("surface_family: the choice reached the model before the run "
+                        "finished (a cancelled run would keep it)")
     if sd.get("surface_family") != "noncircular":
         problems.append(f"surface_family: the run's choice was stored as "
                         f"{sd.get('surface_family')!r}, not 'noncircular'")
@@ -5522,7 +5549,7 @@ def _surface_family_persistence_checks(app):
     dlg.deleteLater()
     app.processEvents()
     win = _Win(sd)
-    MainWindow._store_surface_family(win, chosen)
+    win.finish_run(chosen)
     if sd.get("surface_family") is not None or win.doc.edits:
         problems.append(f"surface_family: a single-family deck was given a stored "
                         f"family ({sd.get('surface_family')!r})")
@@ -6282,6 +6309,8 @@ def run_deps_declared_test(test):
 #: Sample files the mutation tests break copies of. Each is preflight-clean for
 #: its analysis, which is what makes it usable as a negative control.
 PREFLIGHT_BASE_LEM = _repo('docs/inputs/slope/xslope_dam.xlsx')
+#: A slope whose ground is all under one pool.
+PREFLIGHT_BASE_SUBMERGED = _repo('docs/verification/files/rocscience/vp070a.xlsx')
 PREFLIGHT_BASE_SEEP = _repo('docs/inputs/seep/xslope_earth_dam1.xlsx')
 PREFLIGHT_BASE_FEM = _repo('docs/fem/files/xslope_griffiths1.xlsx')
 PREFLIGHT_BASE_NONCIRC = _repo('docs/verification/files/rocscience/vp047.xlsx')
@@ -7089,6 +7118,17 @@ PREFLIGHT_RULE_SPECS = [
     dict(rule='seep_field.no_consumer', base=PREFLIGHT_BASE_LEM, mode='dict',
          mutation=lambda sd: _pf_set(_pf_mats(sd, u='none'), seep_u=[0.0, 0.0, 0.0]),
          expect='no material takes its pore pressure from it'),
+    # The line is kept and every material but one is switched from piezo to seep. The
+    # control finishes the switch, line still in place, and must be silent.
+    dict(rule='seep_field.mixed_with_piezo', base=PREFLIGHT_BASE_LEM, mode='dict',
+         mutation=lambda sd: _pf_mat(_pf_mats(sd, u='seep'), 0, u='piezo'),
+         control=lambda sd: _pf_mats(sd, u='seep'),
+         expect='takes its pore pressure from the piezometric line (u = piezo), while'),
+    dict(rule='seep_field.mixed_with_piezo', base=PREFLIGHT_BASE_LEM, mode='dict',
+         analysis='fem',
+         mutation=lambda sd: _pf_mat(_pf_mats(sd, u='seep'), 0, u='piezo'),
+         control=lambda sd: _pf_mats(sd, u='seep'),
+         expect='If the seepage solution should apply to'),
     # The transient counterpart: the same u = seep materials, but the RUN states
     # that it will stage one instant of a transient march into the model before the
     # solver starts. The selection is the mutation — that fact is API-only, which is
@@ -7626,6 +7666,23 @@ PREFLIGHT_RULE_SPECS = [
          analysis='ssrm',
          mutation=lambda sd: _pf_set(sd, tcrack_depth=3.0),
          expect='does not include'),
+    # The tension cutoff (v30) and a water-filled crack: refused together; the same
+    # crack with the cutoff off is the control.
+    dict(rule='crack.water_with_tension_cutoff', base=PREFLIGHT_BASE_LEM, mode='excel',
+         mutation=lambda sd: _pf_set(sd, tension_cutoff=True, tcrack_depth=2.0,
+                                     tcrack_water=1.0),
+         control=lambda sd: _pf_set(sd, tension_cutoff=False, tcrack_depth=2.0,
+                                    tcrack_water=1.0),
+         expect="take the water's thrust"),
+    # A crack in a slope that is wholly under water; the same slope with no crack is
+    # the control. (test/tension_cutoff_check.py covers a pool partway up.)
+    dict(rule='crack.under_water', base=PREFLIGHT_BASE_SUBMERGED, mode='excel',
+         mutation=lambda sd: _pf_set(sd, tcrack_depth=4.0),
+         expect='the whole slope is under water'),
+    dict(rule='lem.tension_cutoff_inert', base=PREFLIGHT_BASE_LEM, mode='excel',
+         mutation=lambda sd: _pf_mats(_pf_set(sd, tension_cutoff=True), t_cut=None),
+         control=lambda sd: _pf_mats(_pf_set(sd, tension_cutoff=True), t_cut=0.0),
+         expect='changes nothing'),
 
     # --- piles -------------------------------------------------------------
     dict(rule='pile.capacity_nonpositive', base=PREFLIGHT_BASE_PILES, mode='excel',
@@ -11584,6 +11641,14 @@ MODULE_CHECKS = {
         "its moment about the center is T R. It used to take the slice base's "
         "chord angle, and the factor of safety jumped each time a crossing moved "
         "into the next slice."),
+    'bar_at_crack': (
+        'bar_at_crack_check.py',
+        "A reinforcement line that crosses a tension crack keeps its force, applied "
+        "where it leaves the sliding mass: Bishop matches moment equilibrium by hand "
+        "with the crack above a tieback and below it; the crossing is counted once, at "
+        "the capacity available there; the mirror image agrees; and a table trimmed by "
+        "the tension cutoff carries the same force as the surface sliced again. The "
+        "force used to vanish once the crack passed the line."),
     'dload_pass2b': (
         'dload_direction_check.py',
         "The FEM's lumped surface-load fallback must take the direction a "
@@ -11731,7 +11796,9 @@ MODULE_CHECKS = {
         "The finite element pore-pressure view: each material's pore pressure "
         "reproduces the solver's own integration-point values for a piezometric "
         "line, a seepage solution and a model mixing a dry material with wet "
-        "ones; it is never averaged across a material boundary; its zero line "
+        "ones; in an element the water table cuts, a seepage solution gives each "
+        "integration point its own depth below the table; the pressure is never "
+        "averaged across a material boundary; its zero line "
         "is the water table; the plot draws dry ground white in the BGYR ramp "
         "with the water table over it; and Studio's FEM results panel offers "
         "it last with a ramp of its own."),
@@ -12913,6 +12980,36 @@ def run_studio_results_teardown_test(test):
     return 0.0, None
 
 
+def run_studio_unchanged_ok_test(test):
+    """OK in Studio with nothing changed, where the model's own values are not the ones
+    an editor would write: a new project, a zone whose material is not in the model,
+    numbers longer than their field shows, Jred in the file's own case, the Styles
+    dialog, and circles imported from a DXF.
+
+    The check itself lives in test/studio_unchanged_ok_check.py.
+
+    Returns (0.0, None) on success, else (None, message) — a pass/fail test.
+    """
+    import importlib.util
+
+    path = Path(__file__).parent / 'test' / 'studio_unchanged_ok_check.py'
+    if not path.exists():
+        return None, f"missing {path}"
+    os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+    try:
+        from PySide6.QtWidgets import QApplication
+        QApplication.instance() or QApplication([])
+    except Exception:
+        pass                       # no PySide6: the module skips itself
+    spec = importlib.util.spec_from_file_location('studio_unchanged_ok_check', path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    failures = mod.run()
+    if failures:
+        return None, "; ".join(failures)
+    return 0.0, None
+
+
 def run_report_problem_test(test):
     """Studio's Help → Report a Problem…: that it opens GitHub's bug-report form with
     the version and platform filled in, and that the form still has the fields and
@@ -13175,11 +13272,37 @@ AUDIT_CHECK_MODULES = {
     # round-off leaves the vertex a hair inside it, as when the touch is exact
     # (801a); a circle that already has two crossings keeps its pair.
     'circle_vertex_touch': ('circle_vertex_touch_check.py', 'lem'),
+    # The limit equilibrium tension cutoff (main sheet Tension cutoff (LEM), v30):
+    # inert when off; on the tension-crack sample, the same factor of safety as a
+    # crack drawn by hand at the depth it finds, for every method with interslice
+    # forces; Slide2's Tutorial 29 at 0.791; rapid drawdown; save and load; the
+    # preflight rules; and Studio's Run LEM box and the t_cut column's tag.
+    'tension_cutoff': ('tension_cutoff_check.py', 'lem'),
+    # A search's trial surfaces and circle centers colored by factor of safety: off by
+    # default, each in the color of its place in the order, the color bar's ends, and
+    # Studio's Color search results box and Color ramp.
+    'search_colors': ('search_colors_check.py', 'lem'),
+    # A non-circular search that cannot start from the surface entered says why: the
+    # segment that is too steep and its slope, an end off the ground, a point below
+    # the model; in Studio's Run LEM box, reliability, and the parametric runs.
+    'noncircular_start': ('noncircular_start_check.py', 'lem'),
+    # Spencer's sweep of the admissible band descends from all its starts in one
+    # calculation: each start ends where SciPy's bounded least squares does, and the
+    # residuals and the band taken many points at a time equal those taken singly.
+    'spencer_descents': ('spencer_descents_check.py', 'lem'),
     # The flow trace: paths, equal-flux seeding, no particle off the mesh, the loop
     # seam and the GIF exporter; and Studio's Flow trace box, play bar and Save
     # animation (pauses when hidden, absent on transient results).
     'flow_trace': ('flow_trace_check.py', 'roundtrip'),
     'flow_trace_studio': ('flow_trace_studio_check.py', 'roundtrip'),
+    # A run keeps the model it started on: Open, New, and the imports go to a second
+    # Studio during a run, the file the run is on is refused, and results never land
+    # on, or are saved beside, another model.
+    'second_window': ('second_window_check.py', 'roundtrip'),
+    # The model can be looked at and not changed during a run: OK waits in every
+    # editor, Undo and Redo are off, and the assistant reads a copy; all of it comes
+    # back when the run ends, and the run's answer is the one for its own inputs.
+    'run_lock': ('run_lock_check.py', 'roundtrip'),
     # Studio's plot tools (996a): Save image… on every plot's right-click menu
     # (never a pan, a zoom box, a pick or an edit), charts with no toolbar, zoom or
     # pan, the cross-section views keeping theirs; the Materials editor's opening
@@ -17145,20 +17268,25 @@ def run_slide2_strength_test(test):
             not has(cav, "soil2", "cohesion type 2"):
         problems.append("an undrained cohesion type XSLOPE does not read was not named")
 
-    # The tensile strength crosses as t_cut (the FEM's cap), 0 included, and the note
-    # says what Slide2's limit equilibrium does with it and XSLOPE's does not. A
-    # material without the option keeps t_cut unset.
+    # The tensile strength crosses as t_cut, 0 included, and turns the model's limit
+    # equilibrium tension cutoff on; the note says so. A material without the option
+    # keeps t_cut unset, and a model with no such material leaves the cutoff off.
     sd, cav = got["tensile"]
     s1, s2 = sd["materials"]
     if s1.get("t_cut") != 2.5 or s2.get("t_cut") != 0.0:
         problems.append(f"Slide2's tensile strengths 2.5 and 0 imported as t_cut "
                         f"{s1.get('t_cut')} and {s2.get('t_cut')}")
-    if not (has(cav, "soil1", "t_cut = 2.5", "limit equilibrium", "tension crack")
+    if sd.get("tension_cutoff") is not True:
+        problems.append(f"Slide2's tensile strength option left the tension cutoff "
+                        f"{sd.get('tension_cutoff')!r}")
+    if not (has(cav, "soil1", "t_cut = 2.5", "limit equilibrium", "tension cutoff")
             and has(cav, "soil2", "t_cut = 0")):
         problems.append("the tensile strength's import note is missing or does not say "
-                        "what the limit equilibrium does with it")
+                        "that the limit equilibrium tension cutoff is on")
     if got["constant"][0]["materials"][0].get("t_cut") is not None:
         problems.append("a material without the tensile option imported a t_cut")
+    if got["constant"][0].get("tension_cutoff"):
+        problems.append("a model without the tensile option turned the tension cutoff on")
 
     if problems:
         return None, "Slide2 strength models: " + "; ".join(problems[:5])
@@ -19905,6 +20033,8 @@ def _dispatch_test(test):
         return run_circles_editor_test(test)
     if test_type == 'studio_results_teardown':
         return run_studio_results_teardown_test(test)
+    if test_type == 'studio_unchanged_ok':
+        return run_studio_unchanged_ok_test(test)
     if test_type == 'report_problem':
         return run_report_problem_test(test)
     if test_type == 'log_font':
@@ -20111,6 +20241,7 @@ def _expected_and_tol(test, default_tolerance):
                        'water_hoist', 'piezo_visibility',
                        'project_package', 'docs_links',
                        'noncircular_generator', 'circles_editor', 'studio_results_teardown',
+                       'studio_unchanged_ok',
                        'report_problem', 'log_font', 'drop_open',
                        'release_notes',
                        'seep_bc_series', 'table_paste', *AUDIT_CHECK_MODULES,
@@ -20155,7 +20286,7 @@ _COST_RANK = {'fem_reliability': 6, 'reliability_mc': 6, 'reliability_rs': 6, 'f
               'spencer_root': 3, 'base_normal_sign': 3, 'pile_symmetry': 3,
               'rapid_drained_surface': 3, 'noncircular_kink': 3,
               'fem_yield_coefficient': 1, 'vertical_seismic': 2, 'seismic2_factor': 2, 'strength_ratio': 2,
-              'indep_bishop': 3, 'tension_crack_symmetry': 2, 'face_load': 2, 'circle_arc': 2, 'reinforcement_tangent': 2, 'plastic_flag': 2,
+              'indep_bishop': 3, 'tension_crack_symmetry': 2, 'face_load': 2, 'circle_arc': 2, 'reinforcement_tangent': 2, 'bar_at_crack': 2, 'plastic_flag': 2,
               'dload_pass2b': 2, 'hybrid_criterion': 4, 'units_check': 2,
               'plot_aspect_limits': 2,
               'reinforce_mesh_geometry': 2, 'bonded_junction': 2, 'joint_mesh': 3,
@@ -20766,6 +20897,10 @@ def main():
         tests.append({'type': 'reinforcement_tangent',
                       'file': 'tangent layers on a circle and its mirror image',
                       'method': 'six methods', 'source': 'reinforcement_tangent'})
+        # A tieback or nail the tension crack reaches past still holds the slope.
+        tests.append({'type': 'bar_at_crack',
+                      'file': 'reinforcement lines that cross a tension crack',
+                      'method': 'Bishop by hand, six methods', 'source': 'bar_at_crack'})
         # A record file is read the same way whichever layout it is in, and
         # the Newmark integration treats both directions alike.
         tests.append({'type': 'newmark_record',
@@ -21156,6 +21291,11 @@ def main():
         tests.append({'type': 'studio_results_teardown',
                       'file': 'Studio FEM results view closed',
                       'method': '-', 'source': 'studio_results_teardown'})
+        # Guard OK with nothing changed where the model's values are not the ones an
+        # editor would write (a new project, an unknown material, long numbers, DXF).
+        tests.append({'type': 'studio_unchanged_ok',
+                      'file': 'Studio OK with nothing changed',
+                      'method': '-', 'source': 'studio_unchanged_ok'})
         # Guard Help → Report a Problem…: the bug-report form opens with the version
         # and platform filled, and the form keeps the field ids and the option.
         tests.append({'type': 'report_problem',

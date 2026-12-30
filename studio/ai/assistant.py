@@ -19,6 +19,12 @@ from PySide6.QtCore import QObject, QThread, Signal
 
 from .config import PROVIDERS, AssistantConfig
 
+#: What a snippet that changes the model gets back while a Studio run is going.
+RUN_GOING_REFUSED = (
+    "A run is going in Studio, so the model can't be changed, and this snippet's "
+    "changes were not made. You can still read the model. Tell the user to wait for "
+    "the run to finish, or to cancel it, before you make the change.")
+
 MAX_TOKENS = 32000
 
 #: Most characters of one snippet's printed output that go back to the model —
@@ -343,6 +349,8 @@ the canvas re-renders automatically.
   template_version (the file's, not editable).
 - run options, all from the main sheet and all None where the file leaves them blank
   (each consumer then applies its own default): lem_method, num_slices,
+  tension_cutoff (bool; on, the LEM cracks a slice base in more tension than its
+  material's t_cut and ends the surface at a vertical dry crack),
   element_type ('tri3'|'tri6'|'quad4'|'quad8'|'quad9'), target_size and
   element_size_1d (mesh sizes), k0, tension_srf, side_bc ('rollers'|'fixed'),
   ssrm_f_min, ssrm_f_max.
@@ -390,7 +398,7 @@ modes error with "build a mesh first" if none is present.
 
 To RUN the seepage or finite element engine (rather than sweep it), use
 `run_seep(bc=1)` and `run_fem(analysis='ssrm')`. Each builds the mesh from the
-model's own declared settings (main!D18 element type, main!D19 target size) when
+model's own declared settings (main!D20 element type, main!D21 target size) when
 `slope_data['mesh']` is None, so neither needs a mesh built first, and each
 attaches its answer the way Studio does: `run_seep` puts the nodal pore pressures
 on the model (`slope_data['seep_u']`, or `['seep_u2']` for bc=2) so a later
@@ -1933,6 +1941,8 @@ class Assistant(QObject):
         valid and merely not the one the snippet wrote.
         """
         doc = self._mw.doc
+        if self._mw._run_going():
+            return self._run_python_during_run(code)
         if doc.slope_data is None:
             # The assistant builds into a live document; if nothing is open, start
             # an empty project so `slope_data` is a real dict from the first snippet
@@ -1994,6 +2004,36 @@ class Assistant(QObject):
                                     extra_errors=extra)
                   if (edited or extra) else "")
         return stdout, outputs, error, checks, warnings
+
+    def _run_python_during_run(self, code):
+        """:meth:`_run_python` while a Studio run is going, when the model can be read
+        and not changed (Norm 1223a). The snippet gets a copy, so nothing it does can
+        reach the model the run is solving; one that changed the copy is refused, and
+        the results it made go with it."""
+        import copy
+
+        from ..document import _same_value
+        doc = self._mw.doc
+        held = doc.slope_data
+        results = {k: dict(v) if isinstance(v, dict) else v
+                   for k, v in doc.results.items()}
+        # The mesh is only ever replaced whole; a "_" key is the solver's own memo.
+        inputs = {k: v for k, v in list((held or {}).items()) if not k.startswith("_")}
+        doc.slope_data = {k: v if k == "mesh" else copy.deepcopy(v)
+                          for k, v in inputs.items()}
+        stdout, outputs, error = self._kernel.run(code)
+        after = doc.slope_data or {}
+        doc.slope_data = held
+        changed = ({k for k in after if not k.startswith("_")} != set(inputs)
+                   or any(after[k] is not v if k == "mesh" else not _same_value(after[k], v)
+                          for k, v in inputs.items()))
+        if changed and not error:
+            error = RUN_GOING_REFUSED
+        if changed or error:
+            doc.results.clear()
+            doc.results.update(results)
+        self._mw.refresh_inputs_view()
+        return stdout, outputs, error, "", self._kernel.geometry_warnings()
 
     def output_dir(self):
         """Folder where the assistant writes generated files (plots, CSVs, …)."""

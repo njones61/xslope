@@ -128,15 +128,20 @@ Click **Run LEM…** and choose **Method** = `Spencer` and **Analysis** =
 
 ![The Run LEM dialog on the layered model](images/lem03_studio_run_lem.png)
 
+Click **Run**.
 
 ---
 
 ## Exploring the results
 
+On a layered slope, the critical surface can stay in the upper layer or cut down into
+the one below. We find which it does here, then weaken the foundation and search
+again.
+
 ### The search result
 
-When the search completes, the search-results plot shows every circle it tried and
-the critical one in red:
+When the run finishes, Studio opens the **LEM · Search** tab, with every circle the
+search tried in gray and the critical one in red:
 
 ![The circular search](images/lem03_search.png){width=1000}
 
@@ -144,6 +149,8 @@ The gray circles show both families being tried — the shallow set clustered on
 the contact, the deep set running down to the rock. The green arrows trace the
 center's path from the two circles' shared start at (20, 40) to (18.5, 43.0):
 both seeds are refined together, and both end on the same surface.
+
+Click the **LEM · Solution** tab to see the slices and base stresses on that surface:
 
 ![Spencer's critical surface](images/lem03_solution.png){width=1000}
 
@@ -178,7 +185,8 @@ Which layer controls depends on the soils:
 1. Click **Materials**, change the foundation's **c** to `300`, below the fill's
    400, and click **OK**.
 2. Click **Run LEM…**, set **Method** to `Spencer` and **Analysis** to
-   `Auto search`, and click **Run**:
+   `Auto search`, and click **Run**.
+3. Click the **LEM · Solution** tab:
 
 ![Spencer on the same section with a weak foundation](images/lem03_solution_weak.png){width=1000}
 

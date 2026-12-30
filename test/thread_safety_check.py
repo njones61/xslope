@@ -40,6 +40,9 @@ result:
      sending one — and the window is then destroyed at interpreter shutdown with
      the persistent mesh thread still in its event loop, which aborts the process
      on the way out. Both paths are exercised here.
+  D2. A RUN THAT WON'T STOP DOESN'T CRASH THE EXIT. A run can be canceled only
+     between solves, and one solve can outlast the wait. Studio then has to end with
+     the thread still going (Norm, 1238a), and without waiting for it twice.
   E. THE LOG PANE PRINTS WHOLE LINES, FROM ANY THREAD. print() hands write() its
      arguments, the separators and the newline as separate calls, and the pane
      starts a new line on each emit, so a stream that emitted every write printed
@@ -321,6 +324,75 @@ def test_quit_stops_threads():
     return failures
 
 
+_QUIT_DURING_RUN = r'''
+import os, sys, time
+sys.path.insert(0, {repo!r})
+os.environ.update(QT_QPA_PLATFORM="offscreen", XSLOPE_NO_UPDATE_CHECK="1",
+                  XSLOPE_NO_WELCOME="1")
+os.environ.setdefault("MPLBACKEND", "Agg")
+from tools import studio_settings
+
+@studio_settings.isolated
+def main():
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication
+    from studio import app as studio_app
+    from studio.main_window import MainWindow
+    from studio.runners import RunnerThread
+
+    class Deaf(RunnerThread):
+        """A run in the middle of one long solve: it can't hear a cancel."""
+        def cancel(self):
+            pass
+        def run(self):
+            time.sleep(90)
+
+    app = studio_app.StudioApplication(["studio"])
+
+    def leave():
+        win = [w for w in app.topLevelWidgets() if isinstance(w, MainWindow)][0]
+        win._runner = Deaf(parent=win)
+        win._runner.start()
+        QTimer.singleShot(200, win.close if {how!r} == "close" else app.quit)
+    QTimer.singleShot(500, leave)
+    return studio_app.main(["studio"])
+
+sys.exit(main())
+'''
+
+
+def test_quit_during_a_run():
+    """D2. Studio ends normally when a run is still going after the wait, by either
+    way out. In processes of their own: the failure is the process aborting (exit
+    code 134) as the window is destroyed around the running thread."""
+    import subprocess
+    import tempfile
+    import time
+    failures = []
+    with tempfile.TemporaryDirectory() as tmp:
+        procs = {}
+        for how in ("close", "quit"):
+            script = os.path.join(tmp, f"{how}_during_run.py")
+            with open(script, "w", encoding="utf-8") as fh:
+                fh.write(_QUIT_DURING_RUN.format(repo=_REPO, how=how))
+            procs[how] = (time.time(), subprocess.Popen(
+                [sys.executable, script], stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT, text=True))
+        for how, (t0, proc) in procs.items():
+            try:
+                out, _ = proc.communicate(timeout=60)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.communicate()
+                failures.append(f"{how} during a run: Studio had not ended after 60 s")
+                continue
+            if proc.returncode != 0:
+                said = [l for l in out.splitlines() if "QThread" in l or "Error" in l]
+                failures.append(f"{how} during a run ended with code {proc.returncode}: "
+                                f"{' | '.join(said[-2:])}")
+    return failures
+
+
 # --- E. the Log pane prints whole lines ---------------------------------------
 
 def test_log_whole_lines():
@@ -362,6 +434,7 @@ CHECKS = [("nothing Qt reaches a runner", test_no_qt_in_runners),
           ("every runner is a RunnerThread", test_runner_base),
           ("the collector stays on the GUI thread", test_gc_stays_on_the_gui_thread),
           ("quitting stops every thread", test_quit_stops_threads),
+          ("quitting during a run", test_quit_during_a_run),
           ("the Log pane prints whole lines", test_log_whole_lines)]
 
 

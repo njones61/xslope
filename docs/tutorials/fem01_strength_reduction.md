@@ -114,7 +114,7 @@ Click **Run → Run LEM…**
 
 The dialog opens on **Spencer**, **Auto search** and 40 slices; leave them. Spencer
 satisfies both force and moment equilibrium, the closest limit equilibrium match to
-a finite element run. Click **Run**.
+a finite element run. Click **Run**, then click the **LEM · Solution** tab:
 
 ![Spencer's critical circle](images/fem01_lem_solution.png){width=1000}
 
@@ -244,6 +244,10 @@ spent its whole budget.
 
 ## The two convergence controls
 
+Two settings in the **Run FEM** dialog control how long the search takes: how narrow the
+final bracket must be, and how many iterations each trial may use. Running this slope
+with other values shows how little they change the answer.
+
 ### Tolerance (SSRM) {#tolerance-is-the-width-of-the-bracket}
 
 **Tolerance (SSRM)** is how narrow the bracket must get before the search stops. It
@@ -337,7 +341,7 @@ method calls failure. The failed state comes from one extra solve at FS × 1.15 
 the factor of safety.
 
 Switch **Field state** to **Last converged**. Each state is scaled to its own range, so
-read the color bar: it tops out near **0.32**, about half the failed state's 0.67. The
+read the color bar: it tops out near **0.16**, about a quarter of the failed state's 0.67. The
 band is already there; past the critical factor it runs away:
 
 ![The converged state at F = 1.3672, scaled to its own strain range](images/fem01_shear_strain_converged.png){width=1000}

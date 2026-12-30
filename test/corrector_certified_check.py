@@ -54,6 +54,10 @@ What this file locks:
      soften, every converged Newton state passes through `_nr_soften_latch`
      before it is judged, so a certification there is the path a refusal never
      reaches. The corrector must certify, and no attempt may have raised.
+
+  7. ONE MEASURE OF SHEAR STRAIN. The viscoplastic shear strain is half the
+     principal strain difference whichever of the two finishes the trial, so a
+     trial's plot reads the same with the corrector on and off.
 """
 import os
 import sys
@@ -453,6 +457,43 @@ def check_soften_certified():
                     for a in raised) or f"{len(attempts)} attempt(s)")
 
 
+def check_shear_strain_measure():
+    """The corrector and the ordinary iteration report one shear strain."""
+    print("\n7. One measure of viscoplastic shear strain")
+    import contextlib
+    import io
+
+    import numpy as np
+
+    from xslope import fem
+    from xslope.fileio import load_slope_data
+    from xslope.mesh import build_mesh_from_polygons, get_material_polygons
+
+    with contextlib.redirect_stdout(io.StringIO()):
+        model = load_slope_data(os.path.join(
+            _ROOT, "docs", "fem", "files",
+            "xslope_simple_mult_layers_clay_fem.xlsx"))
+        mesh = build_mesh_from_polygons(get_material_polygons(model), 3.0, "tri6")
+        fem_data = fem.build_fem_data(model, mesh)
+        on, off = (fem.solve_fem(fem_data, F=1.15, failure_criterion="hybrid",
+                                 max_iterations=12000, _corrector=c)
+                   for c in (True, False))
+    check("the corrector finished one trial and not the other",
+          on["converged"] and off["converged"]
+          and (on.get("corrector") or {}).get("driver_of_record") == "corrector"
+          and not off.get("corrector"),
+          f"{on['iterations']} / {off['iterations']} iterations")
+    a, b = np.asarray(on["vp_shear_strain"]), np.asarray(off["vp_shear_strain"])
+    band = b > 0.3 * b.max()
+    ratio = float(np.median(a[band] / b[band]))
+    check("the plotted strain is the same with it and without it",
+          abs(ratio - 1.0) < 0.05,
+          f"median ratio {ratio:.3f}, peaks {a.max():.5f} / {b.max():.5f}")
+    total = np.asarray(on["strains"])[:, 3]
+    check("the viscoplastic part is no larger than the total strain allows",
+          a.max() <= 1.05 * total.max(), f"{a.max():.5f} against {total.max():.5f}")
+
+
 def main():
     print("=" * 72)
     print("Corrector certification checks")
@@ -464,6 +505,7 @@ def main():
     check_k0_step()
     check_refusal_residual()
     check_soften_certified()
+    check_shear_strain_measure()
     print("\n" + "=" * 72)
     if FAILURES:
         print(f"FAILED ({len(FAILURES)}): " + ", ".join(FAILURES))

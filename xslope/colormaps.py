@@ -34,6 +34,21 @@ RAMP_CHOICES = [
     ("coolwarm", "Coolwarm"),
 ]
 
+#: The same ramps for coloring trial surfaces by factor of safety, where the LOWEST
+#: value is the one to notice: the rainbow and diverging ramps run backward, red at the
+#: low end, and the rest have their dark end there.
+FS_RAMP_CHOICES = [
+    ("BGYR_r", "BGYR"),
+    ("turbo_r", "Turbo"),
+    ("Spectral", "Spectral"),
+    ("viridis", "Viridis"),
+    ("plasma", "Plasma"),
+    ("inferno", "Inferno"),
+    ("cividis", "Cividis"),
+    ("Blues_r", "Blues"),
+    ("coolwarm_r", "Coolwarm"),
+]
+
 
 def _bgyr():
     """Blue → green → yellow → red ramp (low to high)."""
@@ -45,6 +60,7 @@ def register_colormaps():
     """Register the custom ramps with Matplotlib (idempotent) so they resolve by name."""
     if BGYR_NAME not in matplotlib.colormaps:
         matplotlib.colormaps.register(_bgyr())
+        matplotlib.colormaps.register(_bgyr().reversed())
 
 
 register_colormaps()

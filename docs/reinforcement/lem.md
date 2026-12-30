@@ -167,6 +167,13 @@ the base, reduces to a bare $\sum P$ in the OMS and Bishop denominators. The per
 [OMS](../lem/oms.md), [Bishop](../lem/bishop.md), [Janbu](../lem/janbu.md), [force equilibrium](../lem/force_eq.md), [Spencer](../lem/spencer.md),
 and [Morgenstern-Price](../lem/mprice.md) pages.
 
+### Lines That Cross a Tension Crack
+
+A tension crack breaks the soil, but a nail or anchor that passes through it stays whole and still holds the
+sliding mass. Where a line crosses the crack above the end of the slip surface, XSLOPE applies the line's force on
+the face of the crack, at the height of the line. The force is the capacity envelope's value at that point. It acts
+along the line for either **Dir** setting, because the crack opens without bending the line toward the slip surface.
+
 ## Force Application (Appl)
 
 Two conventions exist for how a support force enters the factor of safety, and published solutions use both,
@@ -209,7 +216,7 @@ at the Crossings. Each crossing is one row, and every force is per unit width:
 | Column | Meaning |
 |---|---|
 | Line | The reinforcement line, by its label. |
-| Slice | The slice whose base the crossing is on, numbered as in the report's slice table. |
+| Slice | The slice whose base the crossing is on, numbered as in the report's slice table. For a line that crosses a tension crack, this is the slice against the crack. |
 | x, y | The crossing point. |
 | Appl | Active or Passive. |
 | Available T | The [capacity envelope](#capacity-envelope) $T(x)$ at the crossing. |

@@ -454,8 +454,7 @@ For the limit equilibrium methods in XSLOPE, the direction and factoring of the 
 
 **Line Loads:** Concentrated forces per unit width applied at a point on the ground surface — for example the self-weight of a facing element such as the shotcrete plate of a soil nail wall. Each line load has a magnitude $L$ and a direction $\delta$ measured from horizontal (default $-90°$, straight down), and is applied to the slice whose top boundary contains the point.
 
-**Tension Cracks:** In the upper part of the slope, the cohesion of a soil can be greater than the driving forces. 
-Since soils can generally not withstand tension, this is unconservative. To address this problem, a tension crack can be added to a user-specified depth and the tension crack forms the upper boundary of the slices and not cohesive forces are allowed on the slice (crack) boundary. It is also possible to assume that the crack fills with water, providing a small force driving failure as an extra measure of conservative analysis.
+**Tension Cracks:** Near the crest of a slope in cohesive soil, equilibrium can put the bases of the upper slices in tension, which soil cannot carry. A tension crack ends the slip surface at a vertical face with no strength on it. Water in the crack pushes the sliding mass toward the slope. See [Tension Cracks](#tension-cracks).
 
 ![tension_crack.png](images/tension_crack.png){width="700px"}
 
@@ -470,7 +469,7 @@ of gravity of each slice, and $k_vW$ acts vertically through the same point. The
 slice, in a direction that resists sliding — parallel to the base for tangent (flexible) reinforcement, or along 
 the reinforcement axis for axial (rigid) supports. A line load $L$ acts at its point of application on the top of 
 the slice at angle $\delta$. The load corresponding to water in the tension crack is converted to a single resultant 
-force $T$ acting horizontally at point $c$ which is one third of the distance from the bottom of the slice.
+force $T$ acting horizontally at point $c$, which is one third of the water depth above the bottom of the crack.
 
 ## Limit Equilibrium Methods Supported in XSLOPE
 
@@ -534,6 +533,104 @@ The primary features of the limit equilibrium methods supported in XSLOPE are su
 
 For design, use a method that satisfies all conditions of equilibrium: **Spencer's method** is the recommended choice in XSLOPE and applies to both circular and non-circular surfaces. The **Morgenstern–Price method** is its more general form and is equally suitable — the two agree very closely, and Morgenstern–Price is preferred when you need to match a particular interslice force function (such as SLOPE/W's half-sine). **Bishop's Simplified Method** is a dependable alternative on circular surfaces — it usually agrees closely with Spencer — and a convenient check on it. The remaining methods are best treated as comparisons rather than the basis for design: the **Ordinary Method of Slices** is a conservative, largely educational baseline; **Simplified Janbu** and the **force-equilibrium methods** (Corps of Engineers, Lowe-Karafiath) are approximate and, because they do not satisfy moment equilibrium, can be inaccurate — the force-equilibrium result is especially sensitive to the assumed side-force inclination. This mirrors the guidance in the USACE *Slope Stability* manual (EM 1110-2-1902), which cautions that methods not satisfying all conditions of equilibrium "may involve significant inaccuracies and should be used only under the restricted conditions described herein."
 
+## Tension Cracks
+
+At the uphill end of a slip surface the base is steep and the soil above it is thin. In a
+cohesive soil, the cohesion on that steep base can hold up more than the weight of the
+slice, and equilibrium then requires tension across the base. Soil carries little or no
+tension: it cracks. An analysis without a crack counts cohesion along ground that has
+pulled apart, and its factor of safety is too high.
+
+XSLOPE can model the crack in two ways: at a depth you enter, or with the tension
+cutoff, which finds the depth from the tensile strength of the soil.
+
+### Entering a Crack Depth
+
+Set **Tension crack depth** in [Global parameters](../studio/editing.md#global-parameters)
+or on the [main sheet](../usage/input_template.md#worksheet-main). Every slip surface then
+ends at a vertical crack of that depth. For a first guess, use the theoretical depth in level
+ground:
+
+>>$z_c = \dfrac{2 c}{\gamma} \tan\left(45° + \dfrac{\phi}{2}\right)$
+
+This is usually deeper than needed. Run the analysis, then try shallower depths, and use the
+smallest one that leaves no tension at the crest. A crack deeper than the slip surface
+doesn't cut it, and the surface is solved as if there were no crack.
+
+**Depth of water in crack** adds the pressure of water standing in the crack. A crack full
+of water is the conservative assumption where rain or runoff can fill it.
+
+The figure shows one circle in an 8 m slope of clay with c = 20 kPa, φ = 15°, and
+γ = 19 kN/m³. The equation gives a first guess of 2.7 m, and a crack 1.6 m deep is enough to
+remove the tension on this circle. The factor of safety is 1.261 with the crack dry and
+1.241 with it full of water. The blue triangle is the water pressure on the crack face.
+
+![One circle ending at a vertical crack 1.6 m deep, dry on the left and full of water on the right, with the water pressure drawn as a blue triangle](images/tension_crack_water.png)
+
+With Spencer's method, a crack full of water can leave a red bar on the slice against the
+crack even when the crack is deep enough. Spencer tilts all the side forces at the same angle,
+but the water pushes horizontally, and the mismatch shows up as tension on that narrow slice.
+It has almost no effect on the factor of safety. To check, run Bishop or Morgenstern-Price: if
+the bar is gone, the crack is deep enough.
+
+A slip surface that starts under standing water, such as one on the upstream face of a dam,
+gets no crack. A crack there would fill with water, which has almost no effect on the factor
+of safety. If the whole slope is under water, set the crack depth to 0; XSLOPE stops the run
+until you do.
+
+A nail, anchor, or geosynthetic that crosses the crack keeps its force (see
+[Lines That Cross a Tension Crack](../reinforcement/lem.md#lines-that-cross-a-tension-crack)).
+
+### Tension Cutoff
+
+A crack depth you enter applies to every slip surface, but the depth needed to remove the
+tension differs from one surface to the next. The tension cutoff works out that depth for
+each surface, so there is no depth to guess.
+
+XSLOPE solves the surface and compares the normal stress on the slice bases with the tensile
+strength of the soil, `t_cut`. Where the tension at the uphill end is larger, XSLOPE ends the
+surface at a vertical crack just deep enough to bring that tension down to `t_cut`. During a
+search, each trial surface gets the crack it needs, and a surface with no excess tension gets
+none.
+
+The next figure shows the same circle. With no crack, the slices at the crest have tension on
+their bases, drawn in red. With the cutoff on and `t_cut` = 0, the circle ends at a crack
+1.5 m deep, and the factor of safety falls from 1.312 to 1.263.
+
+![One circle solved without a crack, with red tension bars on the bases of the slices at the crest, and with the tension cutoff on, ending at a vertical crack](images/tension_cutoff.png)
+
+To use the cutoff:
+
+1. Give each material its tensile strength, `t_cut`, in the Materials table. Use 0 for a
+   soil that carries no tension.
+2. Tick **Tension cutoff** in the [Run LEM](../studio/analysis.md#limit-equilibrium-lem)
+   dialog, or set **Tension cutoff (LEM)** to `YES` on the main sheet.
+
+The cutoff works with every method and with circular and non-circular surfaces, under these
+rules:
+
+- A material with a blank `t_cut` has no limit on its tension.
+- If the model also has a tension crack depth, the crack is never shallower than that
+  depth.
+- The crack is dry. To include water, enter the depth the cutoff found as the tension crack
+  depth, add the depth of water, and run with the cutoff off.
+- A slip surface that starts under standing water, such as a reservoir over the crest, gets
+  no crack. A crack there would fill with water, which has almost no effect on the factor of
+  safety.
+- The cutoff limits the tension on the slice bases. Tension between slices can remain, and
+  is reported as described in [Interslice Tension](#interslice-tension).
+
+The report and the Log pane give the depth and position of the crack. A search takes longer
+with the cutoff on, because it solves each surface several times.
+
+Enter a depth when the crack has been observed, or when it can hold water. Otherwise the
+cutoff saves the trial runs, and its crack fits each surface. The two give similar factors
+of safety; [Tutorial LEM-1](../tutorials/lem01_simple_embankment.md#using-the-tension-cutoff)
+compares them on one slope.
+
+The finite element method uses the same `t_cut` as a limit on the tensile stress in the
+soil; see [Tensile strength in the SSRM](../fem/solver.md#tensile-strength-in-ssrm).
+
 ## Interslice Tension
 
 The four methods that carry interslice forces — Spencer, Morgenstern–Price, Corps of
@@ -545,10 +642,13 @@ model the solution was obtained with.
 XSLOPE measures it one way for all four methods: the **fraction of interior slice
 boundaries** ($j = 1 \ldots n-1$; the two end boundaries carry no force by
 definition) whose resultant is tensile, with $Z$ taken in the physical convention,
-tension negative. The measure applies only where the field is *mixed* — some
-boundaries compressive, some tensile. Where every interior boundary carries the same
-sign, the fraction is 0 or 1, which reflects the sign convention rather than the
-mechanics, and no value is reported.
+tension negative.
+
+XSLOPE reports this only when some boundaries are in tension and others are in
+compression. Behind a near-vertical face, every boundary can be in tension, because the
+tall slices at the face pull on the lighter slices behind them. A tension crack at the
+crest can't remove tension that runs through the whole sliding mass, so XSLOPE gives no
+warning.
 
 The fraction is reported and does not stop the solution. It appears in `results['warnings']`
 alongside the base-tension and line-of-thrust notes, in the same words from every
@@ -558,7 +658,7 @@ method, and it changes no factor of safety:
 interslice tension on 69% of interior boundaries (min Z = -51.4 vs max compression 21.3)
 ```
 
-Any tension at all is reported, because no threshold separates a right answer from
+Otherwise any tension at all is reported, because no threshold separates a right answer from
 a wrong one: a slope solved without the tension crack it needs shows tension at the
 crest, and an undrained slope, where moment equilibrium fixes the factor of safety
 whatever the side forces do, can show it on a third of its boundaries while every
@@ -566,8 +666,9 @@ method returns the same answer.
 
 SLOPE/W reports its interslice forces and flags the negative ones; Slide2 and RS2
 apply no such test. Duncan and Wright treat interslice tension as a check the engineer
-makes on a reported solution; the usual remedy is to add to the model the tension crack
-that the tension zone implies.
+makes on a reported solution; the usual remedy is to add to the model the
+[tension crack](#tension-cracks) that the tension zone implies. The tension cutoff clears
+tension from the slice bases only, so some interslice tension can remain near its crack.
 
 XSLOPE rejects a solution that contradicts its own strength model: a
 non-positive factor of safety, and base tension on more than half the slices. A base

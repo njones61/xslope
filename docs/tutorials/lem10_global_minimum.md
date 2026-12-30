@@ -59,7 +59,8 @@ Now we run the search. Click **Run LEM…** and choose **Method** = `Spencer` an
 
 ![The Run LEM dialog on the loaded model](images/lem10_studio_run_lem.png)
 
-From the file's circle, the search finds the deep mechanism:
+Click **Run**. From the file's circle, the search finds the deep mechanism. Click the
+**LEM · Solution** tab to see it:
 
 ![Spencer on the deep foundation surface](images/lem10_solution_deep.png){width=1000}
 
@@ -84,7 +85,7 @@ top of the foundation instead of the bottom of the clay:
 ![The circles editor holding the embankment circle](images/lem10_studio_circles.png)
 
 Click **OK**. Then click **Run LEM…**, set **Method** to `Spencer` and **Analysis**
-to `Auto search`, and click **Run**:
+to `Auto search`, and click **Run**. The **LEM · Search** tab shows the result:
 
 ![The search from the embankment circle](images/lem10_search_shallow.png){width=1000}
 
@@ -109,8 +110,8 @@ depth to `5`:
 
 ![The Run LEM dialog with the surficial filter on](images/lem10_studio_run_lem_filtered.png)
 
-From the embankment seed, the search now returns **1.456**, on a circle of radius
-38.7 ft that stays inside the fill:
+Click **Run**, then click the **LEM · Solution** tab. From the embankment seed, the
+search now returns **1.456**, on a circle of radius 38.7 ft that stays inside the fill:
 
 ![Spencer on the filtered fill circle](images/lem10_solution_filter5.png){width=1000}
 
@@ -151,7 +152,7 @@ Click **Run LEM…** and choose **Method** = `Spencer` and **Analysis** =
 
 ![The Run LEM dialog on the dike](images/lem10_jb_run_lem.png)
 
-Click **Run**:
+Click **Run**, then click the **LEM · Solution** tab:
 
 ![Spencer from the single mid-depth seed](images/lem10_vp75_single.png){width=1000}
 
@@ -168,7 +169,7 @@ and tangent elevations before refining, and ignores the circles sheet. Click **R
 
 ![The Run LEM dialog with grid search on](images/lem10_jb_run_lem_grid.png)
 
-Click **Run**:
+Click **Run**, then click the **LEM · Solution** tab:
 
 ![Spencer with grid seeding](images/lem10_vp75_grid.png){width=1000}
 

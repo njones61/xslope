@@ -21,6 +21,11 @@ from shapely.geometry import LineString, Point
 from tabulate import tabulate
 
 from .advanced import rapid_drawdown, seismic_two_stage
+# A method's own calls to another method (Spencer's Bishop seed) solve the table
+# they were handed: without_tension_cutoff, so a cutoff never trims a table that a
+# solve in progress is reading.
+from .tension_cutoff import (MOMENT_BEFORE_CRACK, with_tension_cutoff,
+                             without_tension_cutoff)
 from .hoekbrown import hb_tangent
 from .preflight import method_surface_reason
 
@@ -196,8 +201,8 @@ FE_MAX_BELOW_MOMENT = 2.0
 #:
 #: This is a trigger, not a refusal: a disputed root is still reported if the
 #: sweep and the tie-break return it. It has to be cheap, because a search
-#: solves thousands of surfaces and the sweep costs about a hundred times what
-#: the cascade does, and it has to be measured, because a bar set by taste would
+#: solves thousands of surfaces and the sweep costs about ten times what the
+#: cascade does (some 20 ms), and it has to be measured, because a bar set by taste would
 #: either miss the defect or spend the sweep on every trial.
 #:
 #: The line of thrust is where the interslice resultant acts. Duncan & Wright
@@ -228,6 +233,9 @@ SPENCER_THRUST_OUT_DISPUTED = 0.65
 SPENCER_SWEEP_GRID = (18, 7)
 SPENCER_SWEEP_MAX_NFEV = 200
 
+#: The steps Newton's line search falls back on where the full step fails.
+HALVED_STEPS = 0.5 ** np.arange(1, 20)
+
 #: The size of mass at which Spencer's residual bar `tol` stops tightening. The two
 #: residuals are a force (R1, the sum of the interslice resultants) and a moment
 #: (R2), in the model's own units, so a fixed bar is a different precision on every
@@ -240,6 +248,27 @@ SPENCER_SWEEP_MAX_NFEV = 200
 #: times length for R2) the bar shrinks in proportion to the mass; at and above it
 #: the bar is `tol` itself, so every model of real size solves exactly as before.
 SPENCER_TOL_REF = 1.0
+
+
+def _thrust_line_ends(slice_df, right_facing):
+    """Where the line of thrust meets the two ends of the sliding mass: (left, right).
+
+    No force acts on an end of the mass, and the line is drawn to the tip of the
+    slip surface there. The exception is the crack face when the crack holds water:
+    the water's force is what acts on that end, so the line meets it where the force
+    does. The interslice force is zero at both ends, so neither height enters the
+    line between them.
+    """
+    left = slice_df['y_lb'].values[0]
+    right = slice_df['y_rb'].values[-1]
+    crack = 0 if right_facing else -1
+    if slice_df['t'].values[crack] != 0:
+        y_water = slice_df['y_t'].values[crack]
+        if right_facing:
+            left = y_water
+        else:
+            right = y_water
+    return left, right
 
 
 def _thrust_outside_fraction(y_lt, y_lb, yt_l):
@@ -1491,10 +1520,11 @@ def interslice_tension_note(Z):
 
     MEASURE — the fraction of INTERIOR slice boundaries (j = 1 … n-1; the two end
     boundaries carry no force by definition) whose interslice resultant is
-    tensile, with ``Z`` in the physical convention (tension < 0). The measure is
-    only defined on a MIXED field: where every interior boundary carries the same
-    sign the fraction saturates at 0 or 1, the sign convention itself is what is
-    being read, and no verdict is offered.
+    tensile, with ``Z`` in the physical convention (tension < 0). The note is given
+    only on a MIXED field (Norm 1191a). Behind a near-vertical face every boundary
+    can be in tension, nails or no nails, because the tall slices at the face pull
+    on the lighter ones behind them; a crack at the crest cannot remove tension
+    that runs through the whole mass, so there is nothing for a note to suggest.
 
     THRESHOLD — any tension at all. Soil carries no tension, so a tensile
     interslice resultant is already a departure from the Mohr-Coulomb model the
@@ -1509,8 +1539,8 @@ def interslice_tension_note(Z):
 
       * the tension-crack sample (docs/lem/files/xslope_tension_KEY.xlsx) run with
         its crack removed — the crest tension a crack exists to remove — reports
-        13% and its factor of safety is 8% HIGH (4.962 against 4.589 with the
-        crack modeled);
+        13% and its factor of safety is 8% HIGH (4.962 against 4.589 with a crack
+        4.5 ft deep, full of water);
       * GS-2.26's toe plane reports 69-71% on all four methods and every one of
         them returns 1.35199772881, which is SLOPE/W's own answer on the same
         plane;
@@ -1519,8 +1549,8 @@ def interslice_tension_note(Z):
         Bishop's exact phi = 0 moment factor of safety to four decimals, since at
         phi = 0 moment equilibrium fixes the answer whatever the interslice
         forces do;
-      * VP47, VP48 and VP60 report 100% and all four methods agree with each
-        other and with the vendor.
+      * VP47, VP48 and VP60 are in tension on every boundary, so they carry no
+        note, and their factors of safety agree with the vendor's.
 
     So the case that most needs the engineer's attention sits lowest on the
     measure and the highest readings are all correct: any refusal threshold is
@@ -1659,8 +1689,19 @@ def spencer_theta_bounds(alpha, tan_p, F_val, margin_deg=5.0):
     `margin_deg` narrows the band at both ends, which is what keeps an iteration
     off the poles; the acceptance test uses the band itself, at margin 0. Module
     level rather than a closure so a check can replace it.
+
+    `F_val` may also be an array of factors of safety, which returns an array for
+    each end of the band.
     """
     margin = np.radians(margin_deg)
+    if np.ndim(F_val):
+        k = np.asarray(tan_p, dtype=float) / np.asarray(F_val, dtype=float)[:, None]
+        offset = np.asarray(alpha, dtype=float) - np.arctan(k)
+        lo = np.max(offset, axis=1) - np.pi / 2 + margin
+        hi = np.min(offset, axis=1) + np.pi / 2 - margin
+        none = lo >= hi
+        lo, hi = np.where(none, -np.pi / 2, lo), np.where(none, np.pi / 2, hi)
+        return np.maximum(lo, -np.pi / 2), np.minimum(hi, np.pi / 2)
     offset = np.asarray(alpha, dtype=float) - np.arctan(
         np.asarray(tan_p, dtype=float) / F_val)
     lo = float(np.max(offset)) - np.pi / 2 + margin
@@ -1849,6 +1890,16 @@ def _force_closure(slice_df, theta_list, right_facing=False):
     return residual, N, Z, det, poles
 
 
+def _solved_fs(method, slice_df):
+    """The factor of safety ``method`` gives on a copy of these slices, or None."""
+    try:
+        ok, res = method(slice_df.copy())
+        fs = float(res['FS']) if ok else np.nan
+    except Exception:
+        return None
+    return fs if np.isfinite(fs) and fs > 0 else None
+
+
 def _force_closure_root(residual, Z, N, det, poles, slice_df):
     """Bracket every root of the force-closure residual and return the physical one.
 
@@ -1881,8 +1932,11 @@ def _force_closure_root(residual, Z, N, det, poles, slice_df):
     measures above, and among the roots that remain the one nearest it is returned,
     nearness measured as a ratio since a factor of safety is one. The screen is
     one-sided: these methods read above the moment answer by construction. Where
-    the reference does not solve, the smallest surviving root is returned. The
-    roots that were passed over are named in `results['warnings']` with the measure
+    the reference does not solve, the roots are judged by the first of these there is:
+    its answer on the surface before the tension cutoff cracked it, Spencer's on these
+    slices, Janbu's. Where no method solves, no root is accepted.
+
+    The roots that were passed over are named in `results['warnings']` with the measure
     each failed. When no root passes, the failure says so; no other method's factor
     of safety is ever substituted.
 
@@ -1953,15 +2007,34 @@ def _force_closure_root(residual, Z, N, det, poles, slice_df):
     # circular surface, Spencer's otherwise. It does two jobs: it screens out a
     # root that stands far below it, and it breaks the tie among the roots that
     # survive. Solved once, and only when there is something left to judge.
-    ref = None
+    #
+    # Where it does not solve, the spurious branch would go unseen, and a search
+    # finds it. On slices the tension cutoff cracked, the answer on the surface before
+    # the crack judges the roots (Lowe on Slide2 problem 99 reads 0.10 to 0.17 on
+    # circles where Bishop gives about 3). Otherwise Spencer's or Janbu's does: Janbu
+    # is the only other method that solves the tieback wall of Slide2 problem 59. A
+    # surface no other method solves has no answer here either: with a 6 m crack in the
+    # James Bay dike, Corps read 0.13 on circles that nothing drives.
+    ref, ref_name, ref_on = None, "moment factor of safety", "on these slices"
     if admissible:
         ref_method = bishop if _has_circle_center(slice_df) else spencer
-        try:
-            ok_r, res_r = ref_method(slice_df.copy())
-            if ok_r and np.isfinite(res_r['FS']) and res_r['FS'] > 0:
-                ref = float(res_r['FS'])
-        except Exception:
-            ref = None
+        # Without the tension cutoff, which would open a crack of the reference's own
+        # and compare two different slides.
+        ref = _solved_fs(without_tension_cutoff(ref_method), slice_df)
+        before = slice_df.attrs.get(MOMENT_BEFORE_CRACK)
+        if ref is None and before is not None:
+            ref = before.fs()
+            if ref is not None:
+                ref_on = "on this surface before its tension crack"
+        if ref is None and ref_method is bishop:
+            ref = _solved_fs(without_tension_cutoff(spencer), slice_df)
+        if ref is None:
+            ref, ref_name = (_solved_fs(without_tension_cutoff(janbu), slice_df),
+                             "Janbu factor of safety")
+        if ref is None:
+            rejected += [(r, "no other method has a solution on these slices")
+                         for r in admissible]
+            admissible = []
 
     # A root that reads far BELOW the moment answer is the spurious branch, even
     # where it looks clean on the three measures above: on the eight-layer slope's
@@ -1969,15 +2042,14 @@ def _force_closure_root(residual, Z, N, det, poles, slice_df):
     # 9.115, on a march whose base factor never falls under 0.94 and whose side
     # forces stay at 0.72 of the load. Reading far ABOVE is not the same thing and
     # is not screened; see FE_MAX_BELOW_MOMENT.
-    if ref is not None and admissible:
-        kept = []
-        for r in admissible:
-            if r * FE_MAX_BELOW_MOMENT < ref:
-                rejected.append((r, f"{ref / r:.0f}x below the moment factor of "
-                                    f"safety ({ref:.3f}) on these slices"))
-            else:
-                kept.append(r)
-        admissible = kept
+    kept = []
+    for r in admissible:
+        if r * FE_MAX_BELOW_MOMENT < ref:
+            rejected.append((r, f"{ref / r:.0f}x below the {ref_name} "
+                                f"({ref:.3f}) {ref_on}"))
+        else:
+            kept.append(r)
+    admissible = kept
 
     named = ", ".join(f"FS={r:.3f} ({why})" for r, why in sorted(rejected))
     if not admissible:
@@ -1986,16 +2058,10 @@ def _force_closure_root(residual, Z, N, det, poles, slice_df):
         return None, (FORCE_EQ_NO_ROOT +
                       f"{FE_FS_MIN:g} to {FE_FS_MAX:g}")
 
-    FS_opt = admissible[0]
-    if len(admissible) > 1:
-        if ref is not None:
-            # Distance measured as a RATIO, not a difference: a factor of safety is
-            # strength over demand, so a root at a fifth of the moment answer is
-            # further from it than one at twice, and an arithmetic distance calls
-            # those two a tie.
-            FS_opt = min(admissible, key=lambda r: (abs(np.log(r / ref)), r))
-        else:
-            FS_opt = min(admissible)
+    # Distance measured as a RATIO, not a difference: a factor of safety is strength
+    # over demand, so a root at a fifth of the moment answer is further from it than
+    # one at twice, and an arithmetic distance calls those two a tie.
+    FS_opt = min(admissible, key=lambda r: (abs(np.log(r / ref)), r))
 
     warns = []
     passed_over = [f"FS={r:.3f} (admissible)" for r in sorted(admissible) if r != FS_opt]
@@ -2162,7 +2228,7 @@ def lowe(slice_df, debug=False):
         return success, results
 
 def spencer(slice_df, tol=1e-4, max_iter = 100, debug_level=0, residual_hook=None,
-            existence_test=True, fs_seed=None, theta_seed=None):
+            existence_test=True, fs_seed=None, theta_seed=None, quick=False):
     """
     Spencer's Method using Steve G. Wright's formulation from the UTEXAS v2  user manual.
 
@@ -2197,6 +2263,14 @@ def spencer(slice_df, tol=1e-4, max_iter = 100, debug_level=0, residual_hook=Non
             the refusal is inert — the cascade must reach no solution the solver
             would accept on any surface the test refuses. Nothing in the package
             passes False; it exists for that proof.
+        quick (bool, default False): a shorter cascade: Newton from the default
+            start and from Bishop's factor of safety at three inclinations, at most
+            30 iterations each, without the scipy multi-start, the sweep of the
+            admissible band, or the proof that no solution exists. The tension
+            cutoff's trial solves use it: a trial that fails here only opens the
+            crack one step further, and the solve it settles on is a full one. A
+            full solve that fails takes about 0.2 s, against a few milliseconds for
+            one that succeeds, and the cutoff tries many cracks on each surface.
 
     Returns:
         float: FS where FS_force = FS_moment
@@ -2374,14 +2448,17 @@ def spencer(slice_df, tol=1e-4, max_iter = 100, debug_level=0, residual_hook=Non
         return Q, y_q
     
     def compute_residuals(F, theta_rad):
-        """Compute residuals R1 and R2 for given F and theta values."""
+        """Compute residuals R1 and R2 for given F and theta values.
+
+        F and theta may be columns, one row per pair; R1 and R2 are then arrays.
+        """
         Q, y_q = compute_Q_and_yQ(F, theta_rad)
 
         # Equation (27): R1 = sum(Q)
-        R1 = np.sum(Q)
+        R1 = np.sum(Q, axis=-1)
 
         # Equation (28): R2 = sum(Q * (x_b * sin(theta) - y_Q * cos(theta)))
-        R2 = np.sum(Q * (x_b * np.sin(theta_rad) - y_q * np.cos(theta_rad)))
+        R2 = np.sum(Q * (x_b * np.sin(theta_rad) - y_q * np.cos(theta_rad)), axis=-1)
 
         return R1, R2, Q, y_q
 
@@ -2499,25 +2576,33 @@ def spencer(slice_df, tol=1e-4, max_iter = 100, debug_level=0, residual_hook=Non
             if debug_level >= 1:
                 print(f"          Newton: delta_F = {delta_F:.3f}, delta_theta = {np.degrees(delta_theta):.3f}°, {delta_theta: .3f} (rad)")
 
-            # Backtracking line search: find step size that reduces residual norm
+            # Backtracking line search: the longest of the steps 1, 1/2, 1/4, ... that
+            # reduces the residual norm, or 1/2^20 where none of the first twenty does.
+            # The full step is tried alone, and the shorter ones, needed only where it
+            # fails, together.
             step = 1.0
-            for _ in range(20):
-                F_trial = F + step * delta_F
-                theta_trial = theta_rad + step * delta_theta
-
-                if F_trial <= 0:
-                    step *= 0.5
-                    continue
-
+            F_trial = F + delta_F
+            shortens = False
+            if F_trial > 0:
                 theta_lo, theta_hi = safe_theta_bounds(F_trial)
-                theta_trial = np.clip(theta_trial, theta_lo, theta_hi)
-
+                theta_trial = np.clip(theta_rad + delta_theta, theta_lo, theta_hi)
                 R1_trial, R2_trial, _, _ = compute_residuals(F_trial, theta_trial)
-                trial_norm = R1_trial**2 + R2_trial**2
-
-                if trial_norm < residual_norm:
-                    break
-                step *= 0.5
+                shortens = R1_trial**2 + R2_trial**2 < residual_norm
+            if not shortens:
+                F_trials = F + HALVED_STEPS * delta_F
+                tried = np.flatnonzero(F_trials > 0)
+                step = 0.5 ** 20
+                if tried.size:
+                    F_trials = F_trials[tried]
+                    theta_lo, theta_hi = safe_theta_bounds(F_trials)
+                    theta_trials = np.clip(theta_rad + HALVED_STEPS[tried] * delta_theta,
+                                           theta_lo, theta_hi)
+                    R1_trial, R2_trial, _, _ = compute_residuals(
+                        F_trials[:, None], theta_trials[:, None])
+                    better = np.flatnonzero(
+                        R1_trial**2 + R2_trial**2 < residual_norm)
+                    if better.size:
+                        step = float(HALVED_STEPS[tried[better[0]]])
 
             if debug_level >= 1 and step < 1.0:
                 print(f"          Line search: step = {step:.4f}")
@@ -2728,45 +2813,44 @@ def spencer(slice_df, tol=1e-4, max_iter = 100, debug_level=0, residual_hook=Non
         (F, s) with s the position across the band, 0 at its lower edge and 1 at
         its upper. A bounded least-squares descent in those coordinates cannot
         leave the band, which an unbounded root finder started inside it
-        regularly does. About 3 500 residual evaluations, against the cascade's
-        thirty, so it runs only where the cascade has failed or where the
-        agreement test below finds the cascade's root disputed.
+        regularly does. All the starts descend together (`descents.descend`). It is
+        still about ten times the cost of the cascade, so it runs only where the cascade
+        has failed or where the agreement test below finds the cascade's root
+        disputed.
         """
-        from scipy.optimize import least_squares
+        from .descents import descend
 
         w_scale = float(np.sum(np.abs(Fv))) or 1.0
         l_scale = float(max(np.ptp(x_b), np.ptp(y_b), 1e-12))
 
-        def _theta_of(F_val, s_val):
-            t_lo, t_hi = theta_band(float(F_val), margin_deg=0.5)
-            return t_lo + float(s_val) * (t_hi - t_lo)
+        def _theta_of(F_vals, s_vals):
+            t_lo, t_hi = theta_band(F_vals, margin_deg=0.5)
+            return t_lo + s_vals * (t_hi - t_lo)
 
-        def _band_residual(x):
-            th = _theta_of(x[0], x[1])
-            R1_v, R2_v, _, _ = compute_residuals(float(x[0]), th)
-            if not (np.isfinite(R1_v) and np.isfinite(R2_v)):
-                return np.array([1e12, 1e12])
-            return np.array([R1_v / w_scale, R2_v / (w_scale * l_scale)])
+        def _band_residuals(x):
+            th = _theta_of(x[:, 0], x[:, 1])
+            R1_v, R2_v, _, _ = compute_residuals(x[:, :1], th[:, None])
+            out = np.column_stack((R1_v / w_scale, R2_v / (w_scale * l_scale)))
+            out[~np.isfinite(out).all(axis=1)] = 1e12
+            return out
 
         n_F, n_s = SPENCER_SWEEP_GRID
+        starts = [(F_try, s_try)
+                  for F_try in np.geomspace(FE_FS_MIN, FE_FS_MAX, n_F)
+                  for s_try in np.linspace(0.1, 0.9, n_s)]
+        ends = descend(_band_residuals, starts,
+                       [FE_FS_MIN, 0.0], [FE_FS_MAX, 1.0],
+                       max_nfev=SPENCER_SWEEP_MAX_NFEV)
+        ends = ends[np.isfinite(ends).all(axis=1)]
         crossings = []
-        for F_try in np.geomspace(FE_FS_MIN, FE_FS_MAX, n_F):
-            for s_try in np.linspace(0.1, 0.9, n_s):
-                try:
-                    sol = least_squares(_band_residual, [float(F_try), float(s_try)],
-                                        bounds=([FE_FS_MIN, 0.0], [FE_FS_MAX, 1.0]),
-                                        xtol=1e-12, ftol=1e-12,
-                                        max_nfev=SPENCER_SWEEP_MAX_NFEV)
-                except Exception:
-                    continue
-                F_c = float(sol.x[0])
-                th_c = _theta_of(F_c, sol.x[1])
-                R1_c, R2_c, _, _ = compute_residuals(F_c, th_c)
-                if not (abs(R1_c) < tol * r1_fac and abs(R2_c) < tol * r2_fac):
-                    continue
-                if any(_same_root((F_c, th_c), cr) for cr in crossings):
-                    continue
-                crossings.append((F_c, th_c))
+        for F_c, th_c in zip(ends[:, 0], _theta_of(ends[:, 0], ends[:, 1])):
+            F_c, th_c = float(F_c), float(th_c)
+            R1_c, R2_c, _, _ = compute_residuals(F_c, th_c)
+            if not (abs(R1_c) < tol * r1_fac and abs(R2_c) < tol * r2_fac):
+                continue
+            if any(_same_root((F_c, th_c), cr) for cr in crossings):
+                continue
+            crossings.append((F_c, th_c))
         return crossings
 
     # ---------------------------------------------------------------------
@@ -2987,8 +3071,11 @@ def spencer(slice_df, tol=1e-4, max_iter = 100, debug_level=0, residual_hook=Non
             t_lo, t_hi = safe_theta_bounds(F_try, margin_deg=1)
             if not (t_hi > t_lo):
                 continue
-            for th in np.linspace(t_lo, t_hi, 41):
-                grid.append((float(np.hypot(*_norm((F_try, th)))), F_try, float(th)))
+            ths = np.linspace(t_lo, t_hi, 41)
+            R1_v, R2_v, _, _ = compute_residuals(F_try, ths[:, None])
+            size = np.hypot(R1_v / w_scale, R2_v / (w_scale * l_scale))
+            size[~(np.isfinite(R1_v) & np.isfinite(R2_v))] = np.hypot(1e30, 1e30)
+            grid.extend((float(v), F_try, float(th)) for v, th in zip(size, ths))
         if not grid:
             return False
         grid.sort()
@@ -3053,9 +3140,14 @@ def spencer(slice_df, tol=1e-4, max_iter = 100, debug_level=0, residual_hook=Non
     # base inclination of the slices averaged by weight. The root's theta follows
     # the surface. On issue #9's steep dump face it stood at 35-55 degrees on
     # most trial circles, and a fixed start of 8 degrees missed it, which sent
-    # each of those circles to the band sweep at about 5 s apiece. The fixed
-    # start stays among the retries below.
+    # each of those circles to the band sweep. The fixed start stays among the
+    # retries below.
     F0 = 1.5 if fs_seed is None else float(fs_seed)
+    if quick:
+        # A trial for the tension cutoff: a Newton descent that converges does so in
+        # a handful of iterations, and one that does not spends the rest of a full
+        # budget, with line searches, finding nothing.
+        max_iter = min(max_iter, 30)
     theta_fixed = np.radians(-8.0) if right_facing else np.radians(8)
     if theta_seed is not None:
         theta0_rad = np.radians(float(theta_seed))
@@ -3073,13 +3165,15 @@ def spencer(slice_df, tol=1e-4, max_iter = 100, debug_level=0, residual_hook=Non
     # Strategy 2: Newton with Bishop's FS and multiple theta starts
     if not converged:
         try:
-            success_bishop, result_bishop = bishop(slice_df)
+            success_bishop, result_bishop = without_tension_cutoff(bishop)(slice_df)
             if success_bishop:
                 F0_bishop = result_bishop['FS']
                 if debug_level >= 1:
                     print(f"Retrying with Bishop FS = {F0_bishop:.3f} as initial guess")
                 theta_tries = [theta0_rad, theta_fixed, -theta_fixed, 0.0,
                                np.radians(15), np.radians(-15)]
+                if quick:
+                    theta_tries = theta_tries[:3]
                 for theta_try in theta_tries:
                     conv_b, F_b, theta_b, _ = newton_solve(F0_bishop, theta_try, max_iter, tol, debug_level)
                     if conv_b:
@@ -3090,6 +3184,8 @@ def spencer(slice_df, tol=1e-4, max_iter = 100, debug_level=0, residual_hook=Non
             pass  # Bishop may fail for non-circular surfaces
 
     # Strategy 3: scipy.optimize.root with multiple starts (ordered by |theta|)
+    if not converged and quick:
+        return False, SPENCER_NO_CONVERGENCE
     if not converged:
         from scipy.optimize import root as scipy_root
 
@@ -3112,7 +3208,7 @@ def spencer(slice_df, tol=1e-4, max_iter = 100, debug_level=0, residual_hook=Non
 
         F_starts = [1.0, 1.5, 2.0, 0.5, 3.0]
         try:
-            sb, rb = bishop(slice_df)
+            sb, rb = without_tension_cutoff(bishop)(slice_df)
             if sb:
                 F_starts.insert(0, rb['FS'])
         except Exception:
@@ -3155,6 +3251,8 @@ def spencer(slice_df, tol=1e-4, max_iter = 100, debug_level=0, residual_hook=Non
     # are applied to each, and the survivors are tie-broken against the moment
     # answer exactly as the force-equilibrium closure's roots are.
     from_sweep = False
+    if not converged and quick:
+        return False, SPENCER_NO_CONVERGENCE
     if not converged:
         crossings = sweep_the_band()
         admissible = [(f, t) for f, t in crossings if why_inadmissible(f, t) is None]
@@ -3180,8 +3278,8 @@ def spencer(slice_df, tol=1e-4, max_iter = 100, debug_level=0, residual_hook=Non
     # slices, and Morgenstern-Price's with f(x) = 1, the same equations solved a
     # different way.
     #
-    # Sweeping the band settles it and costs about a hundred times what the
-    # cascade does, which a search cannot pay on every trial. So the reported
+    # Sweeping the band settles it and costs about ten times what the
+    # cascade does, which a search should not pay on every trial. So the reported
     # root is read for the signature the wrong branch carries — a line of
     # thrust outside the slice on most of its boundaries, which the solution
     # computes anyway — and only a root that carries it is disputed. Where it
@@ -3189,7 +3287,11 @@ def spencer(slice_df, tol=1e-4, max_iter = 100, debug_level=0, residual_hook=Non
     # survivors are tie-broken against the moment answer, exactly as the
     # force-equilibrium closure's roots are. See SPENCER_THRUST_OUT_DISPUTED for
     # the measurement the bar rests on and for the measure it was chosen over.
-    if converged and not from_sweep and \
+    # A quick solve does not settle a disputed root; it says so on its result, and
+    # the caller that asked for it (the tension cutoff) solves again in full.
+    quick_unsettled = (quick and converged and not from_sweep and
+                       _thrust_out_at(F, theta_rad) > SPENCER_THRUST_OUT_DISPUTED)
+    if converged and not from_sweep and not quick and \
             _thrust_out_at(F, theta_rad) > SPENCER_THRUST_OUT_DISPUTED:
         reported = (F, theta_rad)
         others = [root for root in sweep_the_band()
@@ -3271,12 +3373,12 @@ def spencer(slice_df, tol=1e-4, max_iter = 100, debug_level=0, residual_hook=Non
     # --- Compute line of thrust using Equation (69) ---
     yt_l = np.zeros(n)  # the y-coordinate of the line of thrust on the left side of the slice.
     yt_r = np.zeros(n)  # the y-coordinate of the line of thrust on the right side of the slice.
-    yt_l[0] = y_lb[0]  
+    yt_l[0], yt_end = _thrust_line_ends(slice_df, right_facing)
     sin_theta = np.sin(theta_rad)
     cos_theta = np.cos(theta_rad)
     for i in range(n):
         if i == n - 1:
-            yt_r[i] = y_rb[i]
+            yt_r[i] = yt_end
         else:
             yt_r[i] = y_b[i] - ((Mo_fin[i] - Z[i] * sin_theta * dx[i] / 2 - Z[i+1] * sin_theta * dx[i] / 2 - Z[i] * cos_theta * (yt_l[i] - y_b[i])) / (Z[i+1] * cos_theta))
             yt_l[i+1] = yt_r[i]
@@ -3314,6 +3416,8 @@ def spencer(slice_df, tol=1e-4, max_iter = 100, debug_level=0, residual_hook=Non
     results['FS'] = F
     results['theta'] = theta_opt
     results['warnings'] = warns
+    if quick:
+        results['quick_unsettled'] = bool(quick_unsettled)
 
     return True, results
 
@@ -3424,10 +3528,10 @@ def _mp_line_of_thrust(slice_df, Z, theta_rad, right_facing, FS=1.0):
     st, ct = np.sin(theta_rad), np.cos(theta_rad)   # per boundary (length n+1)
     yt_l = np.zeros(n)
     yt_r = np.zeros(n)
-    yt_l[0] = y_lb[0]
+    yt_l[0], yt_end = _thrust_line_ends(slice_df, right_facing)
     for i in range(n):
         if i == n - 1:
-            yt_r[i] = y_rb[i]
+            yt_r[i] = yt_end
         else:
             denom = Z[i + 1] * ct[i + 1]
             if denom == 0:
@@ -3492,7 +3596,7 @@ def mprice(slice_df, f_type='half_sine', tol=1e-6,
     seed = 1.5
     ok_b = False
     try:
-        ok_b, res_b = bishop(slice_df)
+        ok_b, res_b = without_tension_cutoff(bishop)(slice_df)
         if ok_b:
             seed = res_b['FS']
     except Exception:
@@ -3613,7 +3717,7 @@ def mprice(slice_df, f_type='half_sine', tol=1e-6,
         # seed keeps its answer (ACADS External Load: no root from 1.5, 0.68901 from
         # Janbu's seed against SLOPE/W's 0.68915).
         try:
-            ok_j, res_j = janbu(slice_df.copy())
+            ok_j, res_j = without_tension_cutoff(janbu)(slice_df.copy())
         except Exception:
             ok_j = False
         if ok_j and np.isfinite(res_j.get('FS_base', np.nan)) and res_j['FS_base'] > 0.05:
@@ -3790,3 +3894,14 @@ spencer = _with_nonlinear_strength(spencer)
 corps = _with_nonlinear_strength(corps)
 lowe = _with_nonlinear_strength(lowe)
 mprice = _with_nonlinear_strength(mprice)
+
+# And with the tension cutoff outside that (xslope.tension_cutoff), which is inert
+# unless the slice table carries tensile strengths: each trial crack length is a
+# full solve, curved envelopes included.
+oms = with_tension_cutoff(oms)
+bishop = with_tension_cutoff(bishop)
+janbu = with_tension_cutoff(janbu)
+spencer = with_tension_cutoff(spencer)
+corps = with_tension_cutoff(corps)
+lowe = with_tension_cutoff(lowe)
+mprice = with_tension_cutoff(mprice)

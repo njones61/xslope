@@ -70,7 +70,7 @@ Full bibliographic details for the author-year citations on this page are on the
 | [2.34](#gs-2-34) | 🟢 | Yamagami – Stabilizing Piles | Unreinforced Bishop 1.101 vs SLOPE/W 1.102 (−0.1%) · with piles 1.186 vs Yamagami 1.20 (−1.2%) | pile-force conventions differ program to program |
 | [2.35](#gs-2-35) | 🟢 | Pockoski & Duncan – Tie-Back Wall | Bishop 1.142 vs Slide 1.147 (−0.4%) · Spencer 1.140 vs Slide 1.145 (−0.4%) · Spencer 1.140 vs SLOPE/W 1.135 (+0.4%) | *covered* — [Slide2 VP58](rocscience.md#vp58); SLOPE/W's own file solves Spencer only, so the SLOPE/W Bishop value is the one Pockoski & Duncan report |
 | [2.36](#gs-2-36) | 🟢 | Pockoski & Duncan – Reinforcement | Lowe-Karafiath 0.596 vs Slide 0.588 (+1.4%) | *covered* — [Slide2 VP59](rocscience.md#vp59); under-designed, so every published factor of safety is below 1; SLOPE/W's own values are not paired (see the section) |
-| [2.37](#gs-2-37) | 🟢 | Pockoski & Duncan – Soil Nails | Spencer 1.010 vs SLOPE/W's own 1.000 (+1.0%) · vs Slide 1.009 (+0.1%) | *covered* — [Slide2 VP60](rocscience.md#vp60) |
+| [2.37](#gs-2-37) | 🟢 | Pockoski & Duncan – Soil Nails | Without the top nail: Spencer 1.010 vs SLOPE/W's own 1.000 (+1.0%) · vs Slide 1.009 (+0.1%) | *covered* — [Slide2 VP60](rocscience.md#vp60) |
 | [2.38](#gs-2-38) | 🟢 | Loukidis – Seismic Coefficient | Spencer 1.001 in both cases vs SLOPE/W 1.00 (+0.1%) | |
 | [2.39](#gs-2-39) | 🟢 | Loukidis – Seismic Coefficient #2 | Spencer FS 1.001 at the paper's k꜀ = 0.155 vs Loukidis 1.000 (+0.1%) | *covered* — [Slide2 VP63](rocscience.md#vp63); the `critical_kc` analysis also solves k꜀ directly, landing inside the paper's rigorous bounds |
 | [2.40](#gs-2-40) | 🟢 | Rapid Drawdown – Walter Bouldin Dam | Spencer 1.048 vs the published DWW 1.04 (+0.8%) · vs SLOPE/W's Spencer 1.026 (+2.1%) · SLOPE/W's own model on its critical circle: Spencer 1.023 vs SLOPE/W 1.026 (−0.3%) | Duncan-Wright-Wong 3-stage |
@@ -720,9 +720,12 @@ Pockoski & Duncan (2000)'s 25-ft soil-nailed wall in undrained sandy clay (c = 8
 φ = 0) under a 250-psf crest surcharge plus a 500-psf strip, with a dry 7-ft tension crack
 and five passive nail rows at 15°.
 
-**Input:** [vp060.xlsx](files/rocscience/vp060.xlsx) · **Rocscience detail:** [VP60](rocscience.md#vp60)
+**Input:** [vp060_four_nails.xlsx](files/rocscience/vp060_four_nails.xlsx) · **Rocscience detail:** [VP60](rocscience.md#vp60)
 
-![vp060: inputs and representative solution](images/vp060.png)
+The comparison leaves out the top nail, which crosses the tension crack above the end of the slip
+surface. [VP60](rocscience.md#vp60) also gives the result with all five nails.
+
+![The nailed wall without its top nail: inputs and Spencer solution](images/vp060_four_nails.png)
 
 | Method | XSLOPE | SLOPE/W (own solve) | Slide | P&D's SLOPE/W |
 |---|:---:|:---:|:---:|:---:|

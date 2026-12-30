@@ -8,8 +8,8 @@ reinforcement editor, the mesh rebuilt and its counts, the run, the bound it
 reports and the Log's paragraph, and the Continue button the bound brings;
 Part 3 — the four sheet models opened, meshed as declared and run, and the
 model checks on the two bonded sheets. Not walked: the optional
-500,000-iteration run of "Results with a higher iteration limit" (about an
-hour; the page reads it from a stored run) and the 1D Details readings (the
+1,000,000-iteration run of "Results with a higher iteration limit" (about
+35 minutes; the page reads it from a stored run) and the 1D Details readings (the
 page's figures are drawn from tools/make_block_wall_figures.py).
 """
 import re
@@ -150,7 +150,7 @@ def walk(w):
         btn = getattr(st.mw, "fem_continue_btn", None)
         w.check(btn is not None and not btn.isHidden() and btn.isEnabled(),
                 "there is no Continue with a higher limit… button on the results toolbar")
-        w.check("FS ≥ 1.50" in st.status(), "the status bar does not read FS ≥ 1.50: %r" % st.status())
+        w.check("FS ≥ 1.67" in st.status(), "the status bar does not read FS ≥ 1.67: %r" % st.status())
 
     with w.step("Part 3: the four sheet models"):
         for name, pat in (("xslope_base_geotextile_bonded.xlsx", r"\(files/xslope_base_geotextile_bonded\.xlsx\):(?: <!--.*?-->)? >>\*\*FS = (\d\.\d+)\*\*"),

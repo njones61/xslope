@@ -82,13 +82,12 @@ Exported DXF file opened in CAD:
 Import reads geometry **in the other direction**: a DXF drawing of a cross-section
 becomes the `polygon` sheet of an input template.
 
-Import reads **material zones** and nothing else. Material zones are the one feature
-where CAD geometry saves real effort — a complex closed shape that is tedious to type
-— while piezometric lines, distributed loads, and search circles are quick to enter
-directly in the template, so they are not imported. The reserved feature layers listed
-above (`PROFILE_*`, `FAILURE_SURFACE`, `SEARCH_CIRCLES`, `REINFORCEMENT`, `DLOADS`,
-`PIEZO`) are ignored on import; **every other layer is treated as a material zone**,
-and its layer name becomes the material name.
+There are two ways to import a DXF. In Studio, **File → Import DXF…** reads material
+zones, profile lines, piezometric lines, distributed loads, reinforcement, and circles,
+and you choose what each layer is. In Python, `import_dxf` reads only the material zones,
+as described in the steps below. It ignores the feature layers listed above (`PROFILE_*`,
+`FAILURE_SURFACE`, `SEARCH_CIRCLES`, `REINFORCEMENT`, `DLOADS`, `PIEZO`) and treats every
+other layer as a material zone named after the layer.
 
 !!! note "The feature-aware import, and what it does with water"
     Studio's **File → Import DXF…** wizard reads the same drawing more fully: it maps
@@ -235,13 +234,12 @@ DXF file generated from the same plot using the `save_dxf` option:
 
 ## Notes and limitations
 
-- **Import is polygons-only.** Other features (piezo, loads, circles) are entered
-  in the template; export and plot-saving write them, but import ignores their
-  reserved layers.
+- **`import_dxf` reads material zones only.** Enter the other features in the template,
+  or import the drawing in Studio.
 - **Material properties are not in the DXF.** Import seeds names only; properties
   are filled in on the `mat` sheet afterward.
 - **Round-trip.** Exporting a model and re-importing it reproduces the
   material-zone geometry exactly (feature layers are written by export but ignored
-  on import).
+  by `import_dxf`).
 - **Format.** XSLOPE reads and writes DXF only; DWG requires Autodesk libraries or
   the ODA File Converter.

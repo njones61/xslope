@@ -720,7 +720,21 @@ class Studio:
         return time.time() - t0, self.log_since(mark)
 
     def run_lem(self, action, timeout=1800):
-        return self._run("Run LEM", "_runner", action, timeout, "the LEM run")
+        """Run LEM, and check the tab Studio leaves the reader on: the pages say a
+        search opens LEM · Search and a single surface opens LEM · Solution."""
+        before = self.results.get("lem_solution")
+        out = self._run("Run LEM", "_runner", action, timeout, "the LEM run")
+        bundle = self.results.get("lem_solution")
+        if bundle and bundle is not before:
+            vt = self.mw.view_tabs
+            want = "LEM · Search" if bundle.get("search") else "LEM · Solution"
+            got = vt.tabText(vt.currentIndex())
+            if got != want:
+                raise StepFailed("the LEM run ends on the %r tab, not %r" % (got, want))
+            shown = [vt.tabText(i) for i in range(vt.count()) if vt.isTabVisible(i)]
+            if "LEM · Solution" not in shown:
+                raise StepFailed("there is no LEM · Solution tab after the run: %s" % shown)
+        return out
 
     def run_seep(self, action, timeout=3600):
         return self._run("Run Seep", "_seep_runner", action, timeout, "the seepage run")

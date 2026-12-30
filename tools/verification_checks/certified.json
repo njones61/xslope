@@ -1,11 +1,11 @@
 {
  "_comment": "Content hash of each verification page as last certified by tools/verification_checks. A page whose hash differs is re-checked in full; see README.md.",
  "pages": {
-  "geostudio": "ebfaab3659fe169b1bffce503c50556c22556f4c896d6f8702e8ba864724bb1b",
+  "geostudio": "3419fb2c9a576ee8245fc1a544971e74b31d9bac7299cc6da18849a85032a05a",
   "published": "632790a15a9590018135cf1720aa9fb8efe64a06ca9d7044455cd36fd788c3ee",
-  "rocscience": "4cf2867933c0e18011a0f635b72b05b18472009331a6e7f5beb1eba8c800aed7",
+  "rocscience": "36f4d58a3521c296220a9da8805ecd8cd8c48c87b948bffd48200876ab4cb43f",
   "rocscience_groundwater": "029600f7c8b21cd6441d1f477088420d36e12219f55239d810e92afea8de2d8d",
-  "rs2": "5bc538995b32396878f04edbd6939e20a7f97c4ef3c5b1afbfb8f1d645b72621",
+  "rs2": "3d089c51c4d609d82cb6b58f5917bf3a6791bf8de00744b6bb19b30a5f10b83f",
   "rs2_joints": "29c6e9957b6a252c01accb4e29c4c3ba0457501ddc3d181cd25643738f5e42d4",
   "seep": "cb7d1ded1c0e7a1ec3e6e676df2950bb20b2541cc0013024ffa992314adc64fd",
   "ssrm": "2c0224018d5d4560f02f489408d83831fbbaa0873ff769e9dab335897522cc78"

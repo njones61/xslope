@@ -36,7 +36,9 @@ is given is drawn on FEM · Mesh, not on the solution. What is guarded:
   G. K0 AND TENSION SRF IN RUN FEM (1144a). Run with the dialog as it opens: no
      edit is recorded and the file stays unchanged. Run with K0 0.8 and Tension
      SRF off: the model holds 0.8 and NO, as one undoable edit named for both,
-     and the run is given them. The next dialog opens on them; after an undo it
+     and the run is given them, once it finishes; the other finite element results
+     go, and the limit equilibrium ones stay. A cancelled run changes nothing and
+     keeps every result (1178a). The next dialog opens on them; after an undo it
      opens on the model's blank K0 and default Tension SRF, not the last run's.
      A K0 the box rounds (0.4286 shown as 0.429) runs as the model's own value
      and records nothing. The dialog's model checks follow the K0 box (the
@@ -396,9 +398,15 @@ def check_k0_in_run_fem(tmp):
         act(dlg)
         return 1
 
+    def finish(opts):
+        """A run that finishes at once: what it set goes into the model."""
+        started.append(opts)
+        mw._model_for_run(opts)
+        mw._keep_run_inputs()
+
     def run_with(act=lambda dlg: None):
         with patch.object(RunFemDialog, "exec", lambda dlg: fake_exec(dlg, act)), \
-                patch.object(mw, "_start_fem", lambda opts: started.append(opts)):
+                patch.object(mw, "_start_fem", finish):
             mw.run_fem()
         _settle(0.2)
 
@@ -462,6 +470,37 @@ def check_k0_in_run_fem(tmp):
               and len(mw.doc.undo_labels()) == labels,
               repr((seen[-1]["k0"], started[-1]["k0"], mw.doc.undo_labels()[:1])))
         sd["k0"] = None
+
+        # A strength reduction run cancelled as it starts, then one that finishes.
+        held = {"fem_solution": {"meta": {}}, "reliability": {"app_mode": "fem"},
+                "lem_solution": {}, "design": {"app_mode": "lem"}}
+        mw.doc.results.update(held)
+        labels = mw.doc.undo_labels()
+
+        def held_now():
+            return {k for k in held if mw.doc.results.get(k) is held[k]}
+        with patch.object(RunFemDialog, "exec", lambda dlg: fake_exec(dlg, set_both)), \
+                contextlib.redirect_stdout(io.StringIO()):
+            mw.run_fem()
+            mw._cancel_run()
+            end = time.time() + 120
+            while mw._fem_runner is not None and time.time() < end:
+                _settle(0.05)
+        sd = mw.doc.slope_data
+        check("G: a cancelled run changes no input and keeps the results",
+              mw._fem_runner is None
+              and mw.statusBar().currentMessage() == "Run cancelled."
+              and sd.get("k0") is None and sd.get("tension_srf") is None
+              and mw.doc.undo_labels() == labels and held_now() == set(held),
+              repr((mw.statusBar().currentMessage(), sd.get("k0"),
+                    sd.get("tension_srf"), mw.doc.undo_labels()[:1], held_now())))
+        run_with(set_both)
+        check("G: a finished one stores them and drops the other FEM results",
+              mw.doc.slope_data.get("k0") == 0.8
+              and held_now() == {"lem_solution", "design"},
+              repr((mw.doc.slope_data.get("k0"), held_now())))
+        mw._undo()
+        _settle(0.3)
 
         dlg = RunFemDialog(mw, defaults=mw._file_defaults("fem"),
                            slope_data=mw.doc.slope_data, document=mw.doc)

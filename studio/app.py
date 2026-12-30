@@ -5,6 +5,9 @@ Windows and Linux a double-clicked ``.xslz`` or a clicked ``xslope://`` link sta
 a new copy of Studio rather than reaching one that is already running. macOS is the
 exception by nature — it routes both to the running application as a
 ``QEvent.FileOpen`` (see :class:`StudioApplication`).
+
+A window with a run going starts a second copy itself for whatever would replace its
+model (:mod:`studio.second_window`).
 """
 
 from __future__ import annotations
@@ -27,7 +30,7 @@ from PySide6.QtCore import QEvent
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
-from . import urlscheme, welcome
+from . import second_window, urlscheme, welcome
 from .main_window import APP_NAME, ORG_NAME, MainWindow
 
 ICON_PATH = os.path.join(os.path.dirname(__file__), "resources", "icon.png")
@@ -139,6 +142,9 @@ def main(argv=None):
 
     win = MainWindow()
     win.setWindowIcon(app.windowIcon())
+    rest, at = second_window.read(argv[1:])
+    if at:
+        second_window.place(win, at)
     win.show()
     if isinstance(app, StudioApplication):
         # macOS delivers a double-clicked file or an xslope:// link as an event,
@@ -146,9 +152,10 @@ def main(argv=None):
         app.set_window(win)
 
     # A file or an xslope:// link passed on the command line — how Windows and
-    # Linux deliver both a double-clicked document and a clicked scheme link.
-    rest = argv[1:]
-    if rest:
+    # Linux deliver both a double-clicked document and a clicked scheme link — or
+    # what a window with a run going asked this copy to do.
+    asked = bool(rest) and rest[0] in second_window.ACTIONS
+    if rest and not asked:
         open_request(win, rest[0])
 
     # Did this launch arrive with work in hand? Both arrival routes have run by now
@@ -165,6 +172,12 @@ def main(argv=None):
     # window, which every Studio test does, leaves it with no project.
     if not with_work:
         win.new_project()
+    if asked:
+        with_work = True
+        action = second_window.ACTIONS[rest[0]]
+        if action:
+            from PySide6.QtCore import QTimer
+            QTimer.singleShot(0, getattr(win, action))
 
     # The welcome window, on a launch whose settings still ask for one — the first
     # one, and afterwards only while the reader leaves it switched on. Deferred so
@@ -189,7 +202,30 @@ def main(argv=None):
         from PySide6.QtCore import QTimer
         QTimer.singleShot(2000, win.check_updates_at_startup)
 
-    return app.exec()
+    code = app.exec()
+    _end_around_a_run(win, code)
+    return code
+
+
+def _end_around_a_run(win, code):
+    """End the process here when a run is still going (Norm, 1238a).
+
+    A run can be canceled only between solves, and a long one outlasts the wait in
+    ``MainWindow.stop_threads``. Returning would then destroy the window around the
+    running thread, and Qt aborts the process: the system reports that Studio quit
+    unexpectedly. The run's results are written by the window once it has finished,
+    so nothing is half written when it is dropped.
+    """
+    win.stop_threads()              # done already when the app quit; it won't wait twice
+    if not win.threads_running():
+        return
+    win.settings.sync()
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.flush()
+        except Exception:       # a windowed build has no console to flush
+            pass
+    os._exit(code)
 
 
 if __name__ == "__main__":

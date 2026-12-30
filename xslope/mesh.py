@@ -1504,7 +1504,7 @@ def build_mesh_from_polygons(polygons, target_size, element_type='tri6', lines=N
                       seepage, where the field is scalar, no locking is possible,
                       and the smaller system solves faster.
                       None is accepted and resolves to the default, so a model whose
-                      main!D18 is blank meshes with tri6.
+                      Mesh element type cell (main sheet) is blank meshes with tri6.
         lines        : Optional list of lines, each defined by list of (x, y) tuples for 1D elements.
                       Every 1D element lies along an edge of the 2D mesh and stands on
                       its nodes; a mesh in which one does not is refused with a
@@ -1514,7 +1514,7 @@ def build_mesh_from_polygons(polygons, target_size, element_type='tri6', lines=N
         debug        : Enable debug output
         mesh_params  : Optional dictionary of GMSH meshing parameters to override defaults
         element_size_1d : Optional element size along the constraint (reinforcement /
-                      pile) lines — the model's main!D20 cell, carried in slope_data
+                      pile) lines — the model's 1D element size cell, carried in slope_data
                       as 'element_size_1d'. None (the default) meshes them at whatever
                       the size field asks for there — the global target away from a
                       refined feature or a local Size. A value finer than target_size
@@ -1736,7 +1736,7 @@ def build_mesh_from_polygons(polygons, target_size, element_type='tri6', lines=N
         # Fallback to sequential IDs if no profile_lines provided
         region_ids = [i for i in range(len(polygon_coords))]
 
-    # A blank main!D18 arrives from fileio as None; treat it as "unspecified" and
+    # A blank Mesh element type cell arrives from fileio as None; treat it as "unspecified" and
     # take the default rather than failing validation.
     if element_type is None:
         element_type = 'tri6'

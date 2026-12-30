@@ -88,14 +88,14 @@ model left on `auto` would have none (see
 | Generalized Hoek-Brown | `hb` |
 | SHANSEP | `ratio`, approximately, see [Strength](#strength) |
 | Shear/Normal function | `pow`, a power curve fitted to the function's points |
-| Tensile Strength | `t_cut` |
+| Tensile Strength | `t_cut`, with the [tension cutoff](../lem/overview.md#tension-cutoff) on |
 | Unsaturated φ<sup>b</sup> | `phi_b`, with `s_cap` blank |
 | Water table | Piezometric line, see [Water](#water) |
 | R<sub>u</sub> | `u = ru` |
 | Finite element groundwater | XSLOPE's seepage model, see [Finite element groundwater](#finite-element-groundwater) |
 | Rapid drawdown | XSLOPE's rapid drawdown, see [Rapid drawdown](#rapid-drawdown) |
 | Seismic coefficients | k and k<sub>v</sub>, see [Seismic](#seismic) |
-| End anchored supports, grouted tiebacks, geosynthetics | Reinforcement lines, see [Supports](#supports) |
+| End anchored supports, grouted tiebacks, soil nails, geosynthetics | Reinforcement lines, see [Supports](#supports) |
 | RSPile piles | Pile rows, approximately, see [Supports](#supports) |
 | Distributed loads, normal or vertical | Distributed loads with the same direction |
 | Weak layers | Thin zones, approximately, see [Weak layers](#weak-layers) |
@@ -188,8 +188,10 @@ only.
   The OCR is not read, so where the clay is overconsolidated XSLOPE's strength is lower.
 - **Shear/Normal function.** The fitted power curve is given in the note; check it at low
   normal stress and past the table's last point.
-- **Tensile strength.** XSLOPE's limit equilibrium does not use `t_cut`, so where Slide2's
-  tension cutoff acts, XSLOPE's factor of safety is higher. A tension crack models it.
+- **Tensile strength.** It imports as `t_cut`, and the model's
+  [tension cutoff](../lem/overview.md#tension-cutoff) is turned on. A slip surface then
+  ends at a tension crack where the soil would carry more tension than that, as it does in
+  Slide2.
 - **Unsaturated strength.** Slide2's air-entry value is not a suction cap, so `s_cap` is
   blank; set one if the suction strength needs a limit.
 - **Anisotropic strengths** have no XSLOPE equivalent and import with whatever c and φ the
@@ -201,15 +203,16 @@ only.
 |---|---|
 | End anchored | `anchor`, along the bar |
 | Grouted tieback | `tieback`, with its capacity limited by the bond over the bonded length |
+| Soil nail | `nail`, with the plate capacity at the face and the bond strength along the bar |
 | Geosynthetic | `geosynthetic`, with the connection strength at the face and pullout as Adhesion and Delta |
 | RSPile pile | A pile row, with H blank |
 
 Capacities stay per support, with Slide2's out-of-plane spacing as **Spacing**, and
 Slide2's Active and Passive force application as **Appl**. Slide2 takes an RSPile pile's
 resistance from a separate RSPile model, which the file does not hold, so enter H (or the
-pile diameter, for Ito and Matsui's method) before a run. Other supports, such as soil
-nails and micro-piles, are not imported; without them XSLOPE's factor of safety is lower
-than Slide2's.
+pile diameter, for Ito and Matsui's method) before a run. Other supports, such as
+micro-piles, are not imported; without them XSLOPE's factor of safety is lower than
+Slide2's.
 
 ### Loads
 

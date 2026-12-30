@@ -229,7 +229,7 @@ summary says the same:
 > 1.1406. At F = 1.1328 the slope reached equilibrium in 363 iterations. At
 > F = 1.1406 it did not: over the last
 > 50,000 iterations the movement did not slow (each block of 10,000 iterations
-> moved the slope 100% as far as the one before), so the trial was counted as
+> moved the slope 96% as far as the one before), so the trial was counted as
 > sliding.
 
 Read this summary on every run. A factor of safety of 1.137 is far too low: the blocks
@@ -238,6 +238,10 @@ are holding the fill back by their weight alone. Part 2 adds the geogrid.
 ---
 
 ## Part 2 — The same wall with geogrid
+
+Three layers of geogrid now tie the block column back into the fill. We enter them,
+rebuild the mesh, and run the strength reduction again, to see how far they raise the
+factor of safety above 1.137.
 
 ### Entering the three layers
 
@@ -298,52 +302,52 @@ lines**; each sheet splits the mesh above and below it:
 Click **Run → Run FEM…**, set **Max iterations per trial** to `100,000`, and click
 **Run**. It takes about twice as long, and reports
 
-<!-- test: file=files/xslope_block_wall_grid.xlsx, type=fem_ssrm, expected_fs=1.515625, fs_bound=lower, element_type=tri6, target_size=0.8, tolerance=0.01, f_min=1.0, f_max=2.0, criterion=hybrid, max_iter=100000, benchmark=FEM-3-grid-ssrm, expected_elements=927, expected_nodes=2139 -->
-<!-- The prose below prints the default solver path's run (fast_kernel='auto', what a reader's Studio does): FS ≥ 1.50, the trial at F = 1.5156 still creeping at the 100,000-iteration limit. This tag keeps the reference-path lock (fast_kernel=False), FS ≥ 1.51 at 1.515625, which is how the suite decides it. The bound sits on the iteration limit, so the two paths land one bisection cell apart. -->
+<!-- test: file=files/xslope_block_wall_grid.xlsx, type=fem_ssrm, expected_fs=1.6796875, fs_bound=lower, element_type=tri6, target_size=0.8, tolerance=0.01, f_min=1.0, f_max=2.0, criterion=hybrid, max_iter=100000, benchmark=FEM-3-grid-ssrm, expected_elements=927, expected_nodes=2139 -->
+<!-- The prose below prints the default solver path's run (fast_kernel='auto', what a reader's Studio does): FS ≥ 1.67 at 1.671875, the trial at F = 1.6797 still creeping at the 100,000-iteration limit. This tag keeps the reference-path lock (fast_kernel=False), 1.6796875, which is how the suite decides it. The bound sits on the iteration limit, so the two paths land one bisection cell apart. -->
 
->>**FS ≥ 1.50**
+>>**FS ≥ 1.67**
 
 This time the result is a bound rather than a number, and the Log gives the
 reason:
 
-> No failure was found up to F = 1.5156. The slope came to rest at every
-> strength tried up to F = 1.5078, moving further each time; at that strength
-> it had moved 0.0636 m. At F = 1.5156 it was still creeping, more slowly all
+> No failure was found up to F = 1.6797. The slope came to rest at every
+> strength tried up to F = 1.6719, moving further each time; at that strength
+> it had moved 0.107 m. At F = 1.6797 it was still creeping, more slowly all
 > the time, when the 100,000-iteration limit came, so the run could not tell
-> whether it would stop. The factor of safety is at least 1.50. To go further,
+> whether it would stop. The factor of safety is at least 1.67. To go further,
 > raise Max iterations per trial.
 
-The wall came to rest at every strength the search confirmed. The trial at 1.5156
+The wall came to rest at every strength the search confirmed. The trial at 1.6797
 was still creeping when it ran out of iterations, so the run reports the last
 strength confirmed to stand. Studio marks such a run three ways: the
-title reads **FS ≥ 1.50**, the Log shows that paragraph, and the results toolbar
+title reads **FS ≥ 1.67**, the Log shows that paragraph, and the results toolbar
 gains **Continue with a higher limit…**. Leave that button for now.
 
-### Results at the default iteration limit {#if-you-stop-here}
+### Results at 100,000 iterations {#if-you-stop-here}
 
 **Displacement vs F** shows the wall coming to rest at every strength confirmed,
-moving a little further each time, to 6.4 cm at 1.5078:
+moving a little further each time, to 10.7 cm at 1.6719:
 
-![Displacement against strength reduction factor with the geogrid in place: the wall comes to rest at 1.0, 1.5 and 1.5078, and every trial above that was still moving when the limit came](images/fem03_ssrm_curve_grid.png){width=800}
+![Displacement against strength reduction factor with the geogrid in place: the wall comes to rest at 1.0, 1.5, 1.625, 1.6562, and 1.6719, and every trial above that was still moving when the limit came](images/fem03_ssrm_curve_grid.png){width=800}
 
 The blocks panel shows the last, undecided trial. (With more than eight jointed lines
 the element grid is hidden; **Element edges** brings it back.) The sheets slip only
-over short lengths at the facing:
+over short lengths, mostly at the facing:
 
 ![The deformed blocks with the geogrid in place](images/fem03_fem_blocks_grid_failure.png){width=855}
 
-At F = 1.5078 the back face has slid **35 mm** and the base **9 mm**, and the wall is at
+At F = 1.6719 the back face has slid **51 mm** and the base **16 mm**, and the wall is at
 rest. Without the layers it slid 70 mm at F = 1.133 and then failed. The shear strain
-is in the same band as Part 1's but faint, under 0.02:
+is in the same band as Part 1's but faint, mostly under 0.02:
 
 ![Viscoplastic shear strain at the last trial, still undecided, with the geogrid in place](images/fem03_fem_shear_grid_failure.png){width=1000}
 
 In **1D Details…**, on **Last converged**, select `grid-02`, the middle layer:
 
-![The middle layer's 1D details: the bar's tension peaking at 27% of its capacity about 2 m from the facing, and the interface at its Mohr-Coulomb limit only at the facing end](images/fem03_1d_details.png){width=1000}
+![The middle layer's 1D details: the bar's tension peaking at 38% of its capacity about 2.5 m from the facing, and the interface at its Mohr-Coulomb limit only at the facing end](images/fem03_1d_details.png){width=1000}
 
-The tension peaks at 11 kN/m about 2 m from the facing, **27%** of capacity. The
-interface reaches its limit only at the facing end, where it has slid 1.5 mm;
+The tension peaks at 15 kN/m about 2.5 m from the facing, **38%** of capacity. The
+interface reaches its limit only at the facing end, where it has slid 2.9 mm;
 elsewhere the soil grips the sheet. The geogrid works as a tie, anchored in fill that
 doesn't move. The sheets are jointed because they meet the back face, itself a joint:
 a bonded bar can't end on a surface the soil slides along. Here that hardly matters
@@ -352,15 +356,16 @@ yet; further up the search the sheets slide through the soil.
 ### Results with a higher iteration limit {#if-you-let-it-run}
 
 To go further, click **Continue with a higher limit…** and enter 1,000,000. The
-search keeps the trials it has decided and goes on. It takes about an hour; run it,
+search keeps the trials it has decided and goes on. It takes about 35 minutes; run it,
 or read the results below. It reports
 
 >>**FS = 1.996**
 
 The wall comes to rest at every strength up to 1.9922, moving further each time, to
-30 cm, and runs away at 2.0:
+30 cm, and runs away at 2.0. The two open points near 1.68 are trials the first run left
+undecided:
 
-![Displacement against strength reduction factor with a million-iteration limit: the wall comes to rest at every strength up to 1.9922, moving further each time, and runs away at 2.0](images/fem03_ssrm_curve_grid_long.png){width=800}
+![Displacement against strength reduction factor with a million-iteration limit: the wall comes to rest at strengths up to 1.9922, moving further each time, and runs away at 2.0; two trials near 1.68 were left undecided by the first run](images/fem03_ssrm_curve_grid_long.png){width=800}
 
 It fails when the geogrid reaches capacity. At F = 1.9922 the bottom layer carries
 98.6% of its 40 kN/m:

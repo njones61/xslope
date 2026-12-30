@@ -369,7 +369,10 @@ def reliability_taylor(slope_data, method, rapid=False, circular=True, debug_lev
     else:
         if debug_level >= 1:
             print("Performing noncircular search...")
-        fs_cache, converged, search_path = noncircular_search(slope_data, method, rapid=rapid, cancel_check=cancel_check, **_search_kwargs)
+        refused = {}
+        fs_cache, converged, search_path = noncircular_search(slope_data, method, rapid=rapid, cancel_check=cancel_check, refused_out=refused, **_search_kwargs)
+        if refused:
+            return False, refused["why"]
     
     if not fs_cache:
         return False, "Search failed - no results found"

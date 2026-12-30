@@ -90,7 +90,8 @@ and open it with **File → Open…**. It opens in **LEM** mode, in imperial uni
 
 Click **Run → Run LEM…**, choose **Method** = `Spencer` and **Analysis** =
 `Auto search`, and click **Run**. (The note in **Model checks**, that the lines have
-no axial stiffness, matters only to the finite element run.)
+no axial stiffness, matters only to the finite element run.) Click the
+**LEM · Solution** tab to see the critical circle:
 
 ![Spencer's critical circle through the reinforced block](images/fem02_lem_solution.png){width=1000}
 

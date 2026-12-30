@@ -178,15 +178,17 @@ The reasons in parentheses are of three kinds.
 
 The breakdown appears only when XSLOPE has classified every failure message the method returned. Otherwise the line gives the count alone. Interslice tension does not cause a trial to be rejected; it is [reported instead](overview.md#interslice-tension).
 
-Two changes can help when many trials go unsolved. Another method's assumption may be satisfiable where this one's is not, so running a second method shows how much of the model the first method's answer covers. A surface with no solution because the soil near the crest is in tension becomes solvable once the model includes a tension crack, since the crack removes the slices whose cohesion the assumption cannot balance.
+Two changes can help when many trials go unsolved. Another method's assumption may be satisfiable where this one's is not, so running a second method shows how much of the model the first method's answer covers. A surface with no solution because the soil near the crest is in tension becomes solvable once the model includes a [tension crack](overview.md#tension-cracks), since the crack removes the slices whose cohesion the assumption cannot balance.
 
 ### Tension at the Crest
 
-When the reported solution has substantial tension on the base of the slices at the crest end of the surface, XSLOPE adds a note to the solution's warnings. If the model has no tension crack, the note suggests one:
+When the reported solution has substantial tension on the base of the slices at the crest end of the surface, XSLOPE adds a note to the solution's warnings. If the model has no tension crack and the tension cutoff is off, the note suggests a remedy:
 
 ```
-Tension on the base of 3 slices near the crest. Consider adding a tension crack.
+Tension on the base of 3 slices near the crest. Consider adding a tension crack or turning on the tension cutoff.
 ```
+
+A [tension crack](overview.md#entering-a-crack-depth) has the depth you enter; the [tension cutoff](overview.md#tension-cutoff) finds the depth on each trial surface.
 
 The crest end is the end of the slip surface where it meets the higher ground. Counting from that end, the run is the slices that are in base tension (negative effective normal force) and have cohesion; it stops at the first slice that is not. The note appears only when all of the following hold:
 
@@ -196,7 +198,7 @@ The crest end is the end of the slip surface where it meets the higher ground. C
 
 A slice's cohesion here includes any suction strength (a φ<sup>b</sup> value for its soil, with the base in suction). Suction adds shear strength, not tensile strength, so a run in suction is judged like any other.
 
-Slices whose base is shorter than 0.5% of the length of the slip surface are passed over in the count. If the model already has a tension crack and the run meets these conditions, the note gives the first sentence only. Smaller tension at the crest, tension elsewhere on the surface, and tension on cohesionless slices draw no note of this kind; the method's own notes report base tension on cohesionless slices. The note appears with the other warnings: in the run output, where the warnings print before the factor of safety, in the amber strip in Studio, in the report and in the assistant's account of the run. It does not change the factor of safety or which surface is reported. [Tutorial LEM-1](../tutorials/lem01_simple_embankment.md#the-fix-is-in-the-ground-not-the-settings) shows the remedy.
+Slices whose base is shorter than 0.5% of the length of the slip surface are passed over in the count. If the run meets these conditions but the model already has a tension crack, the tension cutoff is on, or the surface starts under standing water, the note does not suggest one. When the crack you entered is deeper than the reported surface, it does not cut that surface, and the note says so: enter a smaller depth, or set the depth to 0 and turn on the tension cutoff. Smaller tension at the crest, tension elsewhere on the surface, and tension on cohesionless slices draw no note of this kind; the method's own notes report base tension on cohesionless slices. The note appears with the other warnings: in the run output, where the warnings print before the factor of safety, in the amber strip in Studio, in the report and in the assistant's account of the run. It does not change the factor of safety or which surface is reported. [Tutorial LEM-1](../tutorials/lem01_simple_embankment.md#the-fix-is-in-the-ground-not-the-settings) tries both remedies.
 
 ## Visualization of Search Results
 
@@ -209,6 +211,12 @@ The circle centers are marked with small points, and if the `search_path` was pr
 Similarly, `plot_noncircular_search_results()` (in xslope/plot.py) follows the same pattern for non-circular surfaces, plotting all cached failure surfaces with the critical one highlighted. For non-circular searches, the search path visualization is more elaborate—instead of simple arrows between center points, it can show arrows for each control point that moved between iterations, revealing how different parts of the failure surface evolved during optimization. This detailed movement tracking helps users understand which portions of the surface were most active in the search and whether the final surface has smooth, natural-looking geometry or potentially unrealistic kinks that might indicate convergence issues.
 
 Both plotting functions accept optional parameters for figure size, whether to save the plot as a PNG file, and the DPI resolution for saved figures. The `highlight_fs` parameter can be set to `False` to give all surfaces equal visual weight, which is useful when examining the entire population of explored surfaces rather than focusing solely on the critical case.
+
+Set `color_by_fs=True` to color the trial surfaces and circle centers by factor of safety, with a color bar. This shows how sharply the factor of safety rises away from the critical surface, and whether a second group of surfaces, in another part of the slope, comes close to it. In Studio, tick **Color search results** on the Display panel of **LEM · Search**.
+
+![A circular search with its trial circles colored by factor of safety](../tutorials/images/lem01_search_colored.png)
+
+The colors are spread evenly over the surfaces in order of factor of safety, so the steps on the color bar are uneven: a search tries most of its surfaces close to the minimum. Centers where no circle could be solved are gray. The `cmap` parameter sets the color ramp, whose low end is the lowest factor of safety (default `Spectral`).
 
 ## Example Usage
 

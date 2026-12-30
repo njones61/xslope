@@ -508,6 +508,10 @@ discharge is 1.8706, and 93% of the gap closes.
 
 ## What the unsaturated parameters cost in convergence
 
+The position of the phreatic surface isn't known in advance, so an unconfined run finds
+it by iteration. This section shows when the iteration stops, and why a steep
+conductivity curve needs more of it.
+
 ### The three conditions
 
 An unconfined run stops when three things hold at once: the head change is below

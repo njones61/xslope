@@ -99,7 +99,8 @@ First the slope with nothing in it, both ways. Download
 
 The mode strip opens on **LEM**. **Run → Run LEM…**, `Spencer`, `Auto search`,
 40 slices, **Run**: **FS = 1.149**, the same search we run on this bare slope in
-[LEM-12](lem12_piles.md#what-the-two-rows-are-worth).
+[LEM-12](lem12_piles.md#what-the-two-rows-are-worth). Click the **LEM · Solution** tab to
+see the critical circle:
 
 ![Spencer's critical circle on the bare slope](images/fem04_lem_solution_bare.png){width=1000}
 
@@ -155,7 +156,7 @@ Click **Cancel**.
 ### The limit equilibrium answer
 
 Click **Run → Run LEM…**, set **Method** to `Spencer` and **Analysis** to
-`Auto search`, and click **Run**:
+`Auto search`, and click **Run**. Click the **LEM · Solution** tab to see the result:
 
 ![Spencer's critical circle, with the two pile crossings marked](images/fem04_lem_solution_piles.png){width=1000}
 

@@ -31,7 +31,8 @@ from .generators import (generate_noncircular_surface, generate_starting_circles
                          rank_weak_zones, slope_geometry)
 from .fileio import NONCIRC_MOVEMENTS, noncirc_movement
 from .preflight import preflight
-from .slice import crossings_above_center, generate_slices
+from .slice import STARTS_UNDER_WATER, crossings_above_center, generate_slices
+from .tension_cutoff import standing_water, under_water
 
 # A valid limit-equilibrium failure surface must have a meaningful net gravitational
 # driving force. A surface under flat ground (e.g. a circle in a reservoir bottom)
@@ -130,9 +131,8 @@ class UnsolvedTrials:
     unclassified and suppresses the breakdown entirely, so no method is ever
     given a taxonomy that was assembled from a default.
 
-    Counting is per unique trial SURFACE. The depth optimizer re-evaluates its
-    own best depth at every step, so counting solver calls would report a surface
-    as several.
+    Counting is per unique trial SURFACE: a search can come back to one it has
+    already tried.
     """
 
     def __init__(self, method_name):
@@ -1018,6 +1018,9 @@ def circular_search(slope_data, method_name, rapid=False, seismic2=False, tol=1e
         best_solver_result = None
         depth_tol = depth_step * tol_frac
         iterations = 0
+        # Each step tries its best depth so far again, and a best depth on the floor is
+        # tried twice in one step: a circle already solved keeps its answer.
+        solved = {}
 
         while depth_step > depth_tol:
             depths = [
@@ -1027,6 +1030,12 @@ def circular_search(slope_data, method_name, rapid=False, seismic2=False, tol=1e
             ]
             fs_results = []
             for d in depths:
+                if d in solved:
+                    trial, tested = solved[d]
+                    fs_results.append(trial)
+                    circle_cache.extend(tested)
+                    continue
+                asked, n_tested = d, len(circle_cache)
                 test_circle = {'Xo': x, 'Yo': y, 'Depth': d, 'R': y - d}
                 # A trial ending outside the entry/exit window is moved onto its
                 # edge (_onto_window), and then carries the moved circle's depth:
@@ -1080,6 +1089,7 @@ def circular_search(slope_data, method_name, rapid=False, seismic2=False, tol=1e
                         "FS": FS,
                         "failure_surface": failure_surface
                     })
+                solved[asked] = (fs_results[-1], circle_cache[n_tested:])
 
             fs_results.sort(key=lambda t: t[0])
             best_fs, best_depth, best_df, best_surface, best_solver_result = fs_results[0]
@@ -1292,7 +1302,48 @@ def circular_search(slope_data, method_name, rapid=False, seismic2=False, tol=1e
     _report_unsolved()
     return sorted_fs_cache, converged, search_path, circle_cache
 
-def noncircular_search(slope_data, method_name, rapid=False, seismic2=False, diagnostic=True, movement_distance=4.0, shrink_factor=0.8, fs_tol=0.001, max_iter=100, move_tol=0.1, num_slices=30, max_base_angle=65.0, max_kink_back=MAX_KINK_BACK, cancel_check=None, min_slip_depth=None):
+def _plain(v):
+    """A coordinate or an angle as a person writes it: two decimals, no zeros after."""
+    t = f"{float(v):.2f}".rstrip("0").rstrip(".")
+    return "0" if t == "-0" else t
+
+
+def _too_steep(points, limit, x=None):
+    """Which segment of a surface is steeper than ``limit`` degrees, in words: the
+    one over ``x`` when that one is, else the steepest."""
+    p = np.asarray(points, dtype=float).reshape(-1, 2)
+    d = np.abs(np.diff(p, axis=0))
+    ang = np.degrees(np.arctan2(d[:, 1], d[:, 0]))
+    k = int(np.argmax(ang))
+    if x is not None:
+        over = [i for i in range(len(ang)) if p[i, 0] <= x <= p[i + 1, 0] and ang[i] > limit]
+        k = max(over, key=lambda i: ang[i]) if over else k
+    # Enough decimals that the slope never reads the same as the limit it is over.
+    digits = next((n for n in range(1, 6) if round(ang[k], n) > limit), 6)
+    (x1, y1), (x2, y2) = p[k], p[k + 1]
+    return (f"the segment from ({_plain(x1)}, {_plain(y1)}) to ({_plain(x2)}, {_plain(y2)}) "
+            f"slopes at {ang[k]:.{digits}f}°, and the search allows at most "
+            f"{_plain(limit)}°. Move one of these points to flatten it.")
+
+
+def _not_sliced(points, slope_data, message):
+    """The slicer's reason for refusing a surface, in terms of the surface's points."""
+    low = float(np.asarray(points, dtype=float).reshape(-1, 2)[:, 1].min())
+    domain = slope_data.get('domain_polygon')
+    if domain is not None and low < domain.bounds[1] - 1e-6:
+        return (f"it reaches y = {_plain(low)}, below the bottom of the model at "
+                f"y = {_plain(domain.bounds[1])}. Raise its lowest points.")
+    if "intersection points" in message:
+        return ("it doesn't meet the ground surface at both ends. Move its end points "
+                "onto the ground.")
+    if "outside the domain polygon" in message:
+        return "it passes outside the model. Move its points inside."
+    if message.startswith("Failure surface "):
+        return "it " + message[len("Failure surface "):]
+    return message
+
+
+def noncircular_search(slope_data, method_name, rapid=False, seismic2=False, diagnostic=True, movement_distance=4.0, shrink_factor=0.8, fs_tol=0.001, max_iter=100, move_tol=0.1, num_slices=30, max_base_angle=65.0, max_kink_back=MAX_KINK_BACK, cancel_check=None, min_slip_depth=None, refused_out=None):
     """
     Non-circular search using the specified solver.
 
@@ -1343,6 +1394,11 @@ def noncircular_search(slope_data, method_name, rapid=False, seismic2=False, dia
         (:func:`kinks_back`). A vertex entered with a larger bend keeps that bend
         as its own limit, so an entered surface is never refused for its shape.
         Default :data:`MAX_KINK_BACK`; None turns the guard off.
+    refused_out : dict or None
+        When a dict is passed and the search cannot start from the surface entered,
+        its ``'why'`` receives the reason, a sentence written for the person who
+        entered the surface. The search then returns no surfaces, as it does without
+        it.
 
     Returns:
     --------
@@ -1358,8 +1414,8 @@ def noncircular_search(slope_data, method_name, rapid=False, seismic2=False, dia
             "template.")
 
     # Gate once at the entry, not per trial -- see circular_search. This is also
-    # what turns "the starting surface is not viable" into the real reason when the
-    # method cannot use a non-circular surface at all.
+    # what gives the real reason when the method cannot use a non-circular surface
+    # at all.
     _refuse_two_staged(rapid, seismic2)
     preflight(slope_data, 'rapid' if rapid else ('seismic2' if seismic2 else 'lem'),
               {'surface': 'noncircular', 'search': True,
@@ -1413,8 +1469,9 @@ def noncircular_search(slope_data, method_name, rapid=False, seismic2=False, dia
         points[i] = [new_x, new_y]
         return True
 
-    def evaluate_surface(points, distance, fs_cache=None):
-        """Evaluate factor of safety for current surface configuration"""
+    def evaluate_surface(points, distance, fs_cache=None, why=None):
+        """Evaluate factor of safety for current surface configuration. A surface
+        that is refused adds its reason to the list ``why``, when one is passed."""
         if fs_cache is None:
             fs_cache = {}
             
@@ -1432,6 +1489,8 @@ def noncircular_search(slope_data, method_name, rapid=False, seismic2=False, dia
                                         np.maximum(np.abs(seg[:, 0]), 1e-300)))
         hidden_riser = (np.abs(seg[:, 0]) < 1e-2) & (seg_ang > max_base_angle)
         if hidden_riser.any():
+            if why is not None:
+                why.append(_too_steep(points, max_base_angle))
             return float('inf'), None, None, None, fs_cache
 
         # A surface bent back down into the mass is refused before it is
@@ -1445,27 +1504,41 @@ def noncircular_search(slope_data, method_name, rapid=False, seismic2=False, dia
                                           num_slices=num_slices, check_inputs=False,
                                           rapid=rapid)
         if not success:
+            if why is not None:
+                why.append(_not_sliced(points, slope_data, str(result)))
             return float('inf'), None, None, None, fs_cache
             
         df_slices, failure_surface = result
         # A trial the slicer accepts but cuts into no slices (it lies along or above
         # the ground) is rejected like any other inadmissible trial, not raised on.
         if df_slices is None or len(df_slices) == 0 or 'alpha' not in df_slices:
+            if why is not None:
+                why.append("no soil lies above it.")
             return float('inf'), None, None, None, fs_cache
 
         # Admissibility guard: reject surfaces with an over-steep base segment. A
         # near-vertical base (typically running up to the toe) is geometrically
         # unrealistic and is the spurious low-FS minimum the coordinate-descent
         # search would otherwise slide into (worst for Spencer/Lowe).
-        if np.abs(df_slices['alpha'].values).max() > max_base_angle:
+        steep = np.abs(df_slices['alpha'].values)
+        if steep.max() > max_base_angle:
+            if why is not None:
+                why.append(_too_steep(points, max_base_angle,
+                                      float(df_slices['x_c'].iat[int(steep.argmax())])))
             return float('inf'), None, None, None, fs_cache
 
         # Reject surfaces with negligible net driving force (flat / non-failure).
         if _net_driving_too_small(df_slices):
+            if why is not None:
+                why.append("the weight of the soil above it drives almost no sliding.")
             return float('inf'), None, None, None, fs_cache
 
         # Optional minimum-slip-depth filter: drop surficial skins on demand.
         if _too_shallow(df_slices, min_slip_depth):
+            if why is not None:
+                deepest = float((df_slices['y_ct'] - df_slices['y_cb']).max())
+                why.append(f"it is {_plain(deepest)} deep at most, and the search's "
+                           f"minimum slip depth is {_plain(min_slip_depth)}.")
             return float('inf'), None, None, None, fs_cache
 
         if rapid:
@@ -1477,6 +1550,9 @@ def noncircular_search(slope_data, method_name, rapid=False, seismic2=False, dia
         FS = solver_result['FS'] if solver_success else float('inf')
         if not (FS > 0):  # reject non-positive / NaN factor of safety
             FS = float('inf')
+        if why is not None and not np.isfinite(FS):
+            why.append(str(solver_result) if not solver_success
+                       else "the method finds no positive factor of safety on it.")
         
         # Cache result
         key = tuple(map(tuple, points))
@@ -1509,16 +1585,18 @@ def noncircular_search(slope_data, method_name, rapid=False, seismic2=False, dia
     search_path = []
     
     # Evaluate initial surface
+    why = []
     FS, df_slices, failure_surface, solver_result, fs_cache = evaluate_surface(
-        points, movement_distance, fs_cache)
-    
-    # A dead starting surface (slice generation or the solver failed on it)
-    # leaves failure_surface=None; the search loop can't recover from that, so
-    # report "no valid surface" instead of crashing on best_surface.coords.
+        points, movement_distance, fs_cache, why=why)
+
+    # The search moves the points of a surface that has a factor of safety, so a
+    # starting surface without one ends it here, with the reason.
     if failure_surface is None or not np.isfinite(FS):
-        print("[❌ noncircular_search] the starting surface is not viable "
-              "(slice generation or the solver failed on it) — adjust the "
-              "non_circ starting points.")
+        reason = "The search can't start from this surface: " + (
+            why[0] if why else "it has no factor of safety.")
+        print(f"[❌ noncircular_search] {reason}")
+        if refused_out is not None:
+            refused_out['why'] = reason
         return [], False, []
 
     # Initialize best surface with initial evaluation
@@ -1754,6 +1832,13 @@ _SUPPORT_COLUMNS = ('p', 'p_pt', 'pa_cx', 'pa_cy', 'pp_cx', 'pp_cy',
                     'h_pile', 'h_pile_pas')
 
 
+#: What the crest tension note adds when the crack entered is deeper than the slip
+#: surface, which is then solved as if the model had no crack.
+MISSED_CRACK_ADVICE = (" The tension crack is deeper than this slip surface, so it "
+                       "doesn't cut it. Enter a smaller depth, or set the depth to 0 "
+                       "and turn on the tension cutoff.")
+
+
 def crest_tension_note(slice_df, slope_data):
     """The note on base tension at the crest end of a solved surface, or None.
 
@@ -1786,8 +1871,16 @@ def crest_tension_note(slice_df, slope_data):
       other.
     * With no tension crack in the model (``tcrack_depth`` zero or absent) the
       note is "Tension on the base of N slices near the crest. Consider adding a
-      tension crack." With a crack it is the first sentence alone: the tension is
+      tension crack or turning on the tension cutoff." With a crack it is the first sentence alone: the tension is
       reported and no remedy is suggested.
+    * Where that crack is deeper than the surface, so it does not cut it (the
+      slicer's ``missed_crack``), the first sentence is followed by
+      ``MISSED_CRACK_ADVICE``: enter a smaller depth, or use the cutoff.
+    * Where the surface starts under standing water the note is the first sentence
+      alone too: no crack forms there (``xslope.tension_cutoff``).
+    * With the tension cutoff on (``tension_cutoff``), the tension left is where
+      the soil has no t_cut, and the note says so, or where the crack has reached
+      as far as the capped soil goes, and the note is the first sentence alone.
 
     Tension elsewhere on the surface, and tension on cohesionless slices, is left
     to the solver's own notes. The note never changes a factor of safety,
@@ -1827,13 +1920,45 @@ def crest_tension_note(slice_df, slope_data):
     if -float(n_eff[worst] / dl[worst]) < CREST_TENSION_MIN_RATIO * c[worst]:
         return None
     note = f"Tension on the base of {len(run)} slices near the crest."
+    if slope_data.get("tension_cutoff"):
+        # The cutoff leaves tension only where it has no cap to apply, where the crack
+        # has reached as far as the capped soil goes, or under standing water.
+        if "t_cut" in slice_df.columns and not np.isfinite(
+                float(slice_df["t_cut"].values[worst])):
+            return note + " The tension cutoff is on, but the soil there has no t_cut."
+        return note
     try:
         crack = float(slope_data.get("tcrack_depth") or 0.0)
     except (TypeError, ValueError):
         crack = 0.0
-    if crack > 0:
+    head = slice_df["x_r"].values[-1] if y_right > y_left else slice_df["x_l"].values[0]
+    if under_water(standing_water(slope_data), float(head)):
         return note
-    return note + " Consider adding a tension crack."
+    if crack > 0:
+        missed = slice_df.attrs.get("missed_crack") is not None
+        return note + MISSED_CRACK_ADVICE if missed else note
+    return note + " Consider adding a tension crack or turning on the tension cutoff."
+
+
+def tension_cutoff_line(results):
+    """The Log's line for the crack the tension cutoff opened on a solved surface,
+    or None where it opened none."""
+    tc = (results or {}).get("tension_cutoff") if isinstance(results, dict) else None
+    if not tc or not tc.get("slices_removed"):
+        return None
+    return (f"Tension cutoff: a dry crack {tc['depth']:.3f} deep at "
+            f"x = {tc['x']:.3f} ends the sliding mass.")
+
+
+def no_crack_line(slice_df):
+    """The Log's line for a solved surface that got no tension crack, though the model
+    has a crack depth, because standing water covers the ground there; None otherwise."""
+    why = getattr(slice_df, "attrs", {}).get("no_crack")
+    if why is None:
+        return None
+    return ("No tension crack on this surface: "
+            + ("it starts under standing water." if why == STARTS_UNDER_WATER
+               else "the crack would be under standing water."))
 
 
 def _attach_crest_tension_note(results, slice_df, slope_data):
@@ -1986,9 +2111,12 @@ def run_lem_analysis(slope_data, method, analysis="auto_search", surface="circul
             if announce:
                 print(f"Searching for the critical non-circular surface with "
                       f"{method.upper()}{tag}…")
+            refused = {}
             fs_cache, converged, search_path = noncircular_search(
                 slope_data, method, rapid=rapid, seismic2=seismic2, num_slices=num_slices,
-                diagnostic=diagnostic, cancel_check=cancel_check, **kw)
+                diagnostic=diagnostic, cancel_check=cancel_check, refused_out=refused, **kw)
+            if refused:
+                raise AnalysisError(refused["why"])
             # The unsolved-trial disclosure is the circular search's; the
             # non-circular branch scores a solver failure the same way it scores
             # a geometric rejection and cannot yet tell them apart.
@@ -2011,6 +2139,10 @@ def run_lem_analysis(slope_data, method, analysis="auto_search", surface="circul
         if announce:
             tail = "" if converged else "  (search did not fully converge)"
             print(f"Critical FS = {results.get('FS'):.3f}{tail}")
+            for line in (tension_cutoff_line(results),
+                         no_crack_line(critical.get("slices"))):
+                if line:
+                    print(line)
             if "stage1_FS" in results:
                 s3_txt = ("not required" if not results.get("stage3_run")
                           else f"{results['stage3_FS']:.4f}")
@@ -2090,6 +2222,9 @@ def run_lem_analysis(slope_data, method, analysis="auto_search", surface="circul
         print(line)
     if bundle["results"] is not None and announce:
         print(f"FS = {bundle['results'].get('FS'):.3f}")
+        for line in (tension_cutoff_line(bundle["results"]), no_crack_line(slice_df)):
+            if line:
+                print(line)
         drained = no_low_k_sentence(bundle["results"],
                                     analyzed_surface_noun(False, circular))
         if drained:

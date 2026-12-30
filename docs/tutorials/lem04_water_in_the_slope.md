@@ -65,11 +65,11 @@ Click **Materials** and tick **LEM** alone under **Show parameters for:**. Click
 `name` cell. Unit weights are pcf, cohesions psf and φ′
 degrees. The columns none of the three soils use are left empty:
 
-| name | γ | γsat | option | c | φ | c/p | r-elev | d | psi | u |
-| --- | :---: | :---: | --- | :---: | :---: | :---: | :---: | :---: | :---: | --- |
-| `soil 1` | 125 | 130 | `mc` | 400 | 30 |  |  |  |  | `piezo` |
-| `soil 2` | 122 | 127 | `mc` | 600 | 28 |  |  |  |  | `piezo` |
-| `soil 3` | 115 | 118 | `mc` | 900 | 12 |  |  |  |  | `piezo` |
+| name | γ | γsat | option | c | φ | c/p | r-elev | d | psi | t_cut | u |
+| --- | :---: | :---: | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
+| `soil 1` | 125 | 130 | `mc` | 400 | 30 |  |  |  |  |  | `piezo` |
+| `soil 2` | 122 | 127 | `mc` | 600 | 28 |  |  |  |  |  | `piezo` |
+| `soil 3` | 115 | 118 | `mc` | 900 | 12 |  |  |  |  |  | `piezo` |
 
 **c** and **φ** are the effective-stress strengths c′ and φ′, because **u** reads
 the piezometric line. The editor then looks like this:
@@ -171,15 +171,20 @@ Click **Run LEM…** and choose **Method** = `Spencer` and **Analysis** =
 
 ![The Run LEM dialog on the wet model](images/lem04_studio_run_lem.png)
 
+Click **Run**.
 
 ---
 
 ## Exploring the results
 
+The search gives the factor of safety with the water in place. We then solve its
+critical circle with and without the pore pressure, to measure how much the water
+lowers the answer.
+
 ### What the search finds
 
-When the search completes, the search-results plot shows every circle it tried and
-the critical one in red:
+When the run finishes, Studio opens the **LEM · Search** tab, with every circle the
+search tried in gray and the critical one in red:
 
 ![The circular search](images/lem04_search.png){width=1000}
 
@@ -204,7 +209,8 @@ The search prints the circle it found in the **Log** pane, as
 1. Click **Circles** and set the row to **Xo** `182.37`, **Yo** `90.37` and
    **Depth** `27.04`. Click **OK**.
 2. Click **Run LEM…**, set **Analysis** to `Single surface`, which solves the
-   circle as entered, and click **Run**:
+   circle as entered, and click **Run**. With no search to show, Studio opens the
+   **LEM · Solution** tab:
 
 ![Spencer on the held circle, wet](images/lem04_solution_wet.png){width=1000}
 

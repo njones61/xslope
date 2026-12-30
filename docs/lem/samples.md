@@ -9,7 +9,7 @@ Python with `load_slope_data()`. The
 like these step by step, and comparisons with published solutions and commercial
 programs are in [Verification and Validation](../verification/index.md).
 
-For each problem below, the solution figure shows the critical surface and factor of safety for Spencer's method, and most problems carry a **Factor of safety by method** table with the result for every method. On a solution figure, the green bars on the base of each slice are the effective stress there, the red bars are tension, and the red dashed line is the line of thrust computed with Spencer's method. The tables follow these conventions:
+For each problem below, the solution figure shows the critical surface and factor of safety for Spencer's method (Bishop's method in the tension crack problem), and most problems carry a **Factor of safety by method** table with the result for every method. On a solution figure, the green bars on the base of each slice are the effective stress there, the red bars are tension, and the red dashed line is the line of thrust computed with Spencer's method. The tables follow these conventions:
 
 - Each value is that method's **own** critical surface — every method runs its own search, so the surfaces (and therefore the factors of safety) are not identical between methods.
 - The methods differ by how much equilibrium they satisfy: OMS is the most approximate (and usually the most conservative), while Bishop, Janbu (corrected), Spencer, the Corps of Engineers method, and Lowe-Karafiath each enforce more of the force/moment balance. The Corps and Lowe-Karafiath force-equilibrium methods are sensitive to the assumed interslice-force inclination and can fall above the rigorous Spencer value.
@@ -322,16 +322,12 @@ Solution (critical surface and factor of safety):
 
 ### 5. Tension Crack
 
-This problem is a slope whose upper layer has cohesion, so an analysis without a
-crack produces non-physical **tension at the crest** (and an inverted line of thrust) that
-unconservatively raises the factor of safety. The remedy is a **tension crack** at
-the top of the slope, whose depth follows
-$d_{crack} = \dfrac{2 c_d}{\gamma}\tan\!\left(45 + \dfrac{\phi_d}{2}\right)$ with the
-mobilized strengths $c_d = c/F$, $\tan\phi_d = \tan\phi / F$. Because the crack
-depth depends on $F$, it is iterated to convergence; this model carries the
-converged depth (`tcrack_depth` = 4.5 ft on the **main** sheet), at which the crest
-tension just vanishes. The crack is taken as full of water (`tcrack_water` = 4.5 ft). The complete-equilibrium methods agree (Spencer and
-Morgenstern-Price both 1.415, matching Bishop).
+The upper layer of this slope has cohesion, so an analysis without a crack puts the slices at
+the crest in tension, and its factor of safety is too high: 1.538 with Spencer's method. The
+model has a tension crack 6 ft deep and full of water, set with **Tension crack depth** and
+**Depth of water in crack** on the **main** sheet. The crack removes the tension, and the
+factor of safety drops to 1.377. Bishop, Spencer, and Morgenstern-Price all give the same
+value. [Tension Cracks](overview.md#tension-cracks) explains how to choose the depth.
 
 ![Slope with a tension crack](sample_images/tension_problem_sketch.png){width=1000}
 
@@ -341,7 +337,7 @@ Inputs plotted with the XSLOPE plot_inputs() function:
 
 ![tension_inputs1.png](sample_images/tension_inputs1.png){width=1000}
 
-Solution (critical surface with the tension crack, Spencer's method):
+Solution (critical surface with the tension crack, Bishop's method):
 
 ![tension_results1.png](sample_images/tension_results1.png){width=1000}
 
@@ -350,10 +346,10 @@ Solution (critical surface with the tension crack, Spencer's method):
 
 | OMS | Bishop | Janbu | Corps | Lowe | Spencer | M-P |
 |:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| 1.413 | 1.415 | 1.450 | 1.673 | 1.545 | 1.415 | 1.415 |
+| 1.372 | 1.377 | 1.383 | 1.624 | 1.499 | 1.377 | 1.377 |
 <!-- /fs-table -->
 
-<!-- test: file=files/xslope_tension_KEY.xlsx, type=circular_search, num_slices=40, fs_oms=1.413, fs_bishop=1.415, fs_janbu=1.450, fs_corps=1.673, fs_lowe=1.545, fs_spencer=1.415, fs_mprice=1.415 -->
+<!-- test: file=files/xslope_tension_KEY.xlsx, type=circular_search, num_slices=40, fs_oms=1.372, fs_bishop=1.377, fs_janbu=1.383, fs_corps=1.624, fs_lowe=1.499, fs_spencer=1.377, fs_mprice=1.377 -->
 
 ### 6. Saturated vs. Moist Unit Weight (γ_sat)
 

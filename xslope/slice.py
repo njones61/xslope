@@ -23,6 +23,7 @@ from shapely.geometry import LineString, Point, MultiPoint, GeometryCollection
 from .mesh import find_element_containing_point, interpolate_at_point
 from .water import water_table_source
 from .hoekbrown import hb_tangent
+from .tension_cutoff import follow_inputs, slicer_inputs, standing_water, under_water
 
 _ito_matsui_warned = False  # module-level flag: warn once about large H
 
@@ -473,8 +474,15 @@ def _resolve_right_facing(y_left, y_right, surface_coords, x_min, x_max,
     return False, note
 
 
+#: How the uphill end of a failure surface ends (:func:`_failure_surface_and_crack`):
+#: at the ground, at the tension crack, or at the ground because standing water covers
+#: the place the surface starts, or the place the crack would stand.
+AT_GROUND, AT_CRACK = 'ground', 'crack'
+STARTS_UNDER_WATER, CRACK_UNDER_WATER = 'starts under water', 'crack under water'
+
+
 def generate_failure_surface(ground_surface, circular, circle=None, non_circ=None, tcrack_depth=0,
-                             right_facing=None):
+                             right_facing=None, pools=None):
     """
     Generates a failure surface based on either a circular or non-circular definition.
 
@@ -484,6 +492,8 @@ def generate_failure_surface(ground_surface, circular, circle=None, non_circ=Non
         circle (dict, optional): Dictionary with keys 'Xo', 'Yo', 'Depth', and 'R'.
         non_circ (list, optional): List of dicts with keys 'X', 'Y', and 'Movement'.
         tcrack_depth (float, optional): Tension crack depth.
+        pools (list, optional): The water standing on the ground
+            (``xslope.tension_cutoff.standing_water``), where no crack forms.
 
     Returns:
         tuple: (success, result)
@@ -492,6 +502,24 @@ def generate_failure_surface(ground_surface, circular, circle=None, non_circ=Non
             - If success is False:
                 result = error message string
     """
+    success, result, _end = _failure_surface_and_crack(
+        ground_surface, circular, circle=circle, non_circ=non_circ,
+        tcrack_depth=tcrack_depth, right_facing=right_facing, pools=pools)
+    return success, result
+
+
+def _failure_surface_and_crack(ground_surface, circular, circle=None, non_circ=None,
+                               tcrack_depth=0, right_facing=None, pools=None):
+    """``generate_failure_surface``, and how the surface's uphill end ends.
+
+    Returns ``(success, result, end)``. A surface that lies wholly within the
+    crack's depth never reaches the bottom of the crack, so it is not cut there and
+    runs to the ground: ``end`` is then ``AT_GROUND``, and no crack water acts on it.
+    A surface that starts under standing water, or whose crack would stand under it,
+    runs to the ground too (see ``xslope.tension_cutoff``).
+    """
+    given_facing = right_facing
+    end = AT_GROUND
     # --- Step 1: Build failure surface ---
     if circular and circle:
         Xo, Yo, depth, R = circle['Xo'], circle['Yo'], circle['Depth'], circle['R']
@@ -503,7 +531,7 @@ def generate_failure_surface(ground_surface, circular, circle=None, non_circ=Non
         failure_coords = [(pt['X'], pt['Y']) for pt in non_circ]
         failure_surface = LineString(failure_coords)
     else:
-        return False, "Either a circular or non-circular failure surface must be provided."
+        return False, "Either a circular or non-circular failure surface must be provided.", end
 
     # --- Step 2: Intersect with original ground surface to determine slope facing and toe ---
     if circular and circle:
@@ -521,11 +549,13 @@ def generate_failure_surface(ground_surface, circular, circle=None, non_circ=Non
         recovered = _recover_ends_via_tcrack(ground_surface, circle, tcrack_depth)
         if recovered is not None:
             points, success, tcrack_recovered = recovered, True, True
+            end = AT_CRACK
 
     if not success:
-        return False, msg
+        return False, msg, end
 
     x_min, x_max = points[0].x, points[1].x
+    start = x_min, x_max
     y_left, y_right = points[0].y, points[1].y
     # Byte-identical to `y_left > y_right` for a normal slope; the asymmetry rule
     # only engages on a flat arc (equal-elevation crossings, formerly rejected).
@@ -552,6 +582,7 @@ def generate_failure_surface(ground_surface, circular, circle=None, non_circ=Non
                 tcrack_points = []
 
         if len(tcrack_points) >= 1:
+            end = AT_CRACK
             # Sort tension crack intersection points by x
             tcrack_points = sorted(tcrack_points, key=lambda p: p.x)
 
@@ -567,6 +598,15 @@ def generate_failure_surface(ground_surface, circular, circle=None, non_circ=Non
                 new_right = tcrack_points[-1]
                 x_max = new_right.x
                 y_right = new_right.y
+
+    if end == AT_CRACK and pools:
+        starts, crack = (start[0], x_min) if right_facing else (start[1], x_max)
+        if under_water(pools, starts) or under_water(pools, crack):
+            success, result, _end = _failure_surface_and_crack(
+                ground_surface, circular, circle=circle, non_circ=non_circ,
+                right_facing=given_facing)
+            return success, result, (STARTS_UNDER_WATER if under_water(pools, starts)
+                                     else CRACK_UNDER_WATER)
 
     # --- Step 4: Clip the failure surface between intersection x-range ---
     # Filter coordinates within the x-range
@@ -591,7 +631,7 @@ def generate_failure_surface(ground_surface, circular, circle=None, non_circ=Non
 
     clipped_surface = LineString(filtered_coords)
 
-    return True, (x_min, x_max, y_left, y_right, clipped_surface)
+    return True, (x_min, x_max, y_left, y_right, clipped_surface), end
 
 
 def update_slice_materials(slice_df, materials):
@@ -672,6 +712,7 @@ def update_slice_materials(slice_df, materials):
         slice_df['ratio_flag'] = False
     slice_df['c1'] = c1; slice_df['phi1'] = phi1
     slice_df['d'] = dcol; slice_df['psi'] = psi
+    follow_inputs(slice_df, materials=materials)
     return slice_df
 
 
@@ -1320,6 +1361,196 @@ def pile_force_angle(x1, y1, x2, y2, right_facing=None):
     return degrees(atan2(d_u, y1 - y2))
 
 
+def _reinforcement_data(slope_data):
+    """Each reinforcement line of the model as the slicer reads it: its geometry, its
+    capacity envelope, and how its force is applied."""
+    # Prepare reinforcement lines data. Preferred source is the raw
+    # 'reinforcement_lines' dicts, which carry the full capacity envelope
+    # (t_max/lp/tend) plus the v12 Dir/Appl settings; the available tension at a
+    # crossing is evaluated exactly via fileio.reinforce_available_tension.
+    #
+    # An EXPLICIT 'reinforcement_lines' list is the model's own statement about
+    # its reinforcement, the empty list included: a model that says it has no
+    # reinforcement lines has none. 'reinforce_lines' is DERIVED from that list
+    # (fileio.build_reinforce_lines), so falling back to it whenever the source
+    # was empty resurrected the reinforcement a user had just deleted -- "remove
+    # the reinforcement" silently did nothing, because the point lists built
+    # before the edit were still there and still crossed the surface. The legacy
+    # point-list path (tangent/active, interpolated on X) is therefore reached
+    # only when the model carries no 'reinforcement_lines' key at all --
+    # slope_data assembled by hand.
+    reinf_lines_data = []
+    _reinf_source = slope_data.get("reinforcement_lines")
+    if _reinf_source:
+        from .fileio import (reinforce_available_tension,  # shared envelope
+                             reinforce_limiting_term)
+        for _ri, r in enumerate(_reinf_source):
+            dxl = r["x2"] - r["x1"]
+            dyl = r["y2"] - r["y1"]
+            length = np.hypot(dxl, dyl)
+            if length == 0:
+                continue
+            # Line inclination in the same angular convention as the slice base
+            # angle alpha: measured from +x with the direction normalized so
+            # cos(psi) > 0 (left-to-right), and mirrored for right-facing slopes
+            # exactly as alpha/beta are.
+            if dxl < 0:
+                dxl, dyl = -dxl, -dyl
+            psi_line = atan2(dyl, dxl)   # radians
+            reinf_lines_data.append({
+                "geom": LineString([(r["x1"], r["y1"]), (r["x2"], r["y2"])]),
+                "envelope": (r["t_max"], r["lp1"], r["lp2"],
+                             r.get("tend1") or 0.0, r.get("tend2") or 0.0),
+                "pullout": r.get("_pullout_profile"),
+                # Bond and end capacity act only in the ground: a bar drawn past
+                # the ground surface develops from where it enters it.
+                "embed": r.get("_embed"),
+                "length": length,
+                "dir": _support_choice(r, "dir", ("tangent", "axial"),
+                                       "tangent", _ri, "Reinforcement line"),
+                "appl": _support_choice(r, "appl", ("active", "passive"),
+                                        "active", _ri, "Reinforcement line"),
+                "psi": psi_line,
+                "avail": reinforce_available_tension,
+                "limit": reinforce_limiting_term,
+                "index": _ri,
+                "claimed": set(),
+            })
+    elif _reinf_source is None and slope_data.get("reinforce_lines"):
+        for _ri, line in enumerate(slope_data["reinforce_lines"]):
+            xs = [pt["X"] for pt in line]
+            ts = [pt["T"] for pt in line]
+            geom = LineString([(pt["X"], pt["Y"]) for pt in line])
+            reinf_lines_data.append({"xs": xs, "ts": ts, "geom": geom,
+                                     "dir": "tangent", "appl": "active",
+                                     "index": _ri, "claimed": set()})
+    return reinf_lines_data
+
+
+def _bar_tension(bar, point):
+    """``(T, limit)``: the tension a reinforcement line has available at a point on
+    it, and the term of its capacity envelope that sets it."""
+    if "envelope" not in bar:
+        # legacy point-list path (hand-built slope_data): interp on X
+        return np.interp(point.x, bar["xs"], bar["ts"], left=0.0, right=0.0), None
+    s_along = bar["geom"].project(point)
+    t_mx, lp1, lp2, te1, te2 = bar["envelope"]
+    ends = (s_along, bar["length"] - s_along, t_mx, lp1, lp2, te1, te2)
+    ground = {"pullout": bar.get("pullout"), "embed": bar.get("embed")}
+    return bar["avail"](*ends, **ground), bar["limit"](*ends, **ground)
+
+
+def _bars_at_crack(bars, x, y_bottom, y_top, crossed=()):
+    """The force of each reinforcement line that crosses a tension crack standing at
+    ``x`` between ``y_bottom`` (the end of the slip surface) and ``y_top`` (the ground).
+
+    A crack parts the soil and leaves the line whole, so a line that is held in the
+    ground behind the crack still pulls on the sliding mass, at the point where it
+    leaves the mass. The tension is what the line's capacity envelope allows there.
+    It acts along the line whatever the line's direction setting: a crack opens
+    without shearing, so nothing turns the line toward the slip surface.
+
+    ``crossed`` holds ``(line, x, y)`` of the points already counted on a slice base,
+    so a line through the crack's bottom corner is counted once. Returns a list of dicts with ``line``,
+    ``x``, ``y``, ``T``, ``dir``, ``appl``, ``limit`` and ``psi`` (radians).
+    """
+    if not y_top > y_bottom:
+        return []
+    # A hair past the bottom corner, so rounding does not lose a line through it.
+    hair = 1e-9 * max(1.0, abs(y_bottom), abs(y_top))
+    face = LineString([(x, y_bottom - hair), (x, y_top)])
+    found = []
+    for bar in bars:
+        hit = face.intersection(bar["geom"])
+        if not isinstance(hit, Point) or hit.is_empty:
+            continue
+        if any(line == bar["index"] and hypot(hit.x - xc, hit.y - yc) < 1e3 * hair
+               for line, xc, yc in crossed):
+            continue
+        T, limit = _bar_tension(bar, hit)
+        psi = bar.get("psi")
+        if psi is None:              # legacy point-list path
+            (xa, ya), (xb, yb) = bar["geom"].coords[0], bar["geom"].coords[-1]
+            psi = atan2(yb - ya, xb - xa) if xb >= xa else atan2(ya - yb, xa - xb)
+        found.append({"line": bar["index"], "x": float(hit.x), "y": float(hit.y),
+                      "T": float(max(T, 0.0)), "dir": "axial", "appl": bar["appl"],
+                      "limit": limit, "psi": psi})
+    return found
+
+
+def _bar_sums(hit):
+    """What one line's force at a crossing adds to its slice, by column."""
+    T, psi = hit["T"], hit["psi"]
+    lead, total = ("pa", "p_active") if hit["appl"] == "active" else ("pp", "p_passive")
+    ci, si = cos(psi), sin(psi)
+    return {f"{lead}_cx": T * ci, f"{lead}_cy": T * si,
+            f"{lead}_mx": T * si * hit["x"], f"{lead}_my": T * ci * hit["y"], total: T}
+
+
+def _crack_record(hit, slice_no):
+    """The line's entry in ``attrs['reinf_crossings']`` for a crossing of the crack."""
+    keep = ("line", "x", "y", "T", "dir", "appl", "limit")
+    return {**{k: hit[k] for k in keep}, "slice": int(slice_no), "at_crack": True}
+
+
+class CrackReslicer:
+    """Slices a surface again with a drawn tension crack of a given depth, for the
+    tension cutoff (``xslope.tension_cutoff``), which finds the slice its crack falls
+    in by removing whole slices and then places the crack inside that slice.
+
+    ``generate_slices`` puts one on each slice table it makes with the cutoff on,
+    under ``attrs['reslice']``. Calling it with a depth returns what
+    ``generate_slices`` returns for the same surface and options with the model's
+    crack depth set to that depth (and the facing set, where given). It holds the
+    model and lives in memory only: it pickles as an empty one, whose call returns
+    None, so a saved slice table never carries the model, and a table read back from
+    one keeps its crack at a slice edge.
+    """
+
+    def __init__(self, slope_data=None, kwargs=None):
+        self._slope_data = dict(slope_data) if slope_data is not None else None
+        self._kwargs = dict(kwargs or {})
+
+    def __call__(self, depth, right_facing=None):
+        if self._slope_data is None:
+            return None
+        sd = dict(self._slope_data)
+        sd['tcrack_depth'] = float(depth)
+        kwargs = dict(self._kwargs)
+        if right_facing is not None:
+            # A deep crack can leave the surface's ends at elevations that no longer
+            # tell which way it faces; the caller states it.
+            kwargs['right_facing'] = bool(right_facing)
+        return generate_slices(sd, debug=False, check_inputs=False, **kwargs)
+
+    def bars_at_crack(self, x, y_bottom, y_top, crossed=()):
+        """The force of each reinforcement line that crosses a crack standing at ``x``
+        (:func:`_bars_at_crack`); none where the model is not at hand."""
+        if self._slope_data is None:
+            return []
+        return _bars_at_crack(_reinforcement_data(self._slope_data), x, y_bottom, y_top,
+                              crossed)
+
+    def with_inputs(self, **inputs):
+        """A re-slicer for the same surface and options on the model with ``inputs``
+        changed, by their ``slope_data`` keys (``xslope.tension_cutoff.follow_inputs``)."""
+        if self._slope_data is None:
+            return self
+        return CrackReslicer({**self._slope_data, **inputs}, self._kwargs)
+
+    def __reduce_ex__(self, protocol):
+        return (self.__class__, ())
+
+    def __reduce__(self):
+        return (self.__class__, ())
+
+    def __copy__(self):
+        return self
+
+    def __deepcopy__(self, memo):
+        return self
+
+
 def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug=True,
                     composite=False, right_facing=None,
                     suction_phi_b=None, suction_cap=None, check_inputs=True,
@@ -1396,6 +1627,15 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
         - Automatically includes all geometry breakpoints in slice generation.
         - Must specify exactly one of 'circle' or 'non_circ'.
     """
+
+    # What the tension cutoff needs to slice this surface again with a drawn crack
+    # (CrackReslicer), taken before the body changes any of it.
+    reslice_kwargs = dict(circle=dict(circle) if circle else circle,
+                          non_circ=list(non_circ) if non_circ else non_circ,
+                          num_slices=num_slices, composite=composite,
+                          right_facing=right_facing, suction_phi_b=suction_phi_b,
+                          suction_cap=suction_cap, material_breakdown=material_breakdown,
+                          rapid=rapid)
 
     # === PREFLIGHT ===
     # The run gate. Everything the analysis needs and this model does not carry is
@@ -1515,66 +1755,7 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
     else:
         circular = False
 
-    # Prepare reinforcement lines data. Preferred source is the raw
-    # 'reinforcement_lines' dicts, which carry the full capacity envelope
-    # (t_max/lp/tend) plus the v12 Dir/Appl settings; the available tension at a
-    # crossing is evaluated exactly via fileio.reinforce_available_tension.
-    #
-    # An EXPLICIT 'reinforcement_lines' list is the model's own statement about
-    # its reinforcement, the empty list included: a model that says it has no
-    # reinforcement lines has none. 'reinforce_lines' is DERIVED from that list
-    # (fileio.build_reinforce_lines), so falling back to it whenever the source
-    # was empty resurrected the reinforcement a user had just deleted -- "remove
-    # the reinforcement" silently did nothing, because the point lists built
-    # before the edit were still there and still crossed the surface. The legacy
-    # point-list path (tangent/active, interpolated on X) is therefore reached
-    # only when the model carries no 'reinforcement_lines' key at all --
-    # slope_data assembled by hand.
-    reinf_lines_data = []
-    _reinf_source = slope_data.get("reinforcement_lines")
-    if _reinf_source:
-        from .fileio import (reinforce_available_tension,  # shared envelope
-                             reinforce_limiting_term)
-        for _ri, r in enumerate(_reinf_source):
-            dxl = r["x2"] - r["x1"]
-            dyl = r["y2"] - r["y1"]
-            length = np.hypot(dxl, dyl)
-            if length == 0:
-                continue
-            # Line inclination in the same angular convention as the slice base
-            # angle alpha: measured from +x with the direction normalized so
-            # cos(psi) > 0 (left-to-right), and mirrored for right-facing slopes
-            # exactly as alpha/beta are.
-            if dxl < 0:
-                dxl, dyl = -dxl, -dyl
-            psi_line = atan2(dyl, dxl)   # radians
-            reinf_lines_data.append({
-                "geom": LineString([(r["x1"], r["y1"]), (r["x2"], r["y2"])]),
-                "envelope": (r["t_max"], r["lp1"], r["lp2"],
-                             r.get("tend1") or 0.0, r.get("tend2") or 0.0),
-                "pullout": r.get("_pullout_profile"),
-                # Bond and end capacity act only in the ground: a bar drawn past
-                # the ground surface develops from where it enters it.
-                "embed": r.get("_embed"),
-                "length": length,
-                "dir": _support_choice(r, "dir", ("tangent", "axial"),
-                                       "tangent", _ri, "Reinforcement line"),
-                "appl": _support_choice(r, "appl", ("active", "passive"),
-                                        "active", _ri, "Reinforcement line"),
-                "psi": psi_line,
-                "avail": reinforce_available_tension,
-                "limit": reinforce_limiting_term,
-                "index": _ri,
-                "claimed": set(),
-            })
-    elif _reinf_source is None and slope_data.get("reinforce_lines"):
-        for _ri, line in enumerate(slope_data["reinforce_lines"]):
-            xs = [pt["X"] for pt in line]
-            ts = [pt["T"] for pt in line]
-            geom = LineString([(pt["X"], pt["Y"]) for pt in line])
-            reinf_lines_data.append({"xs": xs, "ts": ts, "geom": geom,
-                                     "dir": "tangent", "appl": "active",
-                                     "index": _ri, "claimed": set()})
+    reinf_lines_data = _reinforcement_data(slope_data)
     # One record per crossing of a reinforcement line by the failure surface,
     # carried out on df.attrs['reinf_crossings'] (as the piles' are on
     # 'pile_report') for the crossing table in the report and in Studio
@@ -1641,8 +1822,11 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
             facing_override, _ = _resolve_right_facing(_ya, _yb, list(_cs0.coords), _xa, _xb)
 
     # Generate failure surface
-    success, result = generate_failure_surface(ground_surface, circular, circle=circle, non_circ=non_circ,
-                                               tcrack_depth=tcrack_depth, right_facing=facing_override)
+    success, result, uphill_end = _failure_surface_and_crack(
+        ground_surface, circular, circle=circle, non_circ=non_circ,
+        tcrack_depth=tcrack_depth, right_facing=facing_override,
+        pools=standing_water(slope_data) if tcrack_depth and tcrack_depth > 0 else None)
+    ends_at_crack = uphill_end == AT_CRACK
     if success:
         x_min, x_max, y_left, y_right, clipped_surface = result
     else:
@@ -2452,8 +2636,9 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
         t_force = 0.0
         y_t_loc  = 0.0
 
-        # Only nonzero for the appropriate end‐slice:
-        if tcrack_water is not None and tcrack_water > 0:
+        # Only nonzero for the appropriate end‐slice, and only where the surface ends
+        # at the crack: one too shallow to reach it has no crack face to push on.
+        if ends_at_crack and tcrack_water is not None and tcrack_water > 0:
             # Horizontal resultant of water in tension crack (triangular distribution):
             #    t = (1/2) * γ_w * (d_tc)^2
             # Here, gamma_w is the unit weight of the crack‐water (y_w),
@@ -2549,19 +2734,7 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
                 continue
             rl["claimed"].add(pt_key)
 
-            limit = None
-            if "envelope" in rl:
-                s_along = rl["geom"].project(intersec)
-                t_mx, lp1, lp2, te1, te2 = rl["envelope"]
-                t_i = rl["avail"](s_along, rl["length"] - s_along,
-                                  t_mx, lp1, lp2, te1, te2,
-                                  pullout=rl.get("pullout"), embed=rl.get("embed"))
-                limit = rl["limit"](s_along, rl["length"] - s_along,
-                                    t_mx, lp1, lp2, te1, te2,
-                                    pullout=rl.get("pullout"), embed=rl.get("embed"))
-            else:
-                # legacy point-list path (hand-built slope_data): interp on X
-                t_i = np.interp(intersec.x, rl["xs"], rl["ts"], left=0.0, right=0.0)
+            t_i, limit = _bar_tension(rl, intersec)
             # Recorded before the zero test: a crossing so near a free end that
             # it develops nothing is still a crossing, and the table says so.
             reinf_crossings.append({
@@ -2605,6 +2778,27 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
                 pp_my += t_i * ci * fy
 
         # Now p_sum is the TOTAL T‐pull acting at this slice's base.
+
+        # A line that leaves the sliding mass through the tension crack instead of
+        # through a base pulls on the slice that stands against the crack.
+        if ends_at_crack and reinf_lines_data and i == (0 if right_facing
+                                                        else len(all_xs) - 2):
+            face = (x_l, y_lb, y_lt) if right_facing else (x_r, y_rb, y_rt)
+            crossed = [(rl["index"], *pt) for rl in reinf_lines_data
+                       for pt in rl["claimed"]]
+            for hit in _bars_at_crack(reinf_lines_data, *face, crossed=crossed):
+                reinf_crossings.append(_crack_record(hit, i + 1))
+                add = _bar_sums(hit)
+                pa_cx += add.get("pa_cx", 0.0)
+                pa_cy += add.get("pa_cy", 0.0)
+                pa_mx += add.get("pa_mx", 0.0)
+                pa_my += add.get("pa_my", 0.0)
+                pp_cx += add.get("pp_cx", 0.0)
+                pp_cy += add.get("pp_cy", 0.0)
+                pp_mx += add.get("pp_mx", 0.0)
+                pp_my += add.get("pp_my", 0.0)
+                p_active += add.get("p_active", 0.0)
+                p_passive += add.get("p_passive", 0.0)
         # === END: "Reinforcement lines" ===
 
         # === BEGIN: "Pile lines" ===
@@ -3251,6 +3445,37 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
             f"this model and that its mesh spans the failure surface.")
 
     df = pd.DataFrame(slices)
+
+    # The limit equilibrium tension cutoff (main sheet, Tension cutoff (LEM)): each
+    # slice carries the tensile strength of its base material, NaN where that
+    # material states none (no cap). The column exists only with the cutoff on, and
+    # its presence is what turns the cutoff on in xslope.solve, so a model with the
+    # cutoff off produces the same slice table it always did. A circle that only
+    # grazes the ground cuts no slices, and its empty table stays as it is.
+    if slope_data.get('tension_cutoff') and len(df):
+        _caps = []
+        for _m in df['mat']:
+            _t = None
+            if _m is not None and not pd.isna(_m) and 0 < int(_m) <= len(materials):
+                _t = materials[int(_m) - 1].get('t_cut')
+            _caps.append(np.nan if _t is None else float(_t))
+        df['t_cut'] = np.asarray(_caps, dtype=float)
+        df.attrs['reslice'] = CrackReslicer(slope_data, reslice_kwargs)
+        df.attrs['slicer_inputs'] = slicer_inputs(df)
+        df.attrs['standing_water'] = standing_water(slope_data)
+    # The facing the slicer used, for the tension cutoff alone: a cutoff that trims
+    # slices from the uphill end needs to know which end that is, and it must not
+    # re-derive it from a trimmed table whose ends no longer reach the ground. Kept
+    # under its own key so no solver reads it (see 'right_facing' below).
+    df.attrs['slicer_right_facing'] = bool(right_facing)
+
+    # An entered crack left out for the water standing over it, for the Log.
+    if uphill_end in (STARTS_UNDER_WATER, CRACK_UNDER_WATER):
+        df.attrs['no_crack'] = uphill_end
+    # An entered crack this surface never gets deep enough to reach, for the crest
+    # tension note (search.crest_tension_note).
+    elif uphill_end == AT_GROUND and tcrack_depth and tcrack_depth > 0:
+        df.attrs['missed_crack'] = float(tcrack_depth)
 
     # Surface a flat-arc facing note in the returned data (rather than guessing
     # silently). Only set on a symmetric flat arc with no override; None otherwise.

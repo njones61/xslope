@@ -1,9 +1,27 @@
 ---
 title: "What's new in XSLOPE"
-description: "What's new in XSLOPE 1.2.0, the free slope stability program: models drawn in Studio, overlay polygons on profile-line models, the assistant on a ChatGPT plan, agentic coding, a finite element pore pressure plot, rewritten tutorials, and the full changelog of every release."
+description: "What's new in XSLOPE 1.2.2, the free slope stability program: a tension cutoff for limit equilibrium, search results in color, models drawn in Studio, overlay polygons on profile-line models, the assistant on a ChatGPT plan, agentic coding, a finite element pore pressure plot, rewritten tutorials, and the full changelog of every release."
 ---
 
 # What's New
+
+## XSLOPE 1.2.2
+
+- **Tension cutoff.** The limit equilibrium methods can end each slip surface at a vertical crack just
+  deep enough to keep the tension on its slice bases within the soil's tensile strength
+  ([Tension Cutoff](lem/overview.md#tension-cutoff)).
+- **Search results in color.** The trial surfaces of an automated search can be colored by factor of
+  safety ([Visualization of Search Results](lem/search.md#visualization-of-search-results)).
+- **Fixes**, among them the inflow of a transient seepage run, which could be far too high while a
+  reservoir was rising, and soil nails in Slide2 files, which were skipped on import.
+
+## XSLOPE 1.2.1
+
+- **View tabs by analysis mode.** Each analysis mode in Studio shows only its own view tabs, and the
+  mesh tabs appear as soon as a mesh is built ([The view tabs](studio/interface.md#the-view-tabs)).
+- **Strain color limits.** The shear strain plot takes your own color scale limits, so one local
+  concentration no longer leaves the rest of the slip surface pale
+  ([Finite element (FEM)](studio/analysis.md#finite-element-fem)).
 
 ## XSLOPE 1.2.0
 

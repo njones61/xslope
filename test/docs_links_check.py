@@ -1074,12 +1074,15 @@ LEM05_RUN_SURFACE = "Non-circular"
 #: What a reader sees when a non-circular search is seeded with an end ramp
 #: steeper than the search's own ``max_base_angle``: the Run box's message (the
 #: ``AnalysisError`` Studio's LEM runner turns into a "LEM run failed" box), which
-#: the page's end-ramp section quotes. Tried on the crest point pulled in to
-#: x = 35, a 72.4 degree exit ramp past the 65 degree limit. The starting surface
-#: is rejected before any iteration runs, so this costs a rejected
-#: slice-generation rather than a search.
+#: the page's end-ramp section says gives the segment and its slope. Tried on the
+#: crest point pulled in to x = 35, a 72.4 degree exit ramp past the 65 degree
+#: limit. The starting surface is rejected before any iteration runs, so this costs
+#: a rejected slice-generation rather than a search.
 LEM05_STEEP_EXIT_X = 35.0
-LEM05_SEARCH_FAILED = "Search produced no valid surfaces."
+LEM05_SEARCH_FAILED = (
+    "The search can't start from this surface: the segment from (30, -5.8) to (35, 10) "
+    "slopes at 72.4°, and the search allows at most 65°. Move one of these points to "
+    "flatten it.")
 
 #: The Run LEM readings LEM-4's pivot step quotes: the Single-surface analysis it
 #: chooses on a circles-only model, whose Surface row is the fixed *Circular* label
@@ -2129,8 +2132,7 @@ def _lem05_editor_labels():
                      f"quotes. Its labels read {sorted(l for l in labels if l)}")
     run.deleteLater()
 
-    # The end-ramp refusal, in the two texts the page quotes: what the Run box
-    # says and what the Log pane says under it. Run through the same
+    # The end-ramp refusal the page describes, as the Run box says it. Run through the same
     # ``run_lem_analysis`` Studio's LEM runner calls, on the same steep seed the
     # page describes, because the Run box shows exactly the AnalysisError it
     # raises.
@@ -2151,8 +2153,8 @@ def _lem05_editor_labels():
     except AnalysisError as e:
         if str(e) != LEM05_SEARCH_FAILED:
             fails.append(f"a search refused for a too-steep end ramp reports "
-                         f"{str(e)!r}; Tutorial LEM-5 quotes {LEM05_SEARCH_FAILED!r} "
-                         f"as the message the Run box shows")
+                         f"{str(e)!r}, not {LEM05_SEARCH_FAILED!r}; Tutorial LEM-5 "
+                         f"says the message gives the segment and its slope")
     return fails
 
 

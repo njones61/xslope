@@ -102,7 +102,8 @@ left at 40:
 Click **Run**. The circle in the file already reaches the rigid base at
 elevation −20, and solved on its own it gives 1.369, so the search cannot take it
 any deeper. It moves the circle in instead — radius 80 ft to 68.00,
-failure surface 152.73 ft to 142.12, factor of safety 1.369 to 1.359:
+failure surface 152.73 ft to 142.12, factor of safety 1.369 to 1.359. Click the
+**LEM · Solution** tab to see the critical circle:
 
 ![Spencer on the most-likely values](images/lem11_solution.png){width=1000}
 

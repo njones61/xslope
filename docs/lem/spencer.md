@@ -372,6 +372,9 @@ For the first slice, we can set $y_{t,1} = y_{lb}$ where $y_{lb}$ is the lower l
 subsequent slice,  $y_{t,i}$ is equal to $y_{t,i+1}$ from the previous slice. We can use that in equation (69) to 
 calculate $y_{t,i+1}$. We repeat this process for all slices until we reach the right side of the slope.
 
+If a tension crack at the end of the surface holds water, the line of thrust meets the crack where the water force acts,
+one third of the water depth above the bottom of the crack.
+
 ## Interpreting the Admissibility Warnings
 
 Every method that carries interslice forces — Spencer, Morgenstern–Price, Corps of
@@ -385,7 +388,7 @@ distribution — and some indicate a more serious problem than others.
 A thrust line running outside the slices near the crest is common and natural wherever
 the top of the slope is cohesive: that soil is in tension, the interslice forces
 reflect it, and the reconstructed thrust line falls outside the slice.
-The classical remedy is a tension crack, which removes the tension zone from the
+The classical remedy is a [tension crack](overview.md#tension-cracks), which removes the tension zone from the
 analysis — but a crack should be modeled only when the reference analysis or the field
 condition calls for one; adding a crack merely to tidy the thrust line changes the
 problem being solved. A deep-seated case like the Talbingo dam
@@ -395,10 +398,11 @@ factor of safety matches the moment methods and the published values.
 When at least 2 slices at the crest end of the reported surface are in base tension,
 have cohesion, and the worst of them carries a tension of at least half its cohesion,
 the run adds one more note, for every method: "Tension on the base of N slices near
-the crest. Consider adding a tension crack." The note is not shown when a
-reinforcement or pile force acts on the slip surface, and the second sentence is
-left out when the model already has a crack. [Tension at the crest](search.md#tension-at-the-crest) gives the
-full rule.
+the crest. Consider adding a tension crack or turning on the tension cutoff." The note is
+not shown when a reinforcement or pile force acts on the slip surface, and the second
+sentence is left out when the model already has a crack or the
+[tension cutoff](overview.md#tension-cutoff) is on.
+[Tension at the crest](search.md#tension-at-the-crest) gives the full rule.
 
 Base tension on a cohesionless slice indicates a more serious problem: that slice has
 no strength at all under the solution. See the VP30 discussion in the

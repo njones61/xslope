@@ -104,7 +104,7 @@ analysis adds its result tabs and switches to them:
 | Tab | Shown after | Content |
 | --- | --- | --- |
 | **LEM · Inputs**, **Seep · Inputs**, **FEM · Inputs** | always | The model geometry and inputs, as each mode draws them. |
-| **LEM · Search** | an automated search | All trial surfaces, the critical surface, and the search path. |
+| **LEM · Search** | an automated search | All trial surfaces, the critical surface, and the search path. The surfaces can be colored by factor of safety. |
 | **LEM · Solution** | any LEM solve | The critical surface with slices, base stresses, and thrust line. |
 | **LEM · Reliability** | a Taylor series reliability run | The most-likely-value surface with the F⁺ and F⁻ surfaces. |
 | **Seep · Mesh** | Build Mesh | The mesh and the seepage boundary conditions. |
@@ -135,8 +135,8 @@ side by side.
 
 The **Display** dock (under the Inputs tree) holds *per-view* plot options that
 follow the active tab — what to show, not how to solve. Examples:
-coordinate labels and legend columns on the Inputs view; slice numbers and seep
-contours on the LEM · Solution view; the variable to plot, contour levels, and
+coordinate labels and legend columns on the Inputs view; slice numbers, the tension
+crack, and seep contours on the LEM · Solution view; the variable to plot, contour levels, and
 flow lines/vectors on the Seep · Solution view; the pore pressure on FEM · Mesh;
 plot type, deformation controls, and the converged/at-failure field-state switch on
 FEM · Solution. Changing an option re-renders the cached result immediately — no

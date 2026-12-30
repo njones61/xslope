@@ -33,15 +33,15 @@ compiled kernel.
 |---|---|---|---|
 | Analysis | — | `solve_fem()` or `solve_ssrm()` | [Single trial](#the-solve_fem-function) or [strength reduction search](#methodology). |
 | F (single) | — | `solve_fem(F=)` | [Strength reduction factor](#the-solve_fem-function), default 1.0. |
-| F min (SSRM) | `main!D22` | `solve_ssrm(F_min=)` | [Starting bracket](#the-solve_ssrm-function), default 1.0. |
-| F max (SSRM) | `main!D23` | `solve_ssrm(F_max=)` | [Starting bracket](#the-solve_ssrm-function), default 2.0. |
+| F min (SSRM) | `main!D23` | `solve_ssrm(F_min=)` | [Starting bracket](#the-solve_ssrm-function), default 1.0. |
+| F max (SSRM) | `main!D24` | `solve_ssrm(F_max=)` | [Starting bracket](#the-solve_ssrm-function), default 2.0. |
 | Tolerance (SSRM) | — | `solve_ssrm(tolerance=)` | [Final bracket width](#the-solve_ssrm-function), default 0.01; not the displacement convergence tolerance. |
 | Max iterations per trial | — | `max_iterations=` (both functions) | [Trial budget](#creep-trend), default 12000. |
 | Iteration ceiling | — | `max_iterations_ceiling=` (both functions) | [Hard limit on budget extensions](#creep-trend), default 50000. |
 | Accelerate convergence | — | `accelerate=` (both functions) | [Lengthen admissible iteration steps](joints.md#jointed-model-acceleration) (Irons & Tuck, 1969); `False` runs the ordinary iteration. |
-| K0 initial stress | `main!D17` (blank disables) | `k0=` (both functions) | [At-rest initialization and equilibration](#in-situ-equilibration), off when unspecified. |
-| K0 | `main!D17` | `k0=` (both functions) | [At-rest lateral stress coefficient](#in-situ-equilibration); the dialog value starts at 1.0 when enabled. |
-| Reduce the tensile cap with F (Tension SRF, strength reduction factor) | `main!D18` | `tension_srf=` (both functions) | [Reduce a stated positive tensile cap](#tensile-strength-in-ssrm), on by default. |
+| K0 initial stress | `main!D18` (blank disables) | `k0=` (both functions) | [At-rest initialization and equilibration](#in-situ-equilibration), off when unspecified. |
+| K0 | `main!D18` | `k0=` (both functions) | [At-rest lateral stress coefficient](#in-situ-equilibration); the dialog value starts at 1.0 when enabled. |
+| Reduce the tensile cap with F (Tension SRF, strength reduction factor) | `main!D19` | `tension_srf=` (both functions) | [Reduce a stated positive tensile cap](#tensile-strength-in-ssrm), on by default. |
 | Failure criterion | — | `failure_criterion=` (both functions) | [Trial classification](#ssrm-failure-criteria). The dialog opens on Non-convergence, or on Hybrid for a model with joints; the API default is `hybrid`. |
 | Ignore surficial (skin) failures | — | `min_slip_depth=None` disables (both functions) | [Depth filter](#surficial-skin-failures-and-the-minimum-slip-depth-filter), off by default. |
 | Min slip depth | — | `min_slip_depth=` (both functions) | [Depth below ground](#surficial-skin-failures-and-the-minimum-slip-depth-filter), in model length units. |
@@ -52,7 +52,7 @@ compiled kernel.
 | Capture max iterations | — | `solve_ssrm(capture_max_iterations=)` | [Capture ceiling](#the-solve_ssrm-function); automatic budget is `max(max_iterations, 3000)`. |
 
 How the model's sides are held is not a run setting: it is the model's **Side BC**
-(`main!D24`), set in Studio's [Global parameters](../studio/editing.md#global-parameters).
+(`main!D25`), set in Studio's [Global parameters](../studio/editing.md#global-parameters).
 `build_fem_data()` reads it from `slope_data['side_bc']`; see
 [Side restraint](overview.md#what-xslope-assigns-automatically). Rollers are the default.
 
@@ -499,8 +499,8 @@ only if it is not certified standing is the trial cut short (`early_failure=Fals
 
 **Inconclusive at the ceiling.** A trial is still progressing if its mean out-of-balance force
 over the last 500 iterations is more than 1% below that of the 500 before (a quarter of the
-budget for small budgets, minimum 20). At the ceiling, such a trial, or one whose hybrid
-verdict is `AMBIGUOUS`, is left undecided unless the corrector certifies it standing.
+budget for small budgets, minimum 20). At the ceiling, such a trial, one whose movement is
+still dying away, or one whose hybrid verdict is `AMBIGUOUS`, is left undecided unless the corrector certifies it standing.
 The bisection does not count it as failed and continues below it.
 If it is still the top of the final bracket, the result is FS ≥ the standing bottom;
 raise the ceiling or the per-trial budget to go further.

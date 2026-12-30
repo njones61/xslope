@@ -7767,14 +7767,17 @@ def export_gsz(slope_data, gsz_path, analysis_name="xslope", method=None,
             f"the water table, which SLOPE/W splits where the pore pressure turns "
             f"negative")
 
-    # A material feature SLOPE/W has no place for. It must NOT corrupt the file (a .gsz
-    # material's TensileStrength is a LEM tension limit, not xslope's FEM Rankine cut),
-    # so it is dropped from the export and reported.
+    # Not exported. A .gsz material's TensileStrength is SLOPE/W's own limit
+    # equilibrium tension limit, and the export has not been checked against how
+    # SLOPE/W applies it, so XSLOPE's t_cut (the FEM's tensile cap, and the limit
+    # equilibrium tension cutoff's cap when that is on) is dropped and reported.
     if any(m.get("t_cut") is not None for m in materials):
         caveats.append(
-            "a tensile-strength cutoff (t_cut) is set on one or more materials — it was "
-            "NOT written: xslope's t_cut is an FEM Rankine cap, which SLOPE/W's LEM has "
-            "no equivalent for")
+            "a tensile strength (t_cut) is set on one or more materials — it was NOT "
+            "written to the SLOPE/W file"
+            + ("; the model's limit equilibrium tension cutoff is on, and the SLOPE/W "
+               "file gives these materials no tension limit"
+               if slope_data.get("tension_cutoff") else ""))
 
     # Distributed loads. Two very different cases hide behind one xslope key:
     #
@@ -7946,7 +7949,8 @@ def export_gsz(slope_data, gsz_path, analysis_name="xslope", method=None,
                 + ". SLOPE/W discards the columns above that line, which ends a slip "
                   "surface at the crack as XSLOPE does for a surface that enters behind "
                   "the crest; for one that enters on the slope face below it, SLOPE/W "
-                  "has no crack and XSLOPE's crack still applies")
+                  "has no crack and XSLOPE's crack still applies, unless it is under "
+                  "standing water")
         if water > depth:
             note += (f". The crack's water ({water:g}) is deeper than the crack, so it "
                      f"was written as full")
@@ -7964,15 +7968,17 @@ def export_gsz(slope_data, gsz_path, analysis_name="xslope", method=None,
                       or not slope_data.get("circular") and slope_data.get("non_circ")):
         # Where the model's own surface meets XSLOPE's crack and where it leaves the
         # ground: SLOPE/W's crack line must hold the first and not the second.
-        from .slice import generate_failure_surface
+        from .slice import AT_CRACK, _failure_surface_and_crack
+        from .tension_cutoff import standing_water
         circ = slope_data["circles"][0] if slope_data.get("circular") else None
         try:
-            ok, res = generate_failure_surface(
+            ok, res, end = _failure_surface_and_crack(
                 ground_surface, bool(circ), circle=circ,
-                non_circ=None if circ else slope_data["non_circ"], tcrack_depth=depth)
+                non_circ=None if circ else slope_data["non_circ"], tcrack_depth=depth,
+                pools=standing_water(slope_data))
         except Exception:
             ok = False
-        if ok and right_facing is not None:
+        if ok and end == AT_CRACK and right_facing is not None:
             cut, far = (res[0], res[1]) if right_facing else (res[1], res[0])
             tol = 1e-6 * max(1.0, abs(cx1 - cx0))
             if not (cx0 - tol <= cut <= cx1 + tol) or (cx0 + tol < far < cx1 - tol):

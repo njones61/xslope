@@ -1490,6 +1490,23 @@ def plot_failure_surface(ax, failure_surface):
         x_clip, y_clip = zip(*failure_surface.coords)
         ax.plot(x_clip, y_clip, 'k-', linewidth=2, label="Failure Surface", gid="FAILURE_SURFACE")
 
+
+def plot_crack_face(ax, slice_df, slope_data=None, style=None, label='Tension Crack'):
+    """Plots the tension crack a solved surface ends at, as a vertical line in the
+    tension crack style from the slip surface to the ground: the crack the limit
+    equilibrium tension cutoff opened, or the one ``slope_data`` draws. Draws nothing
+    where the surface ends at the ground."""
+    from .tension_cutoff import crack_face
+    face = crack_face(slice_df, (slope_data or {}).get('tcrack_depth'))
+    if face is None:
+        return
+    from .style import resolve_style, feature_style
+    fs = feature_style(resolve_style(style), "tcrack")
+    (x, y_b), (_x, y_t) = face
+    ax.plot([x, x], [y_b, y_t], linestyle=fs.get('linestyle', ':'),
+            color=fs.get('color', 'magenta'), linewidth=max(fs.get('linewidth', 1.5), 2.0),
+            label=label, gid='TENSION_CRACK')
+
 def plot_slices(ax, slice_df, fill=True):
     """
     Plots the slices used in the analysis.
@@ -2221,7 +2238,9 @@ def plot_derived_water_lines(ax, slope_data, style=None):
 
 def plot_tcrack_surface(ax, slope_data, style=None):
     """
-    Plots the tension crack surface as a thin dashed red line, clipped to max_depth.
+    Plots the tension crack depth as a thin dotted line below the ground surface,
+    clipped to max_depth. The depth is an input, so only the limit equilibrium inputs
+    plot draws it; a solved surface shows its crack instead (plot_crack_face).
 
     Parameters:
         ax: matplotlib Axes object
@@ -2236,7 +2255,7 @@ def plot_tcrack_surface(ax, slope_data, style=None):
 
     from .style import resolve_style, feature_style
     fs = feature_style(resolve_style(style), "tcrack")
-    color = fs.get('color', 'red')
+    color = fs.get('color', 'magenta')
     linestyle = fs.get('linestyle', ':')
     linewidth = fs.get('linewidth', 1.5)
 
@@ -2303,40 +2322,29 @@ def plot_tcrack_water_force(ax, slice_df, slope_data):
     if t_forces.max() == 0:
         return
 
-    # Get the slice with the tension crack force
+    # The force is a magnitude, positive on every slope, so its slice says which way the
+    # mass slides: the slicer puts it on the first slice of a right-facing slope (the
+    # crack at that slice's left side) and on the last slice of a left-facing one.
     tcrack_slice_idx = t_forces.idxmax()
     tcrack_slice = slice_df.loc[tcrack_slice_idx]
+    right_facing = tcrack_slice_idx == slice_df.index[0]
 
-    t_force = tcrack_slice['t']
-    y_rb = tcrack_slice['y_rb']
-    y_rt = tcrack_slice['y_rt']
+    # The triangle stands outside the slice, on the crack's far side, and its arrows
+    # point into the slice.
+    side = 'l' if right_facing else 'r'
+    x_base = tcrack_slice[f'x_{side}']
+    triangle_direction = -1 if right_facing else 1
 
-    # Determine if right-facing or left-facing based on sign of t
-    # Negative t means right-facing (force acts to the right, on left side of first slice)
-    # Positive t means left-facing (force acts to the left, on right side of last slice)
-    right_facing = t_force < 0
-
-    if right_facing:
-        # Water on left side of slice, triangle extends left (outside), arrows point right (into slice)
-        x_base = tcrack_slice['x_l']
-        triangle_direction = -1  # triangle extends left (outside the slice)
-        arrow_direction = 1      # arrows point right (into the slice)
-    else:
-        # Water on right side of slice, triangle extends right (outside), arrows point left (into slice)
-        x_base = tcrack_slice['x_r']
-        triangle_direction = 1   # triangle extends right (outside the slice)
-        arrow_direction = -1     # arrows point left (into the slice)
-
-    # Water surface is at ground level, bottom of water is at y_rb
-    y_water_top = y_rt  # top of water (at ground surface)
-    y_water_bottom = y_rb  # bottom of water (at failure surface)
-    water_depth = y_water_top - y_water_bottom
-
+    # The water stands on the bottom of the crack: a partly filled crack holds it below
+    # the ground surface, and a surface that ends at the ground has no crack to hold it.
+    y_water_bottom = tcrack_slice[f'y_{side}b']
+    water_depth = min(tcrack_water, tcrack_slice[f'y_{side}t'] - y_water_bottom)
     if water_depth <= 0:
         return
+    y_water_top = y_water_bottom + water_depth
 
     # Scale so that the base of the triangle equals the water depth
-    max_length = tcrack_water  # base of triangle = water depth
+    max_length = water_depth
 
     # Arrow head dimensions (same style as distributed loads)
     head_length = max_length / 8
@@ -2574,6 +2582,8 @@ def plot_circles(ax, slope_data, style=None):
 
     circles = slope_data['circles']
     tcrack_depth = slope_data.get('tcrack_depth', 0)
+    from .tension_cutoff import standing_water
+    pools = standing_water(slope_data) if tcrack_depth else None
 
     for i, circle in enumerate(circles):
         Xo = circle['Xo']
@@ -2586,7 +2596,8 @@ def plot_circles(ax, slope_data, style=None):
 
         # Plot the portion of the circle in the slope (clipped to tension crack if present)
         ground_surface = slope_data['ground_surface']
-        success, result = generate_failure_surface(ground_surface, circular=True, circle=circle, tcrack_depth=tcrack_depth)
+        success, result = generate_failure_surface(ground_surface, circular=True, circle=circle,
+                                                   tcrack_depth=tcrack_depth, pools=pools)
         if not success:
             print(f"Warning: Circle {i+1} (Xo={Xo:.2f}, Yo={Yo:.2f}, R={R:.2f}) could not be plotted: {result}")
             continue
@@ -3922,7 +3933,7 @@ def plot_inputs(
 
 # ========== Main Plotting Function =========
 
-def plot_solution(slope_data, slice_df, failure_surface, results, figsize=(12, 7), slice_numbers=False, seep_contours=True, save_png=False, save_dxf=False, dpi=300, legend_ncol="auto", legend_frame=False, show_title=True, show_legend=True, fig=None, style=None, frame="fill", pad_frac=0.035):
+def plot_solution(slope_data, slice_df, failure_surface, results, figsize=(12, 7), slice_numbers=False, seep_contours=True, save_png=False, save_dxf=False, dpi=300, legend_ncol="auto", legend_frame=False, show_title=True, show_legend=True, fig=None, style=None, frame="fill", pad_frac=0.035, tension_crack=True):
     """
     Plots the full solution including slices, numbers, thrust line, and base stresses.
 
@@ -3944,6 +3955,8 @@ def plot_solution(slope_data, slice_df, failure_surface, results, figsize=(12, 7
         pad_frac: Cushion for frame="content" and frame="slices", as a fraction of
             the larger of the framed content's two dimensions. Ignored for
             frame="fill".
+        tension_crack: Mark the tension crack the surface ends at, where it ends at
+            one, from the slip surface to the ground.
         fig: Optional existing Matplotlib Figure to draw into (used for embedding in a
             GUI canvas). When None (default) a new pyplot figure is created and shown;
             when provided, the figure is cleared and reused and plt.show() is skipped.
@@ -3961,7 +3974,10 @@ def plot_solution(slope_data, slice_df, failure_surface, results, figsize=(12, 7
 
     plot_base_geometry(ax, slope_data, style=style)
     plot_slices(ax, slice_df, fill=False)
-    plot_failure_surface(ax, failure_surface)
+    from .tension_cutoff import surface_to_crack
+    plot_failure_surface(ax, surface_to_crack(failure_surface, slice_df))
+    if tension_crack:
+        plot_crack_face(ax, slice_df, slope_data, style=style)
     # Drawn where the analysis reads it: as a material's pore-pressure source, as
     # the water table a gamma_sat weight split is measured from, or as the pool
     # whose weight loads the slope (piezo_line_used).
@@ -4022,7 +4038,6 @@ def plot_solution(slope_data, slice_df, failure_surface, results, figsize=(12, 7
                         break  # marker on the longest/first segment only
 
     plot_dloads(ax, slope_data, style=style)
-    plot_tcrack_surface(ax, slope_data, style=style)
     plot_tcrack_water_force(ax, slice_df, slope_data)
     plot_reinforcement_lines(ax, slope_data, style=style, solution=True)
     plot_piles(ax, slope_data, slice_df=slice_df, style=style, label_h=False)
@@ -4135,19 +4150,75 @@ def plot_solution(slope_data, slice_df, failure_surface, results, figsize=(12, 7
 
 
 
-def plot_circle_centers(ax, fs_cache):
+class _FsColors:
+    """The colors of a search's trial surfaces, by factor of safety.
+
+    The colors are spread evenly over the surfaces in order of factor of safety: a
+    search closes in on its minimum, so on a scale linear in the factor of safety most
+    of its surfaces would share one color. The color bar gives the factor of safety at
+    even steps through the surfaces. A trial with no solution has no color.
+    """
+    UNSOLVED = '0.75'
+
+    def __init__(self, fs_values, cmap):
+        import matplotlib
+        from . import colormaps  # noqa: F401 -- registers BGYR
+        self.sorted = np.sort([float(v) for v in fs_values if self.solved(v)])
+        self.cmap = matplotlib.colormaps[cmap]
+
+    @staticmethod
+    def solved(fs):
+        return fs is not None and np.isfinite(fs) and fs < 9999
+
+    def __call__(self, fs):
+        if not self.solved(fs):
+            return self.UNSOLVED
+        below = np.searchsorted(self.sorted, float(fs), side='left')
+        return self.cmap(min(1.0, below / max(1, len(self.sorted) - 1)))
+
+    def colorbar(self, fig, ax, ticks=6):
+        """A color bar beside the laid-out plot, called after the legend is placed."""
+        if not len(self.sorted):
+            return
+        from matplotlib.cm import ScalarMappable
+        from matplotlib.colors import Normalize
+        fig.canvas.draw()
+        ax.apply_aspect()
+        pos = ax.get_position()
+        h = 0.7 * pos.height
+        cax = fig.add_axes([pos.x1 + 0.012, pos.y0 + (pos.height - h) / 2, 0.014, h])
+        bar = fig.colorbar(ScalarMappable(Normalize(0.0, 1.0), self.cmap), cax=cax,
+                           label='Factor of Safety')
+        at, labels = [], []
+        for q in np.linspace(0.0, 1.0, ticks):
+            text = f"{np.quantile(self.sorted, q):.3f}"
+            if text not in labels:
+                at.append(q)
+                labels.append(text)
+        bar.set_ticks(at)
+        bar.set_ticklabels(labels)
+        cax.tick_params(labelsize=_TICK_FONTSIZE)
+
+
+def plot_circle_centers(ax, fs_cache, colors=None):
     """
     Plots the centers of circular failure surfaces.
 
     Parameters:
         ax: matplotlib Axes object
         fs_cache: List of dictionaries containing circle center data
+        colors: Optional function from a factor of safety to a color. Black without it.
 
     Returns:
         None
     """
-    for result in fs_cache:
-        ax.plot(result['Xo'], result['Yo'], 'ko', markersize=3, alpha=0.6, gid='CIRCLE_CENTERS')
+    if colors is None:
+        for result in fs_cache:
+            ax.plot(result['Xo'], result['Yo'], 'ko', markersize=3, alpha=0.6, gid='CIRCLE_CENTERS')
+        return
+    for result in sorted(fs_cache, key=lambda r: -r['FS']):
+        ax.plot(result['Xo'], result['Yo'], 'o', color=colors(result['FS']), markersize=4,
+                markeredgecolor='0.3', markeredgewidth=0.3, gid='CIRCLE_CENTERS')
 
 def plot_search_path(ax, search_path):
     """
@@ -4172,7 +4243,7 @@ def plot_search_path(ax, search_path):
                  head_width=1, head_length=2, fc='green', ec='green', length_includes_head=True,
                  gid='SEARCH_PATH')
 
-def plot_circular_search_results(slope_data, fs_cache, search_path=None, circle_cache=None, highlight_fs=True, figsize=(12, 7), save_png=False, save_dxf=False, dpi=300, legend_ncol="auto", legend_frame=False, show_title=True, show_legend=True, fig=None, style=None, frame="fill", pad_frac=0.035):
+def plot_circular_search_results(slope_data, fs_cache, search_path=None, circle_cache=None, highlight_fs=True, figsize=(12, 7), save_png=False, save_dxf=False, dpi=300, legend_ncol="auto", legend_frame=False, show_title=True, show_legend=True, fig=None, style=None, frame="fill", pad_frac=0.035, color_by_fs=False, cmap="Spectral"):
     """
     Creates a plot showing the results of a circular failure surface search.
 
@@ -4189,6 +4260,10 @@ def plot_circular_search_results(slope_data, fs_cache, search_path=None, circle_
             a wide-thin model fills the panel instead of a band across its middle.
         pad_frac: Cushion for frame="content", as a fraction of the larger of the
             content's two dimensions. Ignored for frame="fill".
+        color_by_fs: Color the trial circles and their centers by factor of safety, with
+            a color bar (see _FsColors), in place of gray.
+        cmap: Matplotlib colormap for color_by_fs, its low end at the lowest factor of
+            safety (xslope.colormaps.FS_RAMP_CHOICES).
         fig: Optional existing Matplotlib Figure to draw into (used for embedding in a
             GUI canvas). When None (default) a new pyplot figure is created and shown;
             when provided, the figure is cleared and reused and plt.show() is skipped.
@@ -4206,35 +4281,45 @@ def plot_circular_search_results(slope_data, fs_cache, search_path=None, circle_
     plot_base_geometry(ax, slope_data, style=style)
     plot_piezo_line(ax, slope_data, style=style)
     plot_dloads(ax, slope_data, style=style)
-    plot_tcrack_surface(ax, slope_data, style=style)
 
-    # Plot all tested circles from circle_cache (light gray)
+    colors = (_FsColors([r['FS'] for r in circle_cache or fs_cache], cmap)
+              if color_by_fs else None)
+
+    # Plot all tested circles from circle_cache (light gray, or colored with the
+    # lowest factors of safety on top)
     if circle_cache:
         first_plotted = True
-        for result in circle_cache:
+        for result in (sorted(circle_cache, key=lambda r: -r['FS']) if colors
+                       else circle_cache):
             surface = result.get('failure_surface')
             if surface is None or surface.is_empty:
                 continue
             x, y = zip(*surface.coords)
             label = 'Tested Circle' if first_plotted else None
-            ax.plot(x, y, color='gray', linestyle='-', linewidth=0.5, alpha=0.5, label=label, gid='TESTED_SURFACES')
+            look = (dict(color=colors(result['FS']), linewidth=0.7, alpha=0.8) if colors
+                    else dict(color='gray', linewidth=0.5, alpha=0.5))
+            ax.plot(x, y, linestyle='-', label=label, gid='TESTED_SURFACES', **look)
             first_plotted = False
 
     # Plot only the critical circle from fs_cache (red)
     if fs_cache:
         critical = fs_cache[0]
-        surface = critical.get('failure_surface')
+        from .tension_cutoff import surface_to_crack
+        surface = surface_to_crack(critical.get('failure_surface'), critical.get('slices'))
         if surface is not None and not surface.is_empty:
             x, y = zip(*surface.coords)
-            ax.plot(x, y, color='red', linestyle='-', linewidth=2, label='Critical Circle', gid='CRITICAL_SURFACE')
+            ax.plot(x, y, color='red', linestyle='-', linewidth=3 if colors else 2, label='Critical Circle', gid='CRITICAL_SURFACE')
+            plot_crack_face(ax, critical.get('slices'), slope_data, style=style)
         # Plot critical circle center
         ax.plot(critical['Xo'], critical['Yo'], 'ro', markersize=5, gid='CIRCLE_CENTERS')
 
     # Plot all circle centers from fs_cache
-    plot_circle_centers(ax, fs_cache)
+    plot_circle_centers(ax, fs_cache, colors)
 
     if search_path:
         plot_search_path(ax, search_path)
+    if colors and fs_cache:                  # over the other centers, which crowd it
+        ax.plot(fs_cache[0]['Xo'], fs_cache[0]['Yo'], 'ro', markersize=6, gid='CIRCLE_CENTERS')
 
     if frame == "content":
         _frame_content(ax, _frame_data_limits(ax), pad_frac)
@@ -4246,7 +4331,11 @@ def plot_circular_search_results(slope_data, fs_cache, search_path=None, circle_
         ax.set_title(f"Critical Factor of Safety = {critical_fs:.3f}")
 
     fig.tight_layout()
+    if colors:                               # room at the right for the color bar
+        fig.subplots_adjust(right=min(fig.subplotpars.right, 0.90))
     _legend_below(ax, fig, legend_ncol=legend_ncol, frameon=legend_frame, show_legend=show_legend)
+    if colors:
+        colors.colorbar(fig, ax)
 
     if save_png:
         fig.savefig('plot_circular_search_results.png', dpi=dpi, bbox_inches='tight')
@@ -4258,7 +4347,7 @@ def plot_circular_search_results(slope_data, fs_cache, search_path=None, circle_
         plt.show()
     return fig
 
-def plot_noncircular_search_results(slope_data, fs_cache, search_path=None, highlight_fs=True, figsize=(12, 7), save_png=False, save_dxf=False, dpi=300, legend_ncol="auto", legend_frame=False, show_title=True, show_legend=True, fig=None, style=None, frame="fill", pad_frac=0.035):
+def plot_noncircular_search_results(slope_data, fs_cache, search_path=None, highlight_fs=True, figsize=(12, 7), save_png=False, save_dxf=False, dpi=300, legend_ncol="auto", legend_frame=False, show_title=True, show_legend=True, fig=None, style=None, frame="fill", pad_frac=0.035, color_by_fs=False, cmap="Spectral"):
     """
     Creates a plot showing the results of a non-circular failure surface search.
 
@@ -4274,6 +4363,10 @@ def plot_noncircular_search_results(slope_data, fs_cache, search_path=None, high
             a wide-thin model fills the panel instead of a band across its middle.
         pad_frac: Cushion for frame="content", as a fraction of the larger of the
             content's two dimensions. Ignored for frame="fill".
+        color_by_fs: Color the trial surfaces by factor of safety, with a color bar (see
+            _FsColors), in place of gray.
+        cmap: Matplotlib colormap for color_by_fs, its low end at the lowest factor of
+            safety (xslope.colormaps.FS_RAMP_CHOICES).
         fig: Optional existing Matplotlib Figure to draw into (used for embedding in a
             GUI canvas). When None (default) a new pyplot figure is created and shown;
             when provided, the figure is cleared and reused and plt.show() is skipped.
@@ -4288,26 +4381,33 @@ def plot_noncircular_search_results(slope_data, fs_cache, search_path=None, high
         fig.clear()
         ax = fig.add_subplot(111)
 
+    colors = _FsColors([r['FS'] for r in fs_cache], cmap) if color_by_fs else None
+
     # Plot basic profile elements
     plot_base_geometry(ax, slope_data, style=style)
     plot_piezo_line(ax, slope_data, style=style)
     plot_dloads(ax, slope_data, style=style)
-    plot_tcrack_surface(ax, slope_data, style=style)
 
     # Plot all failure surfaces from cache
     first_tested = True
+    from .tension_cutoff import surface_to_crack
     for i, result in reversed(list(enumerate(fs_cache))):
         surface = result['failure_surface']
         if surface is None or surface.is_empty:
             continue
+        if i == 0:
+            surface = surface_to_crack(surface, result.get('slices'))
         x, y = zip(*surface.coords)
         if i == 0:
             # Critical surface
-            ax.plot(x, y, color='red', linestyle='-', linewidth=2, alpha=1.0, label='Critical Surface', gid='CRITICAL_SURFACE')
+            ax.plot(x, y, color='red', linestyle='-', linewidth=3 if colors else 2, alpha=1.0, label='Critical Surface', gid='CRITICAL_SURFACE')
+            plot_crack_face(ax, result.get('slices'), slope_data, style=style)
         else:
             # Tested surfaces
             label = 'Tested Surface' if first_tested else None
-            ax.plot(x, y, color='gray', linestyle='-', linewidth=1, alpha=0.6, label=label, gid='TESTED_SURFACES')
+            look = (dict(color=colors(result['FS']), alpha=0.8) if colors
+                    else dict(color='gray', alpha=0.6))
+            ax.plot(x, y, linestyle='-', linewidth=1, label=label, gid='TESTED_SURFACES', **look)
             first_tested = False
 
     # Plot search path if provided
@@ -4338,7 +4438,11 @@ def plot_noncircular_search_results(slope_data, fs_cache, search_path=None, high
         ax.set_title(f"Critical Factor of Safety = {critical_fs:.3f}")
 
     fig.tight_layout()
+    if colors:                               # room at the right for the color bar
+        fig.subplots_adjust(right=min(fig.subplotpars.right, 0.90))
     _legend_below(ax, fig, legend_ncol=legend_ncol, frameon=legend_frame, show_legend=show_legend)
+    if colors:
+        colors.colorbar(fig, ax)
 
     if save_png:
         fig.savefig('plot_noncircular_search_results.png', dpi=dpi, bbox_inches='tight')
@@ -4382,18 +4486,18 @@ def plot_reliability_results(slope_data, reliability_data, figsize=(12, 7), save
     plot_base_geometry(ax, slope_data, style=style)
     plot_piezo_line(ax, slope_data, style=style)
     plot_dloads(ax, slope_data, style=style)
-    plot_tcrack_surface(ax, slope_data, style=style)
 
     # Plot reliability-specific failure surfaces
     fs_cache = reliability_data['fs_cache']
-    
+    from .tension_cutoff import surface_to_crack
+
     # Plot all failure surfaces
     added_plus_legend = False
     added_minus_legend = False
     for i, fs_data in enumerate(fs_cache):
         result = fs_data['result']
         name = fs_data['name']
-        failure_surface = result['failure_surface']
+        failure_surface = surface_to_crack(result['failure_surface'], result.get('slices'))
 
         # Convert failure surface to coordinates
         if hasattr(failure_surface, 'coords'):
@@ -4409,6 +4513,7 @@ def plot_reliability_results(slope_data, reliability_data, figsize=(12, 7), save
             # Highlight the MLV (critical) surface in red
             ax.plot(x_coords, y_coords, color='red', linewidth=3,
                    label=f'$F_{{MLV}}$ Surface (FS={result["FS"]:.3f})', zorder=10)
+            plot_crack_face(ax, result.get('slices'), slope_data, style=style)
         else:
             # Other surfaces in different colors
             if '+' in name:

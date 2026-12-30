@@ -8680,18 +8680,25 @@ def test_a_circle_gives_the_solution_under_its_sums():
     the sentence under it ends "their sums give F = " the solution.
 
     Two models: the sample under OMS, where the two print alike, and the
-    tension-crack model under Bishop at 15 slices, where the sums give 4.592 and
-    the solution is 4.591 — the case this is here for.
+    tension-crack model under Bishop at 15 slices with its crack 4.5 ft deep, where
+    the sums give 4.592 and the solution is 4.591 — the case this is here for.
     """
     import re
     fails = []
+    from shapely import affinity
     from xslope.columns import format_fs
 
+    def crack(model):
+        model["tcrack_depth"] = model["tcrack_water"] = 4.5
+        model["tcrack_surface"] = affinity.translate(model["ground_surface"], yoff=-4.5)
+        return model
+
     apart = False
-    for label, xlsx, method in (("the sample model", REINF_XLSX, "oms"),
-                                ("the tension-crack model", TENSION_XLSX,
-                                 "bishop")):
-        report, bundle = _calc_report(method, xlsx=xlsx)
+    for label, xlsx, method, edit in (
+            ("the sample model", REINF_XLSX, "oms", None),
+            ("the tension-crack model", TENSION_XLSX, "bishop",
+             ("a 4.5 ft crack", crack))):
+        report, bundle = _calc_report(method, xlsx=xlsx, edit=edit)
         section = _calc_section(report) if report is not None else None
         if section is None:
             fails.append(f"{label} under {method}: no calculation")
@@ -21425,9 +21432,19 @@ def test_main_window_action():
         got = mw.report_solutions()
         if not got.get("lem"):
             fails.append("the window offers no LEM solution to the report")
-        elif got["lem"][0].get("method") != "bishop":
+        elif got["lem"][0].get("method") != "spencer":
+            # The last run started (Bishop) may have been cancelled: the solution
+            # shown is still the Spencer one, and says so.
             fails.append(f"the solution carries method "
-                         f"{got['lem'][0].get('method')!r}, not the run's")
+                         f"{got['lem'][0].get('method')!r}, not the one it was "
+                         f"solved with")
+        # A solution with no method of its own takes the run options'.
+        mw.doc.results["lem_solution"] = {k: v for k, v in solutions["lem"][0].items()
+                                          if k != "method"}
+        got = mw.report_solutions()["lem"][0].get("method")
+        if got != "bishop":
+            fails.append(f"a solution that records no method carries {got!r}, not "
+                         f"the run's")
     finally:
         mw.close()
     return fails

@@ -1,11 +1,10 @@
 """LEM-1, Simple Embankment: built in Studio from File → New, then run.
 
 Walked: path C (Studio) step by step, the Spencer and Bishop runs and the Log
-block the page quotes, the dry and water-filled tension crack, and the
-minimum-crack-depth sweep (through the engine, as the page leaves the tool to
-the reader). Not walked: path A (the assistant: a provider call, see W-1) and
-path B (the Excel template cell by cell; the completed workbook it produces is
-the one the page's tags run).
+block the page quotes, and Bishop's runs with the dry and water-filled tension
+crack, the smaller crack depths, and the tension cutoff on. Not walked: path A
+(the assistant: a provider call, see W-1) and path B (the Excel template cell by
+cell; the completed workbook it produces is the one the page's tags run).
 """
 from tutorial_walks.harness import (StepFailed, click_preview, editable, field,
                                     key_preview, press, preview_range, rows,
@@ -22,6 +21,17 @@ def _fs(st):
     if not b or not b.get("results"):
         raise StepFailed("the run left no solution")
     return b["results"]["FS"], b
+
+
+def _to_solution(st, w):
+    """A search ends on LEM · Search, and the page has the reader click LEM · Solution."""
+    vt = st.mw.view_tabs
+    w.check(vt.tabText(vt.currentIndex()) == "LEM · Search",
+            "the run ends on the %r tab" % vt.tabText(vt.currentIndex()))
+    at = [i for i in range(vt.count())
+          if vt.isTabVisible(i) and vt.tabText(i) == "LEM · Solution"]
+    w.require(at, "there is no LEM · Solution tab to click")
+    vt.setCurrentIndex(at[0])
 
 
 def _strip(st):
@@ -147,10 +157,10 @@ def walk(w):
             set_field(dlg, "Analysis", "Auto search")
         _secs, log = st.run_lem(run_dlg)
         fs, b = _fs(st)
-        w.expect("Spencer's FS", fs, r"\*\*FS = (1\.\d+)\*\*\. In Studio")
+        w.expect("Spencer's FS", fs, r"\*\*FS = (1\.\d+)\*\*\. An amber strip")
         strip = _strip(st)
         w.check(strip != "", "no amber warning strip after the Spencer run")
-        block = p.code_block(r"Studio's \*\*Log\*\* pane show this")
+        block = p.code_block(r"lines of the Spencer run:")
         for line in block:
             w.check(line.strip() in log, "the Log does not print the page's line %r" % line.strip())
         crit = b["search"]["fs_cache"][0]
@@ -161,9 +171,23 @@ def walk(w):
         w.check(abs(crit["Xo"] - 10) < 1e-6 and abs(crit["Yo"] - 40) < 1e-6,
                 "the center left (10, 40): (%.2f, %.2f)" % (crit["Xo"], crit["Yo"]))
 
+        # The search leads to its own tab, whose Display panel has the box to tick.
+        label = p.find(r"tick \*\*([^*]+)\*\* on the\s+Display panel").group(1)
+        vt = st.mw.view_tabs
+        canvas = vt.currentWidget()
+        w.check(vt.tabText(vt.currentIndex()) == "LEM · Search",
+                "the run ends on the %r tab" % vt.tabText(vt.currentIndex()))
+        box = [b for b in st.mw._display_panels[canvas]._boxes.values() if b.text() == label]
+        w.require(box, "the LEM · Search Display panel has no %r box" % label)
+        w.check(not box[0].isChecked(), "%r is already ticked" % label)
+        box[0].setChecked(True)
+        st.wait(lambda: len(canvas.figure.axes) == 2, 60, "the color bar %r draws" % label)
+        _to_solution(st, w)
+
     with w.step("Comparing with Bishop's method"):
         st.run_lem(_lem("Bishop's Simplified"))
         fs, b = _fs(st)
+        _to_solution(st, w)
         w.expect("Bishop's FS", fs, r"Bishop finds \*\*FS = (1\.\d+)\*\*")
         crit = b["search"]["fs_cache"][0]
         w.expect("Bishop's radius", crit["R"] if "R" in crit else crit["Yo"] - crit["Depth"],
@@ -171,60 +195,72 @@ def walk(w):
         xs = [x for x, _ in b["failure_surface"].coords]
         w.expect("Bishop's exit x", max(xs), r"crest at x = (\d+) rather")
 
+        # From here on the page leaves Run LEM's settings as the Bishop run left them.
+        def as_left(dlg):
+            w.check(value(field(dlg, "Method")) == "Bishop's Simplified",
+                    "Run LEM opens on %r, not Bishop" % value(field(dlg, "Method")))
+            w.check(value(field(dlg, "Analysis")) == "Auto search",
+                    "Run LEM opens on %r, not Auto search" % value(field(dlg, "Analysis")))
+
     with w.step("Adding a tension crack (dry, 8 ft)"):
-        depth = p.number(r"set \*\*Tension crack depth\*\* to\s+`(\d+)`")[0]
+        depth = p.number(r"set \*\*Tension crack depth\*\* to\s+`(\d+)`, leave")[0]
 
         def crack(dlg):
             set_field(dlg, "Tension crack depth", depth)
             set_field(dlg, "Water in crack", "0")
         st.edit("Global parameters", crack)
-        _s, log = st.run_lem(_lem("Spencer"))
-        fs, _b = _fs(st)
-        w.expect("cracked Spencer FS", fs, r"\*\*FS = (1\.\d+)\*\*, and this time the solution is clean")
+        st.run_lem(as_left)
+        fs, b = _fs(st)
+        _to_solution(st, w)
+        w.expect("cracked Bishop FS", fs, r"\*\*FS = (1\.\d+)\*\*, and the red bars are gone")
+        w.check(_red(b) == 0, "%d base-stress bars are red with the 8 ft crack" % _red(b))
         w.check(_strip(st) == "", "the cracked run still shows the amber strip: %r" % _strip(st))
-        n_bad, n_all = p.number(r"Log still reports (\d+) of the \d+ trial")[0], \
-            p.number(r"Log still reports \d+ of the (\d+) trial")[0]
-        w.check("could not solve %s of %s trial surfaces" % (n_bad, n_all) in log,
-                "the Log does not report %s of %s unsolved" % (n_bad, n_all))
-        for meth in ("Bishop's Simplified", "Morgenstern-Price"):
+        for meth in ("Spencer", "Morgenstern-Price", "Bishop's Simplified"):
             st.run_lem(_lem(meth))
             fs2, _b = _fs(st)
-            w.expect("cracked %s FS" % meth, fs2, r"\*\*FS = (1\.\d+)\*\*, and this time the solution is clean")
+            w.expect("cracked %s FS" % meth, fs2, r"give the same \*\*(1\.\d+)\*\*")
 
     with w.step("Filling the crack with water"):
         wd = p.number(r"set \*\*Water in crack\*\*\s+to `(\d+)`")[0]
         st.edit("Global parameters", lambda dlg: set_field(dlg, "Water in crack", wd))
-        st.run_lem(_lem("Spencer"))
+        st.run_lem(as_left)
         fs, b = _fs(st)
-        w.expect("water-filled Spencer FS", fs, r"\*\*FS = (1\.\d+)\*\*, 6\.5% below")
-        df = b["slice_df"]
-        sig = (df["n_eff"] / df["dl"]).values
-        neg = [s for s in sig if s < 0]
-        w.check(len(neg) == 1, "%d base-stress bars are red, not one" % len(neg))
-        if neg:
-            w.expect("tension on the slice against the crack", neg[0],
-                     r"about (−\d+) psf of\s+tension")
-        w.expect("P_w on the crack face", float(df["t"].values[-1]),
+        _to_solution(st, w)
+        w.expect("water-filled Bishop FS", fs, r"\*\*FS = (1\.\d+)\*\*, 6\.5% below")
+        w.check(_red(b) == 0, "%d base-stress bars are red with the crack full" % _red(b))
+        w.expect("P_w on the crack face", float(b["slice_df"]["t"].values[-1]),
                  r"times 8\^2 = (\d\{,\}\d+) \\text")
-        for meth in ("Bishop's Simplified", "Morgenstern-Price"):
-            st.run_lem(_lem(meth))
-            fs2, _b = _fs(st)
-            w.expect("water-filled %s FS" % meth, fs2, r"\*\*FS = (1\.\d+)\*\*, 6\.5% below")
         st.edit("Global parameters", lambda dlg: set_field(dlg, "Water in crack", "0"))
         w.require(float(st.data.get("tcrack_water") or 0) == 0.0, "Water in crack did not go back to 0")
 
     with w.step("Finding the minimum crack depth"):
-        sd = dict(st.data)
-        sd.pop("mesh", None)
-        for depth, pattern in (("4", r"(\d+)% of the interior boundaries are in tension at a 4 ft"),
-                               ("6", r"(\d+)% at 6 ft"), ("7", r"(\d+)% at 7 ft"),
-                               ("7.4", r"still (\d+)% at 7\.4 ft")):
-            b = w.lem(dict(sd, tcrack_depth=float(depth), tcrack_water=0.0), "spencer")
-            pct = _tension_pct(b)
-            w.expect("tension at a %s ft crack (%%)" % depth, pct, pattern)
-        b = w.lem(dict(sd, tcrack_depth=7.5, tcrack_water=0.0), "spencer")
-        w.check(_tension_pct(b) in (None, 0), "the 7.5 ft crack still has tension")
-        w.expect("FS at a 7.5 ft crack", b["results"]["FS"], r"factor of safety at 7½ ft is \*\*(1\.\d+)\*\*")
+        for depth, red, _said in p.table(r"on the \*\*LEM · Solution\*\* tab:")[1:]:
+            st.edit("Global parameters",
+                    lambda dlg, d=depth: set_field(dlg, "Tension crack depth", d))
+            st.run_lem(as_left)
+            fs, b = _fs(st)
+            _to_solution(st, w)
+            w.check(_red(b) == int(red), "%d bars are red at a %s ft crack, not the "
+                    "page's %s" % (_red(b), depth, red))
+            w.expect("FS at a %s ft crack" % depth, fs,
+                     r"\| %s \| \d \| (1\.\d+) \|" % depth.replace(".", r"\."))
+
+    with w.step("Using the tension cutoff"):
+        st.edit("Global parameters", lambda dlg: set_field(dlg, "Tension crack depth", "0"))
+        st.edit("Materials", lambda dlg: set_field(dlg, "t_cut", "0"))
+        w.require(st.data["materials"][0].get("t_cut") == 0.0, "t_cut did not save as 0")
+
+        def cutoff(dlg):
+            as_left(dlg)
+            tick(dlg, "Tension cutoff", True)
+        _s, log = st.run_lem(cutoff)
+        fs, b = _fs(st)
+        _to_solution(st, w)
+        w.expect("FS with the tension cutoff", fs, r"\*\*FS = (1\.\d+)\*\*, with no red bars")
+        for line in p.code_block(r"The \*\*Log\*\* pane gives the depth and position of the crack"):
+            w.check(line.strip() in log, "the Log does not print the page's line %r" % line.strip())
+        w.check(_red(b) == 0, "a slice still has tension on its base")
+        w.check(_strip(st) == "", "the cutoff run shows the amber strip: %r" % _strip(st))
 
 
 def _checked(dlg, text):
@@ -232,11 +268,6 @@ def _checked(dlg, text):
     return button(dlg, text).isChecked()
 
 
-def _tension_pct(bundle):
-    """The share of interior boundaries in tension, as the warning strip words it."""
-    import re
-    for wtxt in (bundle["results"].get("warnings") or []):
-        m = re.search(r"(\d+(?:\.\d+)?)% of", str(wtxt))
-        if m and "tension" in str(wtxt).lower() and "base" not in str(wtxt).lower():
-            return float(m.group(1))
-    return None
+def _red(bundle):
+    """How many slices the plot gives a red base-stress bar: a negative normal force."""
+    return int((bundle["slice_df"]["n_eff"] < 0).sum())

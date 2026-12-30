@@ -555,6 +555,11 @@ Flowrate" no longer applies; a frame reports both rates, and its plot title carr
 the frame time. The initial condition is a steady state, so its frame reports equal inflow and
 outflow.
 
+A rising reservoir wets the boundary one mesh node at a time, and the soil around each node
+takes in a small volume of water when the reservoir reaches it. When that happens in the step
+that ends at a frame, the frame reports the average inflow and outflow over the time the
+reservoir took to rise from the node below.
+
 !!! note "Transient frames have no flow net — read direction with velocity vectors"
 
     Flow lines are iso-contours of a **stream function**, which exists only when the flow field

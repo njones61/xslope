@@ -476,6 +476,7 @@ class MplCanvas(QWidget):
             slope_data, slice_df, failure_surface, results,
             slice_numbers=opts.get("slice_numbers", False),
             seep_contours=opts.get("seep_contours", True),
+            tension_crack=opts.get("tension_crack", True),
             legend_ncol=opts.get("legend_ncol", "auto"), legend_frame=opts.get("legend_frame", False), show_title=opts.get("show_title", True), show_legend=opts.get("show_legend", True), fig=fig, style=style))
 
     def render_search(self, slope_data, search, opts=None, style=None):
@@ -487,11 +488,13 @@ class MplCanvas(QWidget):
             self._draw(lambda fig: plot_circular_search_results(
                 slope_data, search["fs_cache"], search["search_path"],
                 circle_cache=search["circle_cache"], highlight_fs=highlight,
-                legend_ncol=ncol, legend_frame=opts.get("legend_frame", False), show_title=opts.get("show_title", True), show_legend=opts.get("show_legend", True), fig=fig, style=style))
+                legend_ncol=ncol, legend_frame=opts.get("legend_frame", False), show_title=opts.get("show_title", True), show_legend=opts.get("show_legend", True), fig=fig, style=style,
+                color_by_fs=opts.get("color_by_fs", False), cmap=opts.get("cmap", "Spectral")))
         else:
             self._draw(lambda fig: plot_noncircular_search_results(
                 slope_data, search["fs_cache"], search["search_path"],
-                highlight_fs=highlight, legend_ncol=ncol, legend_frame=opts.get("legend_frame", False), show_title=opts.get("show_title", True), show_legend=opts.get("show_legend", True), fig=fig, style=style))
+                highlight_fs=highlight, legend_ncol=ncol, legend_frame=opts.get("legend_frame", False), show_title=opts.get("show_title", True), show_legend=opts.get("show_legend", True), fig=fig, style=style,
+                color_by_fs=opts.get("color_by_fs", False), cmap=opts.get("cmap", "Spectral")))
 
     def render_reliability(self, slope_data, reliability_data, opts=None, style=None):
         opts = opts or {}

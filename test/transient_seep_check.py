@@ -793,6 +793,57 @@ def check_frames_roundtrip():
 # ---------------------------------------------------------------------------
 # Lock 5 — in-memory drawdown staging reproduces the classic FS (phase 3, §6)
 # ---------------------------------------------------------------------------
+def check_filling_reservoir_inflow():
+    """The inflow a saved time reports while a reservoir rises.
+
+    The SEEP-3 dam filled from 2 m to 18 m over days 2 to 12, saved every 2 days.
+    The pool reaches the node at 18 m exactly at day 12, in whatever sliver of a step
+    is left there, and that step used to report the water that wetted the soil at the
+    node over its own length: many times the flow on either side. The reference is the
+    mass-balance ledger, which is accumulated separately: the mean flow between two
+    saved times is the change in cumulative inflow over the time between them, and the
+    rising limb is smooth, so the reported rate at day 12 lies close to the mean over
+    the two days before it (nothing leaves the dam upstream while it fills).
+    """
+    from xslope.fileio import load_slope_data
+    from xslope.mesh import get_material_polygons, build_mesh_from_polygons
+    fails = []
+    d = _quiet(load_slope_data, os.path.join(
+        _REPO_ROOT, "docs/tutorials/files/xslope_earth_dam_drawdown.xlsx"))
+    xs = [x for x, _ in d["ground_surface"].coords]
+    mesh = _quiet(build_mesh_from_polygons, get_material_polygons(d),
+                  (max(xs) - min(xs)) / 40.0, "tri3")
+    seep_data = _quiet(build_seep_data, mesh, d)
+    ts = build_tseep_data(d)
+    name = next(iter(ts["series"]))
+    levels = np.asarray(ts["series"][name][1], dtype=float)
+    lo, hi = float(levels.min()), float(levels.max())
+    ts.update(series={name: (np.array([0.0, 2.0, 12.0]), np.array([lo, lo, hi]))},
+              breakpoints=[0.0, 2.0, 12.0], duration=14.0, save_interval=2.0,
+              save_times=[], stage_1=None, stage_2=None, stability_time=None)
+    sol = _quiet(run_transient_seepage, seep_data, ts, verbose=False)
+    if not sol["converged"]:
+        fails.append("filling run did not converge")
+    led = sol["mass_balance"]["per_frame"]
+    times = [f["time"] for f in sol["frames"]]
+    i = times.index(12.0)
+    mean = ((led[i]["cumulative_inflow"] - led[i - 1]["cumulative_inflow"])
+            / (times[i] - times[i - 1]))
+    got = sol["frames"][i]["inflow"] - sol["frames"][i]["outflow"]
+    if not 0.75 * mean <= got <= 1.25 * mean:
+        fails.append(f"day 12, pool full: net inflow reported {got:.4g}, mean over the "
+                     f"two days before it {mean:.4g} (ledger)")
+    # A saved time just before it leaves the climb to the last node where it was.
+    near = _quiet(run_transient_seepage, seep_data,
+                  dict(ts, save_times=[12.0 - 1e-4]), verbose=False)
+    k = [f["time"] for f in near["frames"]].index(12.0)
+    got = near["frames"][k]["inflow"] - near["frames"][k]["outflow"]
+    if not 0.75 * mean <= got <= 1.25 * mean:
+        fails.append(f"day 12, with day 11.9999 saved too: net inflow reported "
+                     f"{got:.4g}, mean over the two days before it {mean:.4g} (ledger)")
+    return fails
+
+
 def check_drawdown_staging():
     from xslope.fileio import load_slope_data
     from xslope.slice import generate_slices
@@ -1008,6 +1059,7 @@ CHECKS = [
     ("steady limit (unconfined, tri6)", check_steady_limit_unconfined_tri6),
     ("drawdown tri3-vs-tri6 consistency", check_drawdown_linear_vs_quadratic),
     ("frames round trip + render", check_frames_roundtrip),
+    ("filling reservoir inflow", check_filling_reservoir_inflow),
     ("drawdown staging (§6)", check_drawdown_staging),
     ("drawdown consistency (§8.4)", check_drawdown_consistency),
 ]

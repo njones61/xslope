@@ -357,7 +357,11 @@ def lem01_materials():
     """
     from studio.editors import MaterialsEditor
 
-    dlg = _lem_only(MaterialsEditor().build(_load(LEM01), None))
+    # A material added in Studio opens with t_cut = 0; the completed workbook leaves
+    # the cell blank.
+    d = _load(LEM01)
+    d["materials"] = [dict(m, t_cut=0.0) for m in d["materials"]]
+    dlg = _lem_only(MaterialsEditor().build(d, None))
     dlg._set_mode("list")
     return _grab(_fit_material_form(dlg, 1180, 720), "lem01_studio_materials.png")
 
@@ -1303,8 +1307,8 @@ def lem05_materials():
     clay among them, told from the sand fill by its cohesion.
 
     The completed file carries stiffnesses the page's table leaves empty (E, ν
-    and a zero t_cut, which the limit equilibrium run never reads). They are
-    cleared here, so the shot shows the rows the reader pastes from the table,
+    and a zero t_cut, which a run with the tension cutoff off never reads). They
+    are cleared here, so the shot shows the rows the reader pastes from the table,
     not the saved model's extra cells.
     """
     from studio.editors import MaterialsEditor

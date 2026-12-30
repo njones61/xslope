@@ -162,6 +162,11 @@ def _at_run_fem(cell):
     return f"(Run FEM; main {cell})"
 
 
+def _at_run_lem(cell):
+    """The locator for a main-sheet option set in Studio's Run LEM dialog."""
+    return f"(Run LEM; main {cell})"
+
+
 def _at_dloads(stage):
     """The locator for a distributed-load block of ``stage``."""
     return _AT_DLOADS if stage == 1 else _AT_DLOADS2
@@ -1452,6 +1457,12 @@ class _Ctx:
         if "tension_srf" in self.selection:
             return self.selection["tension_srf"]
         return self.sd.get("tension_srf")
+
+    @property
+    def tension_cutoff(self):
+        """Whether the run has the limit equilibrium tension cutoff on. Named in the
+        selection by Studio's Run LEM dialog, where it is set, like :attr:`k0`."""
+        return bool(self.selection.get("tension_cutoff", self.sd.get("tension_cutoff")))
 
     @property
     def slope_height(self):
@@ -2805,8 +2816,8 @@ def _crack_water(ctx):
     if d <= 0:
         return (f"Water in crack = {w:g}, but Tension crack depth is "
                 f"{_fmt(ctx.sd.get('tcrack_depth'))}. There is no crack for the "
-                f"water to stand in, yet the full crack-water thrust is applied to "
-                f"the surface {_at_global('D11-D12')}.")
+                f"water to stand in, so its thrust would not be applied "
+                f"{_at_global('D11-D12')}.")
     if w > d + 1e-12:
         return (f"Water in crack = {w:g} exceeds Tension crack depth = {d:g}. The "
                 f"water cannot be deeper than the crack that holds it "
@@ -3565,6 +3576,39 @@ def _seep_field_no_consumer(ctx):
             "seepage run was not meant to feed this analysis.")
 
 
+@rule("seep_field.mixed_with_piezo", WARNING, ("lem", "fem"),
+      "Some materials read the piezometric line while others read the seepage "
+      "solution.")
+def _seep_field_mixed_with_piezo(ctx):
+    # A model built with a piezometric line keeps it when a seepage solution is
+    # added, so a material whose u is not switched from piezo to seep goes on reading
+    # the line. piezo.line_missing speaks once the line is deleted and
+    # seep_field.no_consumer once no material reads the solution; this is the case
+    # between them. A WARNING, since a mix can be meant.
+    if len(ctx.piezo) < 2:
+        return None
+    on = {"piezo": [], "seep": []}
+    for i, m in ctx.pore_pressure_materials():
+        u = str(m.get("u", "")).strip().lower()
+        if u in on:
+            on[u].append(str(m.get("name") or "").strip() or f"Material {i + 1}")
+    line, seep = on["piezo"], on["seep"]
+    if not (line and seep):
+        return None
+
+    def _names(names):
+        if len(names) <= 2:
+            return " and ".join(names)
+        return ", ".join(names[:-1]) + ", and " + names[-1]
+
+    one = len(line) == 1
+    return (f"{_names(line)} {'takes its' if one else 'take their'} pore pressure "
+            f"from the piezometric line (u = piezo), while {_names(seep)} "
+            f"{'takes its' if len(seep) == 1 else 'take theirs'} from the seepage "
+            f"solution (u = seep). If the seepage solution should apply to "
+            f"{_names(line)} too, set {'its' if one else 'their'} u to seep {_AT_MAT}.")
+
+
 @rule("seep_field.missing", ERROR, ("lem", "fem"),
       "A material with u = seep needs a solved pore-pressure field.")
 def _seep_field_missing(ctx):
@@ -4139,7 +4183,7 @@ def _mat_tensile_cap_missing(ctx):
 
 
 @rule("main.tension_srf_unset", INFO, ("fem",),
-      "A blank Tension SRF (main!D18) means the tensile cap IS reduced by the "
+      "A blank Tension SRF (main sheet) means the tensile cap IS reduced by the "
       "trial factor.")
 def _tension_srf_unset(ctx):
     if ctx.tension_srf is not None:
@@ -5755,9 +5799,56 @@ def _crack_deeper_than_slope(ctx):
         return None
     return (f"Tension crack depth = {d:g} reaches at or below the base of a slope "
             f"{h:g} high. No crack can form, and the surface generator silently "
-            f"falls back to the uncracked geometry -- while the thrust from Water in "
-            f"crack is still applied, because that force is computed from the water "
-            f"depth alone and never checks the crack {_at_global('D11')}.")
+            f"falls back to the uncracked geometry {_at_global('D11')}.")
+
+
+@rule("crack.under_water", ERROR, ("lem",),
+      "No tension crack forms where the whole slope is under water.",
+      fields=("tcrack_depth",))
+def _crack_under_water(ctx):
+    d = _num(ctx.sd.get("tcrack_depth"))
+    if d is None or d <= 0 or len(ctx.ground) < 2:
+        return None
+    from .tension_cutoff import under_water
+    pools = [[(float(p["X"]), float(p["Normal"])) for p in block]
+             for block in _derived(ctx, 1)["blocks"]]
+    xs = [x for x, _y in ctx.ground] + [x for pool in pools for x, _p in pool]
+    if not pools or not all(under_water(pools, x) for x in xs):
+        return None
+    when = " before drawdown" if "rapid" in ctx.analyses else ""
+    return (f"Tension crack depth = {d:g}, but the whole slope is under water{when}. A "
+            f"crack there fills with water, which has almost no effect on the factor of "
+            f"safety. Set the crack depth to 0 {_at_global('D11')}.")
+
+
+@rule("crack.water_with_tension_cutoff", ERROR, ("lem",),
+      "A water-filled tension crack does not combine with the tension cutoff.",
+      fields=("tcrack_depth", "tcrack_water"))
+def _crack_water_with_cutoff(ctx):
+    if not ctx.tension_cutoff:
+        return None
+    d = _num(ctx.sd.get("tcrack_depth")) or 0.0
+    w = _num(ctx.sd.get("tcrack_water")) or 0.0
+    if d <= 0 or w <= 0:
+        return None
+    return (f"The tension cutoff is on, and the model also has a tension crack "
+            f"{d:g} deep holding {w:g} of water. The cutoff can deepen the crack, "
+            f"and the slices it removes would take the water's thrust with them. "
+            f"Turn the cutoff off to keep the water-filled crack "
+            f"{_at_run_lem(_main_cell(ctx, 'tension_cutoff'))}, or set Water in "
+            f"crack to 0 {_at_global('D12')}.")
+
+
+@rule("lem.tension_cutoff_inert", INFO, ("lem",),
+      "With every t_cut blank, the tension cutoff changes nothing.")
+def _tension_cutoff_inert(ctx):
+    if not ctx.tension_cutoff:
+        return None
+    if any(m.get("t_cut") is not None for m in (ctx.sd.get("materials") or [])):
+        return None
+    return ("The tension cutoff is on, but no material has a t_cut, so no slice "
+            "base is capped and the cutoff changes nothing. Enter t_cut, 0 for a "
+            f"soil that carries no tension, on the materials that crack {_AT_MAT}.")
 
 
 @rule("crack.exceeds_theoretical_depth", INFO, ("lem",),
@@ -5798,7 +5889,7 @@ def _crack_cohesionless(ctx):
 
 
 @rule("crack.no_surface_intersection", WARNING, ("lem",),
-      "A crack that misses every surface applies no crack -- but still applies its water.",
+      "A crack that misses every surface applies no crack, and no crack water.",
       fields=("tcrack_depth",))
 def _crack_no_intersection(ctx):
     d = _num(ctx.sd.get("tcrack_depth"))
@@ -5819,9 +5910,8 @@ def _crack_no_intersection(ctx):
                 f"crack is applied to the analysis {where}.")
     return (f"Tension crack depth = {d:g} produces a crack surface that intersects "
             f"none of the failure surfaces this file defines, so no crack is applied "
-            f"to the analysis. The thrust from Water in crack ({w:g} deep) is "
-            f"applied anyway: it is computed from the water depth alone and never "
-            f"checks that a crack was formed {where}.")
+            f"to the analysis, and neither is the thrust from Water in crack "
+            f"({w:g} deep) {where}.")
 
 
 @rule("crack.ignored_by_fem", WARNING, ("fem",),

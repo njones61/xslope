@@ -5,7 +5,8 @@ Studio runs the same limit equilibrium, seepage, and finite element analyses as 
 **Seepage**, or **FEM**), then click **Run**. The button's label follows the mode: **Run
 LEM…**, **Run Seep…**, or **Run FEM…**. Each opens a dialog of run options. While an
 analysis runs, its progress shows in the [Log pane](interface.md#the-log-pane), and
-**Cancel** on the status bar stops it.
+**Cancel** on the status bar stops it. A canceled or failed run leaves the model and its
+earlier results as they were.
 
 ---
 
@@ -44,8 +45,9 @@ In **LEM** mode, **Run LEM…** opens this dialog:
 | --- | --- |
 | **Method** | OMS, Bishop, Janbu, Corps of Engineers, Lowe & Karafiath, Spencer, or Morgenstern–Price. OMS and Bishop apply to circles only. |
 | **Analysis** | **Single surface** analyzes the first circle, or the non-circular surface, as entered. **Auto search** starts there and searches for the critical surface. |
-| **Surface** | Circular or non-circular, for a model that defines both. The choice is saved in the model. |
+| **Surface** | Circular or non-circular, for a model that defines both. |
 | **Number of slices** | The number of slices in each surface. |
+| **Tension cutoff** | Ends a slip surface at a vertical dry crack where the soil at the crest would carry more tension than its `t_cut`. See [Tension Cutoff](../lem/overview.md#tension-cutoff). |
 | **Rapid drawdown** | Runs the three-stage [rapid drawdown](../lem/rapid.md) analysis. |
 | **Seismic** | **Find the yield coefficient k_y** finds the seismic coefficient at which the factor of safety is 1 (see [Yield Coefficient](../seismic/yield_coefficient.md)). **Two-stage seismic** runs the [two-stage pseudostatic analysis](../seismic/two_stage.md), and **Stage 2 strength** and **Strength factor** set how stage 2 takes the undrained strength. The two can be combined with each other, but not with **Rapid drawdown**. |
 | **Composite surfaces** | Lets a circle that cuts below the base of the model follow the base between the two crossings. Use it when the base is bedrock or a weak seam on bedrock, not when it is simply where the model stops. See [Composite Failure Surfaces](../lem/overview.md#composite-failure-surfaces). |
@@ -264,7 +266,7 @@ click **Build Mesh**:
 | --- | --- |
 | **Element type** | `tri3`, `tri6`, `quad4`, `quad8`, or `quad9`. |
 | **Target size** | The element size, entered directly or as the slope width divided by a number of divisions. |
-| **1D element size** | A smaller size along reinforcement and pile lines. The soil elements next to the lines are refined too, and grow back to the target size away from them. Blank uses the target size. The value is saved in the model. |
+| **1D element size** | A smaller size along reinforcement and pile lines. The soil elements next to the lines are refined too, and grow back to the target size away from them. Blank uses the target size. |
 | **Quadrilateral style** | **Free** (recommended), or **Structured where possible**, which fills grid-like zones with rows of quads. Quad elements only. See [Quadrilateral Meshing Styles](../fem/mesh.md#quadrilateral-meshing-styles). |
 | **Refine near features** | Makes the elements smaller near reinforcement and pile lines, crack tips, and thin zones, down to the target size divided by the **Refinement factor**. Off by default. |
 | **Refine thin zones** | Meshes each thin material zone with about four rows of elements across it. A zone only one element thick gives a factor of safety that is too high, because a shear band cannot form across it. On by default when every material has a Young's modulus. See [Thin material zones](../fem/mesh.md#thin-material-zones). |
@@ -403,9 +405,8 @@ to **F max** and narrows it until it is smaller than **Tolerance**. The other op
 control how each trial is run and decided, and most can be left at their defaults. The
 [Solver page](../fem/solver.md#run-settings) explains each one and when to change it.
 
-**K0 initial stress** and **Tension SRF** are saved with the model. A change made here
-goes into the model when the run starts. How the sides of the model are held is part of
-the model too, and is set by **Side BC** in [Global parameters](editing.md#global-parameters).
+How the sides of the model are held is set by **Side BC** in
+[Global parameters](editing.md#global-parameters).
 
 **SSR exclusions…** opens a list of the material zones. Untick a zone to keep it at full
 strength during the search; see [SSR exclusion zones](../fem/solver.md#ssr-exclusion-zones).
@@ -417,7 +418,7 @@ of safety, the final bracket, and the run time. If it reports an [inconclusive
 trial](../fem/solver.md#creep-trend), raise the **Iteration ceiling** or loosen the
 **Tolerance**. If it reports that the factor of safety depends on the iteration limit,
 raise **Max iterations per trial**. When the top trial of a search stopped at the
-iteration limit undecided, or was counted as failed while it was still slowing, **Continue
+iteration limit undecided, or was counted as failed while still moving slowly, **Continue
 with a higher limit…** on the **FEM · Solution** toolbar continues the run with a larger
 limit (see [Continuation](../fem/solver.md#creep-trend)).
 
@@ -441,7 +442,7 @@ change only the shading, not the results. Lower **Strain max** when one local
 concentration takes the top of the scale and leaves the rest of the slip surface pale.
 **Material boundaries** draws the boundaries between material zones over the plot, so you
 can see which materials the mechanism passes through. In the figure below, Strain max is
-0.06 and the boundaries are on:
+0.03 and the boundaries are on:
 
 ![FEM · Solution with Strain max set and the material boundaries drawn](images/analysis_fem_solution_limits.png)
 
@@ -458,7 +459,7 @@ Piles](../piles/fem.md#inspecting-the-results) explain how to read the results.
 ## Display options per view
 
 Each view has its own **Display** panel in the left dock, with the options for that plot,
-such as slice numbers on **LEM · Solution**, contours and flow lines on **Seep ·
+such as slice numbers and the tension crack on **LEM · Solution**, contours and flow lines on **Seep ·
 Solution**, and the plot type on **FEM · Solution**. Changing an option redraws the view
 without running the analysis again. See [The Display dock](interface.md#the-display-dock).
 

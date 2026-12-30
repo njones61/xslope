@@ -666,14 +666,14 @@ def plan_install(info, artifact_path=None, frozen=None, platform_name=None,
                                f"Install it manually to finish updating.")
 
 
-def launch_detached(argv):
-    """Spawn ``argv`` so it OUTLIVES this process.
+def launch_detached(argv, env=None):
+    """Spawn ``argv`` so it OUTLIVES this process, in ``env`` when one is given.
 
     The Windows helper must keep running after Studio exits (it is waiting for
     exactly that), so it gets DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP and no
     console window. Elsewhere ``start_new_session`` is enough.
     """
-    kwargs = {"close_fds": True}
+    kwargs = {"close_fds": True, "env": env}
     if sys.platform.startswith("win"):
         DETACHED_PROCESS = 0x00000008
         CREATE_NEW_PROCESS_GROUP = 0x00000200

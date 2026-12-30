@@ -529,9 +529,10 @@ def _trial_can_continue(trial):
     """Whether a higher iteration limit could still decide a recorded trial.
 
     True where the iteration limit is what stopped it: undecided at the limit
-    ('inconclusive'), or counted failed while still moving slowly or still
-    slowing -- the trials the closing summary says the factor of safety depends
-    on the iteration limit for. A trial that stood, that failed on any other
+    ('inconclusive'), or counted failed while still moving slowly -- the trials
+    the closing summary says the factor of safety depends on the iteration limit
+    for. ('slowing_refused' under 'iteration_cap' is how earlier versions
+    recorded a trial still slowing at the limit.) A trial that stood, that failed on any other
     rule, that the limit stopped while still moving fast (FAILED), or that ended
     on the yield gate (a rule that does not read the limit) is decided as far as
     a higher limit goes.
@@ -2435,12 +2436,11 @@ def pore_pressure_by_material(fem_data):
 
     ``u_signed`` keeps the negative side, so its zero line is the water table: the
     piezometric line, or the seepage solution's phreatic surface. A plot contours
-    it and draws everything at or below zero as dry. (Inside an element the
-    phreatic surface cuts, the solver interpolates seepage pressures already set to
-    zero at the nodes, so it gives a small positive pressure above the surface --
-    at most about a foot of water on the Johnson dam's mesh. A piezometric line is
-    read point by point and has no such gap.) A seepage field saved without its
-    negative side has ``u_signed`` equal to ``u``.
+    it and draws everything at or below zero as dry. The solver reads a seepage
+    field the same way: it interpolates the signed nodal values to the integration
+    point and then sets a negative result to zero, so its zero line is the phreatic
+    surface too, inside the elements the surface cuts included. A seepage field
+    saved without its negative side has ``u_signed`` equal to ``u``.
 
     A node on the boundary between two materials whose water comes from different
     sources has one value in each material's entry, which is why the field is
@@ -2952,13 +2952,11 @@ def build_fem_data(slope_data, mesh=None, verbose=False, strict=True):
                 _ids.update(int(_n) for _n in elements[_e][:element_types[_e]])
             _src_nodes[_src] = np.array(sorted(_ids), dtype=int)
 
-    # Signed nodal pore pressure for the opt-in matric-suction option: identical to
-    # u below the water table, but NOT clamped above it, so the negative (suction)
-    # part of an unsaturated seepage field survives (the effective-normal u keeps its
-    # own clamp). None unless a seep field carries suction — mirrors the LEM fix in
-    # fd7344b, where interpolate_at_point gained signed=True. Consumed only by the
-    # suction machinery in solve_fem (gated on suction_phi_b), so it is inert by
-    # default.
+    # Signed nodal pore pressure of the seepage field: identical to u below the water
+    # table, but NOT clamped above it. The Gauss-point precompute interpolates this
+    # field and clamps afterwards, so an element the water table cuts gets the
+    # pressure at each point's own depth below it. The opt-in matric-suction option
+    # (suction_phi_b) reads the negative side as well. None without a seepage field.
     u_signed = None
     u_piezo = None          # nodal piezometric pore pressure (piezo materials)
     u_seep = None           # nodal seepage pore pressure, clamped (seep materials)
@@ -3023,8 +3021,7 @@ def build_fem_data(slope_data, mesh=None, verbose=False, strict=True):
             seep_u = slope_data["seep_u"]
             if isinstance(seep_u, np.ndarray) and len(seep_u) == n_nodes:
                 u_seep = np.maximum(0.0, np.asarray(seep_u, dtype=float))
-                # Keep the raw signed field for the suction option (see u_signed
-                # above). max(0, signed) == u, so the effective normal is unchanged.
+                # The raw signed field the Gauss points read (see u_signed above).
                 u_signed = np.asarray(seep_u, dtype=float)
             elif strict:
                 # (A drawing-only build says what is missing in its own title.)
@@ -4231,7 +4228,7 @@ def build_fem_data(slope_data, mesh=None, verbose=False, strict=True):
         # nodal fields below.
         "u": u,
         "u_seep": u_seep,  # clamped nodal seep field (seep materials; else None)
-        "u_signed": u_signed,  # raw (un-clamped) nodal seep field for the suction option; None if no seep suction
+        "u_signed": u_signed,  # raw (un-clamped) nodal seep field, the one the Gauss points read; None without one
         "sigma_v": sigma_v,  # nodal vertical soil stress (ru materials' nodes; else None)
         "ru_by_mat": ru_by_mat,  # each ru material's ratio, 0 on every other row
         # Each material's pore-pressure source, one of PORE_PRESSURE_OPTIONS. Every
@@ -5049,14 +5046,19 @@ def _prepare_fem_model(fem_data, *, dt_scale=1.0, suction_phi_b=None,
     # ---- Pore pressure at each Gauss point ----
     # Element by element, from the element's OWN material's source (see
     # build_fem_data): none is zero, piezo reads the piezometric line at the point,
-    # seep interpolates the seepage field over the element's nodes, ru is the
+    # seep interpolates the SIGNED seepage field over the element's nodes and clamps
+    # the result at zero (clamping the nodes first would put pressure above the water
+    # table and take some away below it, in every element the table cuts), ru is the
     # material's own ru times the soil column interpolated likewise. A fem_data
     # built before the sources were per material carries one source for every
     # element, which _pp_option_by_elem hands back unchanged.
     pp_option = fem_data.get("pp_option", "none")
     pp_by_elem = _pp_option_by_elem(fem_data)
     u_nodes = fem_data.get("u", np.zeros(n_nodes))
-    _u_seep_nodes = fem_data.get("u_seep")
+    _u_seep_nodes = fem_data.get("u_signed")
+    if _u_seep_nodes is None:
+        # a fem_data saved without the signed field
+        _u_seep_nodes = fem_data.get("u_seep")
     if _u_seep_nodes is None:
         # a fem_data from before per-material sources kept the seep field in "u"
         _u_seep_nodes = u_nodes
@@ -5130,17 +5132,13 @@ def _prepare_fem_model(fem_data, *, dt_scale=1.0, suction_phi_b=None,
     u_gp_signed = None
     if suction_active and bool(np.any((pp_by_elem == "piezo") | (pp_by_elem == "seep"))):
         u_gp_signed = []
-        u_nodes_signed = fem_data.get("u_signed")
-        if u_nodes_signed is None:
-            u_nodes_signed = _u_seep_nodes
-        u_nodes_signed = np.asarray(u_nodes_signed, dtype=float)
         for elem_idx in range(n_elements):
             src = pp_by_elem[elem_idx]
             if src == "piezo":
                 u_gp_signed.append(_piezo_gp(elem_idx, signed=True))
             elif src == "seep":
                 elem_nodes_idx = elements[elem_idx][:element_types[elem_idx]]
-                u_elem_nodes = u_nodes_signed[elem_nodes_idx]
+                u_elem_nodes = _u_seep_nodes[elem_nodes_idx]
                 u_gp_signed.append([float(gp_data['N'] @ u_elem_nodes)
                                     for gp_data in elem_gp_data[elem_idx]])
             else:
@@ -5664,9 +5662,12 @@ def _finisher_open_share(jd, open_mask, dload):
 #     sweep (each Gauss point's evp, each pair's slip_p and dil_p) scaled by the
 #     same alpha_k, so the carried state is the one the plain sweep would build
 #     from the scaled increment. Bars, piles and ties are stateless caps;
-#   * the SAFEGUARD: alpha != 1 is rejected when the scaled state would change any
+#   * the SAFEGUARD: alpha != 1 is refused when the scaled state would change any
 #     pair's status (open / slipping), trip the permanent residual latch, or add
-#     dilation (history that cannot be undone);
+#     dilation (history that cannot be undone). A step refused for a status or the
+#     latch is halved until the same test accepts it, and is taken at plain pace
+#     only when no multiplier above 1 passes; one refused for dilation is taken at
+#     plain pace at once, because no multiplier undoes the sweep's own dilation;
 #   * the readings: CHECON reads the unscaled increment g_k; the out-of-balance
 #     window averages the unscaled per-sweep body-load increments, so an accepted
 #     step's jump in the carried load vector is never read as a residual;
@@ -5687,8 +5688,8 @@ ACCELERATE_DEFAULT = 'jointed'
 #: large steps and the small ones win), which made RJ-2's failing edge three times
 #: slower and cost RS2-24a-noskin a converging trial at its allowance (rI §2.1,
 #: rJ). With the floor at 1 the accelerated sweep never goes slower than the plain
-#: one: a step the formula would shorten is taken at plain pace, and a step the
-#: safeguard refuses is taken at plain pace, never shortened.
+#: one: a step the formula would shorten is taken at plain pace, and the halving of
+#: a step the safeguard refuses stops at plain pace.
 _ACCEL_ALPHA_MIN = 1.0
 _ACCEL_ALPHA_MAX = 50.0
 #: Sweeps run plain before the multiplier may differ from 1. On the default driver
@@ -8947,6 +8948,8 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
                     two_sweep_mean=bool(_acc_mean),
                     accepted=0, rejected=0, rejected_status=0,
                     rejected_latch=0, rejected_dilation=0,
+                    # Steps accepted after halving (counted in `accepted` too).
+                    halved=0,
                     resets=0, resets_pair=0, resets_gp=0,
                     largest_alpha=1.0, smallest_alpha=1.0,
                     sum_alpha_accepted=0.0,
@@ -9666,9 +9669,11 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
                                   f"displacement evidence unreadable - "
                                   f"INCONCLUSIVE, neither converged nor failed")
                     if exit_reason == 'iteration_cap' and _tr == 'dying':
-                        # Slowing, but the corrector could not finish it: the
-                        # reading is kept for the closing summary, and the
-                        # classifier rules below.
+                        # Still slowing at the last limit it can have, and the
+                        # corrector could not finish it: neither converged nor
+                        # failed. Counted as failed, it would set the factor of
+                        # safety at a strength the slope may still stand at.
+                        exit_reason = 'inconclusive'
                         stop_reading = dict(_rd, rule='slowing_refused')
                     # The loop is about to end this trial on a RULE — the ceiling or
                     # the budget-extension heuristic declining — rather than on the
@@ -10460,15 +10465,12 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
                 if _alpha != 1.0 and has_joints:
                     # The safeguard: the scaled state may not change any pair's
                     # status, trip the residual latch or add dilation.
-                    _why = None
-                    if (_acc_ref_dil is not None
-                            and bool(np.any(joint_dil != _acc_ref_dil))):
-                        _why = 'rejected_dilation'
-                    else:
+                    def _acc_refusal(_a):
+                        """Why a step at multiplier `_a` is refused, or None."""
                         _u_try = u.copy()
-                        _u_try[free_dofs] = _acc_prev + _alpha * _acc_g
-                        _s_try = _acc_ref_slip + _alpha * (joint_slip
-                                                           - _acc_ref_slip)
+                        _u_try[free_dofs] = _acc_prev + _a * _acc_g
+                        _s_try = _acc_ref_slip + _a * (joint_slip
+                                                       - _acc_ref_slip)
                         # Read with the same one-sided band the sweep used,
                         # from this sweep's own code, so a pair the band holds
                         # slipping is not refused for a flip it never makes.
@@ -10483,10 +10485,27 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
                                         != joint_state_last["open"]))
                                 or bool(np.any(_st_try["slipping"]
                                                != joint_state_last["slipping"]))):
-                            _why = 'rejected_status'
-                        elif (joint_slipped is not None and bool(np.any(
+                            return 'rejected_status'
+                        if (joint_slipped is not None and bool(np.any(
                                 _st_try["slipping"] & ~joint_slipped))):
-                            _why = 'rejected_latch'
+                            return 'rejected_latch'
+                        return None
+
+                    if (_acc_ref_dil is not None
+                            and bool(np.any(joint_dil != _acc_ref_dil))):
+                        _why = 'rejected_dilation'
+                    else:
+                        _why = _acc_refusal(_alpha)
+                        if _why is not None:
+                            # Halve it until the same test passes; at 1 or below
+                            # the step is refused and taken at plain pace.
+                            _a_try = 0.5 * _alpha
+                            while (_a_try > 1.0
+                                   and _acc_refusal(_a_try) is not None):
+                                _a_try *= 0.5
+                            if _a_try > 1.0:
+                                _alpha, _why = _a_try, None
+                                _acc['halved'] += 1
                     if _why is not None:
                         _acc['rejected'] += 1
                         _acc[_why] += 1
@@ -14885,9 +14904,11 @@ def _solve_fem_newton(fem_data, F, prep, *, c_reduced, phi_reduced,
             _c_rep = _c_rep + sum(csuc_by_gp[e]) / n_gp
         yield_function_out[e] = mc_yield_invariants(sigm, dsbar, theta,
                                                     _c_rep, phi_reduced[e])
-        ep_avg = sum(ep_by_gp[e]) / n_gp
-        vp_shear_strain[e] = float(np.sqrt((ep_avg[0] - ep_avg[1]) ** 2
-                                           + ep_avg[2] ** 2))
+        # Half the principal strain difference, averaged over the Gauss points:
+        # the measure solve_fem's own iteration and compute_strains report.
+        vp_shear_strain[e] = sum(
+            sqrt(((ep[0] - ep[1]) / 2) ** 2 + (ep[2] / 2) ** 2)
+            for ep in ep_by_gp[e]) / n_gp
     if elastic_by_elem is not None:
         plastic_elements[elastic_by_elem] = False
 

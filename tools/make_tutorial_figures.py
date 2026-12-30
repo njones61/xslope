@@ -276,13 +276,29 @@ def lem01_sheets():
            _filled_template("lem01_main.xlsx", {
                "main!D8": "Imperial", "main!D10": 62.4, "main!D11": 0,
                "main!D12": 0, "main!D13": 0}),
-           "main", rows=(1, 26), cols="A:D")
-    render("lem01_sheet_mat.png", LEM01, "mat", rows=(9, 13), cols="A:Z")
+           "main", rows=(1, 27), cols="A:D")
+    # mat for the same reason: its header colors say which analysis reads a column.
+    render("lem01_sheet_mat.png",
+           _filled_template("lem01_mat.xlsx", {
+               "mat!B11": "soil", "mat!C11": 125, "mat!E11": "mc", "mat!F11": 500,
+               "mat!G11": 0}),
+           "mat", rows=(9, 13), cols="A:Z")
     # profile spans two neighbouring tables so the capture reads like the real
     # sheet — Profile Line #2 sits empty beside the filled #1, as the reader
     # sees it (the owner's review caught a one-table crop as "not the sheet").
     render("lem01_sheet_profile.png", LEM01, "profile", rows=(1, 12), cols="A:H")
     render("lem01_sheet_circles.png", LEM01, "circles", rows=(1, 6), cols="A:H")
+
+
+def _lem01_crack(sd, depth, water=0.0):
+    """LEM-1's model with a tension crack entered, as loading a workbook with
+    main!D11 and main!D12 set would give it."""
+    from shapely.geometry import LineString
+    sc = copy.deepcopy(sd)
+    sc["tcrack_depth"], sc["tcrack_water"] = depth, water
+    sc["tcrack_surface"] = LineString(
+        [(x, y - depth) for x, y in sc["ground_surface"].coords])
+    return sc
 
 
 def lem01_plots():
@@ -299,7 +315,7 @@ def lem01_plots():
     # The tutorial's run/exploration arc, per the owner's review: no single-circle
     # detour — Spencer's search on the model as built, the anomaly it exposes
     # (Bishop finds a lower circle Spencer cannot solve, its crest slices in
-    # tension), then the tension crack added and Spencer re-run, at which point
+    # tension), then the tension crack added and Bishop re-run, at which point
     # every method lands on the same circle and the same number.
     def search(model, method):
         with contextlib.redirect_stdout(io.StringIO()):
@@ -312,50 +328,67 @@ def lem01_plots():
     crit_sp = fs_cache[0]
     capture("lem01_search.png", plot_circular_search_results, sd, fs_cache, path,
             circle_cache=circles, frame="content")
+    capture("lem01_search_colored.png", plot_circular_search_results, sd, fs_cache,
+            path, circle_cache=circles, frame="content", color_by_fs=True)
     capture("lem01_solution_search.png", plot_solution, sd, crit_sp["slices"],
             crit_sp["failure_surface"], crit_sp["solver_result"], frame="content")
 
     # Bishop's lower answer on the same crackless model — the crest tension zone
     # (red bars) is drawn by the plot itself and is the anomaly the page reads.
-    fs_cache_b, _, _ = search(sd, "bishop")
+    fs_cache_b, path_b, circles_b = search(sd, "bishop")
     crit_b = fs_cache_b[0]
     capture("lem01_solution_bishop.png", plot_solution, sd, crit_b["slices"],
             crit_b["failure_surface"], crit_b["solver_result"], frame="content")
 
     # The cracked model: tension crack at the theoretical depth 2c/gamma = 8 ft,
-    # dry. Spencer solves every trial and the methods stop disagreeing.
-    sc = copy.deepcopy(sd)
-    sc["tcrack_depth"] = 8.0
-    sc["tcrack_water"] = 0.0
-    fs_cache_c, path_c, circles_c = search(sc, "spencer")
+    # dry. The crest tension is gone and the methods stop disagreeing.
+    sc = _lem01_crack(sd, 8.0)
+    fs_cache_c, path_c, circles_c = search(sc, "bishop")
     crit_c = fs_cache_c[0]
     capture("lem01_solution_cracked.png", plot_solution, sc, crit_c["slices"],
             crit_c["failure_surface"], crit_c["solver_result"], frame="content")
 
-    print("   spencer %.4f · bishop %.4f · cracked spencer %.4f (%d slices)"
+    print("   spencer %.4f · bishop %.4f · cracked bishop %.4f (%d slices)"
           % (crit_sp["FS"], crit_b["FS"], crit_c["FS"], LEM01_SLICES))
 
 
 def lem01_crack_water():
-    """The cracked model with the 8 ft crack full of water, Spencer's search re-run.
+    """The cracked model with the 8 ft crack full of water, Bishop's search re-run.
 
     Same in-memory edit as the dry crack in ``lem01_plots``, plus the one input the
     page's last step changes (main!D12, Water in crack = 8). Kept as its own group
     so the water-filled run can be redrawn without re-solving the four searches
     above.
     """
-    sw = copy.deepcopy(load_slope_data(LEM01))
-    sw["tcrack_depth"] = 8.0
-    sw["tcrack_water"] = 8.0
+    sw = _lem01_crack(load_slope_data(LEM01), 8.0, 8.0)
     with contextlib.redirect_stdout(io.StringIO()):
         fs_cache, _, _, _ = circular_search(
-            sw, "spencer", num_slices=LEM01_SLICES, diagnostic=False,
+            sw, "bishop", num_slices=LEM01_SLICES, diagnostic=False,
             **file_search_window(sw))
     crit = fs_cache[0]
     capture("lem01_solution_crack_water.png", plot_solution, sw, crit["slices"],
             crit["failure_surface"], crit["solver_result"], frame="content")
-    print("   water-filled crack spencer %.4f (%d slices)"
+    print("   water-filled crack bishop %.4f (%d slices)"
           % (crit["FS"], LEM01_SLICES))
+
+
+def lem01_tension_cutoff():
+    """The model with no crack entered and the tension cutoff on, t_cut = 0,
+    Bishop's search re-run: the step that compares the cutoff with the crack the
+    reader entered."""
+    sd = copy.deepcopy(load_slope_data(LEM01))
+    sd["tension_cutoff"] = True
+    for m in sd["materials"]:
+        m["t_cut"] = 0.0
+    with contextlib.redirect_stdout(io.StringIO()):
+        fs_cache, _, _, _ = circular_search(
+            sd, "bishop", num_slices=LEM01_SLICES, diagnostic=False,
+            **file_search_window(sd))
+    crit = fs_cache[0]
+    capture("lem01_solution_tension_cutoff.png", plot_solution, sd, crit["slices"],
+            crit["failure_surface"], crit["solver_result"], frame="content")
+    print("   tension cutoff bishop %.4f, crack %.3f deep (%d slices)"
+          % (crit["FS"], crit["solver_result"]["tension_cutoff"]["depth"], LEM01_SLICES))
 
 
 def lem01_placeholders():
@@ -397,7 +430,7 @@ def t0_template():
     below it the sheet holds the hidden source data behind the dropdowns, which is
     not part of what a reader fills in.
     """
-    render("t0_template_main.png", TEMPLATE, "main", rows=(1, 26), cols="A:G")
+    render("t0_template_main.png", TEMPLATE, "main", rows=(1, 27), cols="A:G")
 
 
 # --------------------------------------------------------------------------- #
@@ -4439,8 +4472,8 @@ def fem01_plots():
     # The comparison the page's failure definition rests on: the same section at
     # the last trial that reached equilibrium. Autoscaled to its own range, the
     # way Studio draws every field state — the reader's screen and this figure
-    # agree, and the eightyfold gap between the two states' color bar maxima is
-    # the comparison the page teaches.
+    # agree, and the gap between the two states' color bar maxima is the
+    # comparison the page teaches.
     own = shared_panel_scales(fem_data, [last])
     both = shared_panel_scales(fem_data, [last, fail])
     print("   ranges      converged shear strain %s–%s · at failure %s–%s"
@@ -7485,6 +7518,7 @@ GROUPS = {
     "lem01_sheets": lem01_sheets,
     "lem01_plots": lem01_plots,
     "lem01_crack_water": lem01_crack_water,
+    "lem01_tension_cutoff": lem01_tension_cutoff,
     "lem01_placeholders": lem01_placeholders,
     "lem02_plots": lem02_plots,
     "lem03_plots": lem03_plots,

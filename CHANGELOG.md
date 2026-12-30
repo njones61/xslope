@@ -6,6 +6,107 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
 
 ## Unreleased
 
+## 1.2.2 — 2026-12-30
+
+### New
+
+- LEM: the new tension cutoff ends each slip surface at a vertical crack just
+  deep enough to keep the tension on its slice bases within the soil's tensile
+  strength, `t_cut`. Turn it on with **Tension cutoff** in Run LEM. See
+  [Tension Cutoff](https://xslope.org/en/latest/lem/overview/#tension-cutoff).
+- Studio: a solution plot marks the tension crack with a dotted magenta line.
+  **Tension crack** on the Display panel turns it off.
+- Studio: the trial surfaces of an automated search can be colored by factor of
+  safety. Turn on **Color search results** on the Display panel of **LEM · Search**.
+  See [Visualization of Search Results](https://xslope.org/en/latest/lem/search/#visualization-of-search-results).
+- Model check: a warning when some materials read the piezometric line while
+  others read the seepage solution. See
+  [Preflight Input Checks](https://xslope.org/en/latest/usage/preflight/).
+
+### Fixed
+
+- LEM: a slip surface too shallow to reach the tension crack was still loaded
+  with the crack's water, so its factor of safety came out too low.
+- Plots: the water in a partly filled tension crack was drawn up to the ground
+  surface.
+- Plots: with water in a tension crack, the line of thrust ended at the bottom
+  of the crack. It now ends where the water force acts.
+- Studio: opening another file during a run put the run's results in the newly
+  opened file, and could overwrite that file's saved results. The file now opens
+  in a second Studio window, and the run finishes in the first. See
+  [Opening and saving files](https://xslope.org/en/latest/studio/editing/#opening-and-saving-files).
+- Studio: when the inputs were changed during a run, the results were shown as if
+  they belonged to the changed model. You can still open the editors during a run,
+  but **OK** is gray until it ends. See
+  [Stale results and the mesh](https://xslope.org/en/latest/studio/editing/#stale-results-and-the-mesh).
+- Studio: a canceled or failed run left the settings chosen for it in the model.
+- Studio: after a canceled run, a report could name that run's method instead of
+  the one that produced the solution.
+- Studio: quitting during a long run could end with a report that Studio had quit
+  unexpectedly.
+- LEM: a nail, anchor, or geosynthetic that crosses the tension crack above the
+  end of the slip surface now keeps its force. The force used to be left out. See
+  [Lines That Cross a Tension Crack](https://xslope.org/en/latest/reinforcement/lem/#lines-that-cross-a-tension-crack).
+- LEM: with a very deep tension crack entered, a Corps of Engineers or Lowe &
+  Karafiath search could report a false, very low factor of safety. See
+  [Solving for the factor of safety](https://xslope.org/en/latest/lem/force_eq/#solving-for-the-factor-of-safety).
+- LEM: with a tension crack entered, a slip surface that starts under standing
+  water could get too high a factor of safety. It no longer gets a crack. See
+  [Entering a Crack Depth](https://xslope.org/en/latest/lem/overview/#entering-a-crack-depth).
+- LEM: when the tension crack entered is deeper than the critical slip surface,
+  the crack doesn't cut it and has no effect. The crest tension warning now says
+  so. See
+  [Entering a Crack Depth](https://xslope.org/en/latest/lem/overview/#entering-a-crack-depth).
+- Transient seepage: while a reservoir was rising, the inflow reported at a saved
+  time could be far too high. Heads and pore pressures weren't affected. To
+  correct the inflow on a saved model, run it again. See
+  [Per-frame inflow and outflow](https://xslope.org/en/latest/seep/transient/#per-frame-outputs-and-why-inflow-outflow).
+- FEM: pore pressures from a seepage solution were too high just above the water
+  table. The factor of safety changes slightly on some models. See
+  [Pore pressures](https://xslope.org/en/latest/fem/overview/#pore-pressure-options).
+- FEM: at the last converged trial, the shear strain plot could show twice the
+  actual strain. Factors of safety weren't affected. To correct the plot on a
+  saved model, run it again. See
+  [Finite element (FEM)](https://xslope.org/en/latest/studio/analysis/#finite-element-fem).
+- FEM: a strength reduction trial still slowing down at the iteration limit could
+  count as failed. It now counts as undecided, and the run reports a lower bound,
+  FS ≥. See
+  [Trials that reach the iteration limit](https://xslope.org/en/latest/fem/solver/#creep-trend).
+- Studio: a circle imported from a DXF changed radius after **OK** in the Circles
+  editor, or after saving and reopening the file. See
+  [DXF import and export](https://xslope.org/en/latest/studio/analysis/#dxf-import-and-export).
+- Studio: a zone or profile line whose material number isn't in the model became
+  material 1 when you pressed **OK** in its editor. The editor now asks you to
+  choose a material.
+- Studio: **OK** in an editor with nothing changed could discard the results and
+  the mesh, or mark the file as changed.
+- Studio: **OK** rounded long numbers in mesh sizes and transient seepage
+  settings.
+- Slide2 import: soil nails now come in as nails on the reinforce sheet, with
+  their tensile capacity, the plate capacity at the face, and the bond
+  strength. Before, they were skipped with a note. See
+  [Rocscience Import](https://xslope.org/en/latest/usage/rocscience/#supports).
+
+### Changed
+
+- The input template is version 30. It adds **Tension cutoff (LEM)** to the main
+  sheet (D17), which moves the cells below it down one row. Older workbooks
+  still open. See
+  [Run options](https://xslope.org/en/latest/usage/input_template/#run-options).
+- Slide2 import: when a material has Slide2's Tensile Strength option on, the
+  imported model now has the tension cutoff on, so the limit equilibrium methods
+  use that strength. See
+  [Strength](https://xslope.org/en/latest/usage/rocscience/#strength).
+- Plots: the tension crack depth line is drawn only on the inputs plot.
+- LEM: the circular search runs faster.
+- LEM: searches with Spencer's method run faster on models where many trial
+  surfaces have no solution, including some reinforced slopes.
+- LEM: when a non-circular search can't start from the surface entered, the
+  message now says why, for example which segment is too steep. See
+  [Non-Circular Failure Surfaces](https://xslope.org/en/latest/lem/search/#non-circular-failure-surfaces).
+- FEM: strength reduction runs faster on the slowest models with joints. See
+  [Running a Jointed Model](https://xslope.org/en/latest/fem/joints/#running-a-jointed-model).
+
 ## 1.2.1 — 2026-12-19
 
 ### New

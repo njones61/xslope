@@ -20861,6 +20861,81 @@
     },
     {
       "features": {
+        "circular": false,
+        "cutoff_walls": 0,
+        "dloads": 2,
+        "element_type": null,
+        "hoek_brown": false,
+        "homogeneous": false,
+        "k0": null,
+        "line_loads": 0,
+        "material_options": [
+          "mc"
+        ],
+        "n_materials": 2,
+        "non_circular": true,
+        "piezo_line": false,
+        "pile_fixities": [],
+        "piles": 0,
+        "polygon_geometry": true,
+        "probabilistic": false,
+        "rapid_drawdown": false,
+        "reinforcement": {
+          "appls": [
+            "passive"
+          ],
+          "count": 4,
+          "dirs": [
+            "axial"
+          ],
+          "discrete_spacing": false,
+          "end_anchorage": false,
+          "pullout": true,
+          "residual_drop": false,
+          "types": [
+            "nail"
+          ]
+        },
+        "ru": false,
+        "seepage_coupled": false,
+        "seepage_problem": false,
+        "seismic_k": 0.0,
+        "sigmas": [],
+        "ssr_zones": 0,
+        "suction_strength": false,
+        "template_version": 30,
+        "tensile_cutoff": true,
+        "tension_crack": true,
+        "tension_crack_water": false,
+        "transient_seepage": false,
+        "unit_system": "imperial",
+        "unsaturated_models": [
+          "lf"
+        ]
+      },
+      "model": "docs/verification/files/rocscience/vp060_four_nails.xlsx",
+      "references": [
+        {
+          "anchor": "vp60",
+          "checks": [
+            "VP60-four-nails"
+          ],
+          "level": 2,
+          "page": "verification/rocscience/",
+          "resolution": "input-link",
+          "source_md": "docs/verification/rocscience.md",
+          "title": "VP60: Soil-nailed wall with tension crack and surcharges",
+          "url": "https://xslope.org/en/latest/verification/rocscience/#vp60"
+        }
+      ],
+      "topics": [
+        "soil-nails",
+        "tension-cracks",
+        "non-circular"
+      ]
+    },
+    {
+      "features": {
         "circular": true,
         "cutoff_walls": 0,
         "dloads": 0,
@@ -30195,7 +30270,7 @@
   ],
   "schema": 1,
   "stats": {
-    "models": 425,
+    "models": 426,
     "pages": [
       "fem/overview/",
       "fem/samples/",
@@ -30247,20 +30322,20 @@
       "verification/ssrm/",
       "videos/"
     ],
-    "tags": 777,
+    "tags": 780,
     "topics": {
       "anchors-tiebacks": 5,
       "cutoff-walls": 3,
       "homogeneous": 200,
-      "non-circular": 41,
+      "non-circular": 42,
       "piles": 15,
       "probabilistic": 16,
       "rapid-drawdown": 11,
       "reinforcement": 40,
       "seepage-coupled": 76,
       "seismic": 14,
-      "soil-nails": 5,
-      "tension-cracks": 23,
+      "soil-nails": 6,
+      "tension-cracks": 24,
       "transient-seepage": 24,
       "zoned-dams": 55
     },
@@ -30533,6 +30608,7 @@
       "docs/verification/files/rocscience/vp053.xlsx",
       "docs/verification/files/rocscience/vp059.xlsx",
       "docs/verification/files/rocscience/vp060.xlsx",
+      "docs/verification/files/rocscience/vp060_four_nails.xlsx",
       "docs/verification/files/rocscience/vp063.xlsx",
       "docs/verification/files/rocscience/vp103a.xlsx",
       "docs/verification/files/rocscience/vp103b.xlsx",
@@ -30729,7 +30805,8 @@
       "docs/verification/files/rocscience/vp047.xlsx",
       "docs/verification/files/rocscience/vp048.xlsx",
       "docs/verification/files/rocscience/vp050.xlsx",
-      "docs/verification/files/rocscience/vp060.xlsx"
+      "docs/verification/files/rocscience/vp060.xlsx",
+      "docs/verification/files/rocscience/vp060_four_nails.xlsx"
     ],
     "tension-cracks": [
       "docs/lem/files/xslope_simple_embankment_mods.xlsx",
@@ -30751,6 +30828,7 @@
       "docs/verification/files/rocscience/vp056.xlsx",
       "docs/verification/files/rocscience/vp057.xlsx",
       "docs/verification/files/rocscience/vp060.xlsx",
+      "docs/verification/files/rocscience/vp060_four_nails.xlsx",
       "docs/verification/files/rocscience/vp064.xlsx",
       "docs/verification/files/rocscience/vp073.xlsx",
       "docs/videos/files/xslope_video01_simple_embankment.xlsx",

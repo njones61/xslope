@@ -1154,8 +1154,9 @@ class PythonKernel:
             A mesh is a computed artifact, not an input, so it is attached to the
             model directly (no undo step, no dirty flag) exactly as Studio's own
             mesh build attaches it. The element type and target size come from the
-            model (main!D18 / main!D19); with no declared size the automatic one is
-            used — the ground-surface width over 100 — which is the Build mesh
+            model (the main sheet's Mesh element type and Mesh target size); with
+            no declared size the automatic one is used — the ground-surface width
+            over 100 — which is the Build mesh
             dialog's own default. Reinforcement and pile lines become constraint
             lines and per-polygon Size overrides are honoured, so the mesh a run
             gets here is the mesh the dialog would have built.
@@ -1474,7 +1475,7 @@ class PythonKernel:
             results plot when plot=True.
 
             `F_min`/`F_max` bracket the SSRM search (default: the model's own
-            main!D21/D22 values, else 1.0-2.0); `tolerance` closes it. `k0` and
+            SSRM F min and SSRM F max values, else 1.0-2.0); `tolerance` closes it. `k0` and
             `tension_srf` default to the model's declared values. `failure_criterion`
             and `min_slip_depth` are the SSRM failure test. Extra keyword arguments
             pass through to `solve_ssrm` / `solve_fem`.

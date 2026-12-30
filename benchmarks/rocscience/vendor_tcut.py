@@ -730,6 +730,11 @@ VENDOR_T_CUT = {
         'Sandy clay': 800.0,
         'Firm soil': None,
     },
+    # The same wall without its top nail (VP60's limit equilibrium comparison).
+    'vp060_four_nails.xlsx': {
+        'Sandy clay': 800.0,
+        'Firm soil': None,
+    },
     # RS2-P4-VP64
     #   rock5 is the T = 0 tension-crack twin of rock1 (see vp002). As on vp060 the
     #   twin's crest zone is recorded rather than carried (build_problems.vp064,
@@ -1595,6 +1600,10 @@ VENDOR_E_NU = {
     },
     # RS2-P4-VP60
     'vp060.xlsx': {
+        'Sandy clay': (0.4, 1000000.0),
+        'Firm soil': (0.4, 1000000.0),
+    },
+    'vp060_four_nails.xlsx': {
         'Sandy clay': (0.4, 1000000.0),
         'Firm soil': (0.4, 1000000.0),
     },

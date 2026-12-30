@@ -348,9 +348,11 @@ it, and don't turn a one-line question into a lecture.
 
 > Global parameters in Studio, or cells main!D11 (crack depth) and main!D12 (water depth in the
 > crack) in the workbook; from a script, `slope_data['tcrack_depth']` and `['tcrack_water']`.
-> It is an LEM construction only — the FEM ignores it and represents tension through the
-> material tensile cutoff `t_cut` instead. Preflight warns if a crack is entered but the run
-> doesn't include it: https://xslope.org/en/latest/usage/preflight/
+> To have XSLOPE find the depth instead, give the materials a tensile strength `t_cut` (0 for
+> none) and turn on the tension cutoff: the box in Run LEM, main!D17, or
+> `slope_data['tension_cutoff'] = True`. Each slip surface then ends at a dry crack just deep
+> enough to relieve the tension on its slice bases. The FEM ignores the crack depth and reads
+> `t_cut`. Theory: https://xslope.org/en/latest/lem/overview/#tension-cracks
 
 ---
 
@@ -411,7 +413,9 @@ slope_data = {
                                  #   Auto-filled from unit_system; override for seawater/brine.
     'tcrack_depth': 0.0,         # tension-crack depth (0 if none). An LEM construction only —
                                  #   the FEM represents a crack through mat!t_cut and ignores it.
-    'tcrack_water': 0.0,         # water depth in the crack (0 if none)
+                                 #   A surface that starts under standing water gets no crack, and
+                                 #   preflight refuses a crack where the whole slope is under water.
+    'tcrack_water': 0.0,         # water depth in the crack (0 if none). Not with 'tension_cutoff'
     'k_seismic':    0.0,         # horizontal seismic coefficient (0 if none). The LEM takes its
                                  #   MAGNITUDE and applies it in the failure-driving direction;
                                  #   the FEM reads the SIGN as direction (+k pushes +x). One cell,
@@ -425,31 +429,42 @@ slope_data = {
 
     # --- Run options: how this model is meant to be analyzed, carried in the file instead of
     #     living in a dialog. All optional; None = unspecified and the solver default stands.
-    'water_loads':    'auto',    # v22, main!D25 (D24 v25-v27, D23 before v25). 'auto' = the engine derives the ponded-water
+    'water_loads':    'auto',    # v22, main!D26 (D25 v28-v29, D24 v25-v27, D23 before v25). 'auto' = the engine derives the ponded-water
                                  #   load from the model's own water definition at EVERY solve,
                                  #   so the dloads sheets carry NON-water loads only; 'manual' =
                                  #   you enter it there yourself. A new file is 'auto'; every
                                  #   pre-v22 file is 'manual'. See guideline 8 (ponded water).
-    'surface_family': None,      # v22, main!D26 (D25 v25-v27, D24 before v25). 'circular' | 'non-circular'. Only bites on a
+    'surface_family': None,      # v22, main!D27 (D26 v28-v29, D25 v25-v27, D24 before v25). 'circular' | 'non-circular'. Only bites on a
                                  #   file defining BOTH families — it picks which one runs (and
                                  #   sets slope_data['circular'] at load). Leave None otherwise.
     'lem_method':     None,      # v19, main!D15 (D14 before v28). one of the seven method names, or 'all'
     'num_slices':     None,      # v19, main!D16 (D15 before v28)
-    'k0':             None,      # v19, main!D17 (D16 before v28). FEM at-rest coefficient for the INITIAL stress
+    'tension_cutoff': False,     # v30, main!D17. LEM only. True: where the slice bases at the
+                                 #   uphill end of a surface are in more tension than their
+                                 #   material's t_cut (None = no limit), the surface ends at a
+                                 #   vertical dry crack just deep enough to relieve it. A surface
+                                 #   that starts under standing water gets no crack. A search
+                                 #   finds the crack on every trial surface, so it takes several
+                                 #   times longer. With tcrack_depth it can only deepen that
+                                 #   crack. An error with tcrack_water > 0: enter the depth and
+                                 #   water, cutoff off. results['tension_cutoff'] holds the crack
+                                 #   ('depth', 'x'). Change slope_data and slice again rather than
+                                 #   editing slice_df.
+    'k0':             None,      # v19, main!D18 (D17 v28-v29, D16 before v28). FEM at-rest coefficient for the INITIAL stress
                                  #   state, equilibrated at full strength before any reduction.
                                  #   Blank = plain gravity turn-on. Set 1.0 to reproduce an RS2
                                  #   model (RS2 authors an isotropic field stress). Worth a few
                                  #   percent of FS on reinforced/near-cohesionless sections.
-    'tension_srf':    None,      # v19, main!D18 (D17 before v28). reduce t_cut (a material's, and a joints-sheet
+    'tension_srf':    None,      # v19, main!D19 (D18 v28-v29, D17 before v28). reduce t_cut (a material's, and a joints-sheet
                                  #   line's) along with c and tan(phi)? None = the engine default, True
-    'element_type':   None,      # v19, main!D19 (D18 before v28). mesh element type (see Meshing below)
-    'target_size':    None,      # v19, main!D20 (D19 before v28). global target element size
-    'element_size_1d': None,     # v25, main!D21 (D20 before v28). target element size ALONG the 1D members (piles
+    'element_type':   None,      # v19, main!D20 (D19 v28-v29, D18 before v28). mesh element type (see Meshing below)
+    'target_size':    None,      # v19, main!D21 (D20 v28-v29, D19 before v28). global target element size
+    'element_size_1d': None,     # v25, main!D22 (D21 v28-v29, D20 before v28). target element size ALONG the 1D members (piles
                                  #   and reinforcement lines). Blank = the mesher subdivides them
                                  #   on its own, which is what every pre-v25 file does.
-    'ssrm_f_min':     None,      # v19, main!D22/D23 (D21/D22 v25-v27, D20/D21 before v25). the SSRM bracket
+    'ssrm_f_min':     None,      # v19, main!D23/D24 (D22/D23 v28-v29, D21/D22 v25-v27, D20/D21 before v25). the SSRM bracket
     'ssrm_f_max':     None,
-    'side_bc':        None,      # v21, main!D24 (D23 v25-v27, D22 before v25). 'rollers' (the default — a truncation boundary
+    'side_bc':        None,      # v21, main!D25 (D24 v28-v29, D23 v25-v27, D22 before v25). 'rollers' (the default — a truncation boundary
                                  #   is a cut through ground that continues) | 'fixed'. Use
                                  #   'fixed' only to reproduce a program that clamps its sides.
 }
@@ -522,8 +537,8 @@ slope_data['materials'] = [
         #     every element is capped at its apex c/tan(phi), the most Mohr-Coulomb allows, so a
         #     c = 0 soil carries no tension whether the cell is blank or 0. Tension is
         #     unbounded only where phi = 0 ('cp', or 'mc' at phi = 0), where there is no apex.
-        #     0 = soil carries no tension. FEM only; LEM ignores it (model a tension crack
-        #     instead). A t_cut at or above the cone apex never binds (inert). START NEW
+        #     0 = soil carries no tension. The LEM reads it only with 'tension_cutoff' on,
+        #     where None is no limit. A t_cut at or above the cone apex never binds (inert). START NEW
         #     MATERIALS AT 0 (Studio's new-material default): on a COHESIVE material blank
         #     grants c/tan(phi) of tensile strength that strength reduction never reduces,
         #     usually far above anything the soil has, and it can hold a steep crest cut shut
@@ -591,7 +606,9 @@ Common strength setups:
   `'seep'` or `'piezo'`, with the same pore pressure as its neighbors and no push at its face.
 - **Tension-limited slope:** add `t_cut=<stress value>` (or `t_cut=0` for no tension at all) to
   any mc/cp/pow/hb material; leave `t_cut=None` to let the material's own envelope decide (on mc
-  the apex c/tan(phi), which the engine enforces; unbounded only at phi = 0).
+  the apex c/tan(phi), which the engine enforces; unbounded only at phi = 0). The FEM always
+  applies it. For an LEM run also set `slope_data['tension_cutoff'] = True`, which cracks the
+  crest of each slip surface where the tension is larger.
 - **Unsaturated apparent cohesion (matric suction):** add `phi_b=<deg>` to an mc/pow/hb
   material with `u='piezo'` or `u='seep'` (read by both the LEM and FEM/SSRM solvers; the
   SSRM reduces the suction term by F alongside c' and tan(phi')); set `s_cap=<stress value>` too — mandatory in
@@ -881,7 +898,7 @@ and you should decide consciously, not miss it by accident.
 A **FEM-only** or seepage-only model needs no circle: leave the sheet empty. Only a
 limit-equilibrium run needs a surface, and preflight refuses that run when there is none.
 
-**A file that defines both families.** `slope_data['surface_family']` (main!D26) — `'circular'`
+**A file that defines both families.** `slope_data['surface_family']` (main!D27) — `'circular'`
 or `'non-circular'` — decides which one runs, and the loader uses it to set
 `slope_data['circular']`, so the run, the plots and the next session all read the same surface.
 Blank is normal and means "whichever family the model defines"; on a file carrying both, the
@@ -1058,7 +1075,8 @@ surface crosses a line, with the slice, the point, the available tension `T`, th
 (`T`, or `T/F` for a passive line), and what limits `T` (`Tmax`, or pullout from end 1 or end 2),
 plus the lines the surface does not cross. It is the table Studio shows under the solution plot
 and the report prints; the slice table's `p_active`/`p_passive` columns sum the same forces per
-slice.
+slice. A line that crosses a tension crack above the end of the slip surface keeps its force: it
+is applied on the face of the crack, along the line, and the row names the slice against the crack.
 
 Support-type recipes, end 1 at the face or wall (column-by-column entries with typical values
 from the FHWA manuals: https://xslope.org/en/latest/reinforcement/types/):
@@ -1708,12 +1726,15 @@ Method notes:
 - `run_lem_analysis` (and so `run_lem`) adds a crest-tension note to `results['warnings']` when
   at least 2 slices at the crest end of the reported surface have cohesion and base tension, the
   worst of them at least half its cohesion: "Tension on
-  the base of N slices near the crest. Consider adding a tension crack." (first sentence only when
-  the model already has a crack). It is not shown when a reinforcement or pile force acts on
+  the base of N slices near the crest. Consider adding a tension crack or turning on the
+  tension cutoff." (first sentence only when the model already has a crack or the cutoff is on; when the
+  crack entered is deeper than the reported surface it does not cut it, and the note says so:
+  enter a smaller depth, or set it to 0 and turn on the cutoff). It is not shown when a reinforcement or pile force acts on
   the slip surface. Suction strength (phi_b) counts toward a slice's cohesion here and does
   not silence the note: suction adds shear strength, not tensile strength. The run prints its warnings before the factor of safety. When you call `circular_search` directly, get the same note
   with `xslope.search.crest_tension_note(fs_cache[0]['slices'], slope_data)`. If it suggests a
-  crack, tell the user and offer to add one (z_c = 2c/γ is the usual starting depth).
+  crack, tell the user and offer to add one (z_c = 2c/γ is the usual starting depth) or to turn
+  on the tension cutoff with `t_cut` = 0, which finds the depth.
 
 **Reporting the critical surface:** `fs_cache[0]` from a search is a flat dict with keys
 `FS`, `Xo`, `Yo`, `Depth` (tangent elevation), plus `slices`, `failure_surface`,
@@ -2197,8 +2218,8 @@ corrector (from where the trial is, then from where the movement is heading), an
 state counts as standing; movement that does not slow ends the trial as sliding
 (`exit_reason = 'not_slowing'`); movement still dying away that the corrector cannot finish, or
 with no clear trend, gets another `max_iterations` worth, up to `max_iterations_ceiling`
-(default 50000). A trial that reaches the ceiling with the out-of-balance force still falling is
-reported `inconclusive` and is NOT counted as a failure: `solve_ssrm` carries on below it,
+(default 50000). A trial that reaches the ceiling with its movement still dying away, or with the
+out-of-balance force still falling, is reported `inconclusive` and is NOT counted as a failure: `solve_ssrm` carries on below it,
 `result['inconclusive']` lists it and `result['note']` states it in a sentence. When such a trial
 is still the top of `final_interval` at the end, no failure was found, so `result['FS']` is the
 bracket's bottom and `result['fs_is_lower_bound']` is True — tell the user the factor of safety is
@@ -2207,7 +2228,7 @@ iterations per trial to go further. To go further without starting over, continu
 the same Python session: `solve_ssrm(fem_data, resume=result, max_iterations=N)` with `N` above
 the limit it used. `xslope.fem.ssrm_can_continue(result)` says whether a run can be (the
 iteration limit stopped its top trial: undecided at the limit, or counted failed while still
-slowing; a top trial that ended on the yield check cannot). The search follows the path a fresh run at the new limit
+moving slowly; a top trial that ended on the yield check cannot). The search follows the path a fresh run at the new limit
 takes, reusing decided trials and finishing the unfinished ones from where they stopped; the
 result is the whole run's (`trials` once each, a continued one with `resumed_from`;
 `result['resumed']` lists reused, continued and fresh trials; the summary names the F and the
@@ -2440,7 +2461,7 @@ print(nm["D"], {s: d["D"] for s, d in nm["directions"].items()})
      envelope usually drawn). If elevations or lengths are genuinely unclear, state your
      reading and ask — a 2-ft shift in grid elevations changes FS by ~2-3%.
    - **Water table identification**: A water table is indicated by an **inverted triangle symbol** (▽) on the diagram. Do NOT assume a dashed line is a water table unless it is accompanied by this symbol or is explicitly labeled. Dashed lines may represent other features (e.g., material boundaries, construction lines).
-   - **Ponded / standing / reservoir water**: If the water table (▽) is shown ABOVE the ground surface, there is external water whose weight MUST be carried by the analysis. **In a v22 file — the template's default, `Water loads: auto` in main!D24 — do NOT enter it on the dloads sheets.** The engine derives it at solve time from the water definition you have already entered (the piezometric line, or the seepage head boundaries where a seepage analysis is defined), and a block entered on top of that counts the reservoir twice — preflight warns about exactly this. Your job is to make sure the water definition is right and reaches across the whole submerged stretch; the load follows from it. Set `Water loads: manual` only when the point is to reproduce another program's input exactly, and then enter the load yourself: normal stress = γ_w × (water_elevation - ground_elevation) at each point. **Apply it over the ENTIRE submerged ground surface** — every ground segment below the water level, including flat foundation/bench areas AND sloping faces — as a continuous load that follows the ground profile from where the water meets the ground on one side to where it meets it on the other. Do NOT apply it to the slope face only. This applies even for phi=0 total stress: the water definition drives the surface load for every material unconditionally, and `mat!u` decides only who samples that water as pore pressure — a submerged total-stress slope carries the reservoir's weight with zero pore pressure. So a phi = 0 (undrained) material takes `u='none'` even under water: pore pressure has no effect on a phi = 0 strength, and `u='piezo'` there changes no factor of safety but draws pore pressure on every slice base (preflight warns: `mat.u_on_phi_zero`). The load and the pore pressure are two separate consequences of the same water: a reservoir impounded against a dam presses on the flooded foundation AND the submerged upstream face, and also raises the phreatic surface inside the embankment. The water load is part of the problem definition, not an optional refinement. Never skip it — and in auto mode, never enter it twice. Leave a water load's direction `'normal'` — water pressure IS perpendicular to the surface; `'vertical'` is for dead weight.
+   - **Ponded / standing / reservoir water**: If the water table (▽) is shown ABOVE the ground surface, there is external water whose weight MUST be carried by the analysis. **In a v22 file — the template's default, `Water loads: auto` in main!D26 — do NOT enter it on the dloads sheets.** The engine derives it at solve time from the water definition you have already entered (the piezometric line, or the seepage head boundaries where a seepage analysis is defined), and a block entered on top of that counts the reservoir twice — preflight warns about exactly this. Your job is to make sure the water definition is right and reaches across the whole submerged stretch; the load follows from it. Set `Water loads: manual` only when the point is to reproduce another program's input exactly, and then enter the load yourself: normal stress = γ_w × (water_elevation - ground_elevation) at each point. **Apply it over the ENTIRE submerged ground surface** — every ground segment below the water level, including flat foundation/bench areas AND sloping faces — as a continuous load that follows the ground profile from where the water meets the ground on one side to where it meets it on the other. Do NOT apply it to the slope face only. This applies even for phi=0 total stress: the water definition drives the surface load for every material unconditionally, and `mat!u` decides only who samples that water as pore pressure — a submerged total-stress slope carries the reservoir's weight with zero pore pressure. So a phi = 0 (undrained) material takes `u='none'` even under water: pore pressure has no effect on a phi = 0 strength, and `u='piezo'` there changes no factor of safety but draws pore pressure on every slice base (preflight warns: `mat.u_on_phi_zero`). The load and the pore pressure are two separate consequences of the same water: a reservoir impounded against a dam presses on the flooded foundation AND the submerged upstream face, and also raises the phreatic surface inside the embankment. The water load is part of the problem definition, not an optional refinement. Never skip it — and in auto mode, never enter it twice. Leave a water load's direction `'normal'` — water pressure IS perpendicular to the surface; `'vertical'` is for dead weight.
    - Piezometric surfaces: typically shown as dashed/blue lines with explicit labels
    - Material boundaries shown as solid lines between differently hatched/colored zones
    - Property tables typically shown in the diagram legend

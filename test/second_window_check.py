@@ -10,6 +10,8 @@ replace the model opens in a second Studio, and the run finishes where it starte
      four imports, for each kind of run. The open model, its unsaved edits included,
      is left as it was, and nothing is asked.
   B. THE FILE THE RUN IS ON IS REFUSED, however its path is spelled.
+     A file already sent to a second window is asked about before it goes to another.
+     The message that names the second window outlives the run's next progress line.
   C. WITH NO RUN GOING, files open in the same window.
   D. A RUN'S RESULTS NEVER LAND ON ANOTHER MODEL, even where the model was replaced
      under it: nothing shown, and nothing written beside the open file.
@@ -96,6 +98,7 @@ def run():
         ways += [(getattr(win, method), flag) for method, flag in IMPORTS.items()]
         for kind in RUNNERS + ("_mesh_busy",):
             setattr(win, kind, True if kind == "_mesh_busy" else object())
+            win._second_windows.clear()
             for way, asked in ways:
                 started.clear()
                 way()
@@ -114,8 +117,29 @@ def run():
             win.open_path(spelled)
             expect(not started and len(boxes) == 1 and "already open" in boxes[0][1],
                    f"B: {spelled} during its own run: started {started}, said {boxes}")
+        # A file already in a second window: Cancel, the default, opens no other.
+        for answer, opened in ((QMessageBox.Cancel, 1), (QMessageBox.Open, 2)):
+            boxes.clear()
+            started.clear()
+            win._second_windows.clear()
+            asking = QMessageBox.question
+            QMessageBox.question = staticmethod(
+                lambda *a, _r=answer, **k: (boxes.append(("question", a[2])), _r)[1])
+            win.open_path(two)
+            win.open_path(os.path.join(folder, ".", "two.xlsx"))
+            QMessageBox.question = asking
+            expect(len(started) == opened and len(boxes) == 1 and "second window" in boxes[0][1],
+                   f"B: two.xlsx twice, answered {answer}: started {started}, said {boxes}")
+        said = win.statusBar().currentMessage()
+        win._on_run_progress(1, 10, "Trial F=1.2")
+        expect("second window" in said and win.statusBar().currentMessage() == said,
+               f"B: progress replaced {said!r} at once")
+        win._hold_message_until = 0.0
+        win._on_run_progress(2, 10, "Trial F=1.2")
+        expect("Trial F=1.2" in win.statusBar().currentMessage(), "B: progress never came back")
         # A copy that cannot be started is said so.
         boxes.clear()
+        win._second_windows.clear()
 
         def refuse(*_a):
             raise OSError("no")
@@ -219,6 +243,8 @@ def run():
         area = app.primaryScreen().availableGeometry()
         expect(chosen == ["Import RS2"], f"E: --import-rs2 asked for {chosen}")
         expect(other.doc.is_open and other.doc.path is None, "E: no blank project behind it")
+        expect("second window" in other.statusBar().currentMessage(),
+               f"E: the second window says {other.statusBar().currentMessage()!r}")
         expect(other.y() >= area.top() and other.x() >= area.left(),
                f"E: the second window is off the screen at {other.pos()}")
         other.stop_threads()

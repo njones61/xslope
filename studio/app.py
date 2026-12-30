@@ -172,6 +172,9 @@ def main(argv=None):
     # window, which every Studio test does, leaves it with no project.
     if not with_work:
         win.new_project()
+    if at:
+        win.statusBar().showMessage(
+            "This is a second window. The run continues in the first one.")
     if asked:
         with_work = True
         action = second_window.ACTIONS[rest[0]]

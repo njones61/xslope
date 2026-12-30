@@ -657,6 +657,8 @@ class MainWindow(QMainWindow):
         self._mesh_busy = False
         self._editor_lock = None         # the open input editor's (_apply_run_lock)
         self._outlasted = []             # threads that didn't stop in time (_stop_thread)
+        self._second_windows = set()     # files sent to a second window
+        self._hold_message_until = 0.0   # run progress leaves the status bar alone till then
         # Counts the models opened here, and which one the mesh being built is for:
         # each run carries the count it started at (_for_another_model).
         self._loaded_id = 0
@@ -1262,6 +1264,15 @@ class MainWindow(QMainWindow):
                 f"{name} is already open, and a run is going on it. To open it again, "
                 f"wait for the run to finish or cancel it.")
             return
+        sent = None if action else os.path.realpath(argument)
+        if sent in self._second_windows and QMessageBox.question(
+                self, "Already opened in a second window",
+                f"{name} was already opened in a second window. If it is still open there, "
+                f"saving in one window overwrites what was saved in the other.\n\n"
+                f"Open another window on it?",
+                QMessageBox.Open | QMessageBox.Cancel,
+                QMessageBox.Cancel) != QMessageBox.Open:
+            return
         try:
             second_window.start(argument, second_window.beside(self))
         except OSError as exc:
@@ -1272,9 +1283,13 @@ class MainWindow(QMainWindow):
                 f"{'the new project' if action else name}. Wait for the run to finish "
                 f"or cancel it, then try again.\n\n{exc}")
             return
+        if sent:
+            self._second_windows.add(sent)
         self.statusBar().showMessage(
             ("Opening a second window" if action else f"Opening {name} in a second window")
             + ". The run continues in this one.")
+        # Long enough to be read, and for the other window to come up and say it too.
+        self._hold_message_until = time.monotonic() + 10.0
 
     def _for_another_model(self, runner):
         """Whether ``runner`` started on a model that is no longer the open one. Its
@@ -3973,7 +3988,7 @@ class MainWindow(QMainWindow):
         else:
             self.progress_bar.setRange(0, total)
             self.progress_bar.setValue(min(done, total))
-        if label:
+        if label and time.monotonic() >= self._hold_message_until:
             self.statusBar().showMessage(f"{label}  ({done}/{total})" if total > 0 else label)
 
     def _on_lem_succeeded(self, bundle):

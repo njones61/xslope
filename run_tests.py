@@ -5476,6 +5476,7 @@ def _surface_family_persistence_checks(app):
 
         def __init__(self, sd):
             self.doc = _Doc(sd)
+            self._editor_lock = None         # no input editor is open
 
         def finish_run(self, surface):
             """What a run with this surface choice leaves behind when it finishes;

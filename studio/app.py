@@ -202,7 +202,29 @@ def main(argv=None):
         from PySide6.QtCore import QTimer
         QTimer.singleShot(2000, win.check_updates_at_startup)
 
-    return app.exec()
+    code = app.exec()
+    _end_around_a_run(win, code)
+    return code
+
+
+def _end_around_a_run(win, code):
+    """End the process here when a run is still going (Norm, 1238a).
+
+    A run can be canceled only between solves, and a long one outlasts the wait in
+    ``MainWindow.stop_threads``. Returning would then destroy the window around the
+    running thread, and Qt aborts the process: the system reports that Studio quit
+    unexpectedly. The run's results are written by the window once it has finished,
+    so nothing is half written when it is dropped.
+    """
+    if not win.threads_running():
+        return
+    win.settings.sync()
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.flush()
+        except Exception:       # a windowed build has no console to flush
+            pass
+    os._exit(code)
 
 
 if __name__ == "__main__":

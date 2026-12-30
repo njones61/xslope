@@ -6,6 +6,8 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
 
 ## Unreleased
 
+## 1.2.2 — 2026-12-30
+
 ### New
 
 - LEM: the new tension cutoff ends each slip surface at a vertical crack just

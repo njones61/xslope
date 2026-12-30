@@ -42,6 +42,8 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
 - Studio: a canceled or failed run left the settings chosen for it in the model.
 - Studio: after a canceled run, a report could name that run's method instead of
   the one that produced the solution.
+- Studio: quitting during a long run could end with a report that Studio had quit
+  unexpectedly.
 - LEM: a nail, anchor, or geosynthetic that crosses the tension crack above the
   end of the slip surface now keeps its force. The force used to be left out. See
   [Lines That Cross a Tension Crack](https://xslope.org/en/latest/reinforcement/lem/#lines-that-cross-a-tension-crack).

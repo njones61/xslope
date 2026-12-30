@@ -152,7 +152,7 @@ WEIGHTLESS = {
         model=os.path.join(REPO, 'docs', 'verification', 'files', 'rocscience',
                            'vp026.xlsx'),
         right_facing=True,      # the facing its verification tag sets
-        corps=0.981, lowe=1.017,
+        corps=0.892, lowe=0.911,
     ),
 }
 

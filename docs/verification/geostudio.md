@@ -46,10 +46,10 @@ Full bibliographic details for the author-year citations on this page are on the
 | [2.10](#gs-2-10) | <span class="nodata">⊘</span> | Lanester Embankment | | *planned* — the manual prints the pressure grid point by point, with coordinates |
 | [2.11](#gs-2-11) | 🟢 | Arai & Tagyo Homogeneous | Bishop 1.404 vs SLOPE/W 1.417 (−0.9%) · M-P 1.401 vs SLOPE/W 1.414 (−0.9%) | |
 | [2.12](#gs-2-12) | 🟢 | Arai & Tagyo Pore-Water Pressure | Bishop 1.113 vs Arai & Tagyo's own Bishop 1.138 (−2.2%) · vs Slide 1.118 (−0.4%) | SLOPE/W is the outlier of the four sources |
-| [2.13](#gs-2-13) | 🟢 | Greco Layered Slope | Circular Spencer 1.430 vs SLOPE/W M-P 1.389 (+3.0%) | sits just above the Greco reference range |
-| [2.14](#gs-2-14) | 🟢 | Greco Weak Layer | Noncircular Spencer 1.082 vs Greco 1.08 (+0.2%) · vs SLOPE/W Spencer 1.054 (+2.7%) | |
+| [2.13](#gs-2-13) | 🟢 | Greco Layered Slope | Morgenstern-Price 1.405 vs SLOPE/W 1.389 (+1.2%) · Spencer 1.410 vs Greco 1.40–1.42 (inside) | |
+| [2.14](#gs-2-14) | 🟢 | Greco Weak Layer | Noncircular Spencer 1.018 vs Greco 0.973–1.1 (inside) · circular Spencer 1.091 vs Greco 1.08 (+1.0%) | |
 | [2.15](#gs-2-15) | 🟢 | Chen & Shao Frictionless Slope | Spencer 1.052 vs Chen & Shao 1.05 (+0.2%) · vs Slide 1.051 (+0.1%) | *covered* — [Slide2 VP25](rocscience.md#vp25) |
-| [2.16](#gs-2-16) | 🟢 | Prandtl Bearing Capacity | Lowe & Karafiath 1.017 vs the closed-form 1.0 (+1.7%) · Spencer 1.043 vs the closed-form 1.0 (+4.3%) | *covered* — [Slide2 VP26](rocscience.md#vp26); XSLOPE's methods bracket the closed form (0.98–1.10), and the row is rated on the closest of them. The same file's SSRM solution returns ≈ 1.0, and SLOPE/W's own fully-specified M-P brackets the closed form from below |
+| [2.16](#gs-2-16) | 🟢 | Prandtl Bearing Capacity | Morgenstern-Price 0.957 vs SLOPE/W 0.960 (−0.3%) · Spencer 0.942 vs Slide2 0.941 (+0.1%) | *covered* — [Slide2 VP26](rocscience.md#vp26); all four fall below the exact 1.0 |
 | [2.17](rocscience.md#vp28) | 🟢 | [Chowdhury & Xu (1995)](https://doi.org/10.1016/0951-8320(94)00063-T), 5 examples | XSLOPE reproduces the ten cases on SLOPE/W's own imported circles, with Taylor σ_F within ≈ 1% of SLOPE/W's Monte Carlo | *covered* (3 of 10 cases built, with their reliability checked) |
 | [2.18](#gs-2-18) | 🟢 | Borges & Cardoso Geosynthetic Emb. #2 | On SLOPE/W's own critical circle M-P 1.155 vs 1.171 (−1.4%) · vs Borges & Cardoso 1.15 (+0.4%) | |
 | [2.19](rocscience.md#vp32) | 🟢 | Borges & Cardoso Geosynthetic Emb. #3 | Two fill stages on SLOPE/W's own solves: 1.220 vs 1.229 (−0.7%) · 0.982 vs 0.972 (+1.0%) | *covered*; identical materials and geometry (verified to <1 cm), and the vendor reinforcement-friction difference (39.6° vs 31.0°) is immaterial — the fully-embedded bar develops its full 200 kN/m either way; also [RS2 #24](rs2.md#rs2-24) |
@@ -323,7 +323,8 @@ A four-layer slope with no water (Greco 1996, example 4 / Yamagami & Ueta 1988),
 
 | Method | XSLOPE | SLOPE/W | Greco |
 |---|---|---|---|
-| Spencer / M-P | 1.430 | 1.389 (+3.0%) | 1.40–1.42 |
+| Morgenstern-Price (noncircular) | 1.405 | 1.389 (+1.2%) | — |
+| Spencer (noncircular) | 1.410 | — | 1.40–1.42 (inside) |
 
 **Sources:** GeoStudio SLOPE/W Verification Manual §2.13; [Greco (1996)](https://doi.org/10.1061/(ASCE)0733-9410(1996)122:7(517)), [Yamagami & Ueta (1988)](https://doi.org/10.1201/9781003763291-97).
 
@@ -335,10 +336,10 @@ A four-layer slope with a 0.5 m weak seam running along the inclined model base 
 
 ![vp020: inputs and representative solution](images/vp020.png)
 
-| Method | XSLOPE | SLOPE/W | Greco |
+| Method | XSLOPE | SLOPE/W (circles cut off at the base) | Greco |
 |---|---|---|---|
-| Spencer (noncircular) | 1.082 | 1.054 (+2.7%) | 1.08 (+0.2%) |
-| Spencer (circular) | 1.091 | — | — |
+| Spencer (noncircular) | 1.018 | 1.054 | 0.973–1.1 (inside) |
+| Spencer (circular) | 1.091 | — | 1.08 (+1.0%) |
 
 **Sources:** GeoStudio SLOPE/W Verification Manual §2.14; Greco (1996) ex. 5; [Chen & Shao (1988)](https://doi.org/10.1139/t88-084).
 
@@ -364,14 +365,15 @@ The SLOPE/W model carries the comparison directly: its "Fully Specified" analysi
 
 **Input:** [vp026.xlsx](files/rocscience/vp026.xlsx) · **Rocscience detail:** [VP26](rocscience.md#vp26)
 
-| Method | XSLOPE | SLOPE/W | Slide2 | Theory | Note |
-|---|---|---|---|---|---|
-| Spencer | 1.043 | 0.960* (+8.6%) | 0.941 (+10.8%) | 1.0 (+4.3%) | the closed form is the governing anchor |
+![vp026: inputs and representative solution](images/vp026.png)
 
-\* SLOPE/W's own Morgenstern-Price solution on its fully-specified surface, not an XSLOPE re-solve.
+| Method | XSLOPE | SLOPE/W | Slide2 | Theory |
+|---|---|---|---|---|
+| Morgenstern-Price | 0.957 | 0.960 (−0.3%) | — | 1.0 (−4.3%) |
+| Spencer | 0.942 | — | 0.941 (+0.1%) | 1.0 (−5.8%) |
 
-XSLOPE's Spencer and SLOPE/W's own Morgenstern-Price lie on opposite sides of the theoretical
-1.0, the same interslice-convention spread that separates XSLOPE's Spencer from Slide2's.
+The three programs agree on this surface, and all of them fall below the exact value. The
+[finite element solution](rs2.md#rs2-21) of the same file gives 1.011.
 
 **Sources:** GeoStudio SLOPE/W Verification Manual §2.16; [Prandtl (1921)](https://doi.org/10.1002/zamm.19210010102).
 

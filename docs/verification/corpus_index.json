@@ -16049,7 +16049,7 @@
         "sigmas": [],
         "ssr_zones": 0,
         "suction_strength": false,
-        "template_version": 28,
+        "template_version": 30,
         "tensile_cutoff": true,
         "tension_crack": false,
         "tension_crack_water": false,
@@ -16064,7 +16064,8 @@
         {
           "anchor": "vp19",
           "checks": [
-            "VP19"
+            "VP19",
+            "VP19-noncirc"
           ],
           "level": 2,
           "page": "verification/rocscience/",
@@ -16128,7 +16129,7 @@
         "sigmas": [],
         "ssr_zones": 0,
         "suction_strength": false,
-        "template_version": 28,
+        "template_version": 30,
         "tensile_cutoff": true,
         "tension_crack": false,
         "tension_crack_water": false,
@@ -16815,7 +16816,7 @@
         "sigmas": [],
         "ssr_zones": 0,
         "suction_strength": false,
-        "template_version": 28,
+        "template_version": 30,
         "tensile_cutoff": true,
         "tension_crack": false,
         "tension_crack_water": false,
@@ -30322,7 +30323,7 @@
       "verification/ssrm/",
       "videos/"
     ],
-    "tags": 780,
+    "tags": 781,
     "topics": {
       "anchors-tiebacks": 5,
       "cutoff-walls": 3,

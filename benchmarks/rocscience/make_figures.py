@@ -63,8 +63,8 @@ CASES = [
     ('vp016', 'csearch', 'spencer'),
     ('vp017', 'csearch', 'spencer'),
     ('vp018', 'ncsearch', 'spencer'),
-    ('vp019', 'csearch', 'spencer'),
-    ('vp020', 'csearch', 'spencer'),
+    ('vp019', 'ncsearch', 'spencer'),
+    ('vp020', 'ncsearch', 'spencer'),
     ('vp021a', 'circle', 'spencer'),
     ('vp021b', 'circle', 'spencer'),
     ('vp021c', 'circle', 'spencer'),
@@ -73,6 +73,7 @@ CASES = [
     ('vp023', 'csearch', 'bishop'),
     ('vp024', 'csearch', 'bishop'),
     ('vp025', 'noncirc', 'spencer'),
+    ('vp026', 'noncirc', 'spencer'),
     ('vp027', 'circle', 'spencer'),
     ('vp028a', 'circle', 'bishop'),
     ('vp028b', 'circle', 'bishop'),
@@ -209,6 +210,10 @@ SUCTION = {
 }
 
 
+# A level-ground surface has no uphill side to read the facing from, so the figure
+# takes the facing the file's test tag sets.
+RIGHT_FACING = {'vp026': True}
+
 DOCS = os.path.join(os.path.dirname(__file__), '..', '..', 'docs')
 TAG = re.compile(r'<!--\s*test:\s*(.*?)\s*-->')
 
@@ -244,7 +249,7 @@ def _search_settings(xlsx, kind):
     return dict(found.pop()) if len(found) == 1 else {'num_slices': 50}
 
 
-def _solve_case(sd, kind, method, suction_phi_b=None, search=None):
+def _solve_case(sd, kind, method, suction_phi_b=None, search=None, right_facing=None):
     """Return (slice_df, failure_surface, results) for the representative surface."""
     search = search or {'num_slices': 50}
     fn = getattr(solve, method)
@@ -266,7 +271,8 @@ def _solve_case(sd, kind, method, suction_phi_b=None, search=None):
             raise RuntimeError(r)
         return df, fs, r
     if kind == 'noncirc':
-        ok, res = generate_slices(sd, non_circ=sd['non_circ'], num_slices=60)
+        ok, res = generate_slices(sd, non_circ=sd['non_circ'], num_slices=60,
+                                  right_facing=right_facing)
         if not ok:
             raise RuntimeError(res)
         df, fs = res
@@ -294,13 +300,17 @@ def make_figure(stem, kind, method, src=None, panel_size=(8.0, 5.0), dpi=150):
     sd = load_slope_data(xlsx)
     with contextlib.redirect_stdout(io.StringIO()):
         df, fs, results = _solve_case(sd, kind, method, suction_phi_b=SUCTION.get(stem),
-                                      search=_search_settings(xlsx, kind))
+                                      search=_search_settings(xlsx, kind),
+                                      right_facing=RIGHT_FACING.get(stem))
 
     paths = []
     for which in ('inputs', 'solution'):
         fig = plt.figure(figsize=panel_size)
         if which == 'inputs':
-            plot_inputs(sd, fig=fig, show_title=True,
+            # A file can store a starting circle beside its non-circular start; the
+            # inputs panel draws the one the solution beside it was searched from.
+            shown = dict(sd, circular=False) if kind == 'ncsearch' else sd
+            plot_inputs(shown, fig=fig, show_title=True,
                         title=f'{stem} — inputs',
                         label_coordinates=stem not in NO_COORD_LABELS,
                         coord_arrows=stem in COORD_ARROWS,

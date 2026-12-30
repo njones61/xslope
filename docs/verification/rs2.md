@@ -68,7 +68,7 @@ Status terms follow the [shared definitions](index.md#status-terms) and match do
 | [3](#rs2-3) | 🟢 | Non-homogeneous slope with seismic load (0.15g) | SSRM 0.958 vs RS2 SSRM 0.97 (−1.2%) | |
 | [4](#rs2-4) | 🟢 | Dry Talbingo dam | Unconstrained: SSRM 1.672 vs closed form tan45/tan30.9 = 1.669 (+0.2%) · SSR Exclusion Area: SSRM 1.894 vs RS2 Part IV VP5 SSR 1.9 (−0.3%) | Two mechanisms, both scored; Part I's own 1.88 is the native model's unconstrained number. |
 | [5](#rs2-5) | 🟢 | Water table with weak seam | SSRM 1.286 vs RS2 SSRM 1.26 (+2.1%) | |
-| [6](#rs2-6) | 🟢 | Slope with load and pore pressure by water table (ACADS 4) | SSRM 0.792 vs ACADS referee 0.78 (+1.5%) | (caveat) +14.8% above RS2's own SSRM 0.69, and above Slide2's MC-optimized LEM. |
+| [6](#rs2-6) | 🟢 | Slope with load and pore pressure by water table (ACADS 4) | SSRM 0.756 vs RS2 SSRM 0.76 (−0.5%) · vs ACADS referee 0.78 (−3.1%) | RS2's 0.76 is from the Slide2 model imported into RS2; its own model gives 0.69. |
 | [7](#rs2-7) | 🟢 | Pore pressure by digitized total head grid (ACADS 5) | SSRM 1.483 vs RS2 SSRM 1.48 (+0.2%) | Runs on the FE-seepage model built for Slide2 VP10. |
 | [8](#rs2-8) | <span class="nodata">⊘</span> | Saint-Alban test embankment | | *blocked* — the manual gives the measured pore-pressure grid only as contours drawn on its figure, with no coordinates; RS2 SSRM 0.96 vs Pilot 1.04 recorded. |
 | [9](#rs2-9) | 🟢 | Cubzac-les-Ponts test embankment | SSRM 1.320 vs RS2 SSRM 1.31 (+0.8%) | Pore pressures synthesized from the manual's printed 44-point table and the vendor model's water-table line, 95 points in all; the vendor's elastic face layer carried as `elastic_materials`. Pilot 1.24. |
@@ -168,7 +168,7 @@ tension crack.
 | [5](#rs2-4) | 🟢 | Dam, 4 materials (ACADS 2a) | Unconstrained: SSRM 1.672 vs closed form 1.669 (+0.2%) · SSR Exclusion Area: SSRM 1.894 vs RS2 SSRM 1.9 (−0.3%) | Scored twice on [RS2-4](#rs2-4), the second under this manual's own SSR Exclusion Area. Slide2 1.948, ref 1.95 [Giam]. |
 | [6](#p4-vp6) | 🟢 | Dam, 4 materials, predefined surface (ACADS 2b) | SSRM 2.210 vs RS2 SSRM 2.15 (+2.8%) | Own SSRM build, constrained to RS2's 37-vertex Search Area from `#006.fez`, which holds the mechanism on ACADS 2(b)'s upstream circle. |
 | [7](#rs2-5) | 🟢 | Slope, 2 materials, weak layer (ACADS 3a) | SSRM 1.286 vs RS2 SSRM 1.26 (+2.1%) | Same build as [RS2-5](#rs2-5). Part IV publishes RS2 SSRM 1.24; ref 1.24–1.27. |
-| [9](#rs2-6) | 🟢 | Weak layer, water table, load (ACADS 4) | SSRM 0.792 vs ACADS referee 0.78 (+1.5%) | Same build as [RS2-6](#rs2-6). Part IV publishes RS2 SSRM 0.76. |
+| [9](#rs2-6) | 🟢 | Weak layer, water table, load (ACADS 4) | SSRM 0.756 vs RS2 SSRM 0.76 (−0.5%) | Same build as [RS2-6](#rs2-6); ACADS referee 0.78. |
 | [10](#rs2-7) | 🟢 | Homogeneous, pore-pressure grid, ponded (ACADS 5) | SSRM 1.483 vs RS2 SSRM 1.48 (+0.2%) | Same build as [RS2-7](#rs2-7). Part IV publishes RS2 SSRM 1.46; ref 1.53. |
 | [14](#rs2-10) | 🟢 | Slope, homogeneous (Arai & Tagyo 1) | SSRM 1.411 vs RS2 SSRM 1.40 (+0.8%) | Same build as [RS2-10](#rs2-10). Part IV publishes RS2 SSRM 1.37–1.39. |
 | [15](#rs2-11) | 🟢 | Slope, 3 materials, weak layer (Arai & Tagyo 2) | SSRM 0.406 vs RS2 SSRM 0.41 (−1.0%) | Same build as [RS2-11](#rs2-11). Parts I–III publish RS2 SSRM 0.39 on the input-identical native twin; Kim/Greco 0.39–0.44. |
@@ -330,15 +330,17 @@ Slide2 counterpart: [VP9](rocscience.md#vp9).
 
 **Input files:** [vp009.xlsx](files/rocscience/vp009.xlsx)
 
-| Method | XSLOPE | ACADS referee | RS2 SSRM | ACADS survey mean | Slide2 LEM | XSLOPE LEM |
-|---|---|---|---|---|---|---|
-| SSRM | 0.792 | 0.78 (+1.5%) | 0.69 (+14.8%) | 0.808 | 0.68–0.71 (MC-optimized) | 0.724 |
+| Method | XSLOPE | RS2 SSRM, imported Slide2 model | RS2 SSRM, its own model | ACADS referee | ACADS survey mean | Slide2 LEM | XSLOPE LEM |
+|---|---|---|---|---|---|---|---|
+| SSRM | 0.756 | 0.76 (−0.5%) | 0.69 (+9.6%) | 0.78 (−3.1%) | 0.808 | 0.68–0.71 (MC-optimized) | 0.724 |
 
-XSLOPE's SSRM lands on the ACADS referee value but sits +14.8% above RS2's SSRM, and above
-Slide2's LEM as well — the published values for this thin-weak-seam problem are widely spread,
-as they are at [#16](#rs2-16).
+The slope slides on a seam 0.5 m thick, and the factor of safety depends on how many rows of
+elements cross it. One row gives 0.792, and the three rows that **Refine thin zones** puts across
+the seam give 0.756. A fourth row lowers it by another 0.003. RS2 publishes two answers for this problem,
+one from its own model and one from the Slide2 model imported into RS2, and they are 10% apart.
 
-<!-- test: file=files/rocscience/vp009.xlsx, type=fem_ssrm, expected_fs=0.792, element_type=tri6, target_size=1.3, tolerance=0.02, f_min=0.3, f_max=1.3, max_iter=16000, tension_srf=false, k0=1, benchmark=RS2-6, f_stand=0.784375, f_fail=0.8, check=edges, expected_elements=1749, expected_nodes=3636 -->
+<!-- test: file=files/rocscience/vp009.xlsx, type=fem_ssrm, expected_fs=0.792, element_type=tri6, target_size=1.3, tolerance=0.02, f_min=0.3, f_max=1.3, max_iter=16000, tension_srf=false, k0=1, benchmark=RS2-6-one-row, f_stand=0.784375, f_fail=0.8, check=edges, expected_elements=1749, expected_nodes=3636 -->
+<!-- test: file=files/rocscience/vp009.xlsx, type=fem_ssrm, expected_fs=0.756, element_type=tri6, target_size=1.3, tolerance=0.02, f_min=0.6, f_max=0.8, max_iter=16000, refine_factor=3, refine_features=thin_zones, tension_srf=false, k0=1, benchmark=RS2-6, f_stand=0.75, f_fail=0.7625, check=edges, expected_elements=11626, expected_nodes=23433 -->
 
 ![RS2-6: FEM inputs, mesh, max shear strain and displacement vectors at the critical SRF](images/RS2-6.png)
 

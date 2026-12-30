@@ -15598,7 +15598,8 @@
         {
           "anchor": "rs2-6",
           "checks": [
-            "RS2-6"
+            "RS2-6",
+            "RS2-6-one-row"
           ],
           "level": 3,
           "page": "verification/rs2/",
@@ -30323,7 +30324,7 @@
       "verification/ssrm/",
       "videos/"
     ],
-    "tags": 781,
+    "tags": 782,
     "topics": {
       "anchors-tiebacks": 5,
       "cutoff-walls": 3,

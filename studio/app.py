@@ -216,6 +216,7 @@ def _end_around_a_run(win, code):
     unexpectedly. The run's results are written by the window once it has finished,
     so nothing is half written when it is dropped.
     """
+    win.stop_threads()              # done already when the app quit; it won't wait twice
     if not win.threads_running():
         return
     win.settings.sync()

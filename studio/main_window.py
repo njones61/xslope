@@ -655,7 +655,7 @@ class MainWindow(QMainWindow):
         self._update_dl_runner = None    # in-flight update download (Help → Updates)
         self._mesh_busy = False
         self._editor_lock = None         # the open input editor's (_apply_run_lock)
-        self._outlasted = None           # a run that didn't stop in time (_stop_runner)
+        self._outlasted = []             # threads that didn't stop in time (_stop_thread)
         # Counts the models opened here, and which one the mesh being built is for:
         # each run carries the count it started at (_for_another_model).
         self._loaded_id = 0
@@ -5152,34 +5152,27 @@ class MainWindow(QMainWindow):
         assistant = getattr(self, "assistant", None)
         if assistant is not None:
             assistant.stop()
-        self._stop_runner(self._runner, 5000)
-        self._stop_runner(self._seep_runner, 10000)   # a transient stops at the next step
-        self._stop_runner(self._fem_runner, 15000)    # stops at the next trial
-        self._stop_runner(self._sens_runner, 15000)   # stops at the next point
-        self._stop_runner(self._rel_runner, 15000)    # stops at the next sample
-        if self._report_runner is not None and self._report_runner.isRunning():
-            self._report_runner.cancel()    # stops at the next figure
-            # Long enough to outlast a Word finish, which is never cut short: the
-            # document Word is holding is the user's report.
-            self._report_runner.wait(90000)
-        if self._update_dl_runner is not None and self._update_dl_runner.isRunning():
-            self._update_dl_runner.cancel()  # abandon a part-downloaded installer
-            self._update_dl_runner.wait(5000)
-        # Stop the persistent mesh thread (lets an in-flight build finish first).
-        if self._mesh_thread is not None and self._mesh_thread.isRunning():
-            self._mesh_thread.quit()
-            self._mesh_thread.wait(10000)
+        self._stop_thread(self._runner, 5000)
+        self._stop_thread(self._seep_runner, 10000)   # a transient stops at the next step
+        self._stop_thread(self._fem_runner, 15000)    # stops at the next trial
+        self._stop_thread(self._sens_runner, 15000)   # stops at the next point
+        self._stop_thread(self._rel_runner, 15000)    # stops at the next sample
+        # The report stops at the next figure. The wait is long enough to outlast a
+        # Word finish, which is never cut short: the document Word is holding is the
+        # user's report.
+        self._stop_thread(self._report_runner, 90000)
+        self._stop_thread(self._update_dl_runner, 5000)   # a part-downloaded installer
+        # The persistent mesh thread (lets an in-flight build finish first).
+        self._stop_thread(self._mesh_thread, 10000)
 
-    def _stop_runner(self, runner, wait_ms):
-        """Cancel ``runner`` and wait up to ``wait_ms`` for it to end, once: a run
+    def _stop_thread(self, thread, wait_ms):
+        """Tell ``thread`` to stop and wait up to ``wait_ms`` for it to end, once: one
         that outlasted the wait isn't waited for again."""
-        if runner is None or not runner.isRunning() or runner is self._outlasted:
+        if thread is None or not thread.isRunning() or thread in self._outlasted:
             return
-        cancel = getattr(runner, "cancel", None)
-        if cancel is not None:
-            cancel()
-        if not runner.wait(wait_ms):
-            self._outlasted = runner
+        getattr(thread, "cancel", thread.quit)()
+        if not thread.wait(wait_ms):
+            self._outlasted.append(thread)
 
     def threads_running(self):
         """The threads of this window that are still going. Destroying the window

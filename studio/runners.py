@@ -10,6 +10,7 @@ widget itself.
 
 from __future__ import annotations
 
+import functools
 import gc
 import threading
 import traceback
@@ -270,6 +271,17 @@ class RunnerThread(QThread):
         if self._gc_held:
             self._gc_held = False
             resume_cycle_gc()
+
+
+def _stops_mid_solve(run):
+    """For the ``run`` of a runner that may solve finite element trials: Cancel stops
+    the trial that is going, which can otherwise take minutes to end."""
+    @functools.wraps(run)
+    def stoppable_run(self):
+        from xslope.fem import stoppable
+        with stoppable(self._cancel.is_set):
+            run(self)
+    return stoppable_run
 
 
 class MeshWorker(QObject):
@@ -570,6 +582,7 @@ class FemRunner(RunnerThread):
     def cancel(self):
         self._cancel.set()
 
+    @_stops_mid_solve
     def run(self):
         from xslope.fem import build_fem_data, solve_fem, solve_ssrm
         from xslope.search import AnalysisCancelled
@@ -841,6 +854,7 @@ class SensitivityRunner(RunnerThread):
     def cancel(self):
         self._cancel.set()
 
+    @_stops_mid_solve
     def run(self):
         from xslope.search import AnalysisCancelled
         try:
@@ -1142,6 +1156,7 @@ class ReliabilityRunner(RunnerThread):
     def cancel(self):
         self._cancel.set()
 
+    @_stops_mid_solve
     def run(self):
         from xslope.search import AnalysisCancelled
         try:

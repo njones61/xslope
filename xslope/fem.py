@@ -13,6 +13,8 @@
 # limitations under the License.
 
 import collections
+import contextlib
+import contextvars
 import copy
 import os
 import time
@@ -65,6 +67,39 @@ class FemInvariantError(ValueError):
 #: before this tuple is consulted -- is a defect in the code and propagates.
 _CORRECTOR_NUMERICAL_ERRORS = (np.linalg.LinAlgError, ArithmeticError, RuntimeError,
                                ValueError, MemoryError)
+
+#: The check :func:`stoppable` has every solve inside it make.
+_STOP_CHECK = contextvars.ContextVar("xslope_fem_stop_check", default=None)
+
+
+@contextlib.contextmanager
+def stoppable(cancel_check):
+    """Let a finite element run be stopped partway through a trial.
+
+    ``solve_ssrm(cancel_check=...)`` looks between trials, and one trial can take
+    minutes. Inside this block every solve, however deep in the run, calls
+    ``cancel_check()`` at each iteration and raises
+    :class:`xslope.search.AnalysisCancelled` when it returns True::
+
+        with stoppable(event.is_set):
+            solve_ssrm(fem_data)
+
+    It holds for the calling thread only. A solve works on copies, so the model and an
+    earlier run being continued are left as they were.
+    """
+    token = _STOP_CHECK.set(cancel_check)
+    try:
+        yield
+    finally:
+        _STOP_CHECK.reset(token)
+
+
+def _stop_if_asked():
+    """Raise ``AnalysisCancelled`` when :func:`stoppable`'s check says to stop."""
+    check = _STOP_CHECK.get()
+    if check is not None:
+        from .search import _check_cancel
+        _check_cancel(check)
 
 #: The failures a sparse factorization of a stiffness matrix may end on when the
 #: matrix itself is singular or indefinite, or too large: SuperLU raises
@@ -9517,6 +9552,7 @@ def solve_fem(fem_data, F=1.0, debug_level=0, max_iterations=12000, tolerance=1e
             _base_loads_vp, _vp_negzero = _vp_held_base()
             _vp_groups = [g for g, h in zip(gp_groups, _vp_held) if not h]
         while True:
+            _stop_if_asked()
             iteration += 1
             # ---- the late finisher's relieved run (see JOINT_FINISHER_ON) ----
             # It decides nothing: it ends on a still reading at the nodes carrying
@@ -14014,6 +14050,7 @@ def _nr_equilibrate(groups, pattern, u_start, f_ext, free_dofs, n_dof, h_eps,
     _order_cache = pattern.setdefault("_order", {})
     prev_r = None
     for it in range(1, nr_max_iter + 1):
+        _stop_if_asked()
         # Re-form and re-factorize the tangent only when the previous step did
         # not earn its keep. The consistent tangent changes only where the
         # active set changes, so once the plastic zone has settled the SAME
@@ -17796,6 +17833,8 @@ def _ssrm_capture_failure(result, fem_data_trials, prep, init_state, *,
     arguments are solve_ssrm's own, already resolved (the model with the
     template defaults taken off, the prepared model, the in-situ state).
     """
+    from .search import AnalysisCancelled
+
     # === Post-bracket capture of the at-failure (unconverged) mechanism ===
     # The bisection keeps only the last CONVERGED field, which is sub-critical and
     # reads as diffuse settlement. The deformed-mesh figures Griffiths & Lane plot are
@@ -17879,7 +17918,7 @@ def _ssrm_capture_failure(result, fem_data_trials, prep, init_state, *,
                     # far past the formed mechanism and short of the budget.
                     _capture_distance_frac=_CAPTURE_DISTANCE_FRAC,
                     _softened_seed=result.get("failed_edge_softened"))
-            except FemInvariantError:
+            except (FemInvariantError, AnalysisCancelled):
                 raise
             except Exception as exc:
                 # A failed capture must never sink a good FS result; the figure path

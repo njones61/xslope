@@ -15,10 +15,11 @@ import os
 import re
 import sys
 import threading
+import time
 import traceback
 from urllib.parse import urlparse
 
-from PySide6.QtCore import (Qt, QEvent, QObject, QSettings, QSize, QStandardPaths, QThread,
+from PySide6.QtCore import (Qt, QEvent, QEventLoop, QObject, QSettings, QSize, QStandardPaths, QThread,
                             QTimer, Signal)
 from PySide6.QtGui import QAction, QKeySequence, QPalette
 from PySide6.QtWidgets import (
@@ -5142,10 +5143,10 @@ class MainWindow(QMainWindow):
         report a user gets after quitting normally.
 
         Idempotent, so the two paths can both run it (a window closed with Cmd-W
-        and then quit, say) and the second call finds nothing left to stop. A run
-        can be canceled only between solves, so one may still be going after its
-        wait; the second call doesn't wait for it again, and ``app.main`` ends the
-        process around it (:meth:`threads_running`).
+        and then quit, say) and the second call finds nothing left to stop. Some
+        runs can be canceled only between solves, so one may still be going after
+        its wait; the second call doesn't wait for it again, and ``app.main`` ends
+        the process around it (:meth:`threads_running`).
         """
         # The assistant's turn: a reply still on its way is abandoned, not waited
         # out (quitting during one aborted the process, 2026-11-04).
@@ -5154,7 +5155,7 @@ class MainWindow(QMainWindow):
             assistant.stop()
         self._stop_thread(self._runner, 5000)
         self._stop_thread(self._seep_runner, 10000)   # a transient stops at the next step
-        self._stop_thread(self._fem_runner, 15000)    # stops at the next trial
+        self._stop_thread(self._fem_runner, 15000)    # stops at the next iteration
         self._stop_thread(self._sens_runner, 15000)   # stops at the next point
         self._stop_thread(self._rel_runner, 15000)    # stops at the next sample
         # The report stops at the next figure. The wait is long enough to outlast a
@@ -5171,6 +5172,11 @@ class MainWindow(QMainWindow):
         if thread is None or not thread.isRunning() or thread in self._outlasted:
             return
         getattr(thread, "cancel", thread.quit)()
+        if thread.wait(300):
+            return
+        # The window can't answer until the wait is over, so it says why first.
+        self.statusBar().showMessage("Closing Studio and stopping the run…")
+        QApplication.processEvents(QEventLoop.ExcludeUserInputEvents)
         if not thread.wait(wait_ms):
             self._outlasted.append(thread)
 

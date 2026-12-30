@@ -43,6 +43,8 @@ result:
   D2. A RUN THAT WON'T STOP DOESN'T CRASH THE EXIT. A run can be canceled only
      between solves, and one solve can outlast the wait. Studio then has to end with
      the thread still going (Norm, 1238a), and without waiting for it twice.
+  D3. CANCEL STOPS A FINITE ELEMENT RUN WHERE IT IS, inside a trial, and leaves the
+     model as it was: the next run on it gives the answer it gave before.
   E. THE LOG PANE PRINTS WHOLE LINES, FROM ANY THREAD. print() hands write() its
      arguments, the separators and the newline as separate calls, and the pane
      starts a new line on each emit, so a stream that emitted every write printed
@@ -393,6 +395,79 @@ def test_quit_during_a_run():
     return failures
 
 
+FEM_MODEL = os.path.join(_REPO, "docs/fem/files/xslope_griffiths1.xlsx")
+
+
+def test_cancel_inside_a_trial():
+    """D3. The engine stops at the iteration it is asked at, in the search and in the
+    at-failure capture; and the runner's Cancel ends a trial that has far to go."""
+    from PySide6.QtWidgets import QApplication
+    from studio.runners import FemRunner
+    from xslope import fem
+    from xslope.fileio import load_slope_data
+    from xslope.mesh import import_mesh_from_json
+    from xslope.search import AnalysisCancelled
+    app = QApplication.instance() or QApplication([])
+    failures = []
+    sd = _quiet(load_slope_data, FEM_MODEL)
+    sd["mesh"] = _quiet(import_mesh_from_json, FEM_MODEL.replace(".xlsx", "_mesh.json"))
+    fem_data = _quiet(fem.build_fem_data, sd, sd["mesh"])
+    options = dict(F_min=1.0, F_max=2.0, tolerance=0.2)
+    before = _quiet(fem.solve_ssrm, fem_data, **options)
+
+    asked = [0]
+
+    def at_the_fortieth():
+        asked[0] += 1
+        return asked[0] >= 40
+    capturing = []
+    capture = fem._ssrm_capture_failure
+
+    def watched(*args, **kwargs):
+        capturing.append(True)
+        return capture(*args, **kwargs)
+    for where, check in (("a trial", at_the_fortieth),
+                         ("the at-failure capture", lambda: bool(capturing))):
+        fem._ssrm_capture_failure = watched
+        try:
+            with fem.stoppable(check):
+                _quiet(fem.solve_ssrm, fem_data, **options)
+            failures.append(f"a run asked to stop inside {where} went on to its end")
+        except AnalysisCancelled:
+            pass
+        finally:
+            fem._ssrm_capture_failure = capture
+    if asked[0] != 40:
+        failures.append(f"asked to stop at iteration 40, it stopped at {asked[0]}")
+    after = _quiet(fem.solve_ssrm, fem_data, **options)
+    if (before["FS"], [t["iterations"] for t in before["trials"]]) != (
+            after["FS"], [t["iterations"] for t in after["trials"]]):
+        failures.append("the run after a canceled one gave a different answer")
+
+    # A solve with no end but Cancel's.
+    runner = FemRunner(sd, {"analysis": "single", "F": 1.0, "max_iterations": 12000})
+    ended, solve = [], fem.solve_fem
+
+    def endless(fem_data, F=1.0, **kwargs):
+        while True:
+            solve(fem_data, F=F, **kwargs)
+    runner.cancelled.connect(lambda: ended.append("canceled"))
+    fem.solve_fem = endless
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            runner.start()
+            runner.wait(1500)
+            runner.cancel()
+            stopped = runner.wait(5000)
+    finally:
+        fem.solve_fem = solve
+    app.processEvents()
+    if not stopped or ended != ["canceled"]:
+        failures.append(f"Cancel on a run inside a trial: stopped {stopped}, said {ended}")
+        runner.wait(60000)
+    return failures
+
+
 # --- E. the Log pane prints whole lines ---------------------------------------
 
 def test_log_whole_lines():
@@ -435,6 +510,7 @@ CHECKS = [("nothing Qt reaches a runner", test_no_qt_in_runners),
           ("the collector stays on the GUI thread", test_gc_stays_on_the_gui_thread),
           ("quitting stops every thread", test_quit_stops_threads),
           ("quitting during a run", test_quit_during_a_run),
+          ("Cancel inside a finite element trial", test_cancel_inside_a_trial),
           ("the Log pane prints whole lines", test_log_whole_lines)]
 
 

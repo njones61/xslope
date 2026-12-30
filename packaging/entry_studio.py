@@ -101,8 +101,9 @@ _log_fh = None
 
 def emit(msg):
     global _log_fh
-    print(msg)
-    sys.stdout.flush()
+    if sys.stdout is not None:      # None on Windows when started without a console
+        print(msg)
+        sys.stdout.flush()
     if _LOG_PATH:
         if _log_fh is None:
             _log_fh = open(_LOG_PATH, "w", encoding="utf-8")

@@ -6,6 +6,14 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
 
 ## Unreleased
 
+### Fixed
+
+- Studio: **Cancel** stops a finite element run right away. Before, it waited for the
+  current trial to end, which could take minutes. Quitting during a run is quick now
+  too.
+- Studio: during a run, a file already opened in a second window could be opened in
+  another one, and saving in one overwrote the other. Studio now asks first.
+
 ## 1.2.2 — 2026-12-30
 
 ### New

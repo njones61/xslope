@@ -15,6 +15,14 @@ description: "What's new in XSLOPE 1.2.2, the free slope stability program: a te
 - **Fixes**, among them the inflow of a transient seepage run, which could be far too high while a
   reservoir was rising, and soil nails in Slide2 files, which were skipped on import.
 
+## XSLOPE 1.2.1
+
+- **View tabs by analysis mode.** Each analysis mode in Studio shows only its own view tabs, and the
+  mesh tabs appear as soon as a mesh is built ([The view tabs](studio/interface.md#the-view-tabs)).
+- **Strain color limits.** The shear strain plot takes your own color scale limits, so one local
+  concentration no longer leaves the rest of the slip surface pale
+  ([Finite element (FEM)](studio/analysis.md#finite-element-fem)).
+
 ## XSLOPE 1.2.0
 
 - **Draw the model in Studio.** The input editors' previews take clicks: add points, drag them, and

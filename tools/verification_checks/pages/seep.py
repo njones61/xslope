@@ -19,15 +19,12 @@ CONFIG = PageConfig(
         # the independent finite-difference confirmation of the Pavlovsky form
         # factor: the FD discharges themselves are not printed
         ('+0.5', 'agreement at three penetration ratios'),
-        # the linear-front problems as a set, against SEEP2D
-        ('+0.15', 'agree to better than'),
+        # the six groundwater problems as a set, against SEEP2D (their table is
+        # on the groundwater page)
+        ('+0.14', 'gives total discharges within'),
     ],
 
     whitelist=[
-        # the 3.5–4.7% band is quoted ahead of the two case pairs it summarises;
-        # 4.7% is gw009a 2.307e-5 against SEEP2D's 2.421e-5 (3.5% is gw010,
-        # 6.07 against 6.29, and reconciles in scope)
-        ('+4.7', "reads 3.5–4.7% below SEEP2D", '2.307', '2.421'),
     ],
 
     # Percentages expressed as a share of a head range or a total drop

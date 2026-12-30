@@ -14,14 +14,9 @@ CONFIG = PageConfig(
     name="rocscience_groundwater",
 
     bounds=[
-        # van Genuchten vs SEEP2D on the linear-front problems, as a set
-        ('+0.15', 'agree on discharge to better than'),
     ],
 
     whitelist=[
-        # the 3.5–4.7% van Genuchten band, quoted ahead of the two case pairs
-        # it summarises (gw009a 2.307 against SEEP2D's 2.421)
-        ('+4.7', 'the total discharge reads 3.5–4.7% below SEEP2D', '2.307', '2.421'),
     ],
 
     # Percentages expressed as a share of a reference quantity

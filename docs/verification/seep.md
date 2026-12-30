@@ -126,18 +126,7 @@ elevation, el. 102.58.
 
 <!-- test: file=../seep/files/xslope_johnson_res.xlsx, type=seep, expected_flowrate=1.955, tolerance=0.05, benchmark=SEEP-2 -->
 
-**Van Genuchten discharge vs SEEP2D.** On problems with van Genuchten conductivity, XSLOPE's total
-discharge reads 3.5–4.7% below SEEP2D's self-reported flow (gw009a
-2.307×10⁻⁵ vs 2.421×10⁻⁵; gw010 6.07×10⁻⁵ vs 6.29×10⁻⁵) even though the head
-fields agree to a relative RMS of ~10⁻⁴ and the linear-front problems above
-agree to better than 0.15%. The difference lies in SEEP2D's flow *reporting*,
-not in either code's physics: both codes integrate the relative conductivity
-properly (SEEP2D at 16 Gauss points from nodal pressures — the two element
-formulations are mathematically equivalent for linear triangles), and on
-SEEP2D's own converged heads the assembled nodal reaction matches XSLOPE's
-value. SEEP2D's printed flow is accumulated during its seepage-face iteration
-and lags the heads it reports beside it, and the offset does not shrink with
-mesh refinement. XSLOPE reports the conservative Galerkin flux, for which
-inflow equals outflow to machine precision. Heads, pore pressures, and
-stability results are unaffected, since they read the head field, which the two
-codes agree on.
+**More problems against SEEP2D.** The same comparison on six free-surface problems from the
+groundwater corpus, three of them with van Genuchten conductivity, gives total discharges
+within 0.14% and the same release point on every seepage face. The table is in the
+[SEEP2D cross-check](rocscience_groundwater.md#seep2d-crosscheck).

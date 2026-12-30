@@ -73,7 +73,7 @@ Match dots and status terms follow the shared [definitions](index.md#status-term
 
 | # | Match | Problem | Results | Notes |
 |:---:|:-:|---|---|---|
-| [1](#gw1) | 🟢 | Shallow unconfined flow with rainfall | Crest x_a ≈ 4.1 vs Slide2 4.06 (~0.05 m) · h_max 4.61 vs Slide2 4.49 (~0.12 m), inside the 0.16 m Slide2 and RS2 differ by · Q = P·L = 2.5×10⁻⁵, exact by construction | slightly-high free-surface family, above Haar's Dupuit closed form (SEEP2D cross-check) |
+| [1](#gw1) | 🟢 | Shallow unconfined flow with rainfall | Crest x_a ≈ 4.1 vs Slide2 4.06 (~0.05 m) · h_max 4.61 vs Slide2 4.49 (~0.12 m), inside the 0.16 m Slide2 and RS2 differ by · Q = P·L = 2.5×10⁻⁵, exact by construction | above Haar's Dupuit closed form, which neglects vertical flow |
 | [2](#gw2) | 🟢 | Flow around cylinder | Solved heads within 0.0005 m of Slide2 at every printed point · closed form matched within its own idealization error | |
 | [3](#gw3) | 🟢 | Confined flow under dam foundation | Head profiles under and beyond the dam within 0.08 m of the published Rushton & Redshaw / Slide2 chart everywhere | |
 | [4](#gw4) | 🔴 | Steady unconfined flow through earth dam | Phreatic surface within 0.02–0.06 m of the Kozeny basic parabola over the dam body · y₁ above the drain toe 0.401 vs RS2's own solve of this model 0.395 (+1.5%) · drain-face entry offset x₁ 0.272 vs 0.226 (**+20.4%**, the largest difference) | RS2's Table 4.1 publishes both quantities and governs; x₁ turns on an unsaturated curve the vendor file does not store |
@@ -141,8 +141,7 @@ same problem in its Table 1.2, and the two programs do not agree on it, so both 
 | Q (m³/s per m) | 2.500×10⁻⁵ | — | — | P·L = 2.5×10⁻⁵ (0.0%) |
 
 The mound crest lands within ~0.05 m of Slide2 in position and ~0.12 m in height, inside the
-0.16 m the two programs differ by, and the same slightly-high free-surface bias the
-[SEEP2D cross-check](#seep2d-crosscheck) documents across this panel; all three
+0.16 m the two programs differ by. All three
 finite-element solutions sit above Haar's Dupuit closed form, which neglects the vertical
 flow near the crest. The flowrate Q = P·L is exact by construction, and a head
 check at three interior stations guards the mound shape.
@@ -535,8 +534,7 @@ from its own solve.
 | total head, top of the symmetry edge | 0.347 m | between the figure's −0.14 and −0.17 m suction contours |
 
 The solved water table sits a uniform 0.004–0.006 m above the digitized line over the whole
-1.0 m span — 2.4% of the 0.25 m divide mound at its largest, the same slightly-high free-surface
-bias the [SEEP2D cross-check](#seep2d-crosscheck) documents across this panel. The flowrate
+1.0 m span — 2.4% of the 0.25 m divide mound at its largest. The flowrate
 (*q*·*L*, exact by construction) is checked together with the head at five stations.
 
 <!-- test: file=files/rocscience_gw/gw008.xlsx, type=seep, target_size=0.025, element_type=tri3, expected_flowrate=4.4444e-05, tolerance=0.02, benchmark=GW8-q -->
@@ -1096,38 +1094,24 @@ The check holds the closed-form head at five stations, tolerance 0.05 ft.
 
 ## SEEP2D cross-check: free-surface daylight point {#seep2d-crosscheck}
 
-Several problems on this page reproduce a published profile in shape but sit a little high,
-and what they share is a free surface on a steep exit face — so the question is whether XSLOPE
-places the **release point**, the top of the saturated seepage face where the phreatic surface
-daylights, differently from other codes. XSLOPE's seepage solver is in the SEEP2D family, so
-that is answerable directly: the original USACE/WES SEEP2D Fortran program is run on the
-*identical* tri3 mesh, boundary conditions and unsaturated law, and the two solutions are
-compared node for node (`benchmarks/run_seep2d_compare.py --gw`).
+Several problems on this page reproduce a published profile in shape but sit a little above it.
+To test whether XSLOPE's solver is the cause, the original USACE/WES SEEP2D Fortran program is
+run on the same tri3 mesh with the same boundary conditions and unsaturated law, and the two
+solutions are compared node for node (`benchmarks/run_seep2d_compare.py --gw`). The release
+point is the top of the saturated seepage face, where the free surface meets the slope.
 
-| problem | law | release point, XSLOPE | release point, SEEP2D | head RMS | head range |
-|---|---|---|---|---|---|
-| gw004 | linear front | 0.500 | 0.500 (0.0) | 0.0004 | 0–4 |
-| gw006a | van Genuchten | 0.000 | 0.000 (0.0) | 0.0000 | 0–10 |
-| gw009a | van Genuchten | 8.846 | 8.462 (+0.384) | 0.0026 | 0–18.5 |
-| gw010 | van Genuchten | 4.872 | 4.872 (0.000) | 0.0006 | 2–10 |
-| gw012 | linear front | face dry | face dry | 0.040 | 0–50 |
-| gw013 | linear front | face dry | face dry | 0.075 | 0–50 |
+| Problem | Unsaturated law | Discharge, XSLOPE (m³/s per m) | Discharge, SEEP2D (m³/s per m) | Release point, XSLOPE (m) | Release point, SEEP2D (m) | Head RMS difference (m) | Head range (m) |
+|---|---|---|---|---|---|---|---|
+| gw004 | linear front | 5.4980×10⁻⁸ | 5.4975×10⁻⁸ (+0.0%) | 0.200 | 0.200 | 0.0003 | 0–4 |
+| gw006a | van Genuchten | 2.8078×10⁻⁷ | 2.8076×10⁻⁷ (+0.0%) | 0.000 | 0.000 | 0.0003 | 0–10 |
+| gw009a | van Genuchten | 2.3070×10⁻⁵ | 2.3070×10⁻⁵ (0.0%) | 8.889 | 8.889 | 0.0027 | 0–18.5 |
+| gw010 | van Genuchten | 6.0713×10⁻⁵ | 6.0715×10⁻⁵ (0.0%) | 4.750 | 4.750 | 0.0003 | 2–10 |
+| gw012 | linear front | 4.1367×10⁻⁴ | 4.1339×10⁻⁴ (+0.1%) | face dry | face dry | 0.0397 | 0–50 |
+| gw013 | linear front | 2.0857×10⁻² | 2.0887×10⁻² (−0.1%) | face dry | face dry | 0.0747 | 0–50 |
 
-**The release point agrees.** It is identical on gw004, gw006a and gw010; both codes leave
-the face fully drained on gw012 and gw013; and gw009a differs by one element at that mesh.
-The head fields agree to a relative RMS of about 10⁻⁴ on gw004 through gw010 and about 10⁻³ on gw012 and gw013. Where this corpus sits
-above a published profile, the difference is therefore between the SEEP2D family and the
-reference code's exit-face convention, not an XSLOPE defect, so those problems are checked on
-XSLOPE's own values with the offset reported.
-
-One difference remains between the two codes. On the **van Genuchten** problems the total
-discharge reads 3.5–4.7% below SEEP2D (gw009a 2.307×10⁻⁵ vs 2.421×10⁻⁵; gw010
-6.070×10⁻⁵ vs 6.294×10⁻⁵) even though the heads agree to 10⁻⁴, while the linear-front
-problems agree on discharge to better than 0.15%. The split follows the unsaturated law
-exactly and is not XSLOPE's kr floor — removing the floor altogether leaves the
-discharge unchanged to six figures — which points to where each code evaluates the strongly
-nonlinear kr(ψ) in forming an element's conductivity. It does not affect pore pressures or
-stability, which read the head field.
+The two programs give the same discharge, the same release point, and the same heads. Where a
+problem in the table sits above a published profile, SEEP2D sits there too, so those problems are
+checked on XSLOPE's own values with the offset reported.
 
 ## SEEP2D cross-check: the specified-flux boundary {#flux-crosscheck}
 

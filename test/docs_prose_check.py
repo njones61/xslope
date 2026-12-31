@@ -72,6 +72,11 @@ Each rule is a name, a scope and a pattern. The groups:
                session transcripts (``*transcript*.md``) is printed as it ran.
 ``table``      a table whose separator row has more or fewer cells than its
                header row: the page then prints the bars as text.
+``width``      a plot more than 1200 pixels wide with no ``{width=...}``: the
+               page then shows it as wide as the window allows. Studio
+               screenshots and pictures of the input sheets are shown at their
+               own size, a picture inside a link is a thumbnail the style
+               sheet sizes, and the verification pages have settled sizes.
 
 The rules from ``punchline`` down are docs-only, except ``voice``, which also
 covers program strings; program strings keep the first group. ``SELFTEST`` plants a violation for every rule and a near-miss
@@ -425,6 +430,16 @@ def selftest() -> list[str]:
         head, sep = text.split("\n")
         if (_n_cells(head) != _n_cells(sep)) != must:
             fails.append(f"selftest [table] {'missed' if must else 'false hit'}: {text!r}")
+    for text, px, must in (("![a](images/plot.png)", 2370, True),
+                           ("- ![a](images/plot.png){#fig}", 2370, True),
+                           ("![a](images/plot.png){width=1000}", 2370, False),
+                           ("![a](images/plot.png)", 900, False),
+                           ("[![a](images/plot.png)](page.md)", 2370, False),
+                           ("![a](images/lem01_studio_canvas.png)", 1600, False),
+                           ("![a](images/sheet_mat1.png)", 1763, False)):
+        hit = any(_needs_width(m[1].rsplit("/", 1)[-1], px, m[2]) for m in _IMAGE.finditer(text))
+        if hit != must:
+            fails.append(f"selftest [width] {'missed' if must else 'false hit'}: {text!r}")
     return fails
 
 _FENCE = re.compile(r"^\s*(```|~~~)")
@@ -463,6 +478,38 @@ def _broken_tables(md: Path):
             if want != got:
                 yield n, above.strip(), "%d cells under %d" % (got, want)
         above = ln
+
+
+MAX_PLOT_PX = 1200
+_IMAGE = re.compile(r"(?<!\[)!\[[^\]]*\]\(([^)\s]+\.png)(?:\s+\"[^\"]*\")?\)(\{[^}]*\})?", I)
+_SCREENSHOT = re.compile(r"^(?:sheet|editing|assistant)_|_(?:studio|sheet)_", I)
+
+
+def _png_px(path: Path) -> int:
+    """The width of a PNG file in pixels, read from its header (0 if not a PNG)."""
+    head = path.read_bytes()[:24]
+    return int.from_bytes(head[16:20], "big") if head[:8] == b"\x89PNG\r\n\x1a\n" else 0
+
+
+def _needs_width(name: str, px: int, attrs: str | None) -> bool:
+    """Whether a picture ``px`` wide needs a display width it doesn't have."""
+    return px > MAX_PLOT_PX and "width" not in (attrs or "") and not _SCREENSHOT.search(name)
+
+
+def _wide_plots(md: Path):
+    """The plots on a page that have no display width and are too wide without one."""
+    if "verification" in md.parts:
+        return
+    fence = False
+    for n, ln in enumerate(md.read_text(encoding="utf-8").splitlines(), 1):
+        if _FENCE.match(ln):
+            fence = not fence
+        if fence:
+            continue
+        for m in _IMAGE.finditer(ln):
+            f = md.parent / m[1]
+            if f.is_file() and _needs_width(f.name, px := _png_px(f), m[2]):
+                yield n, ln.strip(), "%s is %d px wide with no {width=...}" % (f.name, px)
 
 
 _COMMENT = re.compile(r"<!--.*?-->", re.S)
@@ -588,6 +635,8 @@ def scan_page(md: Path):
         hits.append(("alignment", rel, line, m.group(0), text))
     for line, text, count in _broken_tables(md):
         hits.append(("table", rel, line, count, text))
+    for line, text, what in _wide_plots(md):
+        hits.append(("width", rel, line, what, text))
     return hits
 
 

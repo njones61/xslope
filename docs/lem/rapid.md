@@ -411,7 +411,7 @@ Excel input file: [xslope_johnson_res_rapid.xlsx](files/xslope_johnson_res_rapid
 
 **The two staged pore-pressure fields.** Staging pulls the frame at `stage_1` (full pool) and the frame at `stage_2` (end of drawdown) straight from the transient history. Between them the pool has been drawn down, but the dam has not caught up with it. The low-permeability core still holds a zone of elevated head where the slip circle crosses it, and the foundation beneath the upstream slope still holds head that a re-equilibrated field would not. Stage 2 reads only the foundation's. Each core slice takes the undrained strength its envelope assigns from the Stage 1 stresses, with $\phi = 0$, so the core's pore pressure does not enter its strength. The foundation keeps its drained strength, so its Stage 2 pore pressures go straight into the answer.
 
-![johnson_res_rapid_stages.png](rapid_images/johnson_res_rapid_stages.png)
+![johnson_res_rapid_stages.png](rapid_images/johnson_res_rapid_stages.png){width=1000}
 
 The staging is a three-call sequence: run the transient seepage analysis, place the two stage frames into `slope_data`, then run the ordinary three-stage `rapid_drawdown`.
 

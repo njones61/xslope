@@ -14,6 +14,15 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
 - Studio: during a run, a file already opened in a second window could be opened in
   another one, and saving in one overwrote the other. Studio now asks first.
 
+### Changed
+
+- Verification pages: the weak-seam slopes are
+  [solved again on finer meshes](https://xslope.org/en/latest/verification/rs2/), three
+  limit equilibrium problems
+  [use better slip surfaces](https://xslope.org/en/latest/verification/rocscience/), and
+  the [SEEP2D comparison](https://xslope.org/en/latest/verification/rocscience_groundwater/#seep2d-crosscheck)
+  is corrected.
+
 ## 1.2.2 — 2026-12-30
 
 ### New

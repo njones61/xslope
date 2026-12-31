@@ -19,12 +19,14 @@ WHAT IS CHECKED
 Run directly:  PYTHONPATH=. python3 test/spencer_descents_check.py
 """
 
+import contextlib
 import os
 import sys
 
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
 from scipy.optimize import least_squares  # noqa: E402
@@ -46,6 +48,18 @@ def _surfaces():
                     R=16.15617578125))), None
 
 
+@contextlib.contextmanager
+def _no_simpler_answer():
+    """Spencer without the simpler method's answer, which on VP9 leads Newton to the
+    root before the sweep is needed."""
+    real = solve._simpler_answer
+    solve._simpler_answer = lambda df: None
+    try:
+        yield
+    finally:
+        solve._simpler_answer = real
+
+
 def _sweep_inputs(df, theta_seed):
     """What `spencer` hands `descend` on this slice table."""
     calls, real = [], descents.descend
@@ -60,6 +74,9 @@ def _sweep_inputs(df, theta_seed):
     descents.descend = spy
     try:
         solve.spencer(df.copy(), theta_seed=theta_seed)
+        if not calls:                               # VP9
+            with _no_simpler_answer():
+                solve.spencer(df.copy(), theta_seed=theta_seed)
     finally:
         descents.descend = real
     return calls
@@ -135,11 +152,15 @@ def leg_many_points_read_as_one():
 
 def leg_mutation():
     grid = solve.SPENCER_SWEEP_GRID
-    solve.SPENCER_SWEEP_GRID = (1, 1)
-    try:
-        caught = roots.leg_two_roots_inside_the_band()
-    finally:
-        solve.SPENCER_SWEEP_GRID = grid
+    with _no_simpler_answer():
+        clean = roots.leg_two_roots_inside_the_band()
+        solve.SPENCER_SWEEP_GRID = (1, 1)
+        try:
+            caught = roots.leg_two_roots_inside_the_band()
+        finally:
+            solve.SPENCER_SWEEP_GRID = grid
+    if clean:
+        return [f"the full sweep fails the two-root surfaces: {clean}"]
     if not caught:
         return ["a sweep from one start passed the two-root surfaces"]
     print(f"  a sweep from one start -> caught ({len(caught)} failure(s))")

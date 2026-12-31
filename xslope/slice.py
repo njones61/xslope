@@ -2426,6 +2426,7 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
             _hs = [0.0] * len(poly_edges)
             _hym = [0.0] * len(poly_edges)
             _hys = [0.0] * len(poly_edges)
+        side_c, side_t = 0.0, 0.0  # shear strength of the slice's side (_side_shear_ratio)
         base_overlap_bot = float('inf')  # elevation of the deepest present layer's base
         sum_gam_h_y = 0  # for calculating center of gravity of slice
         sum_gam_h = 0    # ditto
@@ -2450,6 +2451,12 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
             heights[pe['poly_index']] += h
 
             if h > 0:
+                layer = materials[mat_index]
+                if layer.get('option') == 'mc':
+                    side_c += h * (layer.get('c') or 0.0)
+                    side_t = max(side_t, np.tan(np.radians(layer.get('phi') or 0.0)))
+                else:
+                    side_c = np.nan
                 gamma = materials[mat_index]['gamma']
                 g_sat = materials[mat_index].get('gamma_sat')
                 y_w = water_table_y_all[i] if any_gamma_sat else np.nan
@@ -3334,6 +3341,8 @@ def generate_slices(slope_data, circle=None, non_circ=None, num_slices=40, debug
             'dx': dx,       # width of the slice
             'alpha': alpha,  # slope angle of the bottom of the slice in degrees
             'dl': dl,        # length of the slice along the failure surface
+            'side_c': side_c,  # cohesion summed over the slice's height (NaN: a layer without c, phi)
+            'side_t': side_t,  # largest tan(phi) of the layers in the slice
             **{f'h{j+1}': h for j, h in enumerate(heights)},  # heights of each layer in the slice
             'w': soil_weight,  # weight of the slice
             'qL': qL,  # distributed load intensity at left edge

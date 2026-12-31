@@ -204,11 +204,12 @@ def check_no_jump():
     print("\n5. the cutoff does not jump over a bar")
     sd = model("vp030a.xlsx", 1.0)
     circle = sd["circles"][0]
-    plain = fs("spencer", sliced(sd, 40, circle=circle))
+    # Morgenstern-Price: Spencer has no valid solution on this embankment.
+    plain = fs("mprice", sliced(sd, 40, circle=circle))
     sd["tension_cutoff"] = True
     sd["materials"] = [dict(m, t_cut=0.0) for m in sd["materials"]]
     df = sliced(sd, 40, circle=circle)
-    ok, res = quiet(solve.spencer, df)
+    ok, res = quiet(solve.mprice, df)
     n_end = float(df["n_eff"].iat[0 if df.attrs["slicer_right_facing"] else -1])
     check("the embankment keeps its own solution, with no tension at the uphill end",
           ok and abs(res["FS"] - plain) < 1e-3 and n_end >= 0

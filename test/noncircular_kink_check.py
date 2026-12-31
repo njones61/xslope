@@ -1,30 +1,25 @@
 """The non-circular search may not bend the surface back down into the mass.
 
-With every point free, the search used to notch the surface until Spencer returned
-a root far below the critical circle. Started from eight points on VP17's critical
-circle (F = 1.341), it settled on a surface bending back 84 degrees at one vertex,
-where Spencer read 0.456 and Janbu, on the same slices, 2.04. Spencer's root there
-passes every test Spencer applies to a root. The search now refuses any trial
-surface that bends back more than ``MAX_KINK_BACK`` (10 degrees) at a vertex,
-before it is sliced or solved, and the same start settles at 1.337 with Janbu
-within 2.5%.
+Read from the toe to the crest, a slip surface that turns back down leaves a wedge of
+ground jutting into the mass, which cannot slide past it. The search refuses any trial
+surface that bends back more than ``MAX_KINK_BACK`` (10 degrees) at a vertex, before it
+is sliced or solved.
 
 Four legs:
 
-* the guarded search from that start lands at its circle, with Janbu agreeing and
-  no bend past the limit;
-* the same search with the guard off (``max_kink_back=None``) still takes the false
-  minimum, which is what makes the first leg a test of the guard rather than of
-  the start. If this leg ever fails, the search or Spencer changed and the
-  guard's measurements (search.MAX_KINK_BACK) need taking again;
+* a search from eight points on VP17's critical circle (F = 1.341), every point free,
+  lands at its circle, with Janbu agreeing and no bend past the limit;
 * a surface entered with a 36.5-degree bend at one vertex is searched rather than
   refused, and the search never takes that vertex past its entered bend, or any
   other vertex past 10 degrees;
 * ``kinks_back`` reads the same bend whichever way round a surface is entered,
   reads 0 for a surface bending only the other way, and reads 0 beside a segment
-  of no length.
+  of no length;
+* the limit is what holds the bends: along the James Bay dike's weak clay the search
+  bends back about 1 degree at one vertex, and with the limit at zero it does not.
 
-The guarded legs take a few seconds; the unguarded one takes about a minute.
+The false low answers the search used to find on notched surfaces are refused by the
+methods themselves; test/false_low_answers_check.py covers them.
 """
 import contextlib
 import io
@@ -49,13 +44,19 @@ CIRCLE_FS = 1.3408           # Spencer's critical circle on VP17, 50 slices
 START = [(4.889, 5.0), (6.699, 4.454), (8.51, 4.263), (10.32, 4.41),
          (12.131, 4.909), (13.941, 5.825), (15.752, 7.323), (17.562, 10.0)]
 
+JAMES_BAY = os.path.join(ROOT, "docs", "lem", "files", "xslope_james_bay.xlsx")
 
-def _search(points, max_kink_back=MAX_KINK_BACK):
-    sd = load_slope_data(VP17)
+#: Eight points on the dike's critical circle (F = 1.420), evenly spaced in x.
+JAMES_BAY_START = [(5.74, 31.0), (26.56, 15.941), (47.38, 6.519), (68.21, 1.407),
+                   (89.03, 0.035), (109.85, 2.296), (130.67, 8.391), (151.49, 19.0)]
+
+
+def _search(points, max_kink_back=MAX_KINK_BACK, sd=None, num_slices=NUM_SLICES):
+    sd = load_slope_data(VP17) if sd is None else dict(sd)
     sd["non_circ"] = [{"X": x, "Y": y, "Movement": "Free"} for x, y in points]
     with warnings.catch_warnings(), contextlib.redirect_stdout(io.StringIO()):
         warnings.simplefilter("ignore")
-        cache, _conv, _path = noncircular_search(sd, "spencer", num_slices=NUM_SLICES,
+        cache, _conv, _path = noncircular_search(sd, "spencer", num_slices=num_slices,
                                                  max_kink_back=max_kink_back)
     return cache[0] if cache else None
 
@@ -85,13 +86,19 @@ def check_guarded_search_lands_at_its_circle():
     return fails
 
 
-def check_unguarded_search_still_takes_the_false_minimum():
-    best = _search(START, max_kink_back=None)
-    if best is None or not best["FS"] < 0.7 * CIRCLE_FS:
-        got = None if best is None else round(best["FS"], 4)
-        return [f"with the guard off the search returned F = {got}, not the false "
-                f"minimum (0.456): the guard is no longer what this check tests; "
-                f"re-measure search.MAX_KINK_BACK"]
+def check_the_limit_is_what_holds_the_bend():
+    sd = load_slope_data(JAMES_BAY)
+    bends = {}
+    for limit in (MAX_KINK_BACK, 0.0):
+        best = _search(JAMES_BAY_START, limit, sd, 30)
+        if best is None or not np.isfinite(best["FS"]):
+            return [f"James Bay with the limit at {limit:g}: no surface found"]
+        bends[limit] = float(kinks_back(best["points"]).max())
+    if bends[0.0] > 1e-6:
+        return [f"with the limit at zero the search bends back {bends[0.0]:.2f} degrees"]
+    if bends[MAX_KINK_BACK] < 0.5:
+        return [f"James Bay's surface bends back {bends[MAX_KINK_BACK]:.2f} degrees at "
+                f"the default limit, so the zero limit is not tested by it"]
     return []
 
 
@@ -131,7 +138,7 @@ def run():
     fails = []
     for check in (check_the_bend_measure, check_guarded_search_lands_at_its_circle,
                   check_an_entered_bend_is_kept_as_its_own_limit,
-                  check_unguarded_search_still_takes_the_false_minimum):
+                  check_the_limit_is_what_holds_the_bend):
         try:
             fails += check()
         except Exception as exc:          # a crash is a failure, not a pass

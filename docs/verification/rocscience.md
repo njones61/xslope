@@ -1027,7 +1027,8 @@ prescribes Bishop. Spencer is inadmissible here: base angles on the crack-shorte
 carries only ≈68 kN/m of net horizontal driving force at F = 1 against the 200 kN/m the geosynthetic
 mobilizes. Spencer can satisfy horizontal equilibrium only by hanging interslice tension at the
 crack face — a root that satisfies both equations while the thrust line leaves the soil, and that
-walks with the slice count instead of converging. Two controls isolate the cause: soil-only, Bishop
+walks with the slice count instead of converging. XSLOPE rejects that root, and reports that
+Spencer has no valid solution on either circle. Two controls isolate the cause: soil-only, Bishop
 and Spencer agree to three decimals; and spreading the same 200 kN/m along the arc returns Spencer
 beside Bishop. Complete equilibrium is satisfiable at the moment answer — Morgenstern–Price with a
 half-sine interslice function converges with all base normals positive within 1.0% of Bishop.

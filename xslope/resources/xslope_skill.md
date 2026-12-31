@@ -1718,6 +1718,11 @@ Method notes:
   & Wright) on an already-accepted solution and put its notes in `results['warnings']` — e.g.
   interslice tension, or a thrust line outside the slice. It never changes FS or acceptance, but
   **report it**: it is the difference between a converged number and a physically admissible one.
+- Spencer and Morgenstern-Price reject a solution whose side forces no soil could carry (sloping
+  backward, needing more shear than the soil has, or acting mostly outside the slices) when it is
+  also more than 15% below Bishop (circle) or uncorrected Janbu (non-circular) on the same slices.
+  If the method then has no valid solution on the user's surface, say so and report Bishop on a
+  circle, or the other of the two methods. Do not report the rejected FS named in the message.
 - A circular search prints `[⚠️ unsolved trials] ...` when the method could not solve some trial
   surfaces, with the count and the reason (e.g. Spencer: "on 56, no interslice force inclination
   satisfies both force and moment equilibrium"; "failed to converge"; "solution rejected as

@@ -92,6 +92,7 @@ Run directly:  PYTHONPATH=. python3 test/spencer_disclosure_check.py
 import contextlib
 import io
 import os
+import re
 import warnings
 
 import numpy as np
@@ -579,7 +580,7 @@ def leg_breakdown_only_from_read_messages():
         fails.append(f"M-P refuses a solution on interslice tension, which is "
                      f"reported and never refused: {msg_m}")
     else:
-        pct = float(str(msg_m).split('(')[-1].split('%')[0])
+        pct = float(re.search(r'(\d+)% of base normals', str(msg_m)).group(1))
         if pct <= 100 * solve.MAX_BASE_TENSION_EXTENT:
             fails.append(f"M-P's refusal quotes {pct:.0f}% base normals in tension, "
                          f"at or under its own extent threshold")

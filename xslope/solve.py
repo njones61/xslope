@@ -219,12 +219,27 @@ FE_MAX_BELOW_MOMENT = 2.0
 #:
 #: The ratio to the moment answer was measured for this job first, and does not
 #: do it. Over those same trials an accepted Spencer answer runs from 0.42 to
-#: 1.05 times Bishop's on a circle and from 0.82 to 1.71 times Janbu's off one —
-#: the tension-cracked benchmark VP30 solves at two thirds of Bishop from every
-#: starting guess — while VP16's disputed root sits at 0.97 of Bishop, inside
-#: that range with room to spare. The moment answer stays what it always was
-#: here, the tie-break; it is not the trigger.
+#: 1.05 times Bishop's on a circle and from 0.82 to 1.71 times Janbu's off one,
+#: while VP16's disputed root sits at 0.97 of Bishop, inside that range with room
+#: to spare. The moment answer is the tie-break here, not the trigger. (A root far
+#: below it is refused where its side forces are doubtful as well; see
+#: DOUBTFUL_MIN_OF_SIMPLER.)
 SPENCER_THRUST_OUT_DISPUTED = 0.65
+
+#: How far below the simpler method's answer on the same slices a solution with
+#: doubtful side forces may stand and still be reported, as a share of that answer.
+#:
+#: Spencer's and Morgenstern-Price's equations can close on side forces no soil could
+#: carry, usually at a very low factor of safety, and a search goes straight to such a
+#: solution. The side forces show it (`_doubtful_side_forces`), but good solutions
+#: near a cracked crest or a strong reinforcement show the same signs, so the signs
+#: alone refuse nothing: they ask for a second opinion. A limit on the signs
+#: themselves does not work either, because a search settles just inside it.
+#:
+#: Measured on 1,200 random strength draws of the Slide2 benchmark VP34: at 0.95 of
+#: Janbu's answer the test refuses sound solutions, at 0.90 a few, and at 0.85 only
+#: the two that stand at 0.11 against Morgenstern-Price's 0.72 and 0.67.
+DOUBTFUL_MIN_OF_SIMPLER = 0.85
 
 #: The band sweep's starting grid — factors of safety across the window, and
 #: positions across the band at each — with the residual-evaluation budget one
@@ -289,6 +304,79 @@ def _thrust_outside_fraction(y_lt, y_lb, yt_l):
     ratio = (yt_l[1:][tall] - y_lb[1:][tall]) / h_bnd[tall]
     inside = np.isfinite(ratio) & (ratio >= -0.05) & (ratio <= 1.05)
     return 1.0 - float(np.mean(inside))
+
+
+def _side_shear_ratio(slice_df, Z, theta):
+    """The shear the side forces call for, over what the soil between slices can carry.
+
+    `Z` and `theta` are the side forces and their inclinations (radians; one value or
+    one per boundary) at the n+1 slice boundaries. The strength of a boundary is the
+    cohesion summed over its height plus the horizontal thrust times the largest
+    tan(phi) of the layers it crosses, a generous reading of both. Returns 0.0 where
+    `generate_slices` could not add up the strength (`side_c` is NaN on a slice that
+    crosses a layer without a constant c and phi).
+    """
+    if 'side_c' not in slice_df.columns:
+        return 0.0
+    side_c = slice_df['side_c'].values.astype(float)
+    side_t = slice_df['side_t'].values.astype(float)
+    if len(side_c) < 2 or not np.all(np.isfinite(side_c)):
+        return 0.0
+    z = np.asarray(Z, dtype=float)[1:-1]
+    th = theta if np.ndim(theta) == 0 else np.asarray(theta, dtype=float)[1:-1]
+    strength = (np.maximum(side_c[1:], side_c[:-1])
+                + np.maximum(z * np.cos(th), 0.0) * np.maximum(side_t[1:], side_t[:-1]))
+    return float(np.abs(z * np.sin(th)).sum() / max(float(strength.sum()), 1e-12))
+
+
+def _doubtful_side_forces(slice_df, Z, theta, slopes_backward, thrust_outside):
+    """What is wrong with a solution's side forces, in one phrase, or None.
+
+    `slopes_backward` is whether they lean against the slide; `thrust_outside` is a
+    function returning the share of boundaries whose line of thrust leaves the slice,
+    called only if the cheaper two tests pass.
+    """
+    if slopes_backward:
+        return "side forces slope backward"
+    ratio = _side_shear_ratio(slice_df, Z, theta)
+    if ratio > 1.0:
+        return f"side forces need {ratio:.1f}x the shear strength of the soil"
+    out = thrust_outside()
+    if out > SPENCER_THRUST_OUT_DISPUTED:
+        return f"line of thrust outside the slice on {out:.0%} of boundaries"
+    return None
+
+
+def _simpler_answer(slice_df):
+    """`(factor of safety, method)` a doubtful solution is held against, or None.
+
+    Bishop's on a circle, or the Ordinary Method's where Bishop's has none (the James
+    Bay dike under an 8 m crack). On any other surface it is Janbu's before the
+    correction factor: force equilibrium with level side forces. The correction factor
+    raises Janbu's answer by up to 12%, which would refuse sound solutions.
+    """
+    if _has_circle_center(slice_df):
+        tries = ((bishop, 'FS', "Bishop's"), (oms, 'FS', "the Ordinary Method's"))
+    else:
+        tries = ((janbu, 'FS_base', "Janbu's uncorrected"),)
+    for method, key, name in tries:
+        try:
+            ok, res = without_tension_cutoff(method)(slice_df.copy())
+        except Exception:
+            continue
+        if ok and np.isfinite(res[key]) and res[key] > 0:
+            return float(res[key]), name
+    return None
+
+
+def _refused_for_side_forces(FS, doubt, simpler):
+    """Why a solution with doubtful side forces is not reported, or None if it is."""
+    if simpler is None:
+        return f"{doubt}, and no simpler method solves these slices"
+    ref, name = simpler
+    if FS < DOUBTFUL_MIN_OF_SIMPLER * ref:
+        return f"{doubt}, {1 - FS / ref:.0%} below {name} {ref:.3f}"
+    return None
 
 
 def failure_kind(message):
@@ -2672,6 +2760,9 @@ def spencer(slice_df, tol=1e-4, max_iter = 100, debug_level=0, residual_hook=Non
         one, so the fraction can be read before the root is reported. It is what
         `SPENCER_THRUST_OUT_DISPUTED` is measured against.
         """
+        key = (float(F_val), float(theta_val))
+        if key in _thrust_out_seen:
+            return _thrust_out_seen[key]
         _, _, Q_val, _ = compute_residuals(F_val, theta_val)
         Mo_f = Mo + Mo_pas / F_val
         Z_val = np.concatenate(([0.0], -np.cumsum(Q_val)))
@@ -2686,7 +2777,9 @@ def spencer(slice_df, tol=1e-4, max_iter = 100, debug_level=0, residual_hook=Non
                      - Z_val[i + 1] * s_th * dx[i] / 2
                      - Z_val[i] * c_th * (yt_left[i] - y_b[i]))
                     / (Z_val[i + 1] * c_th))
-        return _thrust_outside_fraction(slice_df['y_lt'].values, y_lb, yt_left)
+        out = _thrust_outside_fraction(slice_df['y_lt'].values, y_lb, yt_left)
+        _thrust_out_seen[key] = out
+        return out
 
     #: The load the interslice resultants are judged against, as in
     #: `_force_closure_root`: the mass's own weight plus every load applied to it.
@@ -2696,6 +2789,17 @@ def spencer(slice_df, tol=1e-4, max_iter = 100, debug_level=0, residual_hook=Non
 
     #: Every root the cascade reached and would not report, with its reason.
     rejected_roots = []
+
+    #: The simpler method's answer on these slices, solved at most once, and only
+    #: when a root's side forces look doubtful.
+    _simpler = []
+
+    #: The share of the thrust line outside the slices at each root already tested.
+    _thrust_out_seen = {}
+
+    #: Which way the mass slides, in the sign convention of `alpha` and `theta` here.
+    #: Side forces of the other sign slope backward.
+    slide_sense = float(np.sum(alpha * np.abs(np.asarray(W, dtype=float))))
 
     def why_inadmissible(F_val, theta_val):
         """The measure this root fails, or None when it describes the mass.
@@ -2713,6 +2817,10 @@ def spencer(slice_df, tol=1e-4, max_iter = 100, debug_level=0, residual_hook=Non
         by the driving load, and base tension short of the extent past which the
         solution contradicts the strength it was solved with over most of the
         surface.
+
+        A root that passes them all can still rest on side forces no soil could
+        carry. Where they look doubtful it needs the simpler method's support; see
+        `DOUBTFUL_MIN_OF_SIMPLER`.
         """
         if not (np.isfinite(F_val) and np.isfinite(theta_val)) or F_val <= 0:
             return "the equations do not close here"
@@ -2731,6 +2839,13 @@ def spencer(slice_df, tol=1e-4, max_iter = 100, debug_level=0, residual_hook=Non
         frac_neg = float(np.mean(N_val < 0)) if len(N_val) else 0.0
         if frac_neg > MAX_BASE_TENSION_EXTENT:
             return f"{100 * frac_neg:.0f}% of bases in tension"
+        doubt = _doubtful_side_forces(slice_df, Z_val, theta_val,
+                                      theta_val * slide_sense < 0,
+                                      lambda: _thrust_out_at(F_val, theta_val))
+        if doubt:
+            if not _simpler:
+                _simpler.append(_simpler_answer(slice_df))
+            return _refused_for_side_forces(F_val, doubt, _simpler[0])
         return None
 
     def accept_or_save(F_val, theta_val, label=""):
@@ -2738,8 +2853,7 @@ def spencer(slice_df, tol=1e-4, max_iter = 100, debug_level=0, residual_hook=Non
         why = why_inadmissible(F_val, theta_val)
         if why is None:
             return True
-        if not any(abs(F_val - f) < 1e-9 and abs(theta_val - t) < 1e-12
-                   for f, t, _ in rejected_roots):
+        if not any(_same_root((F_val, theta_val), (f, t)) for f, t, _ in rejected_roots):
             rejected_roots.append((float(F_val), float(theta_val), why))
         if debug_level >= 1:
             print(f"  {label}F={F_val:.3f}, θ={np.degrees(theta_val):.1f}° → "
@@ -3183,10 +3297,24 @@ def spencer(slice_df, tol=1e-4, max_iter = 100, debug_level=0, residual_hook=Non
         except Exception:
             pass  # Bishop may fail for non-circular surfaces
 
+    # A root refused for its side forces shows that the equations have several here.
+    # On a non-circular surface, where Bishop's method gives no start, Newton descends
+    # once more from the simpler answer the root was held against. If that fails too,
+    # the band sweep collects every root and chooses among them, so the scattered
+    # starts of Strategy 3 would only add time.
+    refused_for_side_forces = bool(_simpler)
+    if not converged and _simpler and _simpler[0] and not _has_circle_center(slice_df):
+        for theta_try in (theta0_rad, 0.0, theta_fixed):
+            conv_s, F_s, theta_s, _ = newton_solve(_simpler[0][0], theta_try, max_iter,
+                                                   tol, debug_level)
+            if conv_s and accept_or_save(F_s, theta_s, "Newton from the simpler answer: "):
+                converged, F, theta_rad = True, F_s, theta_s
+                break
+
     # Strategy 3: scipy.optimize.root with multiple starts (ordered by |theta|)
     if not converged and quick:
         return False, SPENCER_NO_CONVERGENCE
-    if not converged:
+    if not converged and not refused_for_side_forces:
         from scipy.optimize import root as scipy_root
 
         def residual_vec(x):
@@ -3448,6 +3576,12 @@ def _mp_f_vals(slice_df, f_type):
 
 
 def _mp_line_of_thrust(slice_df, Z, theta_rad, right_facing, FS=1.0):
+    """Store the M-P line of thrust (`_mp_thrust_line`) in `slice_df['yt_l']`/`['yt_r']`."""
+    slice_df['yt_l'], slice_df['yt_r'] = _mp_thrust_line(
+        slice_df, Z, theta_rad, right_facing, FS=FS)
+
+
+def _mp_thrust_line(slice_df, Z, theta_rad, right_facing, FS=1.0):
     """Line of thrust for Morgenstern-Price (post-process diagnostic; plan §4 opt b).
 
     Generalizes Spencer's per-slice moment recurrence (its eqs 68-69) to a
@@ -3542,8 +3676,7 @@ def _mp_line_of_thrust(slice_df, Z, theta_rad, right_facing, FS=1.0):
                                      - Z[i + 1] * st[i + 1] * dx[i] / 2
                                      - Z[i] * ct[i] * (yt_l[i] - y_b[i])) / denom)
             yt_l[i + 1] = yt_r[i]
-    slice_df['yt_l'] = yt_l
-    slice_df['yt_r'] = yt_r
+    return yt_l, yt_r
 
 
 def mprice(slice_df, f_type='half_sine', tol=1e-6,
@@ -3734,21 +3867,103 @@ def mprice(slice_df, f_type='half_sine', tol=1e-6,
     if lam_star is None:
         return False, (MPRICE_NO_CROSSING + f"λ ∈ [{lo}, {hi}].")
 
-    # Recover N, Z, θ at λ* (FS already known from Approach B; else solve it via A's F_f).
+    # FS is already known from Approach B; else solve it via A's F_f.
     if FS is None:
         FS = F_f(lam_star, seed)
+
+    simpler = []
+    slide_sense = float(np.sum(A['alpha'] * np.abs(A['w'])))
+
+    def simpler_answer():
+        """The simpler method's answer on these slices, solved at most once."""
+        if not simpler:
+            simpler.append(_simpler_answer(slice_df))
+        return simpler[0]
+
+    def judge(lam, F):
+        """`(why, out)` for one solution of the equations: the measure it fails, or
+        None, and the share of boundaries whose line of thrust leaves the slice (0.0
+        where an earlier measure already failed).
+
+        The base factor `cos(α-θ) + sin(α-θ) tan(φ)/F` divides every slice's base
+        normal, so a solution where it is negative on any slice has reversed that
+        normal. Good solutions across the corpus keep it above 0.2.
+        """
+        theta = np.arctan(lam * f_vals)
+        N, Z, _, _ = _mp_residuals(A, f_vals, lam, F)
+        frac_neg = float(np.mean(N < 0))
+        if frac_neg > MAX_BASE_TENSION_EXTENT:
+            return f"{100 * frac_neg:.0f}% of base normals in tension", 0.0
+        lean = A['alpha'] - theta[1:]
+        base = np.cos(lean) + np.sin(lean) * np.tan(A['phi']) / F
+        if base.min() <= 0:
+            return (f"base normal reversed on {int(np.sum(base <= 0))} of {n} slices",
+                    0.0)
+        yt_l, _ = _mp_thrust_line(slice_df, Z, theta, right_facing, FS=F)
+        out = _thrust_outside_fraction(slice_df['y_lt'].values,
+                                       slice_df['y_lb'].values, yt_l)
+        doubt = _doubtful_side_forces(slice_df, Z, theta, lam * slide_sense < 0,
+                                      lambda: out)
+        return (_refused_for_side_forces(F, doubt, simpler_answer()) if doubt
+                else None), out
+
+    def other_solutions():
+        """Admissible solutions reached from Spencer's answer and from Janbu's."""
+        from scipy.optimize import root
+        starts = []
+        for method in (spencer, janbu):
+            try:
+                ok, res = without_tension_cutoff(method)(slice_df.copy())
+            except Exception:
+                continue
+            if ok and method is spencer:
+                lam_s = float(np.tan(np.radians(res['theta'])))
+                starts += [(res['FS'], lam_s), (res['FS'], 1.3 * lam_s), (res['FS'], 0.0)]
+            elif ok:
+                starts += [(res['FS'], 0.0), (res['FS'], 0.3)]
+        reached = []
+        for F0, lam0 in starts:
+            f0 = _mp_residuals(A, f_vals, lam0, F0)
+            sf, sm = abs(f0[2]) or 1.0, abs(f0[3]) or 1.0
+
+            def scaled(x, sf=sf, sm=sm):
+                if not np.all(np.isfinite(x)) or x[0] <= 0.05:
+                    return [1e3, 1e3]
+                _, _, fr, mr = _mp_residuals(A, f_vals, x[1], x[0])
+                return [fr / sf, mr / sm]
+
+            try:
+                sol = root(scaled, [F0, lam0], method='hybr')
+            except Exception:
+                continue
+            F, lam = float(sol.x[0]), float(sol.x[1])
+            if not (sol.success and F > 0.05 and lo - 0.5 <= lam <= hi + 0.5
+                    and max(abs(r) for r in scaled(sol.x)) < 1e-4):
+                continue
+            if any(abs(F - f) <= 1e-6 * max(1.0, F) and abs(lam - g) <= 1e-5
+                   for g, f in reached):
+                continue
+            if judge(lam, F)[0] is None:
+                reached.append((lam, F))
+        return reached
+
+    # The equations can have more than one solution, and the one reached first may not
+    # describe the soil. A solution that fails a measure is replaced by another, and
+    # one whose line of thrust mostly leaves the slices is weighed against the others:
+    # the nearest to the simpler method's answer is reported, as in spencer().
+    why, out = judge(lam_star, FS)
+    if why or out > SPENCER_THRUST_OUT_DISPUTED:
+        found = ([] if why else [(float(lam_star), float(FS))]) + other_solutions()
+        if not found:
+            return False, MPRICE_INADMISSIBLE + f"(FS={FS:.3f}: {why})"
+        ref = simpler_answer()
+        lam_star, FS = min(found, key=lambda s: (
+            abs(np.log(s[1] / ref[0])) if ref else 0.0, s[1]))
+
+    # Interslice tension is reported below and never refused — the measure is the same
+    # one every other method reports from (see interslice_tension_note).
     N, Z, force_res, moment_res = _mp_residuals(A, f_vals, lam_star, FS)
     theta_deg = np.degrees(np.arctan(lam_star * f_vals))   # per boundary, length n+1
-
-    # Admissibility guard, the same one force_equilibrium applies: base tension by
-    # EXTENT, and nothing else. Interslice tension is reported below and never
-    # refused — the measure is the same one every other method reports from, and
-    # on this surface M-P's λ-optimisation reads exactly what Spencer's constant θ
-    # reads (see interslice_tension_note).
-    frac_N_neg = float(np.mean(N < 0))
-    if frac_N_neg > MAX_BASE_TENSION_EXTENT:
-        return False, (MPRICE_INADMISSIBLE +
-                       f"({100*frac_N_neg:.0f}% of base normals in tension)")
 
     slice_df['n_eff'] = N
     slice_df['z'] = Z[:-1]

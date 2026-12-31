@@ -308,12 +308,12 @@ success, result = reliability_mc(slope_data, "spencer", circular=False,
 ![Monte Carlo distribution of F for VP34, COV(φ) = 124%](images/reliability_mc_vp034.png){width=900}
 
 The distribution is strongly skewed to the right, as a large scatter in an input usually makes it. The
-mean factor of safety is 2.529, $\sigma_F$ is 0.806, and the probability of failure is 1.64%. 9,893 of
+mean factor of safety is 2.534, $\sigma_F$ is 0.800, and the probability of failure is 1.45%. 9,871 of
 the 10,000 realizations gave a valid Spencer solution; the rest are left out of the probability of
 failure rather than counted as failures. The result lies between the two published estimates for this problem: 0.355% by
 Slide2's Monte Carlo and 4.55% by Wolff and Harr's point estimate.
 
-<!-- test: file=../verification/files/rocscience/vp034.xlsx, type=reliability_mc, method=spencer, circular=false, search=false, n_samples=10000, num_slices=40, expected_beta=2.829, tolerance=0.01, expected_pf=0.0164, pf_tol=0.002, expected_mean=2.529, expected_sigma=0.806, expected_n_valid=9893 -->
+<!-- test: file=../verification/files/rocscience/vp034.xlsx, type=reliability_mc, method=spencer, circular=false, search=false, n_samples=10000, num_slices=40, expected_beta=2.863, tolerance=0.01, expected_pf=0.0145, pf_tol=0.002, expected_mean=2.534, expected_sigma=0.800, expected_n_valid=9871 -->
 
 ## Sampling a Fitted Response Surface
 

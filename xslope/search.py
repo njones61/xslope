@@ -50,8 +50,9 @@ MIN_DRIVING_FRAC = 0.01
 #: every point free, the search as it stood took a false minimum in 5 of 20
 #: models (VP3, VP10, VP17, VP104a and VP104b): F of 0.28 to 0.77 against circles
 #: of 0.99 to 1.50, on surfaces bending back 43-84 degrees, where Janbu on the same
-#: slices refuses or reads two to four times higher. Spencer's answer there passes
-#: every test it applies to a root, and a bar on the solved state is no remedy:
+#: slices refuses or reads two to four times higher. Spencer's method refuses such an
+#: answer itself now (solve.DOUBTFUL_MIN_OF_SIMPLER); it did not when this limit was
+#: set, and a bar on the solved state alone was no remedy:
 #: refusing roots whose line of thrust leaves more than 65% of the slices sent
 #: VP104a to another notch at F = 0.482 with its thrust line outside on exactly
 #: 65%, and its base-tension and base-angle readings had already stopped just

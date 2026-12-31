@@ -329,7 +329,17 @@ In **xslope** the Newton direction of equations (31) and (32) is formed from the
 
 Equations (27) and (28) can have more than one root on a surface, and only one of them corresponds to a physically possible sliding mass. The denominator of $m_\alpha$, $\cos(\alpha - \theta) + \sin(\alpha - \theta)\tan\phi'/F$, vanishes when $\theta$ falls a right angle away from a slice's base inclination, less the friction that base mobilizes. Past that point the slice's base normal has reversed, and roots on the far side of it give factors of safety that are too low.
 
-**xslope** holds $\theta$ inside the band where $m_\alpha$ keeps its sign on every slice. This is the geometric bound Spencer and Duncan & Wright describe (the interslice inclination lies between the inclinations of the ground surface and the slip surface) written in the form the equations give, and no fixed cap is applied on top of it. A root reached outside the band is discarded. Each root inside it is tested on two further measures: the largest interslice resultant stays within the total driving load on the mass, and no more than half the slices carry base tension. Where more than one root survives, the one nearest the moment-equilibrium factor of safety on the same slices is reported, and a root that pushes the [line of thrust](#line-of-thrust) outside the slice on most boundaries triggers a sweep of the band so that the alternative is found. The roots passed over are listed in the solution warnings with the measure each failed. Where none survives, the method reports that it has no admissible solution on the surface rather than substituting another method's.
+**xslope** holds $\theta$ inside the band where $m_\alpha$ keeps its sign on every slice. This is the geometric bound Spencer and Duncan & Wright describe (the interslice inclination lies between the inclinations of the ground surface and the slip surface) written in the form the equations give, and no fixed cap is applied on top of it. A root reached outside the band is discarded. Each root inside it is tested on two further measures: the largest interslice resultant stays within the total driving load on the mass, and no more than half the slices carry base tension. Where more than one root survives, the one nearest the moment-equilibrium factor of safety on the same slices is reported, and a root that pushes the [line of thrust](#line-of-thrust) outside the slice on most boundaries triggers a sweep of the band so that the alternative is found. 
+
+A root can pass those tests and still rest on side forces no soil could carry, usually at a very low factor of safety. Three signs mark it:
+
+- the side forces slope backward, against the slide;
+- the side forces need more shear than the soil can carry: the sum of $|Z \sin\theta|$ over the slice boundaries exceeds the sum of $\sum c\,h + Z \cos\theta \tan\phi$, with $h$ the height of each layer at the boundary and $\phi$ the largest friction angle there;
+- the line of thrust falls outside the slice on more than 65% of the boundaries.
+
+Sound solutions can show the same signs, for example where the crest is in tension. A root that shows one is therefore kept only if its factor of safety is no more than 15% below a simpler method's on the same slices. That method is Bishop's on a circular surface (the Ordinary Method where Bishop's has no solution) and Janbu's, before its correction factor, on any other surface. Otherwise the root is discarded and another is sought. The reinforced embankment of [VP30](../verification/rocscience.md#vp30) is a worked case: the only root Spencer's equations have there fails these tests, so the method has no valid solution on it.
+
+The roots passed over are listed in the solution warnings with the measure each failed. Where none survives, the method reports that it has no admissible solution on the surface rather than substituting another method's.
 
 ## Effective Normal Forces and Interslice Forces
 
@@ -405,10 +415,7 @@ sentence is left out when the model already has a crack or the
 [Tension at the crest](search.md#tension-at-the-crest) gives the full rule.
 
 Base tension on a cohesionless slice indicates a more serious problem: that slice has
-no strength at all under the solution. See the VP30 discussion in the
-[verification corpus](../verification/rocscience.md#vp30) for a worked case where the
-warnings identify a root that satisfies the equations but does not represent a
-physically possible sliding mass.
+no strength at all under the solution.
 
 The interslice-tension note is measured and worded identically by all four methods,
 and it does not stop the solution. [Interslice tension](overview.md#interslice-tension)

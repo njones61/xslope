@@ -11558,9 +11558,9 @@ MODULE_CHECKS = {
         'noncircular_kink_check.py',
         "The non-circular search refuses a trial surface bent back more than 10 "
         "degrees into the mass: from eight free points on VP17's critical circle "
-        "it lands at 1.337 (circle 1.341, Janbu within 2.5%), where without the "
-        "guard it took 0.456 on an 84-degree notch; an entered bend is kept as "
-        "that vertex's own limit."),
+        "it lands at 1.337 (circle 1.341, Janbu within 2.5%); an entered bend is "
+        "kept as that vertex's own limit; and with the limit at zero James Bay's "
+        "surface loses the small bend it takes along the clay."),
     'rapid_drained_surface': (
         'rapid_drained_surface_check.py',
         "A rapid drawdown surface that crosses no material with d and psi is the "
@@ -13286,6 +13286,11 @@ AUDIT_CHECK_MODULES = {
     # segment that is too steep and its slope, an end off the ground, a point below
     # the model; in Studio's Run LEM box, reliability, and the parametric runs.
     'noncircular_start': ('noncircular_start_check.py', 'lem'),
+    # Spencer and Morgenstern-Price do not report a solution whose side forces no soil
+    # could carry: the false low answers free non-circular searches used to end on are
+    # refused, sound solutions that look alike are kept, and the reinforced embankment
+    # VP30 has no valid Spencer solution.
+    'false_low_answers': ('false_low_answers_check.py', 'lem'),
     # Spencer's sweep of the admissible band descends from all its starts in one
     # calculation: each start ends where SciPy's bounded least squares does, and the
     # residuals and the band taken many points at a time equal those taken singly.
@@ -20765,7 +20770,7 @@ def main():
                       'file': 'test/fixtures/xslope_johnson_rapid_weak_shell.xlsx',
                       'method': 'spencer', 'source': 'rapid_drained_surface'})
         # The non-circular search's bend-back guard: VP17 from eight free points
-        # on its critical circle, with the guard and without (~2 min).
+        # on its critical circle, and the James Bay dike (under a minute).
         tests.append({'type': 'noncircular_kink',
                       'file': 'docs/verification/files/rocscience/vp017.xlsx',
                       'method': 'spencer', 'source': 'noncircular_kink'})

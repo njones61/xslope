@@ -219,7 +219,7 @@ and nine-node forms, and each takes the value 1 at its own node and 0 at the oth
 
 A typical slope mesh is shown below.
 
-![sample_mesh.png](images/sample_mesh.png)
+![sample_mesh.png](images/sample_mesh.png){width=1000}
 
 The elements cover the section and share nodes along their edges.
 

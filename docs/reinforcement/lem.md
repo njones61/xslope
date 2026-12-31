@@ -57,7 +57,7 @@ Special cases:
 - **Line drawn past the ground surface**: bond and any end anchorage act only inside the ground, so $d_1$ and $d_2$
   count only the length of line in the ground, and $T_{end}$ acts where the line enters it.
 
-![reinf_envelope.png](../lem/images/reinf_envelope.png)
+![reinf_envelope.png](../lem/images/reinf_envelope.png){width=1030}
 
 The envelope for each of the four end conditions. The force available where a trial surface crosses the line is
 the envelope value at the crossing point, so a surface that clips a line near a free end mobilizes only a

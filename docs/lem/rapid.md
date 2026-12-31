@@ -442,7 +442,7 @@ results = solve_selected("spencer", slice_df, rapid=True)
 
 **Result.** The full-pool slope is comfortably stable (Stage 1 FS = 2.08). Removing the reservoir load while the core holds its undrained strength drops the Stage 2 factor of safety to 1.34, and Stage 3 confirms the drained strength is not lower anywhere on the surface, so it does not reduce the result further. The rapid-drawdown factor of safety is **1.34** (Spencer); Morgenstern–Price agrees at 1.35, and the simpler methods bracket it, from 1.11 (OMS) to 1.52 (Corps of Engineers).
 
-![johnson_res_rapid_solution.png](rapid_images/johnson_res_rapid_solution.png)
+![johnson_res_rapid_solution.png](rapid_images/johnson_res_rapid_solution.png){width=1000}
 
 Because the Stage 2 field is the transient frame at t = 50 day rather than a re-equilibrated steady state, it carries the head the foundation has not yet given up, and the drained foundation slices read all of it. That makes this factor of safety lower, and more faithful to the 45-day drawdown, than one read on a re-equilibrated field. The core's retained head does not change it. [Tutorial COMBO-2](../tutorials/combo02_rapid_drawdown.md) compares the transient route with two steady solutions on the same dam.
 

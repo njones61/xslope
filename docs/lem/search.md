@@ -30,7 +30,7 @@ Throughout the search process, the algorithm maintains a comprehensive cache (`f
 
 At the end of the process, the search results can be displayed using the **plot_circular_search_results** function as follows:
 
-![alt text](../seep/images/seep_slope_lem_search.png)
+![alt text](../seep/images/seep_slope_lem_search.png){width=1000}
 
 Note that all circles tested in the search are displayed along with all grid points evaluated using the 9-point search algorithm. Furthermore, the sequence of center points for the moving 9-point grids are connected with a series of arrows showing the "search path".
 
@@ -134,7 +134,7 @@ Convergence is determined using an AND logic that requires both the change in fa
 
 Once again, XSLOPE preserves the search results and all of the non-circular results tested can be plotted with the **plot_noncircular_search_results** function.
 
-![alt text](sample_images/noncircular_search_results.png)
+![alt text](sample_images/noncircular_search_results.png){width=1000}
 
 ## Search Results Structure
 
@@ -213,7 +213,7 @@ Both plotting functions accept optional parameters for figure size, whether to s
 
 Set `color_by_fs=True` to color the trial surfaces and circle centers by factor of safety, with a color bar. This shows how sharply the factor of safety rises away from the critical surface, and whether a second group of surfaces, in another part of the slope, comes close to it. In Studio, tick **Color search results** on the Display panel of **LEM · Search**.
 
-![A circular search with its trial circles colored by factor of safety](../tutorials/images/lem01_search_colored.png)
+![A circular search with its trial circles colored by factor of safety](../tutorials/images/lem01_search_colored.png){width=760}
 
 The colors are spread evenly over the surfaces in order of factor of safety, so the steps on the color bar are uneven: a search tries most of its surfaces close to the minimum. Centers where no circle could be solved are gray. The `cmap` parameter sets the color ramp, whose low end is the lowest factor of safety (default `Spectral`).
 

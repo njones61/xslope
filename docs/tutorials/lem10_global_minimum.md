@@ -165,7 +165,8 @@ needs checking.
 ### Grid search
 
 **Grid search (auto-seed the circular search)** sweeps a grid of circle centers
-and tangent elevations before refining, and ignores the circles sheet. Click **Run LEM…** and tick it:
+and tangent elevations, along with the starting circle, and refines the best of them. Click
+**Run LEM…** and tick it:
 
 ![The Run LEM dialog with grid search on](images/lem10_jb_run_lem_grid.png)
 

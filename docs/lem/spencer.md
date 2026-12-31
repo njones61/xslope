@@ -327,19 +327,22 @@ In **xslope** the Newton direction of equations (31) and (32) is formed from the
 
 ### Selecting the root {#which-root-is-the-answer}
 
-Equations (27) and (28) can have more than one root on a surface, and only one of them corresponds to a physically possible sliding mass. The denominator of $m_\alpha$, $\cos(\alpha - \theta) + \sin(\alpha - \theta)\tan\phi'/F$, vanishes when $\theta$ falls a right angle away from a slice's base inclination, less the friction that base mobilizes. Past that point the slice's base normal has reversed, and roots on the far side of it give factors of safety that are too low.
+Equations (27) and (28) can have more than one root on a surface, and only one of them describes a sliding mass that could exist. XSLOPE tests each root and rejects it if any of these is true:
 
-**xslope** holds $\theta$ inside the band where $m_\alpha$ keeps its sign on every slice. This is the geometric bound Spencer and Duncan & Wright describe (the interslice inclination lies between the inclinations of the ground surface and the slip surface) written in the form the equations give, and no fixed cap is applied on top of it. A root reached outside the band is discarded. Each root inside it is tested on two further measures: the largest interslice resultant stays within the total driving load on the mass, and no more than half the slices carry base tension. Where more than one root survives, the one nearest the moment-equilibrium factor of safety on the same slices is reported, and a root that pushes the [line of thrust](#line-of-thrust) outside the slice on most boundaries triggers a sweep of the band so that the alternative is found. 
+- **The normal force on a slice base is reversed.** This happens where $\cos(\alpha - \theta) + \sin(\alpha - \theta)\tan\phi'/F$, the denominator of $m_\alpha$, is zero or negative. The limit keeps $\theta$ between the slope of the ground surface and the slope of the slip surface, as Spencer and Duncan & Wright recommend.
+- **More than half of the slice bases are in tension.**
+- **A side force is larger than the total load on the sliding mass.**
+- **The side forces are ones that soil could not carry,** and the factor of safety is more than 15% below a simpler method's on the same slices.
 
-A root can pass those tests and still rest on side forces no soil could carry, usually at a very low factor of safety. Three signs mark it:
+Side forces fail the last test if any of these is true:
 
-- the side forces slope backward, against the slide;
-- the side forces need more shear than the soil can carry: the sum of $|Z \sin\theta|$ over the slice boundaries exceeds the sum of $\sum c\,h + Z \cos\theta \tan\phi$, with $h$ the height of each layer at the boundary and $\phi$ the largest friction angle there;
-- the line of thrust falls outside the slice on more than 65% of the boundaries.
+- They slope backward, against the slide.
+- They need more shear than the soil has. The sum of $|Z \sin\theta|$ over the slice boundaries is then larger than the sum of $\sum c\,h + Z \cos\theta \tan\phi$, where $h$ is the height of each layer at the boundary and $\phi$ is the largest friction angle there.
+- The [line of thrust](#line-of-thrust) is outside the slice on more than 65% of the boundaries.
 
-Sound solutions can show the same signs, for example where the crest is in tension. A root that shows one is therefore kept only if its factor of safety is no more than 15% below a simpler method's on the same slices. That method is Bishop's on a circular surface (the Ordinary Method where Bishop's has no solution) and Janbu's, before its correction factor, on any other surface. Otherwise the root is discarded and another is sought. The reinforced embankment of [VP30](../verification/rocscience.md#vp30) is a worked case: the only root Spencer's equations have there fails these tests, so the method has no valid solution on it.
+A correct solution can have side forces like these, for example where the crest is in tension, but its factor of safety stays close to the simpler method's. The simpler method is Bishop's on a circle, or the Ordinary Method if Bishop's has no solution. On a non-circular surface it is Janbu's, without the correction factor.
 
-The roots passed over are listed in the solution warnings with the measure each failed. Where none survives, the method reports that it has no admissible solution on the surface rather than substituting another method's.
+If more than one root passes, XSLOPE reports the one nearest the moment-equilibrium factor of safety. The warnings list the rejected roots and the reason for each. If no root passes, Spencer's method has no valid solution on that surface; try Bishop's or Morgenstern-Price. This happens on the reinforced embankment of [VP30](../verification/rocscience.md#vp30).
 
 ## Effective Normal Forces and Interslice Forces
 
@@ -405,14 +408,9 @@ problem being solved. A deep-seated case like the Talbingo dam
 ([VP5](../verification/rocscience.md#vp5)) shows this pattern while its
 factor of safety matches the moment methods and the published values.
 
-When at least 2 slices at the crest end of the reported surface are in base tension,
-have cohesion, and the worst of them carries a tension of at least half its cohesion,
-the run adds one more note, for every method: "Tension on the base of N slices near
-the crest. Consider adding a tension crack or turning on the tension cutoff." The note is
-not shown when a reinforcement or pile force acts on the slip surface, and the second
-sentence is left out when the model already has a crack or the
-[tension cutoff](overview.md#tension-cutoff) is on.
-[Tension at the crest](search.md#tension-at-the-crest) gives the full rule.
+Tension on the bases of the slices at the crest means that the factor of safety is too high.
+The run adds a note that suggests a tension crack or the tension cutoff; see
+[Tension at the crest](search.md#tension-at-the-crest).
 
 Base tension on a cohesionless slice indicates a more serious problem: that slice has
 no strength at all under the solution.

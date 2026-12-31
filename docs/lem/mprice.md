@@ -268,15 +268,12 @@ Mohr-Coulomb strength, so past that extent the answer rests on a strength the mo
 does not have. Tension in the *interslice* forces is reported rather than refused;
 see [Interslice tension](overview.md#interslice-tension).
 
-**Selecting the solution.** The pair $R_f = R_m = 0$ can have more than one solution on a surface. XSLOPE
-rejects one that reverses the normal force on the base of any slice, where
-$\cos(\alpha - \theta) + \sin(\alpha - \theta)\tan\phi / F \le 0$. It also applies the three side
-force tests of [Spencer's method](spencer.md#which-root-is-the-answer): a solution whose side
-forces slope backward, need more shear than the soil can carry, or act mostly outside the slices is
-kept only if it is no more than 15% below Bishop's factor of safety on a circular surface, or
-Janbu's uncorrected factor of safety on any other. When a solution is rejected, the solve starts
-again from Spencer's and Janbu's answers. If no acceptable solution is found, the method reports
-that it has none on the surface.
+**Selecting the solution.** A surface can have more than one solution of $R_f = R_m = 0$. XSLOPE rejects a
+solution in which the normal force on a slice base is reversed, where
+$\cos(\alpha - \theta) + \sin(\alpha - \theta)\tan\phi / F \le 0$. It also rejects one with side forces that
+soil could not carry, by the same test as [Spencer's method](spencer.md#which-root-is-the-answer), and then
+solves again starting from Spencer's and Janbu's answers. If it finds no valid solution, it reports that
+the method has none on that surface.
 
 ## Insensitivity to f(x)
 

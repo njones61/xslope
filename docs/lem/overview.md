@@ -567,11 +567,10 @@ remove the tension on this circle. The factor of safety is 1.261 with the crack 
 
 ![One circle ending at a vertical crack 1.6 m deep, dry on the left and full of water on the right, with the water pressure drawn as a blue triangle](images/tension_crack_water.png){width=1200}
 
-With Spencer's method, a crack full of water can leave a red bar on the slice against the
-crack even when the crack is deep enough. Spencer tilts all the side forces at the same angle,
-but the water pushes horizontally, and the mismatch shows up as tension on that narrow slice.
-It has almost no effect on the factor of safety. To check, run Bishop or Morgenstern-Price: if
-the bar is gone, the crack is deep enough.
+With Spencer's method, a crack full of water can leave a red bar on the slice next to it even
+when the crack is deep enough, because Spencer tilts every side force at one angle while the
+water pushes horizontally. The effect on the factor of safety is very small. If the bar is gone
+when you run Bishop or Morgenstern-Price, the crack is deep enough.
 
 A slip surface that starts under standing water, such as one on the upstream face of a dam,
 gets no crack. A crack there would fill with water, which has almost no effect on the factor
@@ -614,9 +613,7 @@ rules:
   depth.
 - The crack is dry. To include water, enter the depth the cutoff found as the tension crack
   depth, add the depth of water, and run with the cutoff off.
-- A slip surface that starts under standing water, such as a reservoir over the crest, gets
-  no crack. A crack there would fill with water, which has almost no effect on the factor of
-  safety.
+- A slip surface that starts under standing water gets no crack.
 - The cutoff limits the tension on the slice bases. Tension between slices can remain, and
   is reported as described in [Interslice Tension](#interslice-tension).
 
@@ -633,50 +630,28 @@ soil; see [Tensile strength in the SSRM](../fem/solver.md#tensile-strength-in-ss
 
 ## Interslice Tension
 
-The four methods that carry interslice forces — Spencer, Morgenstern–Price, Corps of
-Engineers and Lowe-Karafiath — all solve for a side force $Z_j$ at each slice
-boundary, and on some surfaces some of those come out **tensile**. Soil has no
-tensile strength, so a tensile side force is a departure from the Mohr-Coulomb
-model the solution was obtained with.
-
-XSLOPE measures it one way for all four methods: the **fraction of interior slice
-boundaries** ($j = 1 \ldots n-1$; the two end boundaries carry no force by
-definition) whose resultant is tensile, with $Z$ taken in the physical convention,
-tension negative.
-
-XSLOPE reports this only when some boundaries are in tension and others are in
-compression. Behind a near-vertical face, every boundary can be in tension, because the
-tall slices at the face pull on the lighter slices behind them. A tension crack at the
-crest can't remove tension that runs through the whole sliding mass, so XSLOPE gives no
-warning.
-
-The fraction is reported and does not stop the solution. It appears in `results['warnings']`
-alongside the base-tension and line-of-thrust notes, in the same words from every
-method, and it changes no factor of safety:
+Spencer, Morgenstern–Price, Corps of Engineers, and Lowe & Karafiath all solve for a side force
+between each pair of slices. On some surfaces, some of these forces come out as tension, which
+soil can't carry. XSLOPE warns you with a line like this one, where negative values are tension:
 
 ```
 interslice tension on 69% of interior boundaries (min Z = -51.4 vs max compression 21.3)
 ```
 
-Otherwise any tension at all is reported, because no threshold separates a right answer from
-a wrong one: a slope solved without the tension crack it needs shows tension at the
-crest, and an undrained slope, where moment equilibrium fixes the factor of safety
-whatever the side forces do, can show it on a third of its boundaries while every
-method returns the same answer.
+The warning doesn't change the factor of safety. The tension usually comes from cohesive soil at
+the crest, and a [tension crack](#tension-cracks) removes it. The tension cutoff removes tension
+from the slice bases only, so some tension between slices can remain near its crack.
 
-SLOPE/W reports its interslice forces and flags the negative ones; Slide2 and RS2
-apply no such test. Duncan and Wright treat interslice tension as a check the engineer
-makes on a reported solution; the usual remedy is to add to the model the
-[tension crack](#tension-cracks) that the tension zone implies. The tension cutoff clears
-tension from the slice bases only, so some interslice tension can remain near its crack.
+A solution with this warning can still be right. On an undrained slope, a third of the boundaries
+can be in tension while every method gives the same factor of safety. Run Bishop's method on a
+circle, or another of these methods, and compare the two answers.
 
-XSLOPE rejects a solution that contradicts its own strength model: a
-non-positive factor of safety, and base tension on more than half the slices. A base
-in tension mobilizes no Mohr-Coulomb strength, so past that extent the answer rests
-on strength the model does not have. Bishop and Janbu also refuse an answer on which
-$m_\alpha$ reaches zero, and the force-equilibrium and complete-equilibrium methods
-test each root of their equations before reporting one; the method pages describe
-each test.
+There is no warning when every boundary is in tension. That can happen behind a near-vertical
+face, where the tall slices at the face pull on the lighter ones behind them, and a crack at the
+crest can't remove it.
+
+XSLOPE rejects a solution with a factor of safety of zero or less, or with tension on more than
+half of the slice bases. Each method also has tests of its own, described on its page.
 
 ## Automated Search for the Critical Factor of Safety 
 

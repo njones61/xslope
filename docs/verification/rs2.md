@@ -67,8 +67,8 @@ Status terms follow the [shared definitions](index.md#status-terms) and match do
 | [2](#rs2-2) | 🟢 | Non-homogeneous slope | SSRM 1.347 vs RS2 SSRM 1.36 (−1.0%) | |
 | [3](#rs2-3) | 🟢 | Non-homogeneous slope with seismic load (0.15g) | SSRM 0.958 vs RS2 SSRM 0.97 (−1.2%) | |
 | [4](#rs2-4) | 🟢 | Dry Talbingo dam | Unconstrained: SSRM 1.672 vs closed form tan45/tan30.9 = 1.669 (+0.2%) · SSR Exclusion Area: SSRM 1.894 vs RS2 Part IV VP5 SSR 1.9 (−0.3%) | Two mechanisms, both scored; Part I's own 1.88 is the native model's unconstrained number. |
-| [5](#rs2-5) | 🟢 | Water table with weak seam | SSRM 1.286 vs RS2 SSRM 1.26 (+2.1%) | |
-| [6](#rs2-6) | 🟢 | Slope with load and pore pressure by water table (ACADS 4) | SSRM 0.792 vs ACADS referee 0.78 (+1.5%) | (caveat) +14.8% above RS2's own SSRM 0.69, and above Slide2's MC-optimized LEM. |
+| [5](#rs2-5) | 🟢 | Water table with weak seam | SSRM 1.259 vs RS2 SSRM 1.26 (−0.1%) | |
+| [6](#rs2-6) | 🟢 | Slope with load and pore pressure by water table (ACADS 4) | SSRM 0.756 vs RS2 SSRM 0.76 (−0.5%) · vs ACADS referee 0.78 (−3.1%) | RS2's 0.76 is from the Slide2 model imported into RS2; its own model gives 0.69. |
 | [7](#rs2-7) | 🟢 | Pore pressure by digitized total head grid (ACADS 5) | SSRM 1.483 vs RS2 SSRM 1.48 (+0.2%) | Runs on the FE-seepage model built for Slide2 VP10. |
 | [8](#rs2-8) | <span class="nodata">⊘</span> | Saint-Alban test embankment | | *blocked* — the manual gives the measured pore-pressure grid only as contours drawn on its figure, with no coordinates; RS2 SSRM 0.96 vs Pilot 1.04 recorded. |
 | [9](#rs2-9) | 🟢 | Cubzac-les-Ponts test embankment | SSRM 1.320 vs RS2 SSRM 1.31 (+0.8%) | Pore pressures synthesized from the manual's printed 44-point table and the vendor model's water-table line, 95 points in all; the vendor's elastic face layer carried as `elastic_materials`. Pilot 1.24. |
@@ -78,9 +78,9 @@ Status terms follow the [shared definitions](index.md#status-terms) and match do
 | [13](#rs2-13) | 🟢 | Simple slope III (Yamagami & Ueta) | SSRM 1.332 vs RS2 SSRM 1.33 (+0.2%) | |
 | [14](#rs2-14) | 🟡 | Simple slope, pore pressure by r<sub>u</sub> | SSRM 0.934 vs RS2 SSRM 0.98 (−4.7%) | (caveat) the factor never becomes mesh-independent; the row reports the 2.0 m mesh. |
 | [15](#rs2-15) | 🟢 | Layered slope II (Greco ex. 4 / Yamagami & Ueta) | SSRM 1.372 vs RS2 SSRM 1.38 (−0.6%) | Scored against the Part IV VP19 model this file is built from. |
-| [16](#rs2-16) | 🟢 | Layered slope and water table with weak seam (Greco ex. 5 / Chen & Shao) | SSRM 0.978 inside Greco 0.973–1.1 · vs RS2 SSRM 1.02 (−4.1%) | Greco's own published range is the source author's and is the referee. |
+| [16](#rs2-16) | 🟢 | Layered slope and water table with weak seam (Greco ex. 5 / Chen & Shao) | SSRM 0.959 vs Greco 0.973–1.1 (−1.4%) · vs RS2 SSRM 1.02 (−6.0%) | Greco's own published range is the source author's and is the referee. |
 | [17](#rs2-17) | 🟢 | Slope with three pore pressure conditions (Fredlund & Krahn) | Dry: SSRM 1.987 vs RS2 SSRM 1.98 (+0.4%) · r<sub>u</sub> = 0.25: SSRM 1.692 vs RS2 SSRM 1.68 (+0.7%) | (dry and r<sub>u</sub> cases; the water-table case is not built) |
-| [18](#rs2-18) | 🟢 | Three pore pressure conditions and a weak seam (Fredlund & Krahn) | Dry: SSRM 1.334 vs RS2 SSRM 1.34 (−0.4%) · r<sub>u</sub> = 0.25: SSRM 1.042 vs RS2 SSRM 1.05 (−0.8%) | (dry and r<sub>u</sub> cases; the water-table case is not built) RS2 publishes two runs from input-identical files — 1.34 / 1.05 on its own model, 1.26 / 0.99 on the Slide2 VP22 model imported into RS2 — and the row is scored on RS2's own run. |
+| [18](#rs2-18) | 🟢 | Three pore pressure conditions and a weak seam (Fredlund & Krahn) | Dry: SSRM 1.322 vs RS2 SSRM 1.34 (−1.3%) · r<sub>u</sub> = 0.25: SSRM 1.041 vs RS2 SSRM 1.05 (−0.9%) | (dry and r<sub>u</sub> cases; the water-table case is not built) RS2 publishes two runs from input-identical files — 1.34 / 1.05 on its own model, 1.26 / 0.99 on the Slide2 VP22 model imported into RS2 — and the row is scored on RS2's own run. |
 | [19](#rs2-19) | 🟢 | Undrained layered slope (Low 1989) | SSRM 1.434 vs Low 1.45 (−1.1%) | Low's own method is the referee. The 1.44 printed beside it in the paper is a circle search by another program (STABR), and RS2's SSRM 1.41 is shown beside. For this purely cohesive soil a circle's factor is a ceiling on the collapse factor. |
 | [20](#rs2-20) | 🟢 | Slope with vertical load (Prandtl's wedge) | SSRM 1.003 vs RS2 SSRM 1.01 (−0.7%) | Prandtl theory 1.0 is a reference authority in its own right here. |
 | [21](#rs2-21) | 🟢 | Bearing capacity test prism (Prandtl II) | SSRM 1.011 vs RS2 SSRM 1.01 (+0.1%) | Converging on Prandtl theory 1.0. One trial does not settle within the iteration limit. |
@@ -167,8 +167,8 @@ tension crack.
 | [4](#rs2-3) | 🟢 | Slope, 3 materials, seismic (ACADS 1d) | SSRM 0.958 vs RS2 SSRM 0.97 (−1.2%) | Same build as [RS2-3](#rs2-3). Part IV publishes RS2 SSRM 0.95; ref 1.00. |
 | [5](#rs2-4) | 🟢 | Dam, 4 materials (ACADS 2a) | Unconstrained: SSRM 1.672 vs closed form 1.669 (+0.2%) · SSR Exclusion Area: SSRM 1.894 vs RS2 SSRM 1.9 (−0.3%) | Scored twice on [RS2-4](#rs2-4), the second under this manual's own SSR Exclusion Area. Slide2 1.948, ref 1.95 [Giam]. |
 | [6](#p4-vp6) | 🟢 | Dam, 4 materials, predefined surface (ACADS 2b) | SSRM 2.210 vs RS2 SSRM 2.15 (+2.8%) | Own SSRM build, constrained to RS2's 37-vertex Search Area from `#006.fez`, which holds the mechanism on ACADS 2(b)'s upstream circle. |
-| [7](#rs2-5) | 🟢 | Slope, 2 materials, weak layer (ACADS 3a) | SSRM 1.286 vs RS2 SSRM 1.26 (+2.1%) | Same build as [RS2-5](#rs2-5). Part IV publishes RS2 SSRM 1.24; ref 1.24–1.27. |
-| [9](#rs2-6) | 🟢 | Weak layer, water table, load (ACADS 4) | SSRM 0.792 vs ACADS referee 0.78 (+1.5%) | Same build as [RS2-6](#rs2-6). Part IV publishes RS2 SSRM 0.76. |
+| [7](#rs2-5) | 🟢 | Slope, 2 materials, weak layer (ACADS 3a) | SSRM 1.259 vs RS2 SSRM 1.26 (−0.1%) | Same build as [RS2-5](#rs2-5). Part IV publishes RS2 SSRM 1.24; ref 1.24–1.27. |
+| [9](#rs2-6) | 🟢 | Weak layer, water table, load (ACADS 4) | SSRM 0.756 vs RS2 SSRM 0.76 (−0.5%) | Same build as [RS2-6](#rs2-6); ACADS referee 0.78. |
 | [10](#rs2-7) | 🟢 | Homogeneous, pore-pressure grid, ponded (ACADS 5) | SSRM 1.483 vs RS2 SSRM 1.48 (+0.2%) | Same build as [RS2-7](#rs2-7). Part IV publishes RS2 SSRM 1.46; ref 1.53. |
 | [14](#rs2-10) | 🟢 | Slope, homogeneous (Arai & Tagyo 1) | SSRM 1.411 vs RS2 SSRM 1.40 (+0.8%) | Same build as [RS2-10](#rs2-10). Part IV publishes RS2 SSRM 1.37–1.39. |
 | [15](#rs2-11) | 🟢 | Slope, 3 materials, weak layer (Arai & Tagyo 2) | SSRM 0.406 vs RS2 SSRM 0.41 (−1.0%) | Same build as [RS2-11](#rs2-11). Parts I–III publish RS2 SSRM 0.39 on the input-identical native twin; Kim/Greco 0.39–0.44. |
@@ -176,7 +176,7 @@ tension crack.
 | [17](#rs2-13) | 🟢 | Slope, homogeneous (Yamagami & Ueta) | SSRM 1.332 vs RS2 SSRM 1.33 (+0.2%) | Same build as [RS2-13](#rs2-13). Part IV publishes RS2 SSRM 1.32. |
 | [19](#rs2-15) | 🟢 | Slope, 4 materials (Greco ex. 4) | SSRM 1.372 vs RS2 SSRM 1.38 (−0.6%) | Same build as [RS2-15](#rs2-15); Greco/Spencer 1.40–1.42. |
 | [21](#rs2-17) | 🟢 | Homogeneous, r<sub>u</sub> (Fredlund & Krahn) | Dry: SSRM 1.987 vs RS2 SSRM 1.98 (+0.4%) · r<sub>u</sub> = 0.25: SSRM 1.692 vs RS2 SSRM 1.68 (+0.7%) | Same build as [RS2-17](#rs2-17). Part IV publishes RS2 SSRM 1.98 / 1.68 / 1.77. |
-| [22](#rs2-18) | 🟢 | Weak layer, r<sub>u</sub> (Fredlund & Krahn) | Dry: SSRM 1.334 vs RS2 SSRM 1.34 (−0.4%) · r<sub>u</sub> = 0.25: SSRM 1.042 vs RS2 SSRM 1.05 (−0.8%) | Same build as [RS2-18](#rs2-18). RS2 publishes two runs from input-identical files — 1.34 / 1.05 / 1.13 on its own model, 1.26 / 0.99 / 1.15 on the Slide2 model imported into RS2 — and the row is scored on RS2's own run. |
+| [22](#rs2-18) | 🟢 | Weak layer, r<sub>u</sub> (Fredlund & Krahn) | Dry: SSRM 1.322 vs RS2 SSRM 1.34 (−1.3%) · r<sub>u</sub> = 0.25: SSRM 1.041 vs RS2 SSRM 1.05 (−0.9%) | Same build as [RS2-18](#rs2-18). RS2 publishes two runs from input-identical files — 1.34 / 1.05 / 1.13 on its own model, 1.26 / 0.99 / 1.15 on the Slide2 model imported into RS2 — and the row is scored on RS2's own run. |
 | [24](#rs2-19) | 🟢 | Slope, 3 materials (Low 1989) | SSRM 1.434 vs Low 1.45 (−1.1%) | Same build as [RS2-19](#rs2-19); Low's own method is the referee, as on that row. Part IV publishes RS2 SSRM 1.42. |
 | [25](#rs2-20) | 🟢 | Bearing-capacity slope (Prandtl / Chen & Shao) | SSRM 1.003 vs RS2 SSRM 1.01 (−0.7%) | Same build as [RS2-20](#rs2-20); Chen & Shao 1.05. |
 | [26](#rs2-21) | 🟢 | Bearing-capacity prism (Prandtl II) | SSRM 1.011 vs RS2 SSRM 1.01 (+0.1%) | Same build as [RS2-21](#rs2-21). Part IV publishes RS2 SSRM 1.00; theory 1.0. |
@@ -313,14 +313,17 @@ Slide2 counterpart: **VP7** (inventory-only on the LEM page — no detail sectio
 
 | Method | XSLOPE | RS2 SSRM | Slide2 LEM | ACADS referee |
 |---|---|---|---|---|
-| SSRM | 1.286 | 1.26 (+2.1%) | Spencer 1.258 | 1.24–1.27 (+1.3%) |
+| SSRM | 1.259 | 1.26 (−0.1%) | Spencer 1.258 | 1.24–1.27 (inside) |
 
 The library `.fez` supplied for this problem carries no water table, where the manual's problem
 statement, "Water Table with Weak Seam", and this file both place the phreatic surface at the base
 of the weak seam (y = 26.5). The seam is purely frictional (c = 0, φ = 10°), so the water table is
 what brings the factor down to the published 1.26, and the wet file is the faithful build.
 
-<!-- test: file=../lem/files/xslope_acads_weak_layer.xlsx, type=fem_ssrm, expected_fs=1.286, element_type=tri6, target_size=2.0, tolerance=0.01, f_min=0.9, f_max=1.6, max_iter=16000, tension_srf=false, k0=1, benchmark=RS2-5, f_stand=1.2828125, f_fail=1.28828125, check=edges, expected_elements=605, expected_nodes=1296 -->
+One row of elements across the 0.5 m seam gives 1.286, and the three rows used here give 1.259.
+
+<!-- test: file=../lem/files/xslope_acads_weak_layer.xlsx, type=fem_ssrm, expected_fs=1.286, element_type=tri6, target_size=2.0, tolerance=0.01, f_min=0.9, f_max=1.6, max_iter=16000, tension_srf=false, k0=1, benchmark=RS2-5-one-row, f_stand=1.2828125, f_fail=1.28828125, check=edges, expected_elements=605, expected_nodes=1296 -->
+<!-- test: file=../lem/files/xslope_acads_weak_layer.xlsx, type=fem_ssrm, expected_fs=1.259, element_type=tri6, target_size=1.0, tolerance=0.01, f_min=1.2, f_max=1.3, max_iter=16000, refine_factor=3, refine_features=thin_zones, tension_srf=false, k0=1, benchmark=RS2-5, f_stand=1.25625, f_fail=1.2625, check=edges, expected_elements=14663, expected_nodes=29592 -->
 
 ![RS2-5: FEM inputs, mesh, max shear strain and displacement vectors at the critical SRF](images/RS2-5.png)
 
@@ -330,15 +333,17 @@ Slide2 counterpart: [VP9](rocscience.md#vp9).
 
 **Input files:** [vp009.xlsx](files/rocscience/vp009.xlsx)
 
-| Method | XSLOPE | ACADS referee | RS2 SSRM | ACADS survey mean | Slide2 LEM | XSLOPE LEM |
-|---|---|---|---|---|---|---|
-| SSRM | 0.792 | 0.78 (+1.5%) | 0.69 (+14.8%) | 0.808 | 0.68–0.71 (MC-optimized) | 0.724 |
+| Method | XSLOPE | RS2 SSRM, imported Slide2 model | RS2 SSRM, its own model | ACADS referee | ACADS survey mean | Slide2 LEM | XSLOPE LEM |
+|---|---|---|---|---|---|---|---|
+| SSRM | 0.756 | 0.76 (−0.5%) | 0.69 (+9.6%) | 0.78 (−3.1%) | 0.808 | 0.68–0.71 (MC-optimized) | 0.724 |
 
-XSLOPE's SSRM lands on the ACADS referee value but sits +14.8% above RS2's SSRM, and above
-Slide2's LEM as well — the published values for this thin-weak-seam problem are widely spread,
-as they are at [#16](#rs2-16).
+The slope slides on a seam 0.5 m thick, and the factor of safety depends on how many rows of
+elements cross it. One row gives 0.792, and the three rows that **Refine thin zones** puts across
+the seam give 0.756. A fourth row lowers it by another 0.003. RS2 publishes two answers for this problem,
+one from its own model and one from the Slide2 model imported into RS2, and they are 10% apart.
 
-<!-- test: file=files/rocscience/vp009.xlsx, type=fem_ssrm, expected_fs=0.792, element_type=tri6, target_size=1.3, tolerance=0.02, f_min=0.3, f_max=1.3, max_iter=16000, tension_srf=false, k0=1, benchmark=RS2-6, f_stand=0.784375, f_fail=0.8, check=edges, expected_elements=1749, expected_nodes=3636 -->
+<!-- test: file=files/rocscience/vp009.xlsx, type=fem_ssrm, expected_fs=0.792, element_type=tri6, target_size=1.3, tolerance=0.02, f_min=0.3, f_max=1.3, max_iter=16000, tension_srf=false, k0=1, benchmark=RS2-6-one-row, f_stand=0.784375, f_fail=0.8, check=edges, expected_elements=1749, expected_nodes=3636 -->
+<!-- test: file=files/rocscience/vp009.xlsx, type=fem_ssrm, expected_fs=0.756, element_type=tri6, target_size=1.3, tolerance=0.02, f_min=0.6, f_max=0.8, max_iter=16000, refine_factor=3, refine_features=thin_zones, tension_srf=false, k0=1, benchmark=RS2-6, f_stand=0.75, f_fail=0.7625, check=edges, expected_elements=11626, expected_nodes=23433 -->
 
 ![RS2-6: FEM inputs, mesh, max shear strain and displacement vectors at the critical SRF](images/RS2-6.png)
 
@@ -511,16 +516,20 @@ Slide2 counterpart: [VP20](rocscience.md#vp20).
 
 | Method | XSLOPE | Governing | RS2 SSRM | Slide2 Spencer | XSLOPE LEM |
 |---|---|---|---|---|---|
-| SSRM | 0.978 | Greco 0.973–1.1 (inside) | 1.02 (−4.1%) | 1.093 circular / 1.007 noncircular | 1.086–1.091 |
+| SSRM | 0.959 | Greco 0.973–1.1 (−1.4%) | 1.02 (−6.0%) | 1.093 circular / 1.007 noncircular | Spencer 1.091 circular / 1.018 noncircular |
 
-Greco's own published range is the source author's factor and is the referee; RS2's SSRM is shown
-beside it at −4.1%. The factor reads 0.997 on a 4.0 m mesh and 0.978 at 3.0 and
-2.2 m. The model's base is an inclined polygon boundary, fixed along its whole length rather than at
-the nodes of the lowest elevation alone (as at [#22](#rs2-22)).
+Greco's own published range is the source author's factor and is the referee. XSLOPE falls 1.4%
+below its lower end. The factor drops as the mesh is refined and then levels off: 0.997 on a 4.0 m
+mesh, 0.978 at 3.0 m, and 0.959 at both 1.5 m, the mesh used here, and 1.0 m. RS2 used 2,783
+elements, close to the 2,629 of the 3.0 m mesh. On that mesh XSLOPE's 0.978 is 4.1% below RS2's
+SSRM of 1.02, so the mesh accounts for only part of the difference. The model's base is an inclined
+polygon boundary, fixed along its whole length rather than at the nodes of the lowest elevation
+alone (as at [#22](#rs2-22)).
 
 <!-- test: file=files/rocscience/vp020.xlsx, type=fem_ssrm, expected_fs=0.997, element_type=tri6, target_size=4.0, tolerance=0.02, f_min=0.8, f_max=1.4, max_iter=16000, tension_srf=false, k0=1, benchmark=RS2-16-m4.0, f_stand=0.9875, f_fail=1.00625, check=edges, expected_elements=1539, expected_nodes=3228 -->
-<!-- test: file=files/rocscience/vp020.xlsx, type=fem_ssrm, expected_fs=0.978, element_type=tri6, target_size=2.2, tolerance=0.02, f_min=0.8, f_max=1.4, max_iter=16000, tension_srf=false, k0=1, benchmark=RS2-16-m2.2, f_stand=0.96875, f_fail=0.9875, check=edges, expected_elements=4766, expected_nodes=9799 -->
-<!-- test: file=files/rocscience/vp020.xlsx, type=fem_ssrm, expected_fs=0.978, element_type=tri6, target_size=3.0, tolerance=0.02, f_min=0.8, f_max=1.4, max_iter=16000, tension_srf=false, k0=1, benchmark=RS2-16, f_stand=0.96875, f_fail=0.9875, check=edges, expected_elements=2629, expected_nodes=5456 -->
+<!-- test: file=files/rocscience/vp020.xlsx, type=fem_ssrm, expected_fs=0.978, element_type=tri6, target_size=3.0, tolerance=0.02, f_min=0.8, f_max=1.4, max_iter=16000, tension_srf=false, k0=1, benchmark=RS2-16-m3.0, f_stand=0.96875, f_fail=0.9875, check=edges, expected_elements=2629, expected_nodes=5456 -->
+<!-- test: file=files/rocscience/vp020.xlsx, type=fem_ssrm, expected_fs=0.959, element_type=tri6, target_size=1.0, tolerance=0.01, f_min=0.9, f_max=1.0, max_iter=16000, tension_srf=false, k0=1, benchmark=RS2-16-m1.0, f_stand=0.95625, f_fail=0.9625, check=edges, expected_elements=22343, expected_nodes=45260 -->
+<!-- test: file=files/rocscience/vp020.xlsx, type=fem_ssrm, expected_fs=0.959, element_type=tri6, target_size=1.5, tolerance=0.01, f_min=0.9, f_max=1.0, max_iter=16000, tension_srf=false, k0=1, benchmark=RS2-16, f_stand=0.95625, f_fail=0.9625, check=edges, expected_elements=9888, expected_nodes=20161 -->
 
 ![RS2-16: FEM inputs, mesh, max shear strain and displacement vectors at the critical SRF](images/RS2-16.png)
 
@@ -559,18 +568,22 @@ Slide2 counterpart: [VP22](rocscience.md#vp22).
 
 | Method | XSLOPE | RS2, its own model | RS2, imported Slide2 model | Slide2 | Fredlund & Krahn |
 |---|---|---|---|---|---|
-| SSRM (vp022a, dry) | 1.334 | 1.34 (−0.4%) | 1.26 | Bishop 1.382 | — |
-| SSRM (vp022b, r<sub>u</sub> = 0.25) | 1.042 | 1.05 (−0.8%) | 0.99 | 1.124 | 1.124 |
+| SSRM (vp022a, dry) | 1.322 | 1.34 (−1.3%) | 1.26 | Bishop 1.382 | — |
+| SSRM (vp022b, r<sub>u</sub> = 0.25) | 1.041 | 1.05 (−0.9%) | 0.99 | 1.124 | 1.124 |
 
 RS2 publishes two solutions of this problem from input-identical files that differ in mesh
 density and in whether the tensile strength is reduced with the shear strength; on the
-r<sub>u</sub> case the two vendor answers are 6.1% apart. XSLOPE lands within 0.8% of RS2's own
+r<sub>u</sub> case the two vendor answers are 6.1% apart. XSLOPE lands within 1.3% of RS2's own
 model on both cases, and the row is scored against it. The water-table case, the only one whose
 vendor model carries an SSR polygon, is not built.
 
-<!-- test: file=files/rocscience/vp022a.xlsx, type=fem_ssrm, expected_fs=1.334, element_type=tri6, target_size=2.0, tolerance=0.02, f_min=1.0, f_max=1.7, max_iter=16000, tension_srf=false, k0=1, benchmark=RS2-18-m2.0, f_stand=1.328125, f_fail=1.3390625, check=edges, expected_elements=3177, expected_nodes=6566 -->
-<!-- test: file=files/rocscience/vp022a.xlsx, type=fem_ssrm, expected_fs=1.334, element_type=tri6, target_size=1.5, tolerance=0.02, f_min=1.0, f_max=1.7, max_iter=16000, tension_srf=false, k0=1, benchmark=RS2-18, f_stand=1.328125, f_fail=1.3390625, check=edges, expected_elements=5382, expected_nodes=11047 -->
-<!-- test: file=files/rocscience/vp022b.xlsx, type=fem_ssrm, expected_fs=1.042, element_type=tri6, target_size=1.5, tolerance=0.02, f_min=0.8, f_max=1.8, max_iter=16000, tension_srf=false, k0=1, benchmark=RS2-18b, f_stand=1.034375, f_fail=1.05, check=edges, expected_elements=5382, expected_nodes=11047 -->
+The mesh has three rows of elements across the 1 ft seam. One row reads 1.334 dry and 1.042 with
+r<sub>u</sub>, so the seam mesh matters little here.
+
+<!-- test: file=files/rocscience/vp022a.xlsx, type=fem_ssrm, expected_fs=1.334, element_type=tri6, target_size=1.5, tolerance=0.02, f_min=1.0, f_max=1.7, max_iter=16000, tension_srf=false, k0=1, benchmark=RS2-18-one-row, f_stand=1.328125, f_fail=1.3390625, check=edges, expected_elements=5382, expected_nodes=11047 -->
+<!-- test: file=files/rocscience/vp022a.xlsx, type=fem_ssrm, expected_fs=1.322, element_type=tri6, target_size=2.0, tolerance=0.01, f_min=1.2, f_max=1.4, max_iter=16000, refine_factor=3, refine_features=thin_zones, tension_srf=false, k0=1, benchmark=RS2-18, f_stand=1.31875, f_fail=1.325, check=edges, expected_elements=14116, expected_nodes=28933 -->
+<!-- test: file=files/rocscience/vp022b.xlsx, type=fem_ssrm, expected_fs=1.042, element_type=tri6, target_size=1.5, tolerance=0.02, f_min=0.8, f_max=1.8, max_iter=16000, tension_srf=false, k0=1, benchmark=RS2-18b-one-row, f_stand=1.034375, f_fail=1.05, check=edges, expected_elements=5382, expected_nodes=11047 -->
+<!-- test: file=files/rocscience/vp022b.xlsx, type=fem_ssrm, expected_fs=1.041, element_type=tri6, target_size=2.0, tolerance=0.01, f_min=0.9, f_max=1.1, max_iter=16000, refine_factor=3, refine_features=thin_zones, tension_srf=false, k0=1, benchmark=RS2-18b, f_stand=1.0375, f_fail=1.04375, check=edges, expected_elements=14116, expected_nodes=28933 -->
 
 **Dry case (vp022a)**
 

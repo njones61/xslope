@@ -81,7 +81,7 @@ CONFIG = PageConfig(
         ('+3.5', 'Every case lands within 3.5% of unity'),
         ('+20', 'runs about 20% low'),
         # RS2-18: a bound over both cases against the scored vendor column.
-        ('+0.8', "lands within 0.8% of RS2's own model"),
+        ('+1.3', "lands within 1.3% of RS2's own model"),
     ],
 
     # Flac3D is one of the four programs the RS2-62 tables carry as published

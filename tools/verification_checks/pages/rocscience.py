@@ -75,8 +75,6 @@ CONFIG = PageConfig(
         # and these two sentences measure the OTHER programs against it
         ('+1.4', 'reads ~1.4% high', '2.534', '2.500'),
         ('+3.6', 'sits ~3.6% below theory', '2.41', '2.500'),
-        # theory bracket: Slide2 against the exact 1.0 the sentence states
-        ('−5.9', 'against theory', '0.941', '1.0'),
         # Bishop/Spencer pair cells: the delta pair is printed as one cell, so
         # the FIRST member's two operands are named (the second reconciles from
         # the last number before it)

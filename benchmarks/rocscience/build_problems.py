@@ -772,19 +772,20 @@ def vp019():
         {'mat_id': 3, 'coords': [(0.0, 26.0), (260.0, 26.0)]},
     ]
     sd['max_depth'] = 0.0
-    # Both search families are stored: the circular minimum (Spencer 1.429)
-    # lands within the published 1.40-1.42 range; the local non-circular
-    # search plateaus ~1.45 from this seed, above Slide's Monte-Carlo 1.398 -
-    # a search-power difference, not a model difference.
+    # Both search families are stored. The non-circular points are all Free:
+    # there is no seam for them to follow, and holding the interior ones to
+    # horizontal movement stops the search at 1.449. Free, it reaches 1.410
+    # against Slide2's 1.398, inside the published 1.40-1.42. On the surface
+    # Slide2 publishes (Figure 19.2) XSLOPE's Spencer is 1.401.
     sd['circular'] = True
     sd['circles'] = [{'Xo': 86.0, 'Yo': 134.0, 'Depth': 30.0, 'R': 104.0}]
     sd['non_circ'] = [
         {'X': 40.0, 'Y': 40.0, 'Movement': 'Free'},
-        {'X': 70.0, 'Y': 28.0, 'Movement': 'Horiz'},
-        {'X': 100.0, 'Y': 28.0, 'Movement': 'Horiz'},
-        {'X': 130.0, 'Y': 28.0, 'Movement': 'Horiz'},
-        {'X': 160.0, 'Y': 45.0, 'Movement': 'Horiz'},
-        {'X': 180.0, 'Y': 75.0, 'Movement': 'Horiz'},
+        {'X': 70.0, 'Y': 28.0, 'Movement': 'Free'},
+        {'X': 100.0, 'Y': 28.0, 'Movement': 'Free'},
+        {'X': 130.0, 'Y': 28.0, 'Movement': 'Free'},
+        {'X': 160.0, 'Y': 45.0, 'Movement': 'Free'},
+        {'X': 180.0, 'Y': 75.0, 'Movement': 'Free'},
         {'X': 196.0, 'Y': 100.0, 'Movement': 'Free'},
     ]
     save_slope_data_to_xlsx(sd, os.path.join(OUT, 'vp019.xlsx'))
@@ -829,15 +830,19 @@ def vp020():
     # so the search ran from that circle's launch grid rather than from the circle.
     # See preflight rule surface.circle_daylights_above_center.
     sd['circles'] = [{'Xo': 90.0, 'Yo': 100.0, 'Depth': 15.0, 'R': 85.0}]
-    # Non-circular seed for the seam-block mechanism: the local search reaches
-    # ~1.08 from here (below the circular minimum); Slide's Monte-Carlo block
-    # optimization reaches 1.010 - same search-power gap noted on #19.
+    # Non-circular start for the seam block: along the middle of the seam from
+    # x = 65 to 130, out to the ground at the passive wedge angle of Layer 3
+    # (45 - phi/2 = 30 degrees) and up to the crest at its active one (60
+    # degrees), with one point partway up the back. The search reaches 1.018
+    # against Slide2's 1.010; starts between x = 60-125 and 70-120 reach 1.017 to
+    # 1.032. A start with the toe on the face and the back at 39 degrees stops at
+    # 1.082. On the surface Slide2 publishes (Figure 20.4) Spencer is 1.015.
     sd['non_circ'] = [
-        {'X': 60.0, 'Y': 22.5, 'Movement': 'Free'},
-        {'X': 75.0, 'Y': 8.1, 'Movement': 'Horiz'},
-        {'X': 140.0, 'Y': 14.7, 'Movement': 'Horiz'},
-        {'X': 190.0, 'Y': 55.0, 'Movement': 'Horiz'},
-        {'X': 210.0, 'Y': 70.0, 'Movement': 'Free'},
+        {'X': 42.1, 'Y': 20.0, 'Movement': 'Free'},
+        {'X': 65.0, 'Y': 6.75, 'Movement': 'Free'},
+        {'X': 130.0, 'Y': 13.25, 'Movement': 'Free'},
+        {'X': 146.4, 'Y': 41.6, 'Movement': 'Free'},
+        {'X': 162.8, 'Y': 70.0, 'Movement': 'Free'},
     ]
     save_slope_data_to_xlsx(sd, os.path.join(OUT, 'vp020.xlsx'))
     return 'vp020.xlsx'
@@ -4201,10 +4206,11 @@ def vp026():
     """Slide #26 / Prandtl bearing-capacity test prism (Chen & Shao lineage,
     the flat-ground twin of #25): weightless c=20 phi=0 soil, UDL 102.83
     kN/m2 over x in (-5, 5) on flat ground at el 10, evaluated on the exact
-    Prandtl mechanism (45-degree wedges + tangent arc through (5, 3.9645)).
+    Prandtl mechanism: 45-degree wedges joined by a 90-degree fan centered on
+    the edge of the load at (5, 10), radius sqrt(50), which bottoms at y = 2.929.
     Geometry from the RS2 manual's problem #21 (same problem, fully
     specified). Targets: theory FS = 1.0, Slide2 Spencer 0.941 on this
-    surface, RS2 SSR 1.01. Elastic constants carried for the RS2-21 SSR tag
+    surface, SLOPE/W Morgenstern-Price 0.960, RS2 SSR 1.01. Elastic constants carried for the RS2-21 SSR tag
     that shares this file (SSRM 1.011 at 0.8 m, converging on theory)."""
     sd = load_slope_data(ACADS_1A)
     m = dict(sd['materials'][0])
@@ -4221,13 +4227,14 @@ def vp026():
     sd['circles'] = []
     # end segments extended past the flat ground: endpoints exactly ON the
     # ground line are tangents, not crossings (the vp060 lesson)
-    sd['non_circ'] = [
-        {'X': -5.05, 'Y': 10.05, 'Movement': 'Free'},
-        {'X': 0.0, 'Y': 5.0, 'Movement': 'Free'},
-        {'X': 5.0, 'Y': 3.9645, 'Movement': 'Free'},
-        {'X': 10.0, 'Y': 5.0, 'Movement': 'Free'},
-        {'X': 15.05, 'Y': 10.05, 'Movement': 'Free'},
-    ]
+    # the fan is drawn with a point every 7.5 degrees; one every 1.5 degrees
+    # moves Spencer 0.1%
+    fan = [(5.0 + math.sqrt(50.0) * math.cos(math.radians(t)),
+            10.0 + math.sqrt(50.0) * math.sin(math.radians(t)))
+           for t in (-135.0 + 7.5 * i for i in range(13))]
+    pts = [(-5.05, 10.05)] + fan + [(15.05, 10.05)]
+    sd['non_circ'] = [{'X': round(float(x), 4), 'Y': round(float(y), 4),
+                       'Movement': 'Free'} for x, y in pts]
     save_slope_data_to_xlsx(sd, os.path.join(OUT, 'vp026.xlsx'))
     return 'vp026.xlsx'
 

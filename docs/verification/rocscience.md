@@ -35,13 +35,14 @@ Full bibliographic details for the author-year citations on this page are on the
 <!-- test: file=files/rocscience/vp017.xlsx, type=circular_search, num_slices=50, fs_oms=1.275, fs_bishop=1.343, fs_spencer=1.341, benchmark=VP17 -->
 <!-- test: file=files/rocscience/vp018.xlsx, type=noncircular_search, num_slices=50, fs_spencer=1.033, fs_mprice=1.024, benchmark=VP18 -->
 <!-- test: file=files/rocscience/vp019.xlsx, type=circular_search, num_slices=50, fs_bishop=1.449, fs_spencer=1.430, benchmark=VP19 -->
+<!-- test: file=files/rocscience/vp019.xlsx, type=noncircular_search, num_slices=50, fs_spencer=1.410, fs_mprice=1.405, benchmark=VP19-noncirc -->
 <!-- test: file=files/rocscience/vp020.xlsx, type=circular_search, num_slices=50, fs_bishop=1.086, fs_spencer=1.091, benchmark=VP20-circ -->
-<!-- test: file=files/rocscience/vp020.xlsx, type=noncircular_search, num_slices=50, fs_spencer=1.082, benchmark=VP20-noncirc -->
+<!-- test: file=files/rocscience/vp020.xlsx, type=noncircular_search, num_slices=50, fs_spencer=1.018, benchmark=VP20-noncirc -->
 <!-- test: file=files/rocscience/vp023.xlsx, type=circular_search, num_slices=50, fs_oms=1.361, fs_bishop=1.142, benchmark=VP23 -->
 <!-- test: file=files/rocscience/vp023.xlsx, type=single_circle, circle_index=1, num_slices=50, fs_oms=1.396, fs_bishop=1.200, benchmark=VP23-circle -->
 <!-- test: file=files/rocscience/vp024.xlsx, type=circular_search, num_slices=50, fs_oms=1.436, fs_bishop=1.436, benchmark=VP24 -->
 <!-- test: file=files/rocscience/vp025.xlsx, type=single_noncirc, num_slices=60, fs_spencer=1.052, benchmark=VP25 -->
-<!-- test: file=files/rocscience/vp026.xlsx, type=single_noncirc, num_slices=60, right_facing=true, fs_spencer=1.043, benchmark=VP26 -->
+<!-- test: file=files/rocscience/vp026.xlsx, type=single_noncirc, num_slices=60, right_facing=true, fs_spencer=0.942, fs_mprice=0.957, benchmark=VP26 -->
 <!-- test: file=files/rocscience/vp027.xlsx, type=single_circle, num_slices=50, fs_bishop=1.369, fs_spencer=1.376, fs_janbu=1.365, fs_mprice=1.372, fs_corps=1.388, fs_lowe=1.387, benchmark=VP27 -->
 <!-- test: file=files/rocscience/vp035.xlsx, type=circular_search, num_slices=50, fs_bishop=2.530, benchmark=VP35-fs -->
 <!-- test: file=files/rocscience/vp035.xlsx, type=reliability, method=bishop, circular=true, search=false, expected_beta=3.353, tolerance=0.03, benchmark=VP35-beta -->
@@ -227,14 +228,14 @@ Full bibliographic details for the author-year citations on this page are on the
 | [16](#vp16) | 🟢 | Slope, homogenous, water table | Bishop 1.113 vs Slide 1.118 (−0.4%) · Bishop 1.113 vs A&T 1.138 (−2.2%) | A&T report Bishop, so Bishop governs like-for-like |
 | [17](#vp17) | 🟢 | Slope, homogenous | Bishop 1.343 vs Slide 1.344 (−0.1%) · Bishop 1.343 vs Y&U 1.348 (−0.4%) | circular search; the local non-circular search hits the same ceiling as #19/#20 |
 | [18](#vp18) | 🟢 | Slope, homogenous slope, ru pore pressure | Spencer 1.033 vs Baker 1.02 (+1.3%) · Spencer 1.033 vs Slide 1.010 (+2.3%) | Slide's value is an MC-optimized non-circular search |
-| [19](#vp19) | 🟢 | Slope, (4) materials | Spencer 1.430 vs Slide MC 1.398 (+2.3%) | circular search; documented non-circular search-power gap |
-| [20](#vp20) | 🟢 | Slope, (4) materials, weak layer, water table | Spencer 1.091 vs Slide 1.093 (−0.2%) · Bishop 1.086 vs Slide 1.087 (−0.1%) | same search-power gap as #19 |
+| [19](#vp19) | 🟢 | Slope, (4) materials | Spencer 1.410 vs Slide MC 1.398 (+0.9%) | noncircular search; the circular search gives 1.430 |
+| [20](#vp20) | 🟢 | Slope, (4) materials, weak layer, water table | Spencer 1.091 vs Slide 1.093 (−0.2%) · Bishop 1.086 vs Slide 1.087 (−0.1%) · noncircular Spencer 1.018 vs Slide 1.010 (+0.8%) | |
 | [21](#vp21) | 🟢 | Slope, homogenous, ru pore pressure | dry: Spencer 2.072 vs F&K 2.073 (0.0%) · r<sub>u</sub> = 0.25: Spencer 1.757 vs F&K 1.761 (−0.2%) · water table: Spencer 1.828 vs F&K 1.830 (−0.1%) |  |
 | [22](#vp22) | 🟢 | Slope, (2) materials, weak layer, ru pore pressure | dry: Spencer 1.380 vs Slide 1.382 (−0.1%) · r<sub>u</sub> = 0.25: Spencer 1.122 vs Slide 1.124 (−0.2%) | the corpus's first composite-surface problem |
 | [23](#vp23) | 🟢 | Slope, (3) materials | Ordinary 1.361 vs Low 1.36 (+0.1%) · Bishop 1.142 vs Low 1.14 (+0.2%) | the published Bishop values themselves spread 1.14–1.19 |
 | [24](#vp24) | 🟢 | Slope, (3) materials | Ordinary 1.436 vs Slide 1.439 (−0.2%) · Bishop 1.436 vs STABR, printed by Low, 1.44 (−0.3%) | The 1.44 is the circle search by another program that Low printed for comparison; Low's own method gives 1.45. |
 | [25](#vp25) | 🟢 | Bearing capacity test slope, homogenous, distributed load, predefined slip surface | Spencer 1.052 vs Slide 1.051 (+0.1%) · Spencer 1.052 vs Chen & Shao 1.05 (+0.2%) | the Prandtl surface is built analytically |
-| [26](#vp26) | 🟢 | Bearing capacity test prism, homogenous, distributed load, predefined slip surface | Spencer 1.043 vs bearing-capacity theory 1.0 (+4.3%) · Lowe 1.017 vs bearing-capacity theory 1.0 (+1.7%) | the closed form is the reference authority; Slide2's own Spencer 0.941 sits ~6% below it |
+| [26](#vp26) | 🟢 | Bearing capacity test prism, homogenous, distributed load, predefined slip surface | Spencer 0.942 vs Slide2 0.941 (+0.1%) | both programs' Spencer reads about 6% below the exact 1.0 |
 | [27](#vp27) | 🟢 | Slope, (2) materials, tension crack, water table (auto Hu) | Spencer 1.376 vs Slide 1.402 (−1.9%) · Spencer 1.376 vs XSTABL 1.403 (−1.9%) | a uniform offset across all six methods (digitized water table) |
 | [28](#vp28) | 🟢 | Excavated slope and embankment, (3) materials and (5) materials, probabilistic analysis | Congress St.: Bishop 1.129 vs Slide 1.128 (+0.1%) · embankment, interface: Bishop 1.159 vs Slide 1.160 (−0.1%) · embankment, base: Bishop 1.178 vs Slide 1.185 (−0.6%) | 3 of Chowdhury & Xu's 10 cases; all ten are compared at [SLOPE/W §2.17](geostudio.md) |
 | [29](#vp29) | 🟢 | Submerged slope, homogenous, probabilistic analysis, water table | Spencer 1.145 vs Slide 1.157 (−1.0%) · Spencer 1.145 vs Duncan 1.17 (−2.1%) |  |
@@ -683,12 +684,19 @@ Slide #19: Greco (1996) ex. 4 / Yamagami & Ueta (1988) four-layer slope, no wate
 
 **Input files:** [vp019.xlsx](files/rocscience/vp019.xlsx)
 
+*Noncircular*
+
 | Method | XSLOPE | Slide (MC) | Greco (published band) |
 |---|---|---|---|
-| Bishop | 1.449 | — | — |
-| Spencer | 1.430 | 1.398 (+2.3%) | 1.40–1.42 |
+| Spencer | 1.410 | 1.398 (+0.9%) | 1.40–1.42 (inside) |
+| Morgenstern-Price | 1.405 | — | — |
 
-*Circular-search values; the local non-circular search plateaus ~1.45 (search-power gap).*
+*Circular*
+
+| Method | XSLOPE |
+|---|---|
+| Bishop | 1.449 |
+| Spencer | 1.430 |
 
 ![vp019: inputs and representative solution](images/vp019.png)
 
@@ -709,9 +717,13 @@ Slide #20: Greco (1996) ex. 5 / Chen & Shao (1988): four layers with a 0.5 m wea
 
 *Non-circular seam block*
 
-| Method | XSLOPE (local search) | Slide (block search + MC) | Chen & Shao (published band) | Greco (published band) |
+| Method | XSLOPE | Slide (block search + MC) | Chen & Shao (published band) | Greco (published band) |
 |---|---|---|---|---|
-| Spencer | 1.082 | 1.010 (+7.1%) | 1.01–1.03 | 0.973–1.1 |
+| Spencer | 1.018 | 1.010 (+0.8%) | 1.01–1.03 (inside) | 0.973–1.1 (inside) |
+
+The search starts from a block that follows the seam from x = 65 to x = 130, rises to the ground at
+30° on the toe side, and rises to the crest at 60°. These are the passive and active wedge angles of
+Layer 3, 45° − φ/2 and 45° + φ/2.
 
 ![vp020: inputs and representative solution](images/vp020.png)
 
@@ -849,9 +861,9 @@ Also [SLOPE/W §2.15](geostudio.md) — the same problem in the GeoStudio corpus
 Slide #26: the classical Prandtl footing problem — a weightless c = 20 soil (γ = 10⁻⁶,
 φ = 0) on **level ground**, loaded by a strip UDL of **102.83** over the crest. That load
 is exactly the ultimate bearing capacity c·N<sub>c</sub> = 20·(2 + π) = 102.83, so the
-theoretical factor of safety is **1.0** by construction. The evaluation runs on the printed
-Prandtl surface (an active wedge, a logarithmic-spiral/circular fan, and a passive wedge),
-extracted with its end segments extended past the ground line.
+theoretical factor of safety is **1.0** by construction. The slip surface is Prandtl's: a 45°
+wedge under the load, a 90° circular fan centered on the edge of the load, and a 45° wedge rising
+to the ground. The fan has a radius of 7.07 m and reaches a depth of 7.07 m.
 
 It is the corpus's canonical **level-ground bearing** problem: both ground crossings sit at
 the same elevation, and because the surface is symmetric the facing is set by the load
@@ -859,17 +871,16 @@ through the `right_facing` override.
 
 **Input files:** [vp026.xlsx](files/rocscience/vp026.xlsx)
 
-| Method | XSLOPE | Theory | Slide2 |
+| Method | XSLOPE | Slide2 | Theory |
 |---|---|---|---|
-| Spencer | **1.043** | 1.0 (+4.3%) | 0.941 (+10.8%) |
+| Spencer | 0.942 | 0.941 (+0.1%) | 1.0 (−5.8%) |
+| Morgenstern-Price | 0.957 | — | 1.0 (−4.3%) |
 
-XSLOPE's methods bracket the exact theory value, with Spencer at 1.043; Slide2 reads 0.941,
-−5.9% against theory. The gap is an interslice-convention difference on this degenerate
-flat-ground mechanism rather than a discretization artifact: Spencer is stable from 8 to 200
-slices, and densifying the analytic arc moves it *away* from Slide, toward theory. The RS2
-strength-reduction rendition of the same problem (RS2-21) converges on the theory value from
-the continuum side. Also [SLOPE/W §2.16](geostudio.md) — the same Prandtl problem in the
-GeoStudio corpus.
+![vp026: inputs and representative solution](images/vp026.png)
+
+The two programs agree on this surface, and both fall below the exact value. The
+[finite element solution](rs2.md#rs2-21) of the same file gives 1.011. Also
+[SLOPE/W §2.16](geostudio.md) — the same Prandtl problem in the GeoStudio corpus.
 
 ## 🟢 VP27: XSTABL slope with undulating bedrock and auto-Hu pore pressures {#vp27}
 

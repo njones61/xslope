@@ -190,6 +190,15 @@ EXPECTED_NO_FIGURE = {
     # way is the open question of 572a (after 1.1.0); its pictures come with that.
     'RS2-51-fine': 'refinement twin of RS2-51; its factor is printed, its mechanism not drawn',
     'RS2-54-fine': 'refinement twin of RS2-54; its factor is printed, its mechanism not drawn',
+    # The weak-seam slopes' coarse twins: the page prints each factor beside the refined
+    # mesh's, to show what one row of elements across the seam costs.
+    'RS2-5-one-row': 'coarse twin of RS2-5; its factor is printed, its mechanism not drawn',
+    'RS2-6-one-row': 'coarse twin of RS2-6; its factor is printed, its mechanism not drawn',
+    'RS2-16-m4.0': 'coarse twin of RS2-16; its factor is printed, its mechanism not drawn',
+    'RS2-16-m3.0': 'coarse twin of RS2-16; its factor is printed, its mechanism not drawn',
+    'RS2-16-m1.0': 'refinement twin of RS2-16; its factor is printed, its mechanism not drawn',
+    'RS2-18-one-row': 'coarse twin of RS2-18; its factor is printed, its mechanism not drawn',
+    'RS2-18b-one-row': 'coarse twin of RS2-18b; its factor is printed, its mechanism not drawn',
 }
 
 

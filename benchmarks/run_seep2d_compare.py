@@ -165,8 +165,10 @@ def write_s2d(seep, gamma_w, path, iuntyp=1, title="xslope export for SEEP2D cro
         f.write(f"{len(nodes):5d}{len(elements):5d}{nmat:5d}{len(fedges):5d} PLNE"
                 f"{0.0:10.1f}    F{gamma_w:10.2f}{iuntyp:5d}\n")
         for m in range(nmat):                            # format(i5, 5f15.0)
-            f.write(f"{m+1:5d}{k1[m]:15.6f}{k2[m]:15.6f}{ang[m]:15.6f}"
-                    f"{us1[m]:15.6f}{us2[m]:15.6f}\n")
+            # E-notation, never %15.6f: a conductivity in m/s has its digits past the
+            # sixth decimal, and six decimals hand SEEP2D 1.2e-5 for 1.1574e-5.
+            f.write(f"{m+1:5d}{k1[m]:15.7E}{k2[m]:15.7E}{ang[m]:15.7E}"
+                    f"{us1[m]:15.7E}{us2[m]:15.7E}\n")
         # Node cards carry ONLY the Dirichlet conditions (nbc 1 = fixed head, 2 = exit face).
         # Flux nodes stay nbc = 0 here: the flow cards below set nbc = -1 themselves.
         # Do NOT hand-write nbc = -1 with a nodal load on the node card — that path skips
@@ -232,7 +234,7 @@ def parse_seep2d_out(path, n_nodes):
     return heads, flows
 
 
-def release_point(nodes, head, exit_nodes, tol=1e-6):
+def release_point(nodes, head, exit_nodes, tol=1e-6, printed_digits=None):
     """Elevation of the top of the saturated seepage face — where the phreatic
     surface daylights on the exit face. This is the quantity task #30 is about.
 
@@ -243,6 +245,11 @@ def release_point(nodes, head, exit_nodes, tol=1e-6):
     if len(exit_nodes) == 0:
         return float("nan")
     p = head[exit_nodes] - nodes[exit_nodes, 1]
+    if printed_digits:
+        # SEEP2D prints its heads to four significant digits, so a node it holds at
+        # p = 0 reads back up to half of the last printed digit below its elevation.
+        h = np.maximum(np.abs(head[exit_nodes]), 1e-300)
+        tol = tol + 0.5 * 10.0 ** (np.floor(np.log10(h)) - printed_digits + 1)
     wet = exit_nodes[p >= -tol]
     return float(nodes[wet, 1].max()) if len(wet) else float("nan")
 
@@ -270,7 +277,8 @@ def compare(model_path, target_size, max_iter, workdir, label):
     exit_nodes = np.where(np.asarray(seep_r["bc_type"]) == 2)[0]
     ok = np.isfinite(h_s2d)
     dh = h_xs[ok] - h_s2d[ok]
-    r_xs, r_s2d = (release_point(nodes, h, exit_nodes) for h in (h_xs, h_s2d))
+    r_xs = release_point(nodes, h_xs, exit_nodes)
+    r_s2d = release_point(nodes, h_s2d, exit_nodes, printed_digits=4)
     law = {1: "linear front", 2: "van Genuchten"}[iuntyp]
 
     print(f"\n=== {label}  [{law}]  {len(nodes)} nodes, "

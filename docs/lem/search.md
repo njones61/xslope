@@ -30,7 +30,7 @@ Throughout the search process, the algorithm maintains a comprehensive cache (`f
 
 At the end of the process, the search results can be displayed using the **plot_circular_search_results** function as follows:
 
-![alt text](../seep/images/seep_slope_lem_search.png)
+![alt text](../seep/images/seep_slope_lem_search.png){width=1000}
 
 Note that all circles tested in the search are displayed along with all grid points evaluated using the 9-point search algorithm. Furthermore, the sequence of center points for the moving 9-point grids are connected with a series of arrows showing the "search path".
 
@@ -128,7 +128,7 @@ A further **base-angle limit** rejects any trial surface whose base inclination 
 
 A **bend-back limit** rejects any trial surface that bends back down into the sliding mass by more than `max_kink_back` (default 10°) at any vertex. Read from the toe to the crest, the base of a sliding mass steepens or keeps its inclination; where it turns back down, the ground below juts up into the mass, and the mass cannot slide past it. With every point free to move, the search would otherwise work the surface into notches like the one on the left below, on the homogeneous slope of [VP17](../verification/rocscience.md#vp17). Spencer's method finds a solution there that satisfies its equations and describes no possible state of the mass: the line of thrust runs far outside the slices, and Janbu's method on the same slices reads 2.04 against Spencer's 0.456, on a slope whose critical circle has a factor of safety of 1.341. With the limit in place, the same search from the same starting points settles at 1.337, and Janbu and Morgenstern-Price agree with Spencer within 2.5%.
 
-![VP17 searched from eight free points on its critical circle, with the bend-back limit off (left) and at its 10° default (right)](images/noncircular_kink_guard.png)
+![VP17 searched from eight free points on its critical circle, with the bend-back limit off (left) and at its 10° default (right)](images/noncircular_kink_guard.png){width=1200}
 
 The default of 10° leaves room for the small bends a surface takes where it follows a weak layer. A free search on the James Bay dike of [Tutorial LEM-10](../tutorials/lem10_global_minimum.md) settles on a surface that bends back 6.2° along the clay, and Spencer, Janbu, and Morgenstern-Price agree on it within 5%; the notches bend back more than 40°. A vertex entered with a larger bend keeps that bend as its own limit, so a surface drawn along a bent layer is searched as drawn: the search may not deepen the bend or bend any other vertex back more than 10°. The limit is checked on the geometry before the surface is sliced or solved, so the search cannot settle against it the way it can against a limit on the solution. Set `max_kink_back=None` to turn it off.
 
@@ -136,7 +136,7 @@ Convergence is determined using an AND logic that requires both the change in fa
 
 Once again, XSLOPE preserves the search results and all of the non-circular results tested can be plotted with the **plot_noncircular_search_results** function.
 
-![alt text](sample_images/noncircular_search_results.png)
+![alt text](sample_images/noncircular_search_results.png){width=1000}
 
 ## Search Results Structure
 
@@ -214,7 +214,7 @@ Both plotting functions accept optional parameters for figure size, whether to s
 
 Set `color_by_fs=True` to color the trial surfaces and circle centers by factor of safety, with a color bar. This shows how sharply the factor of safety rises away from the critical surface, and whether a second group of surfaces, in another part of the slope, comes close to it. In Studio, tick **Color search results** on the Display panel of **LEM · Search**.
 
-![A circular search with its trial circles colored by factor of safety](../tutorials/images/lem01_search_colored.png)
+![A circular search with its trial circles colored by factor of safety](../tutorials/images/lem01_search_colored.png){width=760}
 
 The colors are spread evenly over the surfaces in order of factor of safety, so the steps on the color bar are uneven: a search tries most of its surfaces close to the minimum. Centers where no circle could be solved are gray. The `cmap` parameter sets the color ramp, whose low end is the lowest factor of safety (default `Spectral`).
 

@@ -565,7 +565,7 @@ The figure shows one circle in an 8 m slope of clay with c = 20 kPa, φ = 15°, 
 remove the tension on this circle. The factor of safety is 1.261 with the crack dry and
 1.241 with it full of water. The blue triangle is the water pressure on the crack face.
 
-![One circle ending at a vertical crack 1.6 m deep, dry on the left and full of water on the right, with the water pressure drawn as a blue triangle](images/tension_crack_water.png)
+![One circle ending at a vertical crack 1.6 m deep, dry on the left and full of water on the right, with the water pressure drawn as a blue triangle](images/tension_crack_water.png){width=1200}
 
 With Spencer's method, a crack full of water can leave a red bar on the slice against the
 crack even when the crack is deep enough. Spencer tilts all the side forces at the same angle,
@@ -597,7 +597,7 @@ The next figure shows the same circle. With no crack, the slices at the crest ha
 their bases, drawn in red. With the cutoff on and `t_cut` = 0, the circle ends at a crack
 1.5 m deep, and the factor of safety falls from 1.312 to 1.263.
 
-![One circle solved without a crack, with red tension bars on the bases of the slices at the crest, and with the tension cutoff on, ending at a vertical crack](images/tension_cutoff.png)
+![One circle solved without a crack, with red tension bars on the bases of the slices at the crest, and with the tension cutoff on, ending at a vertical crack](images/tension_cutoff.png){width=1200}
 
 To use the cutoff:
 
@@ -779,7 +779,7 @@ else:
 The 'plot_solution' function takes the slope data, the slices, the failure surface, and the results of the analysis 
 as inputs and plots the results. The results are displayed as follows:
 
-![xslope_results_single.png](images/xslope_results_single.png)
+![xslope_results_single.png](images/xslope_results_single.png){width=1190}
 
 To perform an automated search for the critical factor of safety, you can use the 'circular_search' function for 
 circular failure surfaces or the 'non_circular_search' function for non-circular failure surfaces. This function 
@@ -821,7 +821,7 @@ plot_solution(slope_data, slice_df, failure_surface, results, save_png=save_png)
 ```
 The results are displayed as follows:
 
-![xslope_results_search2.png](images/xslope_results_search2.png)
+![xslope_results_search2.png](images/xslope_results_search2.png){width=1190}
 
 To perform a reliability analysis, you can use the 'reliability_analysis' function. The input template should 
 include a set of standard deviations for each of the material properties. The results are then plotted using the 

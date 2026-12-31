@@ -1873,7 +1873,8 @@
         {
           "anchor": "rs2-5",
           "checks": [
-            "RS2-5"
+            "RS2-5",
+            "RS2-5-one-row"
           ],
           "level": 3,
           "page": "verification/rs2/",
@@ -16159,7 +16160,8 @@
           "anchor": "rs2-16",
           "checks": [
             "RS2-16",
-            "RS2-16-m2.2",
+            "RS2-16-m1.0",
+            "RS2-16-m3.0",
             "RS2-16-m4.0"
           ],
           "level": 3,
@@ -16466,7 +16468,7 @@
           "anchor": "rs2-18",
           "checks": [
             "RS2-18",
-            "RS2-18-m2.0"
+            "RS2-18-one-row"
           ],
           "level": 3,
           "page": "verification/rs2/",
@@ -16543,7 +16545,8 @@
         {
           "anchor": "rs2-18",
           "checks": [
-            "RS2-18b"
+            "RS2-18b",
+            "RS2-18b-one-row"
           ],
           "level": 3,
           "page": "verification/rs2/",
@@ -30324,7 +30327,7 @@
       "verification/ssrm/",
       "videos/"
     ],
-    "tags": 782,
+    "tags": 785,
     "topics": {
       "anchors-tiebacks": 5,
       "cutoff-walls": 3,

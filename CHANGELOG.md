@@ -12,6 +12,10 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   [have a button that fixes the problem](https://xslope.org/en/latest/usage/preflight/#remedies).
   They delete a water load that is counted twice, move a load onto the ground surface,
   and move a seepage boundary line onto the edge of the soil.
+- Studio: most model checks now have a button, such as **Open Materials…**, that
+  [opens the input at the value to change](https://xslope.org/en/latest/usage/preflight/#open-the-input).
+  Click **OK** to return to the Run dialog with your settings kept, and the checks run
+  again.
 
 ### Fixed
 

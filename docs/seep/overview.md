@@ -545,7 +545,7 @@ keeps the field the iteration limit left.
 
 ### Input checks
 
-`build_seep_data` runs the model through [preflight](../usage/preflight.md) and
+`build_seep_data` runs the [model checks](../usage/preflight.md) and
 `run_seepage_analysis` does not solve when the checks find an error — a conductivity of zero,
 a boundary set that drives no flow, a mesh built against a different material table. The checks
 run at the solve rather than at the build, because building a `seep_data` is not always a run: importing a

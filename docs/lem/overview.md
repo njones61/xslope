@@ -133,7 +133,7 @@ routinely exceeds 60°. The Corps of Engineers and Lowe & Karafiath methods, whi
 inclination up front rather than solving for it, can fail to converge at friction angles that high. The limitation
 belongs to those force-equilibrium methods rather than to the Hoek-Brown envelope: plain
 Mohr-Coulomb materials with $\phi > 55°$ fail the same way. Prefer Bishop, Spencer, or Morgenstern-Price on rock
-slopes. The [preflight checks](../usage/preflight.md#what-is-checked) report both conditions before a run — either of
+slopes. The [model checks](../usage/preflight.md#what-is-checked) report both conditions before a run — either of
 those two methods selected on a Hoek-Brown material, and a $\sigma_{ci}$ small enough to have been carried over
 in MPa rather than the model's own stress units.
 

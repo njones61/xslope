@@ -60,7 +60,7 @@ nav:
     - Ways to Use XSLOPE: usage/index.md
     - Input Template: usage/input_template.md
     - Project Packaging: usage/packaging.md
-    - Preflight Input Checks: usage/preflight.md
+    - Model Checks: usage/preflight.md
     - Colab Notebooks: usage/notebooks.md
     - Agentic Coding: usage/agentic.md
     - DXF Import/Export: usage/dxf.md

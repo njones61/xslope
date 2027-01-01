@@ -847,6 +847,26 @@ def capture_run_lem_preflight():
     return _grab(dlg, "analysis_run_lem_preflight.png")
 
 
+def capture_model_checks():
+    """Run LEM with an error and a warning, the warning selected with its two fixes.
+
+    The dam sample with two changes a user makes: the core's unit weight left blank,
+    and Water loads set to manual with no water entered on the dloads sheet."""
+    from xslope.fileio import load_slope_data
+    from studio.dialogs import RunLemDialog
+
+    d = _quiet(load_slope_data, DAM_LEM)
+    d["materials"][1]["gamma"] = 0.0
+    d["water_loads"] = "manual"
+    d["dloads"] = []
+    dlg = RunLemDialog(defaults={}, slope_data=d)
+    dlg.resize(dlg.sizeHint())
+    dlg.show()
+    _settle()
+    dlg.preflight._list.setCurrentRow(1)
+    return _grab(dlg, "model_checks.png")
+
+
 # --------------------------------------------------------------------------- #
 # The Run LEM dialog against a transient seepage solution
 # --------------------------------------------------------------------------- #
@@ -2791,6 +2811,7 @@ def _main():
                capture_piezo_editor, capture_dloads_editor,
                capture_line_loads_editor,
                capture_run_fem_dialog, capture_run_lem_preflight,
+               capture_model_checks,
                capture_run_lem_dialog,
                capture_sensitivity_fs_time_dialog,
                capture_sensitivity_fs_time_result,

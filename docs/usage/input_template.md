@@ -39,7 +39,7 @@ This function reads all worksheets, validates the data, and returns a dictionary
 Loading checks that the file is well formed, not that it is complete, so a
 half-built model still opens. Whether the model has everything a particular analysis
 needs is checked when that analysis starts; see
-[Preflight Input Checks](preflight.md).
+[Model Checks](preflight.md).
 
 ## Template Structure
 

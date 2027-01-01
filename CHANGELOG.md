@@ -6,8 +6,18 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
 
 ## Unreleased
 
+### New
+
+- Studio: three more model checks
+  [have a button that fixes the problem](https://xslope.org/en/latest/usage/preflight/#remedies).
+  They delete a water load that is counted twice, move a load onto the ground surface,
+  and move a seepage boundary line onto the edge of the soil.
+
 ### Fixed
 
+- FEM: a model with automatic water loads and the same water typed in as a distributed
+  load applied the water twice without a warning. The model checks now warn about it, as
+  they already did for LEM.
 - Studio: **Cancel** stops a finite element run right away. Before, it waited for the
   current trial to end, which could take minutes. Quitting during a run is quick now
   too.

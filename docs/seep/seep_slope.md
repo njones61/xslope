@@ -1,9 +1,19 @@
 # Seepage and Slope Stability
 
-This page shows how to connect a finite element seepage analysis to a slope stability analysis, so
-that the stability analysis uses the pore pressures from the seepage analysis. You can do this with
-limit equilibrium or with finite element strength reduction. The page also covers transient seepage
-and rapid drawdown.
+This page shows how to connect a finite element seepage analysis to a slope stability analysis. The
+seepage analysis calculates the pore pressure throughout the slope. The stability analysis then uses
+those pore pressures to calculate the effective stress and the strength of the soil, so the factor of
+safety accounts for the water flowing through the slope.
+
+You can use the seepage results in either type of stability analysis: limit equilibrium, such as
+Spencer's method, or finite element strength reduction. The sections below go through the steps in
+XSLOPE Studio and then explain how each type of analysis uses the pore pressures, with an earth dam
+as the example.
+
+If the flow changes with time, you can use the results of a [transient seepage
+analysis](#transient-seepage), either at one time or at every saved time to see how the factor of
+safety changes. For a [rapid drawdown](#rapid-drawdown) analysis, you can use two seepage solutions,
+one for before the reservoir drops and one for after.
 
 ## Running the analyses
 

@@ -385,7 +385,7 @@ Linear triangles (`tri3`) are efficient and accurate enough for most seepage pro
 the usual choice for a stand-alone seepage analysis. Quadratic elements (`tri6`, `quad8`,
 `quad9`) resolve gradients near boundaries and material interfaces better, and are
 **required** when the same mesh will carry a
-[FEM stability analysis](seep_slope.md#element-type-considerations-for-fem), where linear
+[FEM stability analysis](../fem/overview.md#element-type-selection-and-volumetric-locking), where linear
 elements lock volumetrically and overestimate the factor of safety.
 
 A mesh built for a model with [joints](../fem/joints.md) is split along each joint line, so that
@@ -581,7 +581,7 @@ defaults.
 The **seep bc** sheet carries the boundary geometry: up to ten boundaries, each a table with
 a type cell (`head`, `flux`, `reservoir` or `exit face`), a value (none for an exit face), and a
 coordinate sequence. A second sheet, **seep bc (2)**, carries the drawn-down
-boundary set for a [rapid drawdown](seep_slope.md#workflow) analysis. Values on
+boundary set for a [rapid drawdown](../lem/rapid.md#inputs-and-calculations) analysis. Values on
 the first sheet may name a [tseep series](transient.md#time-series) instead of a number, which is
 what makes the run transient; the second is a steady state and takes numbers only. A boundary
 drawn with points and a blank value is kept when the file opens, and the
@@ -692,7 +692,7 @@ plot_seep_solution(seep_data, solution, levels=15, base_mat=2,
                    fill_contours=False, phreatic=True, mesh=False)
 
 # Export for a stability run: the mesh and the nodal solution, named after the
-# input file (see the Seep-Slope Integration page for the naming convention).
+# input file so that load_slope_data() finds them.
 export_mesh_to_json(mesh, input_file.parent / f"{input_file.stem}_mesh.json")
 export_seep_solution(seep_data, solution,
                      input_file.parent / f"{input_file.stem}_seep.csv")

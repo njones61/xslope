@@ -49,20 +49,19 @@ docs/seep/seep_slope.md
   seep_sl_u_mapping.png     Nodal pore pressures interpolated onto the slice
                             bases of one circle, and the resulting u along the
                             failure surface.
-  seep_sl_piezo_vs_seep.png The same circle's base pore pressures from a
-                            piezometric line and from the seepage solution.
+  seep_slope_two_waters.png One slope, one circle, and two sources of water: the
+                            drawn piezometric line and the water table of the
+                            seepage solution on the section, and the base pore
+                            pressures each one gives below it.
   seep_slope_lem_search.png The circles the critical-surface search evaluated
                             and the path its nine-point grid took.
   seep_slope_lem_results.png The critical surface that search lands on, with the
                             slice base stresses and the pore pressures read off
                             the seepage field.
-  seep_slope_fem_results.png The SSRM results panels of the Johnson Reservoir
+  seep_slope_fem_results.png The shear strain at failure in the Johnson Reservoir
                             dam, drawn from the run committed beside the model
                             (``xslope_johnson_res_fem_*``) rather than solved
-                            here. The picture this replaces was a hand grab from
-                            a session that read F = 1.29 on a linear-triangle
-                            mesh, where the page, its tag and the committed run
-                            all say 1.258 on the 3,362-node quadratic mesh.
+                            here.
 
 docs/seep/samples.md
   levee_inputs.png       Sample 7, the levee with a grouted foundation: its
@@ -513,14 +512,13 @@ def fig_seep_slope():
     ax.plot(gs[:, 0], gs[:, 1], color="0.2", lw=1.2)
     ax.set_aspect("equal")
     ax.set_ylabel("elevation (ft)")
-    ax.set_title("Nodal pore pressures interpolated to the slice bases", fontsize=10)
+    ax.set_title("Pore pressure from the seepage analysis", fontsize=10)
     ax.legend(handles=[
-        Line2D([0], [0], color="black", lw=2.0, label="phreatic surface (u = 0)"),
-        Line2D([0], [0], color="0.15", lw=1.0, ls="--", label="failure surface"),
+        Line2D([0], [0], color="black", lw=2.0, label="water table (u = 0)"),
+        Line2D([0], [0], color="0.15", lw=1.0, ls="--", label="slip surface"),
         Line2D([0], [0], color="black", lw=0, marker="o", markersize=6,
-               markerfacecolor="#e0e0e0", label="slice base center"),
-    ], fontsize=8, frameon=False, loc="lower left", ncol=3,
-        bbox_to_anchor=(0.0, -0.02))
+               markerfacecolor="#e0e0e0", label="middle of a slice base"),
+    ], fontsize=8, frameon=False, loc="upper right")
 
     ax = axes[1]
     ax.plot(xb, ub, color="#1f6fb2", lw=1.4, marker="o", markersize=3.5)
@@ -539,28 +537,47 @@ def fig_seep_slope():
     cb.set_label("pore pressure u (psf)")
     _save(fig, "seep_sl_u_mapping.png", pad=0.3)
 
-    # --- piezo vs seepage on the same circle --------------------------------
+    # --- one circle, two sources of water -----------------------------------
     data_p, slice_p, _ = _rface_slices(PIEZO_KEY)
-    fig, ax = plt.subplots(figsize=(8.0, 3.2))
-    ax.plot(slice_p["x_c"], slice_p["u"], color="#b2562b", lw=1.6, marker="o",
+    brown, blue = "#b2562b", "#1f6fb2"
+    fig, axes = plt.subplots(2, 1, figsize=(9.5, 5.6), sharex=True,
+                             gridspec_kw=dict(height_ratios=[1.55, 1.0]))
+    ax = axes[0]
+    y_floor = float(data.get("max_depth") or 0.0)
+    ax.fill_between(gs[:, 0], y_floor, gs[:, 1], color="#f3ead9", lw=0)
+    ax.plot(gs[:, 0], gs[:, 1], color="0.2", lw=1.2)
+    line = np.array(data_p["piezo_line"])
+    ax.plot(line[:, 0], line[:, 1], color=brown, lw=2.0)
+    ax.tricontour(nodes[:, 0], nodes[:, 1], tri, u_nodal, levels=[0.0],
+                  colors=blue, linewidths=2.0)
+    ax.plot(sx, sy, color="0.15", lw=1.0, ls="--")
+    ax.set_xlim(gs[0, 0], gs[-1, 0])
+    ax.set_ylim(y_floor, gs[:, 1].max() * 1.06)
+    ax.set_aspect("equal")
+    ax.set_ylabel("elevation (ft)")
+    ax.legend(handles=[
+        Line2D([0], [0], color=brown, lw=2.0, label="drawn piezometric line"),
+        Line2D([0], [0], color=blue, lw=2.0, label="water table from the seepage analysis"),
+        Line2D([0], [0], color="0.15", lw=1.0, ls="--", label="slip surface"),
+    ], fontsize=8, frameon=False, loc="upper right")
+    ax = axes[1]
+    ax.plot(slice_p["x_c"], slice_p["u"], color=brown, lw=1.6, marker="o",
             markersize=3.5, label="piezometric line")
-    ax.plot(xb, ub, color="#1f6fb2", lw=1.6, marker="s", markersize=3.5,
-            label="seepage solution")
+    ax.plot(xb, ub, color=blue, lw=1.6, marker="s", markersize=3.5,
+            label="seepage analysis")
     ax.set_xlabel("x (ft)")
     ax.set_ylabel("u at slice base (psf)")
     ax.grid(alpha=0.25, lw=0.5)
-    ax.legend(fontsize=9, frameon=False)
-    ax.set_title("Base pore pressures on the same circle, from the two "
-                 "pore-pressure models", fontsize=10)
+    ax.legend(fontsize=8, frameon=False, loc="upper right")
     fig.tight_layout()
-    _save(fig, "seep_sl_piezo_vs_seep.png")
+    _save(fig, "seep_slope_two_waters.png")
 
 
 DAM_FEM = "xslope_johnson_res.xlsx"
 
 
 def fig_seep_slope_fem():
-    """The SSRM results panels of the Johnson Reservoir dam.
+    """The shear strain at failure in the Johnson Reservoir dam.
 
     Nothing is solved. The strength reduction run is read back from the
     companions committed beside the model — the same bundle a fresh run emits —
@@ -586,6 +603,7 @@ def fig_seep_slope_fem():
           f"(tri{max(mesh.get('element_types', [0]))})")
 
     _quiet(plot_fem_results, bundle["fem_data"], bundle["solution"],
+           plot_type=["shear_strain"], figsize=(12, 4.2),
            fs=bundle["FS"], failure_solution=bundle["failure_solution"])
     _save(plt.gcf(), "seep_slope_fem_results.png")
 

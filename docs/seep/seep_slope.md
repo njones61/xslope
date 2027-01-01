@@ -1,268 +1,132 @@
-# Seepage - Slope Stability Integration
+# Seepage and Slope Stability
 
-## Pore pressure and effective stress {#why-pore-pressure-governs}
+Water seeping through a dam, a levee, or a hillside raises the pore pressure on a slip surface and
+lowers the factor of safety. A seepage analysis computes that pressure everywhere in the section,
+and a stability analysis can use it directly. For simple groundwater, a piezometric line is enough.
+Use a seepage analysis when water flows through the slope and you can't be sure where that line
+should be.
 
-The shear strength of soil — and therefore the stability of a slope — is governed by
-**effective stress**, not total stress. Terzaghi's principle gives $\sigma' = \sigma - u$, and
-substituting it into the Mohr-Coulomb criterion,
+## Running both analyses
 
->>$\tau_f = c' + (\sigma_n - u) \tan \phi'$
+Both analyses use the same model. The seepage analysis goes first, because the stability analysis
+reads its pore pressures. In XSLOPE Studio:
 
-so pore water pressure directly reduces the effective normal stress on a potential failure
-surface, and with it the available shear strength. As pore pressures rise — rainfall
-infiltration, a rising reservoir, seepage through an embankment — the factor of safety falls.
+1. Click **Materials** and set **u** to `seep` for each material that takes its pore pressure from
+   the seepage analysis:
 
-Pore pressures can be estimated from a **piezometric line** for simple groundwater conditions.
-For slopes with real seepage — earth dams, levees, slopes beside a reservoir — a finite-element
-seepage analysis produces a spatially varying pore-pressure field that honors the actual flow
-and the material conductivities. The conversion from the seepage solution to what stability
-needs is
+    ![The Materials editor with u set to seep for all three materials](../tutorials/images/combo01_studio_materials.png)
 
->>$u = \gamma_w (h - z)$
+    Materials can differ. A clay analyzed with its undrained strength takes `none`, for example.
+    [Pore pressures](../lem/overview.md#pore-pressures) describes the four choices.
 
-where $h$ is the total head and $z$ the elevation. Positive values are pressure below the
-phreatic surface; zero or negative values are the unsaturated zone above it.
+2. In **Seepage** mode, click **Build Mesh**. Keep the quadratic triangles (`tri6`) if you will also
+   run a finite element stability analysis. It uses the same mesh, and linear elements give a factor
+   of safety that is [too high](../fem/overview.md#element-type-selection-and-volumetric-locking).
 
-## Workflow
+3. Click **Run Seep…**, then **Run**. Check the water table, the heavy black line, before you go on:
 
-Seepage and stability use the same Excel input file, the same materials and the same geometry.
-The seepage analysis is run first and its results are saved beside the input file; loading the
-input file for a stability run picks them up automatically.
+    ![The seepage solution for the Johnson Reservoir dam](../tutorials/images/combo01_seepage.png){width=1000}
 
-1. **Run the seepage analysis** and export two files: the mesh as JSON, and the nodal solution
-   as CSV.
-2. **Name them after the input file.** For `myfile.xlsx`, export `myfile_mesh.json` and
-   `myfile_seep.csv`, in the same folder. A rapid-drawdown model adds `myfile_seep2.csv` for
-   the drawn-down boundary set.
-3. **Set the pore-pressure option** to `seep` on the materials that should read the field.
-4. **Load the input file** for the LEM or FEM run — `load_slope_data()` finds the companion
-   files by name and stores them in `slope_data` under `"mesh"`, `"seep_u"` and `"seep_u2"`.
+4. Switch to **LEM** or **FEM** mode and run the stability analysis.
 
-```python
-from pathlib import Path
-from xslope.fileio import load_slope_data
-from xslope.mesh import build_polygons, build_mesh_from_polygons, export_mesh_to_json
-from xslope.plot_seep import plot_seep_data, plot_seep_solution
-from xslope.seep import build_seep_data, run_seepage_analysis, export_seep_solution
+[COMBO-1](../tutorials/combo01_seepage_stability.md) works through these steps on the dam shown
+here.
 
-input_path = Path("docs/seep/files/xslope_johnson_res.xlsx")
-slope_data = load_slope_data(input_path)
+Studio saves the mesh and the seepage solution next to the model, and loads them with it the next
+time. For `dam.xlsx` they are `dam_mesh.json` and `dam_seep.csv`. You can change a strength or a slip
+surface without running the seepage analysis again. If you change a conductivity or a boundary
+condition, Studio clears the seepage solution, and you need to run it again.
 
-# Reuse the mesh that came with the file, or build one. Use a quadratic element
-# type (tri6) whenever the same mesh will also carry a FEM stability analysis.
-re_mesh = True
-if slope_data.get("mesh") is not None and not re_mesh:
-    mesh = slope_data["mesh"]
-else:
-    polygons = build_polygons(slope_data)
-    xs = [x for x, _ in slope_data["ground_surface"].coords]
-    mesh = build_mesh_from_polygons(polygons, (max(xs) - min(xs)) / 60, "tri6")
-    export_mesh_to_json(mesh, input_path.parent / f"{input_path.stem}_mesh.json")
+A reservoir also presses on the face of the slope. XSLOPE adds that load for you; see
+[Automatic water loads](../lem/overview.md#automatic-water-loads). If the reservoir level changes,
+see [Rapid Drawdown](../lem/rapid.md) and [Transient Seepage](transient.md).
 
-seep_data = build_seep_data(mesh, slope_data)
-plot_seep_data(seep_data, show_bc=True)
+## How the pressures are used
 
-solution = run_seepage_analysis(seep_data, tol=1e-4)
-plot_seep_solution(seep_data, solution, phreatic=True)
+In a limit equilibrium analysis, each slice takes the pore pressure at the middle of its base:
 
-export_seep_solution(seep_data, solution,
-                     input_path.parent / f"{input_path.stem}_seep.csv")
+![Pore pressure along a slip surface, from the seepage analysis](images/seep_sl_u_mapping.png){width=1000}
 
-# Rapid drawdown: solve the second boundary set on the SAME mesh
-if slope_data.get("has_seepage_bc2"):
-    seep_data2 = build_seep_data(mesh, slope_data, seep_bc=2)
-    solution2 = run_seepage_analysis(seep_data2, tol=1e-4)
-    export_seep_solution(seep_data2, solution2,
-                         input_path.parent / f"{input_path.stem}_seep2.csv")
-```
+The higher the pressure, the lower the effective stress on the base and the less friction it can
+carry. In a finite element analysis, the soil takes its pressure from the same seepage solution
+[throughout the mesh](../fem/overview.md#pore-pressure-options).
 
-`has_seepage_bc2` is set by `load_slope_data()` when the workbook carries a **seep bc (2)**
-sheet with valid data, and `seep_bc=2` makes `build_seep_data` use that second set. Both
-solutions must use the same mesh, since one mesh file serves both.
+Above the water table, the seepage analysis gives negative pore pressures, or suction. XSLOPE counts
+suction as zero, because it disappears when the soil gets wet. To include the strength it adds, see
+[Matric suction](../lem/overview.md#matric-suction-apparent-cohesion-above-the-water-table).
+{: #negative-pore-pressures }
 
-!!! note "Transient runs read a frame instead of a file"
-    A [transient](transient.md) analysis produces a sequence of pore-pressure fields rather
-    than one. Its frames are placed directly into `slope_data['seep_u']` (and `['seep_u2']` for
-    the two rapid-drawdown stages) in memory, with no intermediate CSV, and take precedence
-    over the `_seep.csv` files when both exist. Which instant a stability run reads is covered
-    under [Stability time](transient.md#stability-time).
+## Example: Johnson Reservoir dam {#worked-example}
 
-!!! note "The seepage boundary conditions also place the water load"
-    With **Water loads** set to `auto` (the default), the engine
-    derives the weight of water standing on the slope from the seepage boundary conditions at
-    solve time — so the same definition of where the pool stands drives both the pore-pressure
-    field and the surface load, and the dloads sheets carry non-water loads only. See
-    [Automatic water loads](../lem/overview.md#automatic-water-loads).
+All three materials in this dam take their pore pressure from the seepage analysis. A search with
+Spencer's method gives a factor of safety of **1.277**:
 
-!!! note "Colab: upload a zip"
-    The [Colab seepage notebook](https://colab.research.google.com/github/njones61/xslope/blob/main/notebooks/xslope_seep.ipynb)
-    accepts a **zip archive** in place of a bare `.xlsx`, so a workbook can be uploaded
-    together with a pre-built mesh (and existing solution files) in one step: the notebook
-    extracts the archive, finds the `.xlsx` inside, and matches the other files by the naming
-    convention above. It packages the run's outputs back into a results zip for download, which can be
-    re-uploaded next session to skip the meshing.
-
-### Pore-pressure options
-
-Each material carries its own pore-pressure option, so a model can mix them:
-
-| Option | Description |
-|------- |-------------|
-| none   | No pore pressures — dry soils, or a total stress analysis |
-| piezo  | Derived from a piezometric line defined on the `piezo` sheet |
-| seep   | Interpolated from the finite-element seepage solution |
-| ru     | A pore-pressure ratio applied to the vertical total stress |
-
-Materials that are not set to `seep` are unaffected by the seepage data.
-
-### Negative pore pressures
-
-A seepage solution carries negative pore pressures (suction) above the phreatic surface. For
-the **effective normal stress**, XSLOPE clamps them to zero before use in both the LEM and the
-FEM. Suction above the water table is neither reliable nor persistent under loading, and
-counting it would raise the factor of safety on the strength of an uncertain unsaturated
-parameter.
-
-The raw signed field is not thrown away: a material that opts into
-[matric-suction strength](../lem/overview.md#matric-suction-apparent-cohesion-above-the-water-table)
-(the `phi_b` column, capped by `s_cap`) draws its apparent cohesion from the *signed* pressure,
-while the effective normal stress still uses the clamped value. Leaving `phi_b` blank — the
-default — gives the fully conservative treatment.
-
-## Using the field in a LEM analysis
-
-Pore pressures are interpolated from the seepage mesh nodes to the **base center of each
-slice**: the element containing the point is found by spatial search, and the nodal values are
-interpolated with that element's shape functions,
-
->>$u(x,y) = \sum_{i=1}^{n} N_i(x,y) \cdot u_i$
-
-![seep_sl_u_mapping.png](images/seep_sl_u_mapping.png){width=1000px}
-
-*The nodal pore-pressure field, the circle, and the value picked up at each slice base — a
-smooth traverse of the field, not a lookup against a drawn line.*
-
-A slice base that falls **outside** the seepage mesh is assigned $u = 0$ and a warning is
-issued: below the phreatic surface that over-predicts the factor of safety, so the warning
-means that the mesh does not span the full depth of the failure surface.
-
-## Using the field in a FEM analysis
-
-An SSRM analysis takes two things from the seepage run:
-
-1. **The mesh.** The seepage mesh *is* the FEM mesh — it should not be rebuilt. Both analyses
-   must share one mesh so the pore-pressure field and the stress domain coincide.
-2. **The pore pressures.** For every material set to `seep`, the nodal pore pressures are
-   interpolated to each Gauss point with the same shape functions used for displacement,
-   $u_{gp} = \sum N_i u_i$, once during `build_fem_data` rather than inside the viscoplastic
-   loop.
-
-At each Gauss point the Mohr-Coulomb yield function is evaluated on the effective mean stress
-$\bar{\sigma}' = \bar{\sigma} - u_{gp}$:
-
->>$F = \tau_{max} - \bar{\sigma}' \sin\phi - c \cos\phi$
-
-with $\bar{\sigma} = (\sigma_x + \sigma_y)/2$ the total mean normal stress and $\tau_{max}$ the
-maximum shear stress. Positive $F$ means the stress state has passed the yield surface. By
-reducing the effective stress, positive pore pressures shrink the elastic domain and make
-yielding more likely — the physical effect of pore pressure on strength.
-
-### Element type for FEM {#element-type-considerations-for-fem}
-
-Build the seepage mesh with **quadratic elements** (`tri6`, `quad8`, `quad9`) whenever it will
-also carry an SSRM analysis. Linear elements (`tri3`, `quad4`) lock volumetrically in the
-elastic-plastic solution and significantly overestimate the factor of safety. Because both
-analyses share one mesh, the element type has to be chosen for the FEM's requirements. See
-[Element Type Selection and Volumetric Locking](../fem/overview.md#element-type-selection-and-volumetric-locking).
-
-## Worked example
-
-The Johnson Reservoir dam, built and run step by step in
-[COMBO-1](../tutorials/combo01_seepage_stability.md).
-
-[xslope_johnson_res.xlsx](files/xslope_johnson_res.xlsx)
-
-The two factors of safety below are computed with the mesh and nodal solution in the same
-folder as the workbook — [xslope_johnson_res_mesh.json](files/xslope_johnson_res_mesh.json)
-and [xslope_johnson_res_seep.csv](files/xslope_johnson_res_seep.csv) — which
-`load_slope_data()` picks up by name.
-
-All three materials use the `seep` option, so every slice base reads the field. A
-critical-circle search with Spencer's method settles at **FS = 1.277**:
-
-![seep_slope_lem_results.png](images/seep_slope_lem_results.png){width=1200px}
+![The critical circle from Spencer's method](images/seep_slope_lem_results.png){width=1000}
 
 <!-- test: file=files/xslope_johnson_res.xlsx, type=circular_search, method=spencer, expected_fs=1.277, num_slices=50, tolerance=0.02 -->
 
-The same workbook, mesh and solution then run an SSRM analysis with the default
-failure criterion, at **FS = 1.277**:
+A finite element analysis by strength reduction also gives **1.277**. The bright band is the soil
+that is shearing at the last stable trial:
 
-![seep_slope_fem_results.png](images/seep_slope_fem_results.png){width=1200px}
+![Shear strain from the finite element analysis](images/seep_slope_fem_results.png){width=1000}
 
 <!-- test: file=files/xslope_johnson_res.xlsx, type=fem_ssrm, expected_fs=1.277, tolerance=0.01, f_min=1.0, f_max=1.6, max_iter=16000, f_stand=1.271875, f_fail=1.28125, check=edges, expected_elements=1605, expected_nodes=3362 -->
 
-The critical circle the LEM search found passes deeper, into the foundation, than
-the mechanism the FEM develops through the downstream shell, yet the two factors
-of safety agree. Neither method depends on the other — the LEM prescribes a
-circular surface, the FEM develops the mechanism from the stress field — so the
-agreement is a mutual check on the combined seepage and stability workflow.
+Both surfaces start high on the upstream face, pass down through the core, and come out just beyond
+the downstream toe.
 
-## Piezometric line vs. seepage-derived pore pressures
+To run it yourself, start from [xslope_johnson_res.xlsx](files/xslope_johnson_res.xlsx). The download
+includes the mesh and the seepage solution.
 
-A piezometric line is a drawn estimate of the phreatic surface; a seepage solution honors the
-flow field and the conductivities. The right-facing slope below (a three-layer silt / sand /
-clay profile) is solved both ways on the **same single circle** ($X_0 = 175$, $Y_0 = 100$), so
-the pore-pressure model is the only difference between the two runs.
+## Piezometric line or seepage analysis
 
-### Part a — piezometric line
+The slope below is analyzed twice, with Spencer's method on the same circle. One run uses a
+piezometric line drawn by hand, and the other a seepage analysis.
 
-All three materials use the `piezo` option, with the surface entered on the **piezo** sheet.
-Input file: [xslope_rface_PIEZO_KEY.xlsx](files/xslope_rface_PIEZO_KEY.xlsx)
-
-![rface_piezo_inputs.png](images/rface_piezo_inputs.png){width=900}
-
-![rface_piezo_results.png](images/rface_piezo_results.png){width=900}
-
-Spencer's method gives **FS = 1.98**.
+| Source of pore pressure | Factor of safety | Input file |
+|:--|:--:|:--|
+| Piezometric line | 1.98 | [xslope_rface_PIEZO_KEY.xlsx](files/xslope_rface_PIEZO_KEY.xlsx) |
+| Seepage analysis | 2.12 | [xslope_rface_SEEP_KEY.xlsx](files/xslope_rface_SEEP_KEY.xlsx) |
 
 <!-- test: file=files/xslope_rface_PIEZO_KEY.xlsx, type=single_circle, num_slices=40, fs_oms=1.338, fs_bishop=1.967, fs_janbu=1.754, fs_corps=2.686, fs_lowe=2.146, fs_spencer=1.981, fs_mprice=1.982 -->
 
-### Part b — seepage-derived pore pressures
-
-The same model with all three materials switched to `seep`. A seepage analysis (specified head
-$H = 80$ ft upstream, exit face downstream) is run first; its mesh and nodal pore pressures are
-bundled with the workbook, imported automatically, and interpolated to each slice base. Input
-file: [xslope_rface_SEEP_KEY.xlsx](files/xslope_rface_SEEP_KEY.xlsx)
-
-![rface_seep_inputs.png](images/rface_seep_inputs.png){width=900}
-
-![rface_seep_results.png](images/rface_seep_results.png){width=900}
-
-Spencer's method gives **FS = 2.12**.
-
 <!-- test: file=files/xslope_rface_SEEP_KEY.xlsx, type=single_circle, num_slices=40, fs_oms=1.512, fs_bishop=2.111, fs_janbu=1.904, fs_corps=2.855, fs_lowe=2.306, fs_spencer=2.121, fs_mprice=2.122 -->
 
-### Comparison
+![The two water tables, and the pore pressure each gives along the circle](images/seep_slope_two_waters.png){width=1000}
 
-The two models give different pore pressures along the same circle:
+The drawn line is up to 10 ft above the water table from the seepage analysis. It puts more pressure
+on the deep part of the circle, so its factor of safety is lower. Drawn along the computed water
+table, the line would give nearly the same answer as the seepage analysis.
 
-![seep_sl_piezo_vs_seep.png](images/seep_sl_piezo_vs_seep.png){width=900px}
+Here the mistake is on the safe side. A line drawn too low gives a factor of safety that is too
+high. So does a line at the water table where water flows up toward the toe, as it can from a sand
+layer under clay: the pressure at depth is then higher than the water table suggests. Use a seepage
+analysis in those cases.
 
-*Base pore pressures along the same circle. The drawn line implies more water over the body of
-the slope than the flow field does, and slightly less near the toe.*
+## From Python
 
-| Pore-pressure model | OMS | Bishop | Janbu | Corps | Lowe | Spencer | M-P |
-|:--|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| Piezometric line | 1.338 | 1.967 | 1.754 | 2.686 | 2.146 | 1.981 | 1.982 |
-| Seepage | 1.512 | 2.111 | 1.904 | 2.855 | 2.306 | 2.121 | 2.122 |
+Solve the seepage problem, add the mesh and the pore pressures to the model, and run the stability
+analysis:
 
-For this slope the piezometric line returns a modestly **lower (more conservative)** factor of
-safety. All seven factors move by a similar amount — between 0.140 and 0.174 — so the percentage
-difference tracks the size of the factor rather than the method: 6.3 to 8.6% for the six methods
-that carry interslice forces, and 13.0% for OMS, whose factor is the smallest of the seven.
+```python
+from xslope.fileio import load_slope_data
+from xslope.mesh import build_polygons, build_mesh_from_polygons
+from xslope.search import circular_search
+from xslope.seep import build_seep_data, run_seepage_analysis
 
-The difference is not always this small nor always in this direction: where seepage is routed
-through the more permeable layers and exits along the downstream face, the computed pore
-pressures near the toe can be far higher than any reasonable piezometric line, dropping the
-factor of safety dramatically. That is why a seepage analysis is preferred wherever seepage is
-actually occurring.
+slope_data = load_slope_data("xslope_johnson_res.xlsx")
+
+mesh = build_mesh_from_polygons(build_polygons(slope_data), 7.5, "tri6")
+solution = run_seepage_analysis(build_seep_data(mesh, slope_data))
+
+slope_data["mesh"] = mesh
+slope_data["seep_u"] = solution["u"]
+
+results, converged, path, circles = circular_search(slope_data, "spencer")
+print(f"FS = {results[0]['FS']:.3f}")   # FS = 1.276
+```
+
+For a rapid drawdown, solve the second set of boundary conditions with
+`build_seep_data(mesh, slope_data, seep_bc=2)` and store its pressures in `slope_data["seep_u2"]`.
+[Seepage Analysis](overview.md#usage) shows how to save the mesh and the solution, so that
+`load_slope_data` reads them the next time.

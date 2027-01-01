@@ -4710,7 +4710,7 @@
           "page": "seep/seep_slope/",
           "resolution": "input-link",
           "source_md": "docs/seep/seep_slope.md",
-          "title": "Worked example",
+          "title": "Example: Johnson Reservoir dam",
           "url": "https://xslope.org/en/latest/seep/seep_slope/#worked-example"
         },
         {
@@ -4916,16 +4916,16 @@
       "model": "docs/seep/files/xslope_rface_PIEZO_KEY.xlsx",
       "references": [
         {
-          "anchor": "part-a-piezometric-line",
+          "anchor": "piezometric-line-or-seepage-analysis",
           "checks": [
             "single_circle"
           ],
-          "level": 3,
+          "level": 2,
           "page": "seep/seep_slope/",
           "resolution": "input-link",
           "source_md": "docs/seep/seep_slope.md",
-          "title": "Part a — piezometric line",
-          "url": "https://xslope.org/en/latest/seep/seep_slope/#part-a-piezometric-line"
+          "title": "Piezometric line or seepage analysis",
+          "url": "https://xslope.org/en/latest/seep/seep_slope/#piezometric-line-or-seepage-analysis"
         }
       ],
       "topics": [
@@ -4983,16 +4983,16 @@
       "model": "docs/seep/files/xslope_rface_SEEP_KEY.xlsx",
       "references": [
         {
-          "anchor": "part-b-seepage-derived-pore-pressures",
+          "anchor": "piezometric-line-or-seepage-analysis",
           "checks": [
             "single_circle"
           ],
-          "level": 3,
+          "level": 2,
           "page": "seep/seep_slope/",
           "resolution": "input-link",
           "source_md": "docs/seep/seep_slope.md",
-          "title": "Part b — seepage-derived pore pressures",
-          "url": "https://xslope.org/en/latest/seep/seep_slope/#part-b-seepage-derived-pore-pressures"
+          "title": "Piezometric line or seepage analysis",
+          "url": "https://xslope.org/en/latest/seep/seep_slope/#piezometric-line-or-seepage-analysis"
         }
       ],
       "topics": [

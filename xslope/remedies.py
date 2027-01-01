@@ -95,6 +95,18 @@ What is implemented
     own: a model with two comparable candidates needs a question asked, and a
     remedy states its change and applies it, it does not open a dialog. Studio's
     zone picker is that path.
+``delete_duplicate_water_load``
+    Delete each distributed load that repeats the standing water, where **Water
+    loads** is ``auto`` and the program already applies it. Every other load stays.
+``move_load_to_ground``
+    Move a distributed load or a line load straight up or down onto the ground
+    surface, adding a point wherever the ground bends under a distributed load.
+    Declines on a load that runs past the end of the ground surface, or that is
+    drawn vertically, since neither has one place on the ground to go.
+``move_seep_bc_to_edge``
+    Move a seepage boundary line that just misses the zone edges onto them.
+    Declines on a line farther off than 1% of the section height, which could
+    belong to more than one edge.
 """
 
 from __future__ import annotations
@@ -603,6 +615,352 @@ def _apply_noncirc(sd):
 
 
 # ---------------------------------------------------------------------------
+# Remedy: delete a distributed load that repeats the automatic water
+# ---------------------------------------------------------------------------
+
+def _duplicate_water(sd, stage):
+    """``(derived, match)`` for one stage in automatic mode: the water the program
+    applies and the distributed loads that repeat it. The double-count rule's own
+    test, so the blocks deleted are exactly the ones it names."""
+    from .water import derive_water_loads, match_water_blocks
+    derived = derive_water_loads(sd, stage=stage)
+    key, _dirs_key, _sheet = _stage_sheets(stage)
+    return derived, match_water_blocks(sd.get(key) or [], derived["blocks"])
+
+
+def _propose_delete_duplicate(sd):
+    if str(sd.get("water_loads") or "manual").strip().lower() != "auto":
+        return []
+    rules = rule_ids_for("delete_duplicate_water_load")
+    proposals = []
+    for stage in (1, 2):
+        key, _dirs_key, sheet = _stage_sheets(stage)
+        blocks = sd.get(key) or []
+        if not blocks:
+            continue
+        derived, found = _duplicate_water(sd, stage)
+        drop = [i for i, _j, _m in found["pairs"]]
+        if not drop:
+            continue
+        one = len(drop) == 1
+        kept = len(blocks) - len(drop)
+        prefix = "distributed load" if stage == 1 else "stage-2 distributed load"
+        proposals.append(RemedyProposal(
+            remedy="delete_duplicate_water_load", target=f"stage{stage}",
+            key=f"delete_duplicate_water_load:stage{stage}", label=sheet,
+            available=True,
+            description=(
+                f"Delete {prefix}{'' if one else 's'} "
+                f"{', '.join(f'#{i + 1}' for i in drop)}, which "
+                f"{'repeats' if one else 'repeat'} the standing water that is "
+                f"already applied automatically from {derived['source']}"
+                + (f", to within {100 * found['worst']:.2g}%"
+                   if found["worst"] > 5e-4 else "")
+                + (f". The other {'load stays' if kept == 1 else f'{kept} loads stay'}"
+                   if kept else "")
+                + f" {_pf._at_dloads(stage)}."),
+            rule_ids=rules,
+            _apply=lambda model, stage=stage: _apply_delete_duplicate(model, stage)))
+    return proposals
+
+
+def _apply_delete_duplicate(sd, stage):
+    key, dirs_key, _sheet = _stage_sheets(stage)
+    _derived, found = _duplicate_water(sd, stage)
+    drop = {i for i, _j, _m in found["pairs"]}
+    blocks = list(sd.get(key) or [])
+    dirs = list(sd.get(dirs_key) or [])
+    dirs += ["normal"] * (len(blocks) - len(dirs))
+    out = _shallow(sd)
+    out[key] = [b for i, b in enumerate(blocks) if i not in drop]
+    out[dirs_key] = [d for i, d in enumerate(dirs) if i not in drop]
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Remedy: move a load onto the ground surface
+# ---------------------------------------------------------------------------
+
+def _ground_y(ground, x, y, tol):
+    """The ground elevation at ``x`` nearest ``y``, or ``None`` past either end.
+
+    Nearest, because a vertical face has a range of elevations at one ``x``."""
+    lo, hi = min(p[0] for p in ground), max(p[0] for p in ground)
+    if x < lo - tol or x > hi + tol:
+        return None
+    x = min(max(x, lo), hi)
+    found = []
+    for (xa, ya), (xb, yb) in zip(ground, ground[1:]):
+        if not min(xa, xb) <= x <= max(xa, xb):
+            continue
+        if xa == xb:
+            found.append(min(max(y, min(ya, yb)), max(ya, yb)))
+        else:
+            found.append(ya + (x - xa) / (xb - xa) * (yb - ya))
+    return min(found, key=lambda g: abs(g - y)) if found else None
+
+
+def _block_on_ground(block, line, tol):
+    """A distributed-load block moved onto the ground: ``(points, reason)``, with
+    one of the two ``None``.
+
+    Each point moves straight up or down. The limit equilibrium solution reads a
+    load by its x values and lays it on the ground there, so a vertical move leaves
+    that answer as it was. A ground vertex between two points is added with the
+    pressure interpolated in x, since the load has to follow the ground between
+    them for the finite element solution to find it."""
+    ground = list(line.coords)
+    moved = []
+    for q in block:
+        x, y = float(q["X"]), float(q["Y"])
+        g = _ground_y(ground, x, y, tol)
+        if g is None:
+            return None, "runs past the end of the ground surface"
+        moved.append(dict(q, Y=g))
+    for a, b, ma, mb in zip(block, block[1:], moved, moved[1:]):
+        if (abs(a["X"] - b["X"]) <= tol and abs(a["Y"] - b["Y"]) > tol
+                and abs(ma["Y"] - mb["Y"]) <= tol):
+            return None, ("has a vertical stretch beside the ground surface, and there "
+                          "is no one place on the ground for it")
+    from shapely.geometry import Point
+    bends = [(line.project(Point(v)), v) for v in line.simplify(0.0).coords]
+    out = [moved[0]]
+    for a, b in zip(moved, moved[1:]):
+        sa, sb = (line.project(Point(q["X"], q["Y"])) for q in (a, b))
+        between = [(s, v) for s, v in bends
+                   if min(sa, sb) + tol < s < max(sa, sb) - tol]
+        for _s, (x, y) in (between if sa <= sb else reversed(between)):
+            span = b["X"] - a["X"]
+            t = (x - a["X"]) / span if abs(span) > tol else 0.0
+            t = min(max(t, 0.0), 1.0)
+            out.append({"X": float(x), "Y": float(y),
+                        "Normal": a["Normal"] + t * (b["Normal"] - a["Normal"])})
+        out.append(b)
+    return out, None
+
+
+def _propose_move_load(sd):
+    from .fem import DLOAD_NODE_TOLERANCE
+    from .fileio import line_load_ground_tolerance
+    line = sd.get("ground_surface")
+    lem_tol = line_load_ground_tolerance(line)
+    if lem_tol is None:
+        return []
+    tol = 1e-9 * max(1.0, line.length)
+    ctx = _pf._Ctx(sd, "lem", None)
+    off = {}                  # (stage, label) -> [distance, rules that report it]
+    for rule_id, limit in (("dload.off_ground_surface", lem_tol),
+                           ("dload.off_ground_surface_fem", DLOAD_NODE_TOLERANCE)):
+        for stage in (1, 2):
+            for label, d, _p in _pf._dload_offsets(ctx, stage, limit):
+                off.setdefault((stage, label), [d, []])[1].append(rule_id)
+    proposals = []
+    for stage in (1, 2):
+        key, _dirs_key, _sheet = _stage_sheets(stage)
+        at = _pf._at_dloads(stage)
+        for n, (label, _pts) in enumerate(ctx.dload_blocks(stage)):
+            if (stage, label) not in off:
+                continue
+            d, rules = off[(stage, label)]
+            base = dict(remedy="move_load_to_ground", target=f"dload:{stage}:{n + 1}",
+                        key=f"move_load_to_ground:dload:{stage}:{n + 1}", label=label,
+                        rule_ids=tuple(rules))
+            points, reason = _block_on_ground(sd[key][n], line, tol)
+            if points is None:
+                proposals.append(RemedyProposal(
+                    available=False, reason=f"{label} {reason}. Edit its points {at}.",
+                    **base))
+                continue
+            added = len(points) - len(sd[key][n])
+            proposals.append(RemedyProposal(
+                available=True,
+                description=(f"Move the points of {label} straight up or down onto "
+                             f"the ground surface, {d:.3g} at most"
+                             + (f", and add {added} point{'' if added == 1 else 's'} "
+                                f"where the ground bends" if added else "")
+                             + f". The pressures stay as entered {at}."),
+                _apply=lambda model, key=key, n=n, points=points:
+                    _replace_item(model, key, n, points), **base))
+    from shapely.geometry import Point
+    for n, ll in enumerate(sd.get("line_loads") or []):
+        x, y = _pf._num(ll.get("x")), _pf._num(ll.get("y"))
+        if x is None or y is None or line.distance(Point(x, y)) <= lem_tol:
+            continue
+        label = _pf._lload_label(ll, n)
+        base = dict(remedy="move_load_to_ground", target=f"lload:{n + 1}",
+                    key=f"move_load_to_ground:lload:{n + 1}", label=label,
+                    rule_ids=("lload.off_ground_surface",))
+        g = _ground_y(list(line.coords), x, y, tol)
+        if g is None:
+            proposals.append(RemedyProposal(
+                available=False,
+                reason=(f"{label} is past the end of the ground surface. Edit its "
+                        f"point {_pf._AT_LLOADS}."), **base))
+            continue
+        proposals.append(RemedyProposal(
+            available=True,
+            description=(f"Move {label} straight {'down' if g < y else 'up'} from "
+                         f"({x:.6g}, {y:.6g}) to the ground surface at "
+                         f"({x:.6g}, {g:.6g}). Its size and direction stay as entered "
+                         f"{_pf._AT_LLOADS}."),
+            _apply=lambda model, n=n, moved=dict(ll, y=g):
+                _replace_item(model, "line_loads", n, moved), **base))
+    return proposals
+
+
+def _replace_item(sd, key, n, value):
+    """A copy of the model with item ``n`` of one list replaced."""
+    out = _shallow(sd)
+    items = list(sd.get(key) or [])
+    items[n] = value
+    out[key] = items
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Remedy: move a seepage boundary line onto the zone edges
+# ---------------------------------------------------------------------------
+
+#: A boundary line may be this far off the zone edges, as a fraction of the section
+#: height, and still be read as meant for the nearest one.
+SEEP_BC_MOVE_FRAC = 0.01
+
+
+def _line_on_edges(coords, edge, limit, tol, level=None):
+    """A boundary line moved onto the zone edges, or ``None`` where part of it is
+    farther than ``limit`` from them.
+
+    A point already on an edge stays. One at the water ``level`` keeps its elevation
+    and moves in x, since it is where the water meets the face and the rounded number
+    is its x. One beside a corner (about as close to it as to the nearest edge) goes
+    to the corner. Any other keeps one coordinate as entered and takes the shorter
+    move in the other. Where a segment still leaves the edges, the corners beside it
+    are added to it."""
+    from shapely.geometry import LineString, Point
+    from shapely.ops import nearest_points
+    corners = sorted({tuple(v) for g in getattr(edge, "geoms", [edge])
+                      for v in g.coords})
+
+    x0, y0, x1, y1 = edge.bounds
+
+    def along(q, path, d):
+        """Where ``path`` through ``q`` meets the nearest edge: (distance, point)."""
+        hit = edge.intersection(LineString(path))
+        if hit.is_empty:
+            return None
+        on = nearest_points(hit, Point(q))[0]
+        dist = on.distance(Point(q))
+        return (dist, on) if dist <= 10.0 * d else None
+
+    def to_edge(q):
+        d = edge.distance(Point(q))
+        if d <= tol:
+            return tuple(q)
+        if d > limit:
+            return None
+        across = along(q, [(x0 - 1.0, q[1]), (x1 + 1.0, q[1])], d)
+        if across and level is not None and abs(q[1] - level) <= tol:
+            return (across[1].x, q[1])
+        dist, corner = min((Point(q).distance(Point(v)), v) for v in corners)
+        if dist <= min(limit, 4.0 * d):
+            return corner
+        up = along(q, [(q[0], y0 - 1.0), (q[0], y1 + 1.0)], d)
+        if across and (not up or across[0] <= up[0]):
+            return (across[1].x, q[1])
+        if up:
+            return (q[0], up[1].y)
+        on = nearest_points(edge, Point(q))[0]
+        return (on.x, on.y)
+
+    moved = [to_edge(q) for q in coords]
+    if any(q is None for q in moved):
+        return None
+    out = [moved[0]]
+    for a, b in zip(moved, moved[1:]):
+        if a == b:
+            continue
+        seg = LineString([a, b])
+        if _pf._worst_offset(edge, [a, b])[0] > tol:
+            beside = sorted((seg.project(Point(v)), v) for v in corners
+                            if v not in (a, b) and seg.distance(Point(v)) <= limit)
+            out += [v for s, v in beside if 0.0 < s < seg.length]
+        out.append(b)
+    if len(out) < 2 or _pf._worst_offset(edge, out)[0] > tol:
+        return None
+    return out
+
+
+def _propose_move_seep_bc(sd):
+    ctx = _pf._Ctx(sd, "seep", None)
+    off = _pf._seep_bc_lines_off_edges(ctx)
+    if not off:
+        return []
+    edge, tol = _pf._zone_edges(ctx), _pf._bc_node_tolerance(ctx)
+    _x0, y0, _x1, y1 = ctx.domain.bounds
+    limit = SEEP_BC_MOVE_FRAC * (y1 - y0)
+    rules = rule_ids_for("move_seep_bc_to_edge")
+    proposals = []
+    for n_set, kind, n, name, coords, d, _p in off:
+        at = _pf._AT_SEEPBC if n_set == 1 else _pf._AT_SEEPBC2
+        target = f"{kind}:{n_set}:{n + 1}"
+        base = dict(remedy="move_seep_bc_to_edge", target=target,
+                    key=f"move_seep_bc_to_edge:{target}", label=name, rule_ids=rules)
+        level = None
+        if kind == "head":
+            bc = sd.get("seepage_bc" if n_set == 1 else "seepage_bc2") or {}
+            level = _pf._num(bc["specified_heads"][n].get("head"))
+        points = _line_on_edges(coords, edge, limit, tol, level)
+        if points is None:
+            proposals.append(RemedyProposal(
+                available=False,
+                reason=(f"{name} is up to {d:.3g} off the zone edges, too far to tell "
+                        f"which edge it is meant for. Edit its points {at}."), **base))
+            continue
+        moves = [f"({a[0]:.6g}, {a[1]:.6g}) to ({b[0]:.6g}, {b[1]:.6g})"
+                 for a, b in _moved_points(coords, points, edge, tol)]
+        added = len(points) - len(coords)
+        does = []
+        if moves:
+            does.append(f"Move {name[0].lower() + name[1:]} onto the zone edges: "
+                        + "; ".join(moves))
+        if added > 0:
+            does.append(f"{'Add' if not moves else 'add'} {added} "
+                        f"point{'' if added == 1 else 's'} "
+                        + (f"to {name[0].lower() + name[1:]} " if not moves else "")
+                        + "at the corners it passes")
+        proposals.append(RemedyProposal(
+            available=True, description=", and ".join(does) + f" {at}.",
+            _apply=lambda model, n_set=n_set, kind=kind, n=n, points=points:
+                _apply_move_seep_bc(model, n_set, kind, n, points), **base))
+    return proposals
+
+
+def _moved_points(before, after, edge, tol):
+    """``(from, to)`` for each point of ``before`` that was off the edges."""
+    from shapely.geometry import Point
+    return [(q, min(after, key=lambda v: Point(v).distance(Point(q))))
+            for q in before if edge.distance(Point(q)) > tol]
+
+
+def _apply_move_seep_bc(sd, n_set, kind, n, points):
+    from .seep import exit_face_value, exit_faces
+    key = "seepage_bc" if n_set == 1 else "seepage_bc2"
+    out = _shallow(sd)
+    bc = dict(sd.get(key) or {})
+    if kind == "exit":
+        faces = exit_faces(bc)
+        faces[n] = list(points)
+        bc["exit_face"] = exit_face_value(faces)
+    else:
+        name = "specified_heads" if kind == "head" else "specified_fluxes"
+        rows = list(bc.get(name) or [])
+        rows[n] = dict(rows[n], coords=list(points))
+        bc[name] = rows
+    out[key] = bc
+    return out
+
+
+# ---------------------------------------------------------------------------
 # The registry, and the three entry points
 # ---------------------------------------------------------------------------
 
@@ -614,6 +972,9 @@ REMEDY_BUILDERS = {
     "switch_to_auto_water": _propose_switch_to_auto,
     "generate_starting_circles": _propose_circles,
     "generate_noncircular_surface": _propose_noncirc,
+    "delete_duplicate_water_load": _propose_delete_duplicate,
+    "move_load_to_ground": _propose_move_load,
+    "move_seep_bc_to_edge": _propose_move_seep_bc,
 }
 
 

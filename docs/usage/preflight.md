@@ -57,13 +57,16 @@ check finds a problem, its message in the Run dialog explains it.
 
 ## Fixes Studio Can Make {#remedies}
 
-Studio can fix four kinds of problem for you. The finding shows a button, and Studio shows you
+Studio can fix seven kinds of problem for you. The finding shows a button, and Studio shows you
 the change and asks before making it. You can undo it. For anything else, the message says
 where to make the change.
 
 | Button | Description |
 |--------|-------------|
 | **Add the water load…** | Adds the [weight of standing water](../lem/overview.md#automatic-water-loads) to the distributed loads |
+| **Delete the duplicate load…** | Removes a distributed load that repeats the standing water, when [water loads are automatic](../lem/overview.md#automatic-water-loads) and the same water was also typed in |
+| **Move it onto the ground…** | Moves a distributed load or line load straight up or down to the ground surface |
+| **Move it onto the boundary…** | Moves a seepage boundary line that just misses the edge of the soil onto that edge |
 | **Reverse it…** | Reorders a load or piezometric line that was entered from right to left |
 | **Generate starting circles…** | Builds [starting circles](../studio/editing.md#circles) from the shape of the slope |
 | **Generate a surface along the weak zone…** | Builds a [non-circular surface](../studio/editing.md#non-circular-surface) along the weakest layer, when one layer is clearly the weakest |

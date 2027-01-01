@@ -704,15 +704,31 @@ class PreflightPanel(QGroupBox):
         # Room for a finding's full text under the list — but a model with nothing
         # to report is not given six empty lines to say so.
         lines = 6 if any(g is not None for g in self._groups) else 2
-        self._detail_scroll.setMinimumHeight(lines * (self.fontMetrics().height() + 2))
+        height = lines * (self.fontMetrics().height() + 2)
+        # A finding with a fix is given room for its button, which would otherwise
+        # sit out of sight under the text in a dialog with few controls.
+        bar = self._detail_scroll.verticalScrollBar().sizeHint().width()
+        shown = self._detail_scroll.viewport().width()
+        width = (shown if self.isVisible() or not self.minimumWidth()
+                 else self.minimumWidth() - 2 * bar) - bar
+        for page in map(self._detail.widget, range(self._detail.count())):
+            if any(b.objectName().startswith("remedy_")
+                   for b in page.findChildren(QPushButton)):
+                height = max(height, page.heightForWidth(width))
+        self._detail_scroll.setMinimumHeight(min(height, self._screen_share(0.4)))
 
     @staticmethod
     def _max_rows(row_h):
         """How many lines the list may show before it scrolls: a share of the screen."""
+        return max(4, PreflightPanel._screen_share(0.25) // max(int(row_h), 1))
+
+    @staticmethod
+    def _screen_share(share):
+        """A share of the height of the screen, in pixels."""
         from PySide6.QtGui import QGuiApplication
         screen = QGuiApplication.primaryScreen()
         available = screen.availableGeometry().height() if screen else 900
-        return max(4, int(available * 0.25 / max(row_h, 1)))
+        return int(available * share)
 
     #: What the header calls each severity, singular and plural.
     _TITLE_WORDS = (("error", "errors"), ("warning", "warnings"), ("note", "notes"))
@@ -777,11 +793,20 @@ class PreflightPanel(QGroupBox):
             except Exception:
                 continue   # one that fails offers nothing, and the rest stand
         out = []
+        # A proposal sits beside the findings it answers: a line load off the ground
+        # puts no button under a distributed load's finding.
+        proposals = [p for p in proposals
+                     if not p.rule_ids or finding.rule_id in p.rule_ids]
+        several = {p.remedy for p in proposals
+                   if sum(q.remedy == p.remedy for q in proposals) > 1}
         for proposal in proposals:
             if proposal.key in self._rendered_remedies:
                 continue
             self._rendered_remedies.add(proposal.key)
-            btn = QPushButton(self._button_text(proposal))
+            text = self._button_text(proposal)
+            if proposal.remedy in several:          # which one each button is for
+                text = f"{proposal.label}: {text[0].lower()}{text[1:]}"
+            btn = QPushButton(text)
             btn.setEnabled(bool(proposal.available))
             btn.setToolTip(proposal.reason if not proposal.available
                            else proposal.description)
@@ -800,6 +825,9 @@ class PreflightPanel(QGroupBox):
             "add_ponded_water_load": "Add the water load…",
             "generate_starting_circles": "Generate starting circles…",
             "generate_noncircular_surface": "Generate a surface along the weak zone…",
+            "delete_duplicate_water_load": "Delete the duplicate load…",
+            "move_load_to_ground": "Move it onto the ground…",
+            "move_seep_bc_to_edge": "Move it onto the boundary…",
         }.get(proposal.remedy)
         if text is None:                            # a remedy built after this list
             text = REMEDIES.get(proposal.remedy, proposal.remedy) + "…"

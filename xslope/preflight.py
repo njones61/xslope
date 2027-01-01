@@ -232,6 +232,13 @@ REMEDIES = {
                                  "the slope geometry.",
     "generate_noncircular_surface": "Generate a non-circular starting surface "
                                     "along the model's weak zone.",
+    "delete_duplicate_water_load": "Delete a distributed load that repeats the "
+                                   "standing water the automatic water loads "
+                                   "already apply.",
+    "move_load_to_ground": "Move a distributed load or a line load onto the "
+                           "ground surface.",
+    "move_seep_bc_to_edge": "Move a seepage boundary line that just misses the "
+                            "zone edges onto them.",
 }
 
 #: Capability groups and their options, for :func:`capabilities`. A group's options
@@ -2207,8 +2214,9 @@ def _derived(ctx, stage):
     return ctx._cache[key]
 
 
-@rule("water.auto_dload_double_count", WARNING, ("lem", "rapid"),
-      "In auto mode a user dload that IS the derived water counts the pool twice.")
+@rule("water.auto_dload_double_count", WARNING, ("lem", "rapid", "fem"),
+      "In auto mode a user dload that IS the derived water counts the pool twice.",
+      remedy="delete_duplicate_water_load")
 def _auto_double_count(ctx):
     if ctx.water_loads_mode != "auto":
         return None
@@ -5045,69 +5053,97 @@ def _bc_node_tolerance(ctx):
     return BC_NODE_TOL_FRAC * max(x1 - x0, y1 - y0)
 
 
+def _zone_edges(ctx):
+    """Every edge a mesh node can lie on: the outline of the section and the edges
+    of each zone (a head line along the top of an internal drain zone lies on mesh
+    nodes too). ``None`` where the model has no section yet."""
+    from shapely.geometry import LineString
+    from shapely.ops import unary_union
+    dom = ctx.domain
+    if dom is None:
+        return None
+    try:
+        from .mesh import get_material_polygons
+        rings = []
+        for p in get_material_polygons(ctx.sd):
+            c = list(p["coords"] if isinstance(p, dict) else p)
+            rings.append(LineString(c + [tuple(c[0])]))
+        return unary_union([dom.boundary] + rings)
+    except Exception:
+        return getattr(dom, "boundary", None)
+
+
+def _worst_offset(edge, coords):
+    """``(distance, point)`` for the point or segment midpoint of a line farthest
+    from ``edge``."""
+    from shapely.geometry import Point
+    pts = list(coords) + [((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+                          for a, b in zip(coords, coords[1:])]
+    return max((edge.distance(Point(p)), p) for p in pts)
+
+
+def _seep_bc_lines(ctx):
+    """``(set number, kind, index, name, points)`` for each boundary-condition line
+    of both seepage sets: ``kind`` is ``head``, ``flux`` or ``exit``."""
+    from .seep import exit_faces
+    out = []
+    for n_set, bc in ((1, ctx.seep_bc), (2, ctx.sd.get("seepage_bc2") or {})):
+        for n, b in enumerate(bc.get("specified_heads") or []):
+            out.append((n_set, "head", n,
+                        f"Specified head #{n + 1} (head {b.get('head')})",
+                        _coords(b.get("coords"))))
+        for n, b in enumerate(bc.get("specified_fluxes") or []):
+            out.append((n_set, "flux", n, f"Specified flux #{n + 1}",
+                        _coords(b.get("coords"))))
+        pieces = exit_faces(bc)
+        for n, piece in enumerate(pieces):
+            out.append((n_set, "exit", n,
+                        "The exit face" if len(pieces) == 1 else f"Exit face #{n + 1}",
+                        _coords(piece)))
+    return out
+
+
+def _seep_bc_lines_off_edges(ctx):
+    """The lines of :func:`_seep_bc_lines` that leave the zone edges, each with its
+    largest offset and where that is: ``(set number, kind, index, name, points,
+    distance, (x, y))``. What the rule reports and what its remedy moves."""
+    tol = _bc_node_tolerance(ctx)
+    edge = _zone_edges(ctx)
+    if edge is None or tol is None:
+        return []
+    out = []
+    for n_set, kind, n, name, c in _seep_bc_lines(ctx):
+        if not c or not all(math.isfinite(v) for q in c for v in q):
+            continue   # not numbers: other rules report it
+        if all(math.hypot(x - c[0][0], y - c[0][1]) <= tol for x, y in c):
+            # One point, seep.bc_polyline_too_short's: a head given as one point
+            # is held wherever it lies in the model, off the zone edges too.
+            continue
+        try:
+            d, p = _worst_offset(edge, c)
+        except Exception:
+            continue
+        if d > tol:
+            out.append((n_set, kind, n, name, c, d, p))
+    return out
+
+
 @rule("seep.bc_line_off_boundary", WARNING, ("seep",),
       "A boundary-condition line that leaves the zone edges binds no nodes where "
-      "it is off them.")
+      "it is off them.",
+      remedy="move_seep_bc_to_edge")
 def _seep_bc_off_boundary(ctx):
     """A head, exit-face, or flux line with a vertex or segment off the edges of the
     zones (the model boundary and the boundaries between zones). A mesh node takes a line's condition only where the line passes
     through it (to coordinate round-off), so the stretch off the boundary binds
     nothing: a head line ending at 138.3 where the face corner is 138.333 holds
     only the nodes at its foot. Reported with the largest offset and where it is."""
-    dom = ctx.domain
-    tol = _bc_node_tolerance(ctx)
-    if dom is None or tol is None:
-        return None
-    # every zone's edges, not only the outline: a head line along the top of an
-    # internal drain zone lies on mesh nodes too
-    from shapely.geometry import LineString, Point
-    from shapely.ops import unary_union
-    try:
-        from .mesh import get_material_polygons
-        polys = get_material_polygons(ctx.sd)
-        rings = [LineString(list(p["coords"] if isinstance(p, dict) else p) + [tuple((p["coords"] if isinstance(p, dict) else p)[0])])
-                 for p in polys]
-        edge = unary_union([dom.boundary] + rings)
-    except Exception:
-        try:
-            edge = dom.boundary
-        except AttributeError:
-            return None
-
-    def worst(coords):
-        pts = list(coords) + [((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) for a, b in zip(coords, coords[1:])]
-        d = [(edge.distance(Point(p)), p) for p in pts]
-        return max(d)
-
-    out = []
-    for where, bc in ((_AT_SEEPBC, ctx.seep_bc), (_AT_SEEPBC2, ctx.sd.get("seepage_bc2") or {})):
-        lines = [(f"Specified head #{n + 1} (head {b.get('head')})", _coords(b.get("coords")))
-                 for n, b in enumerate(bc.get("specified_heads") or [])]
-        lines += [(f"Specified flux #{n + 1}", _coords(b.get("coords")))
-                  for n, b in enumerate(bc.get("specified_fluxes") or [])]
-        from .seep import exit_faces
-        _pieces = exit_faces(bc)
-        lines += [("The exit face" if len(_pieces) == 1
-                   else f"Exit face #{k + 1}", _coords(piece))
-                  for k, piece in enumerate(_pieces)]
-        for name, c in lines:
-            if not all(math.isfinite(v) for q in c for v in q):
-                continue   # not numbers: other rules report it
-            if all(math.hypot(x - c[0][0], y - c[0][1]) <= tol for x, y in c):
-                # One point, seep.bc_polyline_too_short's: a head given as one point
-                # is held wherever it lies in the model, off the zone edges too.
-                continue
-            try:
-                d, p = worst(c)
-            except Exception:
-                continue
-            if d > tol:
-                out.append(f"{name} runs up to {d:.3g} off the zone edges, near "
-                           f"({p[0]:.6g}, {p[1]:.6g}). A node takes the condition only "
-                           f"where the line passes through it, so the nodes along that "
-                           f"stretch carry none. Put the line's points on the zone "
-                           f"vertices {where}.")
-    return out
+    return [f"{name} runs up to {d:.3g} off the zone edges, near "
+            f"({p[0]:.6g}, {p[1]:.6g}). A node takes the condition only "
+            f"where the line passes through it, so the nodes along that "
+            f"stretch carry none. Put the line's points on the zone "
+            f"vertices {_AT_SEEPBC if n_set == 1 else _AT_SEEPBC2}."
+            for n_set, _kind, _n, name, _c, d, p in _seep_bc_lines_off_edges(ctx)]
 
 
 @rule("seep.head_line_above_water", WARNING, ("seep",),
@@ -7833,7 +7869,8 @@ def _dload_offsets(ctx, stage, tol):
 # the finite element solution applies it only at the nodes near its line, so off
 # the ground the load is lost (an ERROR).
 @rule("dload.off_ground_surface", WARNING, ("lem",),
-      "A distributed load should lie on the ground surface.")
+      "A distributed load should lie on the ground surface.",
+      remedy="move_load_to_ground")
 def _dload_off_ground(ctx):
     from .fileio import line_load_ground_tolerance
     tol = line_load_ground_tolerance(ctx.sd.get("ground_surface"))
@@ -7850,7 +7887,8 @@ def _dload_off_ground(ctx):
 
 
 @rule("dload.off_ground_surface_fem", ERROR, ("fem",),
-      "A distributed load must lie on the ground surface to be applied.")
+      "A distributed load must lie on the ground surface to be applied.",
+      remedy="move_load_to_ground")
 def _dload_off_ground_fem(ctx):
     from .fem import DLOAD_NODE_TOLERANCE as tol
     for stage in (1, 2):
@@ -8090,7 +8128,8 @@ def _lload_magnitude(ctx):
 
 
 @rule("lload.off_ground_surface", ERROR, ("lem", "fem"),
-      "A line load must act on the ground surface.")
+      "A line load must act on the ground surface.",
+      remedy="move_load_to_ground")
 def _lload_off_ground(ctx):
     from shapely.geometry import Point
     from .fileio import line_load_ground_tolerance

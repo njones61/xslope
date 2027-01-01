@@ -13257,6 +13257,10 @@ AUDIT_CHECK_MODULES = {
     # hinge; a polygon model's base is labeled "Bottom boundary", not "Max Depth".
     'pile_hinge_end': ('pile_hinge_end_check.py', 'fem'),
     'polygon_base_label': ('polygon_base_label_check.py', 'preflight'),
+    # The fixes that change a load or a seepage boundary: a duplicated water load, a
+    # load off the ground, a boundary line off the zone edges. Judged by what the
+    # solvers receive, and by the buttons Studio shows.
+    'model_check_fixes': ('model_check_fixes_check.py', 'preflight'),
     # The seepage plot's contour lines can be turned off, in Python and on Studio's
     # seepage Display panel (Contour lines box, ticked by default).
     'seep_contour_lines': ('seep_contour_lines_check.py', 'preflight'),

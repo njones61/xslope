@@ -1522,10 +1522,13 @@ report.applied         # ('generate_starting_circles:circles',)
 generate_slices(report.model, circle=report.model['circles'][0])   # the copy, not slope_data
 ```
 
-The five: `reverse_polyline` (a piezo line or load block entered right to left),
+The eight: `reverse_polyline` (a piezo line or load block entered right to left),
 `add_ponded_water_load`, `switch_to_auto_water` (set **Water loads** to `auto`, the main sheet's Water loads row, and
 drop the transcribed water blocks — the better of the two water fixes, since a mode is recomputed at every solve
-while a written block goes stale), `generate_starting_circles`, `generate_noncircular_surface`.
+while a written block goes stale), `generate_starting_circles`, `generate_noncircular_surface`,
+`delete_duplicate_water_load` (automatic water typed in as a load as well, so it acts twice),
+`move_load_to_ground` (a distributed or line load drawn off the ground surface), and `move_seep_bc_to_edge` (a
+seepage boundary line that just misses the zone edges, so most of its nodes carry no condition).
 
 An **empty surface sheet offers both generators**, because which is right depends on what
 controls the mechanism: the slope's own geometry (circles) or a weak seam (the tracking

@@ -3,7 +3,7 @@
 Water seeping through a dam, a levee, or a hillside raises the pore pressure in the soil and lowers
 the factor of safety. XSLOPE computes that pressure with a finite element seepage analysis and uses
 it in a stability analysis of the same model. The stability analysis can be limit equilibrium or
-finite element strength reduction. The example here is the Johnson Reservoir dam, analyzed both ways.
+finite element strength reduction.
 
 ## Running the analyses
 
@@ -15,7 +15,7 @@ Studio:
 
     ![The Materials editor with u set to seep for all three materials](../tutorials/images/combo01_studio_materials.png)
 
-    Materials can differ. A clay analyzed with its undrained strength takes `none`, for example.
+    A clay analyzed with its undrained strength takes `none` instead.
     [Pore pressures](../lem/overview.md#pore-pressures) describes the four choices.
 
 2. In **Seepage** mode, click **Build Mesh**. Keep the quadratic triangles (`tri6`) if you will also
@@ -29,8 +29,8 @@ Studio:
 4. Switch to **LEM** mode and click **Run LEM…** for limit equilibrium, or switch to **FEM** mode and
    click **Run FEM…** for strength reduction. Both read the pore pressures from the seepage solution.
 
-[COMBO-1](../tutorials/combo01_seepage_stability.md) works through these steps on the dam shown
-here.
+[COMBO-1](../tutorials/combo01_seepage_stability.md) works through these steps for the Johnson
+Reservoir dam.
 
 Studio saves the mesh and the seepage solution next to the model, and loads them with it the next
 time. For `dam.xlsx` they are `dam_mesh.json` and `dam_seep.csv`. You can change a strength or a slip
@@ -47,8 +47,8 @@ Each slice takes the pore pressure at the middle of its base from the seepage so
 ![Pore pressure on the slice bases, from the seepage analysis](images/seep_sl_u_mapping.png){width=1000}
 
 The pore pressure reduces the effective stress on the base of the slice, which reduces the friction
-it can carry. For the dam, a search with Spencer's method gives a factor of safety of **1.277**. The
-blue band under the slip surface is the pore pressure on each slice:
+it can carry. A search with Spencer's method gives the Johnson Reservoir dam a factor of safety of
+**1.277**. The blue band under the slip surface is the pore pressure on each slice:
 
 ![The critical circle from Spencer's method](images/seep_slope_lem_results.png){width=1000}
 
@@ -62,8 +62,8 @@ blue band under the slip surface is the pore pressure on each slice:
 
 The finite element stability analysis runs on the same mesh as the seepage analysis, and every
 element takes its [pore pressure](../fem/overview.md#pore-pressure-options) from the seepage
-solution. That pressure stays the same while the soil strength is reduced. For the dam, strength
-reduction also gives a factor of safety of **1.277**. The bright band is the soil that is shearing
+solution. That pressure stays the same while the soil strength is reduced. The factor of safety of
+the dam is **1.277**, the same as with Spencer's method. The bright band is the soil that is shearing
 at the last stable trial:
 
 ![Shear strain from the finite element analysis](images/seep_slope_fem_results.png){width=1000}
@@ -78,8 +78,8 @@ The download includes the mesh and the seepage solution.
 
 ## Transient seepage
 
-A [transient seepage analysis](transient.md) saves the pore pressures at a series of times. A
-stability analysis uses the pore pressures at one of them.
+A [transient seepage analysis](transient.md) saves the pore pressures at a series of times,
+and a stability analysis uses one of them.
 
 ### Analyzing one time step
 
@@ -115,8 +115,8 @@ the options.
 
 ## Rapid drawdown
 
-A rapid drawdown analysis needs the pore pressures before and after the reservoir drops. They can
-come from two steady seepage solutions or from two times in one transient solution:
+A rapid drawdown analysis needs the pore pressures before and after the reservoir drops, from one of
+these:
 
 - **Two steady solutions.** In **Seep BC**, enter the full reservoir in Set 1 and the lowered
   reservoir in Set 2. **Run Seep…** solves both. For `dam.xlsx`, Studio saves them as

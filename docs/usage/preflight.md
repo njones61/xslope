@@ -57,10 +57,10 @@ check finds a problem, its message in the Run dialog explains it.
 
 ## Opening the Input {#open-the-input}
 
-Most errors and warnings have a button that opens the input they are about, such as
-**Open Materials…** or **Open Piles…**. The input opens on top of the Run dialog, with the
-cursor on the value to change. Change it and click **OK**. You are then back in the Run dialog,
-with your settings as you left them, and the checks have run again.
+Most errors and warnings have a button, such as **Open Materials…** or **Open Piles…**, that
+opens the input they are about. The input opens on top of the Run dialog, with the cursor on
+the value to change. Change it and click **OK**. You are then back in the Run dialog, with your
+settings as you left them, and the checks have run again.
 
 If several rows have the same problem, the button opens the first one. If you change the
 geometry, the mesh no longer fits the model, and the checks tell you to build a new one.

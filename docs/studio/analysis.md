@@ -28,10 +28,10 @@ In this example the model has no failure surface, which is an error:
 
 Most findings have a button that opens the input they are about, such as **Open Circles…**
 here. Change the value and click **OK** to return to the Run dialog, where the checks run
-again. Some findings also have a button that fixes the problem, such as **Generate starting
-circles…**. It shows the change and asks before applying it. Either change can be undone
-like any other edit. [Model Checks](../usage/preflight.md) lists the fixes and what is
-checked.
+again. Some findings also have a button that fixes the problem. Here, **Generate starting
+circles…** shows the circles it would add and asks before adding them. Either change can be
+undone like any other edit. [Model Checks](../usage/preflight.md) lists the fixes and what
+is checked.
 
 ---
 

@@ -26,10 +26,12 @@ In this example the model has no failure surface, which is an error:
 
 ![Run LEM dialog with an error and a button that fixes it](images/analysis_run_lem_preflight.png)
 
-Some findings have a button that fixes the problem, such as **Generate starting circles…**
-here. The button shows the change and asks before applying it, and the change can be
-undone like any other edit. [Model Checks](../usage/preflight.md) lists the fixes and what
-is checked.
+Most findings have a button that opens the input they are about, such as **Open Circles…**
+here. Change the value and click **OK** to return to the Run dialog, where the checks run
+again. Some findings also have a button that fixes the problem, such as **Generate starting
+circles…**. It shows the change and asks before applying it. Either change can be undone
+like any other edit. [Model Checks](../usage/preflight.md) lists the fixes and what is
+checked.
 
 ---
 

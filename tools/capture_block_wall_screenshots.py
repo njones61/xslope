@@ -228,21 +228,22 @@ def fem03_preflight_liner():
     The panel opens at a height meant for a model with a screenful of findings,
     so on a three-warning model most of it is empty.  The width is set first —
     wide enough that every line still names its own subject, ``Reinforcement line
-    1 ('liner')``, before the elision — and the height is then taken from the
-    selected entry's own wrapped text at that width, the ``heightForWidth`` idiom,
-    so the figure is the three lines and their detail and nothing else.  The first
+    1 ('liner')``, before the elision — and the height is then the one the selected
+    entry's text and button need at that width, so the figure is the three lines and
+    their detail and nothing else.  The first
     line is selected, which is the one the page quotes.
     """
-    from PySide6.QtWidgets import QLabel
-
     from studio.preflight_panel import PreflightPanel
 
-    data = _load(FEM03_LINER_BONDED)
+    data = _meshed(FEM03_LINER_BONDED)
     panel = PreflightPanel("fem", slope_data=data)
+    # Connected as the main window connects it, so that the finding has its button.
+    panel.connect_model(lambda place: False, lambda label, change: False)
     panel.resize(FEM03_CHECKS_WIDTH, panel.height())
     panel.show()
     _settle()
     panel._list.setCurrentRow(0)
+    panel._fit()            # room for the text at this width
     _settle()
     # Measured rather than computed once: the detail is a scrolled stack whose
     # page rewraps as the panel is resized, so the fit is iterated until the
@@ -250,11 +251,7 @@ def fem03_preflight_liner():
     for _ in range(4):
         page = panel._detail.currentWidget()
         width = panel._detail_scroll.viewport().width()
-        want = max([lbl.heightForWidth(width)
-                    for lbl in page.findChildren(QLabel)] + [0])
-        margins = page.layout().contentsMargins() if page.layout() else None
-        if margins is not None:
-            want += margins.top() + margins.bottom()
+        want = page.layout().totalHeightForWidth(width)
         have = panel._detail_scroll.viewport().height()
         if abs(want - have) <= 2:
             break

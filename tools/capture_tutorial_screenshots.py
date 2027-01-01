@@ -94,6 +94,14 @@ def _grab(dlg, name, settle=True):
     return out
 
 
+def _as_in_the_window(dlg):
+    """Give a Run dialog's model checks the buttons they have when the main window
+    opens it: the ones that open an input editor."""
+    dlg.preflight.connect_model(lambda place: False, lambda label, change: False)
+    dlg.resize(dlg.sizeHint())
+    return dlg
+
+
 #: The circles editor's width in the tutorial shots: wide enough for every column
 #: of the table (Xo to R) beside a preview that shows the section.
 CIRCLES_SHOT_WIDTH = 1180
@@ -2746,8 +2754,7 @@ def fem01_run_fem():
                                  "tolerance": 0.01},
                        material_names=[m.get("name") for m in data["materials"]],
                        slope_data=data)
-    dlg.resize(dlg.sizeHint())
-    return _grab(dlg, "fem01_studio_run_fem.png")
+    return _grab(_as_in_the_window(dlg), "fem01_studio_run_fem.png")
 
 
 def fem01_run_fem_no_elastic():
@@ -2764,8 +2771,7 @@ def fem01_run_fem_no_elastic():
                                  "tolerance": 0.01},
                        material_names=[m.get("name") for m in data["materials"]],
                        slope_data=data)
-    dlg.resize(dlg.sizeHint())
-    return _grab(dlg, "fem01_studio_run_fem_no_elastic.png")
+    return _grab(_as_in_the_window(dlg), "fem01_studio_run_fem_no_elastic.png")
 
 
 SHOTS.update({
@@ -2895,8 +2901,7 @@ def fem02_run_fem():
                                  "tolerance": 0.01},
                        material_names=[m.get("name") for m in data["materials"]],
                        slope_data=data)
-    dlg.resize(dlg.sizeHint())
-    return _grab(dlg, "fem02_studio_run_fem.png")
+    return _grab(_as_in_the_window(dlg), "fem02_studio_run_fem.png")
 
 
 
@@ -4080,8 +4085,7 @@ def combo03_rapid_parametric():
                             transient={"times": list(COMBO03R_TIMES)})
     dlg.mode.setCurrentIndex(dlg.mode.findData("fs_vs_time"))
     dlg.rapid.setChecked(True)
-    dlg.resize(dlg.sizeHint())
-    return _grab(dlg, "combo03_rapid_parametric.png")
+    return _grab(_as_in_the_window(dlg), "combo03_rapid_parametric.png")
 
 
 SHOTS.update({

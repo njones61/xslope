@@ -13276,6 +13276,9 @@ AUDIT_CHECK_MODULES = {
     # load off the ground, a boundary line off the zone edges. Judged by what the
     # solvers receive, and by the buttons Studio shows.
     'model_check_fixes': ('model_check_fixes_check.py', 'preflight'),
+    # The Open … buttons under the model checks: every rule's broken model opens the
+    # right editor at the right cell, and the Run dialog keeps its settings.
+    'open_input': ('open_input_check.py', 'preflight'),
     # The seepage plot's contour lines can be turned off, in Python and on Studio's
     # seepage Display panel (Contour lines box, ticked by default).
     'seep_contour_lines': ('seep_contour_lines_check.py', 'preflight'),

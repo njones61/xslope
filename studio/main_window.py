@@ -34,13 +34,13 @@ from xslope.fileio import default_template_path
 from xslope.package import (FEM_SOLUTION_SIDECARS as _FEM_SOLUTION_SIDECARS,
                             PACKAGE_EXT, is_package, pack, package_contents, unpack)
 
-from . import links, second_window, urlscheme
+from . import links, second_window, show_input, urlscheme
 from .canvas import MplCanvas
 from .dialogs import (
     BuildMeshDialog, DxfImportDialog, GszImportDialog, ReliabilityDialog,
     MAX_ITERATIONS_LIMIT as _MAX_ITERATIONS_LIMIT,
-    NewmarkDialog, RunFemDialog, RunLemDialog, RunSeepDialog, SensitivityDialog,
-    Slide2ImportDialog,
+    NewmarkDialog, RunFemDialog, RunLemDialog, RunSeepDialog, RunSettings,
+    SensitivityDialog, Slide2ImportDialog,
     UnpackPackageDialog,
 )
 from .display_panels import (
@@ -2306,10 +2306,15 @@ class MainWindow(QMainWindow):
             category, index = hit
             self.edit_category(category, select=index)
 
-    def edit_category(self, category, select=None):
+    def edit_category(self, category, select=None, place=None, over=None):
+        """Open an input editor; True when it changed the model.
+
+        ``select`` is the item to open on. ``place`` (:class:`studio.show_input.Place`)
+        also puts the cursor on a cell of it, and ``over`` is the open dialog the
+        editor goes on top of."""
         editor = CATEGORY_EDITORS.get(category)
         if editor is None or not self.doc.is_open:
-            return
+            return False
         # Pass the picked index to editors that can pre-highlight it (profile /
         # polygon dialogs); others keep the simple build(slope_data, parent) shape.
         import inspect
@@ -2319,34 +2324,88 @@ class MainWindow(QMainWindow):
             dlg = editor.build(self.doc.slope_data, self)
         self._editor_lock = RunLock(dlg)
         self._apply_run_lock()
+        if over is not None:
+            dlg.winId()
+            over.winId()
+            dlg.windowHandle().setTransientParent(over.windowHandle())
+        if place is not None:
+            # Once it is on screen: a table scrolls to a cell only when it has a size.
+            QTimer.singleShot(0, lambda: show_input.reveal(dlg, place))
         try:
             accepted = dlg.exec()
         finally:
             self._editor_lock = None
-        if accepted:
-            mesh_before = self.mesh_signature(self.doc.slope_data)
-            self.doc.begin_edit(f"Edit {self.EDIT_LABELS.get(category, category)}")
-            try:
-                editor.apply(self.doc.slope_data, dlg)
-            except Exception:
-                # A failed apply must not leave a partial edit on the undo stack —
-                # restore the snapshot and bail (the document is unchanged).
-                traceback.print_exc()
-                self.doc.rollback_edit()
-                return
-            if self.doc.edit_changed_nothing():
-                # OK on an editor that changed nothing: no undo step, no dirty
-                # flag, and every result stays. Dropping them here used to take a
-                # loaded transient seepage solution with them, and a Save after
-                # that deleted its files beside the workbook.
-                self.doc.drop_noop_edit()
-                return
-            self.doc.commit_edit()        # -> re-render + mark dirty
-            self._populate_inputs_tree()
-            # inputs changed -> solution is stale; if the geometry changed, the
-            # mesh is stale too (it embeds the profile/polygon/reinforce/pile lines).
-            geom_changed = self.mesh_signature(self.doc.slope_data) != mesh_before
-            self.invalidate_results(clear_mesh=geom_changed)
+        if not accepted:
+            return False
+        return self._edit_model(f"Edit {self.EDIT_LABELS.get(category, category)}",
+                                lambda sd: editor.apply(sd, dlg))
+
+    def _edit_model(self, label, change):
+        """Make one undoable edit, ``change(slope_data)``, and drop what it leaves
+        stale. True when it changed the model."""
+        mesh_before = self.mesh_signature(self.doc.slope_data)
+        self.doc.begin_edit(label)
+        try:
+            change(self.doc.slope_data)
+        except Exception:
+            # A failed edit must not leave a partial one on the undo stack —
+            # restore the snapshot and bail (the document is unchanged).
+            traceback.print_exc()
+            self.doc.rollback_edit()
+            return False
+        if self.doc.edit_changed_nothing():
+            # OK on an editor that changed nothing: no undo step, no dirty
+            # flag, and every result stays. Dropping them here used to take a
+            # loaded transient seepage solution with them, and a Save after
+            # that deleted its files beside the workbook.
+            self.doc.drop_noop_edit()
+            return False
+        self.doc.commit_edit()            # -> re-render + mark dirty
+        self._populate_inputs_tree()
+        # inputs changed -> solution is stale; if the geometry changed, the
+        # mesh is stale too (it embeds the profile/polygon/reinforce/pile lines).
+        geom_changed = self.mesh_signature(self.doc.slope_data) != mesh_before
+        self.invalidate_results(clear_mesh=geom_changed)
+        return True
+
+    def _ask_run(self, build):
+        """Show a Run dialog until the user runs or cancels it; the dialog, or None
+        for Cancel. ``build(changed)`` makes it, ``changed`` being options to lay over
+        its defaults.
+
+        Its model checks can change the model: a fix, or an input editor opened on top
+        of it. What a Run dialog offers is read from the model as it opens (its
+        surfaces, its seepage times, its tables), so a change puts a new one in its
+        place, with the settings the user had made."""
+        dlg, where = build({}), None
+        settings = RunSettings(dlg)
+        while True:
+            replacement = []
+            model = self.doc.slope_data
+
+            def edited(changed, dlg=dlg, settings=settings):
+                # A failed edit puts the model back as another object.
+                if (changed or self.doc.slope_data is not model) and not replacement:
+                    new = build(settings.changed()[0])
+                    settings.restore(new)
+                    replacement.append((new, RunSettings(new, before=settings),
+                                        dlg.geometry()))
+                    dlg.done(0)
+                return changed
+
+            dlg.preflight.connect_model(
+                lambda place, dlg=dlg: edited(self.edit_category(
+                    place.category, place.select, place=place, over=dlg)),
+                lambda label, change: edited(self._edit_model(label, change)))
+            if where is not None:
+                dlg.layout().activate()     # sized to its rows, and a window of its
+                dlg.winId()                 # own, so that it goes exactly there
+                dlg.setGeometry(where)
+            accepted = dlg.exec()
+            if not replacement:
+                return dlg if accepted else None
+            dlg.deleteLater()
+            dlg, settings, where = replacement[0]
 
     # Human labels for the undo-history dropdown, keyed by CATEGORY_EDITORS key.
     EDIT_LABELS = {
@@ -2981,11 +3040,12 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "Run Seepage",
                                     "Build a mesh first (Build Mesh…).")
             return
-        dlg = RunSeepDialog(self, defaults=self._last_seep_opts,
-                            has_bc2=bool(self.doc.slope_data.get("has_seepage_bc2")),
-                            has_tseep=bool(self.doc.slope_data.get("tseep")),
-                            slope_data=self.doc.slope_data, document=self.doc)
-        if not dlg.exec():
+        dlg = self._ask_run(lambda changed: RunSeepDialog(
+            self, defaults={**(self._last_seep_opts or {}), **changed},
+            has_bc2=bool(self.doc.slope_data.get("has_seepage_bc2")),
+            has_tseep=bool(self.doc.slope_data.get("tseep")),
+            slope_data=self.doc.slope_data, document=self.doc))
+        if dlg is None:
             return
         opts = dlg.options()
         self._last_seep_opts = opts
@@ -3522,14 +3582,15 @@ class MainWindow(QMainWindow):
         if self.doc.slope_data.get("mesh") is None:
             QMessageBox.information(self, "Run FEM", "Build a mesh first (Build Mesh…).")
             return
-        material_names = [m.get("name", f"Material {i + 1}")
-                          for i, m in enumerate(self.doc.slope_data.get("materials", []))]
-        dlg = RunFemDialog(self, defaults=self._file_defaults("fem"),
-                           material_names=material_names,
-                           slope_data=self.doc.slope_data, document=self.doc,
-                           transient=self.transient_solution(),
-                           current_time=self.transient_current_time())
-        if not dlg.exec():
+        dlg = self._ask_run(lambda changed: RunFemDialog(
+            self, defaults={**self._file_defaults("fem"), **changed},
+            material_names=[
+                m.get("name", f"Material {i + 1}")
+                for i, m in enumerate(self.doc.slope_data.get("materials", []))],
+            slope_data=self.doc.slope_data, document=self.doc,
+            transient=self.transient_solution(),
+            current_time=self.transient_current_time()))
+        if dlg is None:
             return
         opts = dlg.options()
         self._last_fem_opts = opts
@@ -3912,11 +3973,12 @@ class MainWindow(QMainWindow):
     def run_lem(self):
         if not self.doc.is_open or self._runner is not None:
             return
-        dlg = RunLemDialog(self, defaults=self._file_defaults("lem"),
-                           slope_data=self.doc.slope_data, document=self.doc,
-                           transient=self.transient_solution(),
-                           current_time=self.transient_current_time())
-        if not dlg.exec():
+        dlg = self._ask_run(lambda changed: RunLemDialog(
+            self, defaults={**self._file_defaults("lem"), **changed},
+            slope_data=self.doc.slope_data, document=self.doc,
+            transient=self.transient_solution(),
+            current_time=self.transient_current_time()))
+        if dlg is None:
             return
         opts = dlg.options()
         self._last_lem_opts = opts
@@ -4347,10 +4409,11 @@ class MainWindow(QMainWindow):
                                 "Build a finite-element mesh first (Build Mesh…) — "
                                 "FEM reliability runs on the mesh.")
             return
-        dlg = ReliabilityDialog(self, defaults=self._last_rel_opts.get(self._mode, {}),
-                                slope_data=self.doc.slope_data, app_mode=self._mode,
-                                document=self.doc)
-        if not dlg.exec():
+        dlg = self._ask_run(lambda changed: ReliabilityDialog(
+            self, defaults={**self._last_rel_opts.get(self._mode, {}), **changed},
+            slope_data=self.doc.slope_data, app_mode=self._mode,
+            document=self.doc))
+        if dlg is None:
             return
         opts = dlg.options()
         self._last_rel_opts[self._mode] = opts
@@ -4535,12 +4598,14 @@ class MainWindow(QMainWindow):
         token = self._transient_token()
         if token is None or self._last_sens_token.get(self._mode) != token:
             defaults.pop("times", None)
-        dlg = SensitivityDialog(self, defaults=defaults,
-                                slope_data=self.doc.slope_data, app_mode=self._mode,
-                                document=self.doc,
-                                transient=self.transient_solution())
-        if not dlg.exec():
+        dlg = self._ask_run(lambda changed: SensitivityDialog(
+            self, defaults={**defaults, **changed},
+            slope_data=self.doc.slope_data, app_mode=self._mode,
+            document=self.doc,
+            transient=self.transient_solution()))
+        if dlg is None:
             return
+        token = self._transient_token()       # an edit made from the dialog can end it
         opts = dlg.options()
         self._last_sens_opts[self._mode] = opts
         self._last_sens_token[self._mode] = token

@@ -396,6 +396,8 @@ class PreflightPanel(QGroupBox):
         self._doc = document
         self._selection_fn = selection_fn
         self._notes = tuple(notes or ())
+        self._open_input = None          # connect_model
+        self._change_model = None
         self._report = None
         self._rendered_remedies = set()
         self._infos_open = False
@@ -486,6 +488,19 @@ class PreflightPanel(QGroupBox):
         """
         return list(self._groups)
 
+    def connect_model(self, open_input, change_model):
+        """Hand the panel the window's own ways to change the model.
+
+        ``open_input(place)`` opens an input editor where a finding points
+        (:mod:`studio.show_input`), which is what puts the **Open Materials…** buttons
+        under the findings. ``change_model(label, change)`` makes one undoable edit,
+        for a fix. Both drop what the change leaves stale: the results, and the mesh
+        when the geometry changed. The mesh can then go while the Run dialog is open,
+        so a connected panel also checks that there is one."""
+        self._open_input = open_input
+        self._change_model = change_model
+        self.refresh()
+
     # -- evaluation -------------------------------------------------------
     def refresh(self):
         """Re-run preflight and rebuild the list. Emits :attr:`changed`."""
@@ -493,7 +508,11 @@ class PreflightPanel(QGroupBox):
 
         selection = dict(self._selection_fn() if self._selection_fn else {})
         try:
-            self._report = pf.preflight(self._sd, self.analysis_name(), selection)
+            connected = self._open_input is not None
+            self._report = pf.preflight(
+                self._sd, self.analysis_name(), selection,
+                include_availability=connected,
+                skip=("reliability.fem_mesh_generated",) if connected else None)
         except Exception as exc:                    # an unknown analysis, say
             self._report = pf.PreflightReport(
                 analysis=str(self.analysis_name()),
@@ -635,7 +654,8 @@ class PreflightPanel(QGroupBox):
         body.setTextInteractionFlags(Qt.TextSelectableByMouse)
         body.setAlignment(Qt.AlignTop)
         lay.addWidget(body)
-        for button in self._remedy_buttons(group.findings[0]):
+        for button in (self._remedy_buttons(group.findings[0])
+                       + self._open_buttons(group.findings[0])):
             strip = QHBoxLayout()
             strip.setContentsMargins(0, 0, 0, 0)
             strip.addWidget(button)
@@ -705,14 +725,14 @@ class PreflightPanel(QGroupBox):
         # to report is not given six empty lines to say so.
         lines = 6 if any(g is not None for g in self._groups) else 2
         height = lines * (self.fontMetrics().height() + 2)
-        # A finding with a fix is given room for its button, which would otherwise
+        # A finding with a button is given room for it, which would otherwise
         # sit out of sight under the text in a dialog with few controls.
         bar = self._detail_scroll.verticalScrollBar().sizeHint().width()
         shown = self._detail_scroll.viewport().width()
         width = (shown if self.isVisible() or not self.minimumWidth()
                  else self.minimumWidth() - 2 * bar) - bar
         for page in map(self._detail.widget, range(self._detail.count())):
-            if any(b.objectName().startswith("remedy_")
+            if any(b.objectName().startswith(("remedy_", "open_"))
                    for b in page.findChildren(QPushButton)):
                 height = max(height, page.heightForWidth(width))
         self._detail_scroll.setMinimumHeight(min(height, self._screen_share(0.4)))
@@ -817,6 +837,23 @@ class PreflightPanel(QGroupBox):
             out.append(btn)
         return out
 
+    def _open_buttons(self, finding):
+        """A button per input editor the finding points to, named for the editor. A
+        finding about several items opens the first."""
+        if self._open_input is None:
+            return []
+        from .editors import CATEGORY_EDITORS
+        from .show_input import places
+        out = []
+        for place in places(finding, self._sd):
+            name = CATEGORY_EDITORS[place.category].label
+            btn = QPushButton(f"Open {name}…")
+            btn.setToolTip("Open this input. The checks run again when it closes.")
+            btn.setObjectName(f"open_{finding.rule_id}_{place.category}")
+            btn.clicked.connect(lambda _=False, at=place: self._open_input(at))
+            out.append(btn)
+        return out
+
     @staticmethod
     def _button_text(proposal):
         from xslope.preflight import REMEDIES
@@ -885,6 +922,16 @@ class PreflightPanel(QGroupBox):
         are replaced rather than the object: a remedy applied from the Run dialog is
         visible to the canvas and the editors without anything being re-wired.
         """
+        if self._change_model is not None:
+            def change(sd):
+                mesh = sd.get("mesh")
+                sd.clear()
+                sd.update(model)
+                if mesh is not None:         # the same object: a seepage result is
+                    sd["mesh"] = mesh        # kept by the mesh it was solved on
+            self._change_model(label, change)
+            self._sd = self._doc.slope_data
+            return
         if self._doc is not None:
             self._doc.begin_edit(label)
             target = self._doc.slope_data

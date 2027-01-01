@@ -6409,6 +6409,10 @@ class MaterialsDialog(QDialog):
         s = QSettings("XSlope", "XSlope Studio")
         for t, cb in self._toggles.items():
             s.setValue(f"editor_toggles/{self._title}/{t}", cb.isChecked())
+        self.show_ticked()
+
+    def show_ticked(self):
+        """Show the columns and fields the boxes say, without remembering them."""
         self._sync_rel_enabled()
         _set_usage_legend(self._legend, self._fields, self._enabled_usage())
         if self._mode == "table" and self._table is not None:
@@ -7526,6 +7530,10 @@ class _LineEditorDialog(QDialog):
         s = QSettings("XSlope", "XSlope Studio")
         for t, cb in self._toggles.items():
             s.setValue(f"editor_toggles/{self._title}/{t}", cb.isChecked())
+        self.show_ticked()
+
+    def show_ticked(self):
+        """Show the columns and fields the boxes say, without remembering them."""
         _set_usage_legend(self._legend, self._legend_fields, self._enabled_usage())
         if self._table is not None:
             self._table.apply_usage_filter(self._enabled_usage())

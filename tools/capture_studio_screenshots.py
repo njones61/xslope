@@ -323,6 +323,14 @@ def _grab(dlg, name, settle=True):
     return out
 
 
+def _as_in_the_window(dlg):
+    """Give a Run dialog's model checks the buttons they have when the main window
+    opens it: the ones that open an input editor."""
+    dlg.preflight.connect_model(lambda place: False, lambda label, change: False)
+    dlg.resize(dlg.sizeHint())
+    return dlg
+
+
 def _polygon_dialog(select):
     """The Polygons editor on the levee model, with the v21 fields populated for the
     shot: a local mesh Size on the levee zone and a refine region over the grout
@@ -820,8 +828,7 @@ def capture_run_fem_dialog():
     d = load_slope_data(GRIFFITHS)
     dlg = RunFemDialog(defaults={}, slope_data=d,
                        material_names=[m.get("name", "") for m in d["materials"]])
-    dlg.resize(dlg.sizeHint())
-    return _grab(dlg, "analysis_run_fem_dialog.png")
+    return _grab(_as_in_the_window(dlg), "analysis_run_fem_dialog.png")
 
 
 # --------------------------------------------------------------------------- #
@@ -842,8 +849,7 @@ def capture_run_lem_preflight():
 
     d = load_slope_data(DAM_LEM)
     d["circles"] = []
-    dlg = RunLemDialog(defaults={}, slope_data=d)
-    dlg.resize(dlg.sizeHint())
+    dlg = _as_in_the_window(RunLemDialog(defaults={}, slope_data=d))
     return _grab(dlg, "analysis_run_lem_preflight.png")
 
 
@@ -859,8 +865,7 @@ def capture_model_checks():
     d["materials"][1]["gamma"] = 0.0
     d["water_loads"] = "manual"
     d["dloads"] = []
-    dlg = RunLemDialog(defaults={}, slope_data=d)
-    dlg.resize(dlg.sizeHint())
+    dlg = _as_in_the_window(RunLemDialog(defaults={}, slope_data=d))
     dlg.show()
     _settle()
     dlg.preflight._list.setCurrentRow(1)

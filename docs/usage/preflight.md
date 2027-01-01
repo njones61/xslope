@@ -55,11 +55,23 @@ check finds a problem, its message in the Run dialog explains it.
 | **Joints** | A joint with no strength; a joint outside the section, or on top of another; a liner or flat sheet that the slope could slide along, modeled without a joint |
 | **Reliability** | No standard deviations; a standard deviation larger than its mean |
 
+## Opening the Input {#open-the-input}
+
+Most errors and warnings have a button that opens the input they are about, such as
+**Open Materials…** or **Open Piles…**. The input opens on top of the Run dialog, with the
+cursor on the value to change. Change it and click **OK**. You are then back in the Run dialog,
+with your settings as you left them, and the checks have run again.
+
+If several rows have the same problem, the button opens the first one. If you change the
+geometry, the mesh no longer fits the model, and the checks tell you to build a new one.
+
+There is no such button when the setting to change is in the Run dialog itself, or when the
+model needs a new mesh or a seepage run.
+
 ## Fixes Studio Can Make {#remedies}
 
 Studio can fix seven kinds of problem for you. The finding shows a button, and Studio shows you
-the change and asks before making it. You can undo it. For anything else, the message says
-where to make the change.
+the change and asks before making it. You can undo it.
 
 | Button | Description |
 |--------|-------------|

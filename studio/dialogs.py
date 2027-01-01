@@ -482,6 +482,82 @@ class StageTimeFields(QGroupBox):
         return {"stage_1": s1, "stage_2": s2, "changed": self.changed()}
 
 
+class RunSettings:
+    """What the user has set in a Run dialog since it opened, to put into the one that
+    replaces it when the model is edited from it. A setting left alone is not carried:
+    the new dialog takes it from the edited model, as any Run dialog does on opening.
+
+    Most of it goes through ``options()``, whose keys are the dialogs' ``defaults``;
+    :meth:`restore` sets the controls themselves, for the ones that open on the model
+    (the tension cutoff, K0, the seepage and stage times) and take no default."""
+
+    _CONTROLS = (QComboBox, QCheckBox, QRadioButton, QSpinBox, QDoubleSpinBox, QLineEdit)
+
+    def __init__(self, dialog, before=None):
+        self._dialog = dialog
+        self._before = before.changed() if before is not None else ({}, {})
+        self._opened = self._read()
+
+    def changed(self):
+        """``(options, controls)`` the user has changed, in this dialog and in the
+        ones it replaced."""
+        return tuple(
+            {**kept, **{k: v for k, v in now.items() if k not in was or was[k] != v}}
+            for kept, was, now in zip(self._before, self._opened, self._read()))
+
+    def restore(self, dialog):
+        """Set ``dialog``'s controls to what the user had. A control the edited model
+        leaves dimmed, and a choice it no longer offers, stay as they opened."""
+        wanted = self.changed()[1]
+        controls = self._controls(dialog)
+        for _ in range(2):        # a control can dim or refill one set before it
+            for name, value in wanted.items():
+                w = controls.get(name)
+                if w is None or not w.isEnabledTo(dialog) or self._value(w) == value:
+                    continue
+                if isinstance(w, QComboBox):
+                    for i in range(w.count()):
+                        item = getattr(w.model(), "item", lambda _i: None)(i)
+                        if self._item(w, i) == value and (item is None or item.isEnabled()):
+                            w.setCurrentIndex(i)
+                elif isinstance(w, (QCheckBox, QRadioButton)):
+                    w.setChecked(value)
+                elif isinstance(w, QLineEdit):
+                    w.setText(value)
+                else:
+                    w.setValue(value)
+
+    def _read(self):
+        dlg = self._dialog
+        options = dict(dlg.options())
+        if hasattr(dlg, "search_tolerances"):
+            options["search_tols"] = dlg.search_tolerances()
+        return options, {n: self._value(w) for n, w in self._controls(dlg).items()}
+
+    @classmethod
+    def _controls(cls, owner, prefix=""):
+        out = {}
+        for name, w in vars(owner).items():
+            if isinstance(w, cls._CONTROLS):
+                out[prefix + name] = w
+            elif isinstance(w, (SeepageTimeSelector, StageTimeFields)):
+                out.update(cls._controls(w, f"{prefix}{name}."))
+        return out
+
+    @classmethod
+    def _value(cls, w):
+        if isinstance(w, QComboBox):
+            return cls._item(w, w.currentIndex())
+        if isinstance(w, (QCheckBox, QRadioButton)):
+            return w.isChecked()
+        return w.text() if isinstance(w, QLineEdit) else w.value()
+
+    @staticmethod
+    def _item(combo, i):
+        data = combo.itemData(i)
+        return combo.itemText(i) if data is None else data
+
+
 class SsrExcludeDialog(QDialog):
     """Pick material zones to EXCLUDE from strength reduction. Excluded zones keep
     their full c and tan(phi) at every trial F (they can still yield), forcing the

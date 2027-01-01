@@ -69,16 +69,15 @@ FILES_DIR = "files"
 #: Anchors marked with this class are left alone (see the module docstring).
 RAW_CLASS = "raw-file"
 
-#: Said once per page, next to the first pair.
+#: Said once per page, after the first pair.
 NOTE_HTML = (
-    '<p class="xslz-note"><em>Each input file below is linked twice. '
-    '<strong>Download</strong> saves the sample\'s project package '
-    '(<code>.xslz</code>) — the Excel workbook together with the mesh and results '
-    'stored beside it — or the workbook itself, for a sample that has nothing '
-    'stored beside it. <strong>Open in Studio</strong> opens the package in an '
-    'installed copy of XSLOPE Studio, which unpacks it first. Open in Studio needs '
-    'a Studio installed from an installer; a pip install registers no '
-    '<code>xslope://</code> handler, so use Download.</em></p>\n'
+    '<p class="xslz-note"><em>The <strong>Download</strong> link above saves the '
+    'sample\'s project package (<code>.xslz</code>) — the Excel workbook together '
+    'with the mesh and results stored beside it — or the workbook itself, for a '
+    'sample that has nothing stored beside it. The <strong>Open in Studio</strong> '
+    'link opens the package in an installed copy of XSLOPE Studio, which unpacks it '
+    'first. Open in Studio needs a Studio installed from an installer; a pip install '
+    'registers no <code>xslope://</code> handler, so use Download.</em></p>\n'
 )
 
 _TAG = re.compile(r"<(/?)([a-zA-Z][a-zA-Z0-9]*)\b[^>]*?(/?)>")
@@ -220,27 +219,22 @@ def _enclosing_block_end(page_html, at):
 
 
 def _insert_note(page_html, first_pair_at):
-    """Put the one-time note next to the first pair.
+    """Put the one-time note after the block that holds the first pair.
 
-    Next to it means before the paragraph the pair sits in — a note at the top of a
-    two-thousand-line corpus page is not near anything.
-
-    When the first pair is *not* in a paragraph (a list item, a table cell) there is
-    nowhere above it to put a paragraph without breaking the enclosing structure, so
-    the note goes immediately after that structure closes. On a tutorial page the
-    pair is the Completed-model row of the header table, and the note lands under
-    the table: title, then the problem sketch, then the objectives, then the header
-    table, then the note. A reader decides whether this is the tutorial they want by
-    looking at the picture, so nothing this hook adds may come between the two —
-    which is what putting the note at the top of the page, or under the H1, did.
+    The reader meets the links first and the note second. The block is the outermost
+    element around the pair: its paragraph, or the whole list or table, since a
+    paragraph cannot be written inside a list item or a table row. A paragraph that
+    ends in a colon introduces what follows it, so the note goes after that block
+    too rather than between the two.
     """
-    para = page_html.rfind("<p>", 0, first_pair_at)
-    if para != -1 and "</p>" not in page_html[para:first_pair_at]:
-        return page_html[:para] + NOTE_HTML + page_html[para:]
     end = _enclosing_block_end(page_html, first_pair_at)
-    if end is not None:
-        return page_html[:end] + "\n" + NOTE_HTML + page_html[end:]
-    return NOTE_HTML + page_html
+    if end is None:
+        return NOTE_HTML + page_html
+    if re.search(r":\s*</p>$", page_html[:end]):
+        following = _TAG.search(page_html, end)
+        if following and not following.group(1):
+            end = _enclosing_block_end(page_html, following.end()) or end
+    return page_html[:end] + "\n" + NOTE_HTML + page_html[end:]
 
 
 def rewrite_links(page_html, page_url, docs_dir, site_url):

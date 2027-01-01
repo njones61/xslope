@@ -4309,12 +4309,16 @@ def _zone_size_not_finer(ctx):
                        f"The zone is inert -- a refine polygon's only effect is a "
                        f"SMALLER local element size (Polygons, polygon sheet; Build "
                        f"mesh, main {_main_cell(ctx, 'target_size')}).")
-    for n, p in enumerate(ctx.sd.get("polygons") or []):
+    # A zone's Size is typed on its profile line, or on its polygon.
+    lines = ctx.sd.get("profile_lines") or []
+    noun, at = (("Profile line ", "Profile lines, profile sheet") if lines else
+                ("Polygon #", "Polygons, polygon sheet"))
+    for n, p in enumerate(lines or ctx.sd.get("polygons") or []):
         s = _num(p.get("size") if isinstance(p, dict) else None)
         if s is not None and s >= target:
-            out.append(f"Polygon #{n + 1} declares Size = {s:g}, which is not "
+            out.append(f"{noun}{n + 1} declares Size = {s:g}, which is not "
                        f"finer than the global target element size ({target:g}), so "
-                       f"it changes nothing (Polygons, polygon sheet; Build mesh, "
+                       f"it changes nothing ({at}; Build mesh, "
                        f"main {_main_cell(ctx, 'target_size')}).")
     # A strength-reduction zone's or a joint region's Size reaches the mesher the
     # same way a refine polygon's does, so the same test applies to it.
@@ -4438,7 +4442,7 @@ def _thin_zone_geometry(ctx):
             detected = detect_thin_zones(rings, target, group_ids=group_ids)
         except Exception:
             return []
-        on_sheet = bool(ctx.sd.get("polygons"))
+        on_sheet = bool(ctx.sd.get("polygons")) and not ctx.sd.get("profile_lines")
         out = []
         for d in detected:
             if d.get("kind") != "whole":
@@ -4516,7 +4520,8 @@ def _thin_zone_unresolved(ctx):
     out = []
     for _i, label, width, declared, ring in thin:
         want = width / _THIN_ZONE_WANT_ROWS
-        fix = (f"Enter Size = {want:.3g} for the zone (Polygons; polygon sheet), "
+        at = _AT_PROFILE if ctx.sd.get("profile_lines") else _AT_POLYGON
+        fix = (f"Enter Size = {want:.3g} for the zone {at}, "
                f"or rebuild with the Build mesh dialog's 'Refine thin zones' checked "
                f"-- either one meshes it at about {_THIN_ZONE_WANT_ROWS:g} element "
                f"rows.")

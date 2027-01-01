@@ -7348,6 +7348,14 @@ PREFLIGHT_RULE_SPECS = [
          mutation=lambda sd: _pf_grid_mesh(_pf_zone_sizes(sd, None), 3.0),
          control=lambda sd: _pf_grid_mesh(_pf_zone_sizes(sd, None), 0.7),
          expect='element rows across it'),
+    # On a model drawn as profile lines the Size to enter is on the line.
+    dict(rule='mesh.zone_size_not_finer', base=PREFLIGHT_BASE_PROFILE, mode='dict',
+         analysis='fem',
+         mutation=lambda sd: (sd['profile_lines'][0].update(size=4.0),
+                              _pf_set(sd, target_size=2.0))[1],
+         control=lambda sd: (sd['profile_lines'][0].update(size=0.5),
+                             _pf_set(sd, target_size=2.0))[1],
+         expect='Profile line 1 declares Size = 4'),
     # The elastic carve-out, pinned as the pair it is: the SAME unmeshable seam,
     # differing only in the strength model on its material row. An elastic zone
     # cannot yield at any element size, so there is no shear band for a coarse mesh

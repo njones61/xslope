@@ -74,7 +74,7 @@ The finite element stability analysis runs on the same mesh as the seepage analy
 element takes its [pore pressure](../fem/overview.md#pore-pressure-options) from the seepage
 solution. That pressure stays the same while the soil strength is reduced. The factor of safety of
 the dam is **1.277**, the same as with Spencer's method. The bright band is the soil that is shearing
-at the last stable trial:
+at failure:
 
 ![Shear strain from the finite element analysis](images/seep_slope_fem_results.png){width=1000}
 
@@ -84,7 +84,7 @@ The band closely follows the critical circle from Spencer's method. Both start h
 pass down through the core, and come out just beyond the downstream toe.
 
 To run both analyses yourself, start from [xslope_johnson_res.xlsx](files/xslope_johnson_res.xlsx).
-The download includes the mesh and the seepage solution.
+The download includes the mesh, the seepage solution, and the strength reduction results.
 
 ## Transient seepage
 

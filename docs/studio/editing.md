@@ -140,7 +140,9 @@ surface twice. You can also draw circles on the preview (see
 **Generate starting circles…** builds circles from the slope's geometry: one through
 the toe of each main face, and one at the base of each layer. The toe circle is an
 Intercept circle, so it stays on the toe when you move its center. The others are
-Depth circles.
+Depth circles. A face of sand with no cohesion also gets a shallow circle, because its
+critical slide runs just below the surface. If no circle fits, extend the section past the
+toe and the crest by about twice the height of the slope.
 
 The **Search window** fields limit an automatic circular search: entry and exit x
 ranges, a box for the centers, a maximum tangent depth, and a minimum slip depth.
@@ -158,7 +160,8 @@ twice. Here the surface runs along a weak layer:
 
 Some slopes fail along a weak layer. The surface runs flat in the layer and turns up
 at each end, which a circle can't follow. **Generate from the weak zone…** builds this
-surface for you. It picks the weakest zone, runs a track just above its base, and
+surface for you. It picks the weakest zone, or asks you to choose when two are
+close in strength. The surface runs just above the base of the zone and
 turns up to the ground surface at both ends. Points on a level stretch get *Horiz*,
 and the rest get *Free*.
 

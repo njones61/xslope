@@ -645,7 +645,7 @@ apply_transient_stability_frame(slope_data, solution, time=100.0,
 new solution. It is a full re-solve — seconds on a short run, minutes on a long one.
 
 Selecting a frame also records *which moment* those pore pressures belong to, so under
-[automatic water loads](../usage/preflight.md#automatic-water-loads) the weight of the
+[automatic water loads](../lem/overview.md#automatic-water-loads) the weight of the
 standing water is derived from the reservoir as it stood at that instant — not as it stood at
 $t = 0$. The water pressing on the slope and the pore-pressure field inside it therefore always
 describe the same moment.

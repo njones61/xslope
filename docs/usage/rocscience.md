@@ -71,7 +71,7 @@ in different ways, and each import follows its own program:
 Either way the water is counted once. Leave **Water loads** as imported: a reservoir
 added to the dloads sheet of an `auto` model counts the water twice, and a `manual` RS2
 model left on `auto` would have none (see
-[Automatic water loads](preflight.md#automatic-water-loads)).
+[Automatic water loads](../lem/overview.md#automatic-water-loads)).
 
 ## Slide2
 
@@ -224,7 +224,7 @@ direction. Other distributed loads and line loads are not imported, with a note.
 A Slide2 weak layer is a line with no thickness. XSLOPE has no such layer, so it imports
 as a zone of the weak material just below the line, 1% of the model's height thick. A
 circular search can barely enter so thin a zone; start a non-circular search along it
-([Generate non-circular surface](preflight.md#generating-a-starting-surface)). The factor
+([Generate non-circular surface](../studio/editing.md#non-circular-surface)). The factor
 of safety depends on the zone's thickness, and can differ from Slide2's either way. To
 change the thickness, move the zone's lower edge on the polygon sheet.
 
@@ -241,7 +241,8 @@ those itself.
 Many Slide2 models define a *search* rather than a surface. A search does not come across,
 so such a model imports with no failure surface. Its limits do come across as the search
 window. Add a starting circle or non-circular surface
-([Generating a starting surface](preflight.md#generating-a-starting-surface)) and run
+(Studio can build [circles](../studio/editing.md#circles) or a
+[surface along a weak layer](../studio/editing.md#non-circular-surface)) and run
 XSLOPE's search.
 
 Slide2's methods fill the main sheet's **LEM method**: the method itself when there is
@@ -383,7 +384,8 @@ matter only for a finite element run.
 ### Failure surfaces and SSR settings
 
 An RS2 file holds no limit equilibrium slip surface. Add one before a limit equilibrium run
-([Generating a starting surface](preflight.md#generating-a-starting-surface)).
+(Studio can build [circles](../studio/editing.md#circles) or a
+[surface along a weak layer](../studio/editing.md#non-circular-surface)).
 
 RS2's tension and K settings carry over, so XSLOPE's shear strength reduction runs with
 RS2's settings. RS2's search factors are listed in a note but not carried. An SSR search

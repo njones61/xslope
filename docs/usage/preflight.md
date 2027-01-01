@@ -63,86 +63,10 @@ where to make the change.
 
 | Button | Description |
 |--------|-------------|
-| **Add the water load…** | Adds the weight of standing water to the distributed loads |
+| **Add the water load…** | Adds the [weight of standing water](../lem/overview.md#automatic-water-loads) to the distributed loads |
 | **Reverse it…** | Reorders a load or piezometric line that was entered from right to left |
-| **Generate starting circles…** | Builds [starting circles](#circles) from the shape of the slope |
-| **Generate a surface along the weak zone…** | Builds a [non-circular surface](#a-non-circular-surface-tracking-a-weak-layer) along the weakest layer, when one layer is clearly the weakest |
-
-## Automatic Water Loads {#automatic-water-loads}
-
-Standing water presses on the ground beneath it, and a stability analysis needs that load.
-Choose where it comes from with **Water loads** in **Global parameters**, or on the main sheet
-of the workbook:
-
-| Setting | Description |
-|---------|-------------|
-| `auto` | XSLOPE works out the load from the water level in the model. This is the setting in a new file. |
-| `manual` | You enter the load with the other distributed loads. Use it to match the loads in another program. |
-
-With `auto`, plots of the model show the load in blue:
-
-![An earth dam with the load from its reservoir drawn on the upstream face](../lem/sample_images/earth_dam_up_inputs.png){width=1000}
-
-Enter only the other loads yourself, such as a surcharge or a footing. If you change a model
-from `manual` to `auto`, delete the water loads you entered, or the water counts twice.
-
-A model imported from [GeoStudio](geostudio.md), [Slide2, or RS2](rocscience.md) comes in with
-the setting that suits it, so leave it as it is.
-
-### Where the Water Level Comes From {#where-the-water-load-comes-from}
-
-XSLOPE uses the first of these that the model has:
-
-1. **Seepage boundaries.** A head or reservoir boundary drawn along the ground surface gives
-   the water level. If the level changes with time, XSLOPE uses the level at the time of the
-   stability run.
-2. **The piezometric line.** Where the line is above the ground, the water is standing.
-
-For the lowered pool in a [rapid drawdown](../lem/rapid.md) analysis, XSLOPE uses:
-
-| Pore pressures from | Lowered pool from |
-|---------------------|-------------------|
-| Piezometric lines | Line 2 |
-| Two steady seepage analyses | The second set of seepage boundaries |
-| A transient seepage analysis | The first set of seepage boundaries, at the **Stage 2 time** |
-
-### When to Enter the Load Yourself {#what-is-not-a-pool}
-
-Set **Water loads** to `manual` in two cases:
-
-- **The water goes on past the end of its seepage boundary.** The load stops where the boundary
-  stops. In [Tutorial SEEP-1](../tutorials/seep01_sheetpile.md), for example, the water also
-  covers a clay blanket that has no boundary on it. A warning tells you when the ground past
-  the end of a boundary is below the water level.
-- **A vertical wall has a different water level on each side.** XSLOPE can use only one level
-  there.
-
-## Starting Surfaces {#generating-a-starting-surface}
-
-An automatic search needs a surface to start from, and Studio can build one. Run an
-[automatic search](../lem/search.md) from it to find the critical surface.
-
-### Circles
-
-Click **Circles** in the **Inputs** tree, then **Generate starting circles…**. Studio adds a
-circle through the toe and one that reaches the base of each layer. A dam gets circles on both
-faces. A face of sand with no cohesion also gets a shallow circle, because its critical slide
-runs just below the surface.
-
-A circle needs room to come out at the ground inside the model. If Studio can't fit one, extend
-the section past the toe and the crest by about twice the height of the slope.
-
-### A Surface Along a Weak Layer {#a-non-circular-surface-tracking-a-weak-layer}
-
-A slope over a weak layer tends to slide along the layer, which a circle can't follow. Click
-**Non-circular pts**, then **Generate from the weak zone…**:
-
-![A generated surface that runs along a soft clay layer and rises to the ground at each end](../tutorials/images/lem05_studio_generate.png){width=1100}
-
-Studio compares the shear strength of each layer under the weight of the soil above it and
-picks the weakest. If two layers are close in strength, it asks you to choose. The surface runs
-just above the base of the layer and rises to the ground at the toe and behind the crest.
-[Tutorial LEM-5](../tutorials/lem05_weak_layer_noncircular.md) works through this example.
+| **Generate starting circles…** | Builds [starting circles](../studio/editing.md#circles) from the shape of the slope |
+| **Generate a surface along the weak zone…** | Builds a [non-circular surface](../studio/editing.md#non-circular-surface) along the weakest layer, when one layer is clearly the weakest |
 
 ## From Python {#running-it-yourself}
 

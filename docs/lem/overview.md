@@ -412,24 +412,29 @@ surcharge loads from buildings, roads, or other structures above the slope.
 
 ![distributed_loads.png](images/distributed_loads.png){width="800px"}
 
-**Where the water load comes from.** The weight of water standing on the slope is a
-distributed load like any other, but it is not one you need to enter. The main sheet's
-**Water loads** selector sets where it comes from. On `auto` — what a new file carries —
-the engine derives the ponded-water load at solve time from the model's own statement of
-where the water stands: the seepage boundary conditions wherever a seepage analysis is
-defined, otherwise the piezometric line. The dloads sheets then carry non-water loads
-only, and the derived load is drawn on every plot in its own color so that a load that was
-not entered by hand is visible. On `manual`, the water load is whatever is on the dloads
-sheets. See
-[Automatic water loads](../usage/preflight.md#automatic-water-loads).
+**Automatic water loads.** Water standing on a slope is a distributed load too. With **Water
+loads** set to `auto`, the default, XSLOPE works out that load from the water level in the
+model, and you enter only the other loads. The level comes from the seepage boundaries when the
+model has them, and otherwise from the piezometric line. Here the blue arrows are the load from
+the reservoir:
+{: #automatic-water-loads }
 
-The derived load does not depend on the materials' pore-pressure option: a piezometric line
-above the ground surface loads the slope whatever `mat!u` says. `mat!u` controls only
-whether a material takes pore pressure from that water. A submerged slope analyzed in
-total stress — every material undrained, `u = none` — therefore carries the reservoir's
-weight with zero pore pressure, which is what a total-stress analysis means.
+![An earth dam with the load from its reservoir drawn on the upstream face](sample_images/earth_dam_up_inputs.png){width=1000}
 
-In XSLOPE, these loads can be applied as a uniform load across the top of the slices or as a varying load that changes with position along the slope.
+The load acts even when no material takes pore pressure from the water. A submerged clay slope
+with undrained strengths and `u = none` still carries the weight of the water above it.
+
+Set **Water loads** to `manual`, in Studio's **Global parameters** or on the main sheet, when you
+want to enter the load yourself. You need to in two cases:
+
+- **The water goes on past the end of its seepage boundary.** The automatic load stops where the
+  boundary stops. In [Tutorial SEEP-1](../tutorials/seep01_sheetpile.md), for example, the water
+  also covers a clay blanket that has no boundary on it. The
+  [model checks](../usage/preflight.md) warn you about this.
+- **A vertical wall has a different water level on each side.** XSLOPE can use only one level
+  there.
+
+Distributed loads can be applied as a uniform load across the top of the slices or as a varying load that changes with position along the slope.
 Distributed loads 
 are applied as a 
 load per 

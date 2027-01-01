@@ -593,7 +593,7 @@ drawn with points and a blank value is kept when the file opens, and the
     seepage boundary conditions wherever a seepage analysis is defined, otherwise the
     piezometric line. The dloads sheets then carry non-water loads only. One definition of
     where the pool stands therefore drives both the seepage field and the surface load. See
-    [Automatic water loads](../usage/preflight.md#automatic-water-loads).
+    [Automatic water loads](../lem/overview.md#automatic-water-loads).
 
 ## Results
 

@@ -92,7 +92,7 @@ solutions must use the same mesh, since one mesh file serves both.
     derives the weight of water standing on the slope from the seepage boundary conditions at
     solve time — so the same definition of where the pool stands drives both the pore-pressure
     field and the surface load, and the dloads sheets carry non-water loads only. See
-    [Automatic water loads](../usage/preflight.md#automatic-water-loads).
+    [Automatic water loads](../lem/overview.md#automatic-water-loads).
 
 !!! note "Colab: upload a zip"
     The [Colab seepage notebook](https://colab.research.google.com/github/njones61/xslope/blob/main/notebooks/xslope_seep.ipynb)

@@ -1,9 +1,9 @@
 # Seepage and Slope Stability
 
-Water seeping through a dam, a levee, or a hillside raises the pore pressure in the soil and lowers
-the factor of safety. XSLOPE computes that pressure with a finite element seepage analysis and uses
-it in a stability analysis of the same model. The stability analysis can be limit equilibrium or
-finite element strength reduction.
+This page shows how to connect a finite element seepage analysis to a slope stability analysis, so
+that the stability analysis uses the pore pressures from the seepage analysis. You can do this with
+limit equilibrium or with finite element strength reduction. The page also covers transient seepage
+and rapid drawdown.
 
 ## Running the analyses
 

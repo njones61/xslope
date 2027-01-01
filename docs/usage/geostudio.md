@@ -126,7 +126,7 @@ multiplies, and XSLOPE does not; the notes say so when a model has both.
 **Ponded water.** GeoStudio has no ponded-water object; SLOPE/W loads the slope from the
 water surface itself. The import does the same: **Water loads** is set to `auto` on the
 main sheet, and XSLOPE derives the reservoir from the piezometric line when it solves
-(see [Automatic water loads](preflight.md#automatic-water-loads)). Do not add the reservoir
+(see [Automatic water loads](../lem/overview.md#automatic-water-loads)). Do not add the reservoir
 to the dloads sheet as well; that counts it twice.
 
 ### Pore pressure from a SEEP/W analysis

@@ -28,10 +28,8 @@ In this example the model has no failure surface, which is an error:
 
 Some findings have a button that fixes the problem, such as **Generate starting circles…**
 here. The button shows the change and asks before applying it, and the change can be
-undone like any other edit. The checks can generate starting circles from the slope
-geometry, reverse a load or piezometric line entered right to left, and add standing
-water to the model, either as a distributed load or by switching the model to
-[automatic water loads](../usage/input_template.md#worksheet-main).
+undone like any other edit. [Model Checks](../usage/preflight.md) lists the fixes and what
+is checked.
 
 ---
 

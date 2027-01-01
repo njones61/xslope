@@ -337,7 +337,7 @@ loads** selector on `auto`, the ponded-water load is derived from the model's ow
 and applied here as tractions — from the *same* derivation the limit-equilibrium slice forces use,
 so the two engines always apply the same water. Because it is a load rather than a strength,
 strength reduction does not change it: the derived reservoir is constant at every trial factor. See
-[Automatic water loads](../usage/preflight.md#automatic-water-loads).
+[Automatic water loads](../lem/overview.md#automatic-water-loads).
 
 For the FEM, let $N_i$ be the shape function for edge node $i$, $p$ the pressure and $\Gamma$
 the loaded edge, with length increment $d\Gamma$. The loads become nodal forces $F_i$ by

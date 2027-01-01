@@ -288,7 +288,7 @@ release are on the [releases page](https://github.com/njones61/xslope/releases).
   [the polygon sheet](https://xslope.org/en/latest/usage/input_template/#worksheet-polygon).
 - Automatic water loads could drop the water on a seepage boundary that starts
   where another ends. See
-  [Where the water load comes from](https://xslope.org/en/latest/usage/preflight/#where-the-water-load-comes-from).
+  [Automatic water loads](https://xslope.org/en/latest/lem/overview/#automatic-water-loads).
 - A non-circular search stopped with an error when a trial surface gave no
   slices.
 - The documentation and Studio's SSR exclusions tooltip said that RS2 holds the

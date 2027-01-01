@@ -92,7 +92,7 @@ A two-stage run is refused when:
 A horizontal seismic coefficient of 0 draws a warning: stage 2 is then a static analysis with undrained strengths. A `cp` or
 `ratio` material keeps its undrained strength in both stages, and its $d$ and $\psi$ are not read: the pair is read
 on `mc` materials only, and one left on a `cp` or `ratio` row is noted as information.
-[Preflight Input Checks](../usage/preflight.md) lists every rule.
+See [Model Checks](../usage/preflight.md).
 
 ## The Single-Stage R Envelope {#single-stage}
 

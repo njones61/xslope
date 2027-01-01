@@ -64,7 +64,7 @@ sensitivity.
 A sweep validates in two stages.
 
 **Once, before the first point,** the base model goes through the full
-[preflight input check](../usage/preflight.md) for whichever engine the sweep will run; in
+[model checks](../usage/preflight.md) for whichever engine the sweep will run; in
 Studio these are the dialog's **Model checks**. A model that cannot be analyzed at all is
 rejected there, with the field named, rather than failing identically at every point.
 

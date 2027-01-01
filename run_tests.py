@@ -9356,18 +9356,13 @@ def run_preflight_remedies_test(test):
     problems = []
 
     # -- the registry ----------------------------------------------------
-    for name in rm.implemented():
-        if name not in pf.REMEDIES:
-            problems.append(f"{name}: implemented but not declared in REMEDIES")
+    for name in sorted(set(rm.implemented()) ^ set(pf.REMEDIES)):
+        problems.append(f"{name}: named in REMEDIES or implemented, but not both, so "
+                        f"a finding could promise a fix that never shows a button")
     for r in pf.rules():
         for name in r.remedies:
             if name not in pf.REMEDIES:
                 problems.append(f"{r.id}: offers unknown remedy {name!r}")
-    try:
-        rm.remedy_proposals({}, ['set_seismic_zero'])
-        problems.append("a declared-but-unimplemented remedy silently did nothing")
-    except ValueError:
-        pass
     try:
         rm.remedy_proposals({}, ['no_such_remedy'])
         problems.append("an unknown remedy name was accepted")

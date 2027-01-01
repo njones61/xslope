@@ -775,7 +775,7 @@ class PreflightPanel(QGroupBox):
             try:
                 proposals += rem.remedy_proposals(self._sd, [name])
             except Exception:
-                continue   # declared but not built: it offers nothing, the rest stand
+                continue   # one that fails offers nothing, and the rest stand
         out = []
         for proposal in proposals:
             if proposal.key in self._rendered_remedies:
@@ -798,10 +798,8 @@ class PreflightPanel(QGroupBox):
         text = {
             "reverse_polyline": "Reverse it…",
             "add_ponded_water_load": "Add the water load…",
-            "switch_to_auto_water": "Switch to automatic water loads…",
             "generate_starting_circles": "Generate starting circles…",
             "generate_noncircular_surface": "Generate a surface along the weak zone…",
-            "set_seismic_zero": "Set k to 0…",
         }.get(proposal.remedy)
         if text is None:                            # a remedy built after this list
             text = REMEDIES.get(proposal.remedy, proposal.remedy) + "…"

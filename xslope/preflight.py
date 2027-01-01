@@ -221,19 +221,13 @@ _METHOD_NAMES = {
 #: Named remedies a rule may offer. A rule declares the remedy it would offer and
 #: a finding carries the name, so that the Studio button and the opt-in script
 #: form (``preflight(sd, "lem", remedies=[...])``) have one vocabulary to bind to.
-#: The transformations live in :mod:`xslope.remedies`; a name here with no
-#: implementation is a declaration of intent, never a silent no-op, because
-#: nothing applies a remedy without being asked and asking for an unbuilt one
-#: raises.
+#: The transformations live in :mod:`xslope.remedies`, one for every name here.
 REMEDIES = {
-    "set_seismic_zero": "Set the Seismic coefficient k to 0 for a static run "
-                        "(Global parameters; main D13).",
     "reverse_polyline": "Reverse a right-to-left load or piezometric line.",
     "add_ponded_water_load": "Add the standing water as a distributed load.",
     "switch_to_auto_water": "Set Water loads to auto (the main sheet's Water loads row) so the engine "
                             "derives them, removing the transcribed blocks they "
                             "replace.",
-    "extend_piezo_line": "Extend the piezometric line across the section.",
     "generate_starting_circles": "Generate a starting set of trial circles from "
                                  "the slope geometry.",
     "generate_noncircular_surface": "Generate a non-circular starting surface "
@@ -2075,7 +2069,6 @@ def _gamma_water_missing(ctx):
 
 @rule("piezo.line_missing", ERROR, ("lem",),
       "A material with u = piezo needs a piezometric line to read.",
-      remedy="extend_piezo_line",
       fields=("piezo",))
 def _piezo_line_missing(ctx):
     if not ctx.uses_piezo:
@@ -2096,7 +2089,6 @@ def _piezo_line_missing(ctx):
 
 @rule("piezo.extent_short", WARNING, ("lem",),
       "A piezometric line that stops short of the section refuses the slices past it.",
-      remedy="extend_piezo_line",
       fields=("piezo",))
 def _piezo_extent_short(ctx):
     if not ctx.uses_piezo or len(ctx.piezo) < 2:
@@ -2742,7 +2734,6 @@ def _mat_hb_method_convergence(ctx):
 
 @rule("main.seismic_missing", ERROR, ("lem",),
       "Horizontal seismic coefficient k_h (main!D13) must be a number.",
-      remedy="set_seismic_zero",
       fields=("k_seismic",))
 def _seismic_missing(ctx):
     if _finite(ctx.sd.get("k_seismic")):

@@ -95,11 +95,6 @@ What is implemented
     own: a model with two comparable candidates needs a question asked, and a
     remedy states its change and applies it, it does not open a dialog. Studio's
     zone picker is that path.
-
-:data:`xslope.preflight.REMEDIES` also names remedies whose transformation has not
-been built. Those are declarations of intent, and asking for one raises rather
-than doing nothing: a remedy that silently no-ops is the failure this module
-exists to prevent.
 """
 
 from __future__ import annotations
@@ -611,9 +606,8 @@ def _apply_noncirc(sd):
 # The registry, and the three entry points
 # ---------------------------------------------------------------------------
 
-#: ``name -> proposal builder``. A remedy named in
-#: :data:`xslope.preflight.REMEDIES` but absent here is declared, not built:
-#: asking for it raises rather than quietly doing nothing.
+#: ``name -> proposal builder``, one for every name in
+#: :data:`xslope.preflight.REMEDIES`.
 REMEDY_BUILDERS = {
     "reverse_polyline": _propose_reverse,
     "add_ponded_water_load": _propose_ponded,
@@ -652,12 +646,7 @@ def remedy_proposals(slope_data, remedies=None):
         if name not in _pf.REMEDIES:
             raise ValueError(f"unknown remedy {name!r}; known remedies: "
                              f"{', '.join(sorted(_pf.REMEDIES))}")
-        builder = REMEDY_BUILDERS.get(name)
-        if builder is None:
-            raise ValueError(
-                f"the remedy {name!r} is declared but not implemented, so there is "
-                f"nothing it can do: {_pf.REMEDIES[name]}")
-        out.extend(builder(slope_data or {}))
+        out.extend(REMEDY_BUILDERS[name](slope_data or {}))
     return out
 
 

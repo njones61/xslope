@@ -25,8 +25,8 @@ This hook does both halves of that at build time:
 ``Open in Studio`` is ``xslope://open?url=<package URL>``: the OS hands it to
 whatever registered the ``xslope`` scheme (Studio, when installed by an installer),
 which confirms, downloads and opens it. A pip install registers no scheme, so the
-Download link beside it is what those readers use — the note this hook drops on
-each page says so once.
+Download link beside it is what those readers use. The Project Packaging page says
+so; the note this hook puts on each page only says what the two links do.
 
 **Escape hatch.** An anchor carrying the class ``raw-file`` is left exactly as
 written, workbook link and all. Authored with ``attr_list``::
@@ -76,8 +76,7 @@ NOTE_HTML = (
     'with the mesh and results stored beside it — or the workbook itself, for a '
     'sample that has nothing stored beside it. The <strong>Open in Studio</strong> '
     'link opens the package in an installed copy of XSLOPE Studio, which unpacks it '
-    'first. Open in Studio needs a Studio installed from an installer; a pip install '
-    'registers no <code>xslope://</code> handler, so use Download.</em></p>\n'
+    'first.</em></p>\n'
 )
 
 _TAG = re.compile(r"<(/?)([a-zA-Z][a-zA-Z0-9]*)\b[^>]*?(/?)>")

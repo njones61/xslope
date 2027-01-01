@@ -576,7 +576,7 @@ def test_docs_build():
     elif html.count("</p>", first_pair, note_at) != 1:
         fails.append("the note does not follow the paragraph holding the first pair")
     note = html[note_at:html.find("</p>", note_at)]
-    for wanted in ("installer", "Download", "Open in Studio"):
+    for wanted in ("Download", "Open in Studio"):
         if wanted not in note:
             fails.append(f"the note after the first pair does not mention {wanted!r}")
     listed = _content(open(os.path.join(site, "lem", "listed", "index.html")).read())

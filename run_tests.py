@@ -8243,6 +8243,13 @@ PREFLIGHT_RULE_SPECS = [
          analysis='fem',
          mutation=lambda sd: (sd['polygons'][0].update(mat_id=11), sd)[1],
          expect='Polygon 1 has Mat ID 12'),
+    # A line with one point bounds no zone, and it still has its number.
+    dict(rule='geometry.material_missing', base=PREFLIGHT_BASE_PROFILE, mode='dict',
+         mutation=lambda sd: (
+             sd['profile_lines'].insert(0, {'coords': [(0.0, 0.0)], 'mat_id': 0,
+                                            'size': None}),
+             sd['profile_lines'][1].update(mat_id=11), sd)[2],
+         expect='Profile line 2 has Mat ID 12'),
     # A blank Mat ID: the writer used to drop such a zone on save, so the proof
     # that it is kept is the rule finding it after the round trip.
     dict(rule='geometry.material_missing', base=PREFLIGHT_BASE_THIN, mode='excel',

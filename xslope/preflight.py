@@ -1962,12 +1962,12 @@ def _geometry_material_missing(ctx):
     lines = ctx.sd.get("profile_lines") or []
     if lines:
         where, noun = _AT_PROFILE, "Profile line"
-        items = [ln for ln in lines if isinstance(ln, dict)
+        items = [(k, ln) for k, ln in enumerate(lines) if isinstance(ln, dict)
                  and len(_coords(ln.get("coords"))) >= 2]
     else:
         where, noun = _AT_POLYGON, "Polygon"
-        items = [p for p in polys if isinstance(p, dict)]
-    for k, poly in enumerate(items):
+        items = [(k, p) for k, p in enumerate(polys) if isinstance(p, dict)]
+    for k, poly in items:
         mid = poly.get("mat_id")
         try:
             mid = None if mid is None else int(mid)

@@ -46,23 +46,17 @@ docs/seep/transient.md   (one transient march of the earth-dam drawdown sample,
                              the pore-pressure field at stage_1 and at stage_2.
 
 docs/seep/seep_slope.md
-  seep_sl_u_mapping.png     Nodal pore pressures interpolated onto the slice
-                            bases of one circle, and the resulting u along the
-                            failure surface.
-  seep_sl_piezo_vs_seep.png The same circle's base pore pressures from a
-                            piezometric line and from the seepage solution.
+  seep_sl_u_mapping.png     The pressure field of the Johnson Reservoir dam and the
+                            value each slice of the critical circle reads from it.
   seep_slope_lem_search.png The circles the critical-surface search evaluated
                             and the path its nine-point grid took.
   seep_slope_lem_results.png The critical surface that search lands on, with the
                             slice base stresses and the pore pressures read off
                             the seepage field.
-  seep_slope_fem_results.png The SSRM results panels of the Johnson Reservoir
+  seep_slope_fem_results.png The shear strain at failure in the Johnson Reservoir
                             dam, drawn from the run committed beside the model
                             (``xslope_johnson_res_fem_*``) rather than solved
-                            here. The picture this replaces was a hand grab from
-                            a session that read F = 1.29 on a linear-triangle
-                            mesh, where the page, its tag and the committed run
-                            all say 1.258 on the 3,362-node quadratic mesh.
+                            here.
 
 docs/seep/samples.md
   levee_inputs.png       Sample 7, the levee with a grouted foundation: its
@@ -114,7 +108,6 @@ from xslope.plot import (declared_unit_labels, get_material_color,      # noqa: 
                          plot_solution)
 from xslope.report import solutions_from_sidecars                       # noqa: E402
 from xslope.search import circular_search                               # noqa: E402
-from xslope.slice import generate_slices                                # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FILES = os.path.join(REPO, "docs", "seep", "files")
@@ -468,99 +461,11 @@ def fig_transient(run):
 #  docs/seep/seep_slope.md
 # =========================================================================== #
 
-SEEP_KEY = "xslope_rface_SEEP_KEY.xlsx"
-PIEZO_KEY = "xslope_rface_PIEZO_KEY.xlsx"
-NUM_SLICES = 40
-
-
-def _rface_slices(xlsx):
-    data = _quiet(load_slope_data, os.path.join(FILES, xlsx))
-    ok, res = _quiet(generate_slices, data, circle=data["circles"][0],
-                     num_slices=NUM_SLICES)
-    if not ok:
-        raise RuntimeError(f"generate_slices failed on {xlsx}: {res}")
-    slice_df, surface = res
-    return data, slice_df, surface
-
-
-def fig_seep_slope():
-    data, slice_df, surface = _rface_slices(SEEP_KEY)
-    mesh = data["mesh"]
-    u_nodal = np.asarray(data["seep_u"], dtype=float)
-    xb = slice_df["x_c"].to_numpy()
-    yb = slice_df["y_cb"].to_numpy()
-    ub = slice_df["u"].to_numpy()
-
-    fig, axes = plt.subplots(2, 1, figsize=(9.5, 5.6),
-                             gridspec_kw=dict(height_ratios=[1.55, 1.0]))
-
-    ax = axes[0]
-    nodes = np.asarray(mesh["nodes"])
-    tri = np.asarray(mesh["elements"])[:, :3]
-    top = 500.0 * np.ceil(float(np.max(u_nodal)) / 500.0)
-    lev = np.linspace(0.0, top, 11)
-    cf = ax.tricontourf(nodes[:, 0], nodes[:, 1], tri, np.maximum(u_nodal, 0.0),
-                        levels=lev, cmap="Spectral_r", alpha=0.85)
-    ax.tricontour(nodes[:, 0], nodes[:, 1], tri, u_nodal, levels=[0.0],
-                  colors="black", linewidths=2.0)
-    sx, sy = surface.xy
-    ax.plot(sx, sy, color="0.15", lw=1.0, ls="--", zorder=5)
-    for x, y_top, y_bot in zip(xb, slice_df["y_ct"].to_numpy(), yb):
-        ax.plot([x, x], [y_bot, y_top], color="0.35", lw=0.4, zorder=4)
-    ax.scatter(xb, yb, c=ub, cmap="Spectral_r", vmin=lev[0], vmax=lev[-1],
-               s=26, edgecolor="black", linewidth=0.5, zorder=6)
-    gs = np.array(data["ground_surface"].coords)
-    ax.plot(gs[:, 0], gs[:, 1], color="0.2", lw=1.2)
-    ax.set_aspect("equal")
-    ax.set_ylabel("elevation (ft)")
-    ax.set_title("Nodal pore pressures interpolated to the slice bases", fontsize=10)
-    ax.legend(handles=[
-        Line2D([0], [0], color="black", lw=2.0, label="phreatic surface (u = 0)"),
-        Line2D([0], [0], color="0.15", lw=1.0, ls="--", label="failure surface"),
-        Line2D([0], [0], color="black", lw=0, marker="o", markersize=6,
-               markerfacecolor="#e0e0e0", label="slice base center"),
-    ], fontsize=8, frameon=False, loc="lower left", ncol=3,
-        bbox_to_anchor=(0.0, -0.02))
-
-    ax = axes[1]
-    ax.plot(xb, ub, color="#1f6fb2", lw=1.4, marker="o", markersize=3.5)
-    ax.set_xlabel("x (ft)")
-    ax.set_ylabel("u at slice base (psf)")
-    ax.grid(alpha=0.25, lw=0.5)
-
-    fig.tight_layout()
-    # Colorbar last, sized to the (equal-aspect) drawn height of the top panel.
-    fig.canvas.draw()
-    axes[0].apply_aspect()
-    pos = axes[0].get_position()
-    axes[1].set_xlim(axes[0].get_xlim())
-    cax = fig.add_axes([pos.x1 + 0.012, pos.y0, 0.014, pos.height])
-    cb = fig.colorbar(cf, cax=cax)
-    cb.set_label("pore pressure u (psf)")
-    _save(fig, "seep_sl_u_mapping.png", pad=0.3)
-
-    # --- piezo vs seepage on the same circle --------------------------------
-    data_p, slice_p, _ = _rface_slices(PIEZO_KEY)
-    fig, ax = plt.subplots(figsize=(8.0, 3.2))
-    ax.plot(slice_p["x_c"], slice_p["u"], color="#b2562b", lw=1.6, marker="o",
-            markersize=3.5, label="piezometric line")
-    ax.plot(xb, ub, color="#1f6fb2", lw=1.6, marker="s", markersize=3.5,
-            label="seepage solution")
-    ax.set_xlabel("x (ft)")
-    ax.set_ylabel("u at slice base (psf)")
-    ax.grid(alpha=0.25, lw=0.5)
-    ax.legend(fontsize=9, frameon=False)
-    ax.set_title("Base pore pressures on the same circle, from the two "
-                 "pore-pressure models", fontsize=10)
-    fig.tight_layout()
-    _save(fig, "seep_sl_piezo_vs_seep.png")
-
-
 DAM_FEM = "xslope_johnson_res.xlsx"
 
 
 def fig_seep_slope_fem():
-    """The SSRM results panels of the Johnson Reservoir dam.
+    """The shear strain at failure in the Johnson Reservoir dam.
 
     Nothing is solved. The strength reduction run is read back from the
     companions committed beside the model — the same bundle a fresh run emits —
@@ -586,6 +491,7 @@ def fig_seep_slope_fem():
           f"(tri{max(mesh.get('element_types', [0]))})")
 
     _quiet(plot_fem_results, bundle["fem_data"], bundle["solution"],
+           plot_type=["shear_strain"], figsize=(12, 4.2),
            fs=bundle["FS"], failure_solution=bundle["failure_solution"])
     _save(plt.gcf(), "seep_slope_fem_results.png")
 
@@ -625,6 +531,72 @@ def _johnson_figsize(data, y_span=None, overhead=JOHNSON_OVERHEAD):
     axes_w = JOHNSON_FIG_W * JOHNSON_AXES_W_FRAC
     y = y_default if y_span is None else y_span
     return (JOHNSON_FIG_W, axes_w * y / x_span + overhead)
+
+
+#: The part of the dam the pressure figure shows, feet: the slip surface and a margin.
+U_VIEW_X = (300.0, 640.0)
+U_VIEW_Y = (40.0, 190.0)
+
+
+def _fig_slice_pressures(data, crit):
+    """The pressure field under the critical circle, and the value each slice reads."""
+    mesh, slice_df = data["mesh"], crit["slices"]
+    u_nodal = np.asarray(data["seep_u"], dtype=float)
+    nodes = np.asarray(mesh["nodes"])
+    tri = np.asarray(mesh["elements"])[:, :3]
+    xb = slice_df["x_c"].to_numpy()
+    yb = slice_df["y_cb"].to_numpy()
+    ub = slice_df["u"].to_numpy()
+
+    fig, axes = plt.subplots(2, 1, figsize=(9.5, 6.2),
+                             gridspec_kw=dict(height_ratios=[1.9, 1.0]))
+    ax = axes[0]
+    shown = ((nodes[:, 0] >= U_VIEW_X[0]) & (nodes[:, 0] <= U_VIEW_X[1])
+             & (nodes[:, 1] >= U_VIEW_Y[0]))
+    top = 500.0 * np.ceil(float(np.max(u_nodal[shown])) / 500.0)
+    lev = np.arange(0.0, top + 1.0, 500.0)
+    cf = ax.tricontourf(nodes[:, 0], nodes[:, 1], tri, np.maximum(u_nodal, 0.0),
+                        levels=lev, cmap="Spectral_r", alpha=0.85, extend="max")
+    ax.tricontour(nodes[:, 0], nodes[:, 1], tri, u_nodal, levels=[0.0],
+                  colors="black", linewidths=2.0)
+    sx, sy = crit["failure_surface"].xy
+    ax.plot(sx, sy, color="0.15", lw=1.0, ls="--", zorder=5)
+    for x, y_top, y_bot in zip(xb, slice_df["y_ct"].to_numpy(), yb):
+        ax.plot([x, x], [y_bot, y_top], color="0.35", lw=0.4, zorder=4)
+    ax.scatter(xb, yb, c=ub, cmap="Spectral_r", vmin=lev[0], vmax=lev[-1],
+               s=26, edgecolor="black", linewidth=0.5, zorder=6)
+    gs = np.array(data["ground_surface"].coords)
+    ax.plot(gs[:, 0], gs[:, 1], color="0.2", lw=1.2)
+    ax.set_xlim(*U_VIEW_X)
+    ax.set_ylim(*U_VIEW_Y)
+    ax.set_aspect("equal")
+    ax.set_ylabel("elevation (ft)")
+    ax.set_title("Pore pressure from the seepage analysis", fontsize=10)
+    ax.legend(handles=[
+        Line2D([0], [0], color="black", lw=2.0, label="water table (u = 0)"),
+        Line2D([0], [0], color="0.15", lw=1.0, ls="--", label="slip surface"),
+        Line2D([0], [0], color="black", lw=0, marker="o", markersize=6,
+               markerfacecolor="#e0e0e0", label="middle of a slice base"),
+    ], fontsize=8, frameon=False, loc="upper right")
+
+    ax = axes[1]
+    ax.plot(xb, ub, color="#1f6fb2", lw=1.4, marker="o", markersize=3.5)
+    ax.set_xlabel("x (ft)")
+    ax.set_ylabel("u at slice base (psf)")
+    ax.grid(alpha=0.25, lw=0.5)
+
+    fig.tight_layout()
+    # Colorbar last, sized to the (equal-aspect) drawn height of the top panel.
+    fig.canvas.draw()
+    axes[0].apply_aspect()
+    pos = axes[0].get_position()
+    low = axes[1].get_position()
+    axes[1].set_position([pos.x0, low.y0, pos.width, low.height])
+    axes[1].set_xlim(axes[0].get_xlim())
+    cax = fig.add_axes([pos.x1 + 0.012, pos.y0, 0.014, pos.height])
+    cb = fig.colorbar(cf, cax=cax)
+    cb.set_label("pore pressure u (psf)")
+    _save(fig, "seep_sl_u_mapping.png", pad=0.3)
 
 
 def fig_seep_slope_worked_example():
@@ -672,6 +644,8 @@ def fig_seep_slope_worked_example():
     _quiet(plot_solution, data, crit["slices"], crit["failure_surface"],
            crit["solver_result"], fig=fig)
     _save(fig, "seep_slope_lem_results.png")
+
+    _fig_slice_pressures(data, crit)
 
 
 # =========================================================================== #
@@ -751,7 +725,6 @@ def main(which):
         fig_transient(_transient_run())
     if which in ("all", "seep_slope"):
         print("seep_slope.md figures")
-        fig_seep_slope()
         fig_seep_slope_worked_example()
         fig_seep_slope_fem()
     if which in ("all", "samples"):

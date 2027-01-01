@@ -8,7 +8,7 @@ Python with `load_slope_data()`. The [seepage tutorials](../tutorials/index.md#s
 build models like these step by step, and comparisons with analytical solutions and
 SEEP2D are on the [seepage verification page](../verification/seep.md). These are
 seepage analyses on their own; to carry a seepage solution into a slope stability run,
-see [Integrated Seepage and Slope Stability Analysis](seep_slope.md).
+see [Seepage and Slope Stability](seep_slope.md).
 
 ### 1. Sea Trench
 

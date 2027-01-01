@@ -566,17 +566,19 @@ def test_docs_build():
     if 'href="../../usage/input_template.xlsx"' not in html:
         fails.append("a workbook outside files/ was rewritten anyway")
 
-    # --- the note, once, next to the first pair -------------------------------
+    # --- the note, once, after the first pair ---------------------------------
     if html.count("xslz-note") != 1:
         fails.append(f"the page carries {html.count('xslz-note')} explanatory notes, "
                      f"not exactly one")
     note_at, first_pair = html.find("xslz-note"), html.find("xslz-download")
-    if not 0 <= note_at < first_pair:
-        fails.append("the note is not above the first pair")
-    note = html[note_at:first_pair]
-    for wanted in ("pip", "Download", "Open in Studio"):
+    if not 0 <= first_pair < note_at:
+        fails.append("the note is not below the first pair")
+    elif html.count("</p>", first_pair, note_at) != 1:
+        fails.append("the note does not follow the paragraph holding the first pair")
+    note = html[note_at:html.find("</p>", note_at)]
+    for wanted in ("installer", "Download", "Open in Studio"):
         if wanted not in note:
-            fails.append(f"the note above the first pair does not mention {wanted!r}")
+            fails.append(f"the note after the first pair does not mention {wanted!r}")
     listed = _content(open(os.path.join(site, "lem", "listed", "index.html")).read())
     if listed.count("xslz-note") != 1:
         fails.append("a page whose first pair is inside a list got no note")

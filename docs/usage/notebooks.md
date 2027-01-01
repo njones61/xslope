@@ -4,7 +4,7 @@ XSLOPE provides a set of Google Colab notebooks that allow you to run analyses d
 
 ## Seepage Analysis
 
-Solve 2D seepage problems using the finite element method. Supports importing mesh data, solving for pore pressures, and integrating seepage results with slope stability analysis.
+Solve 2D seepage problems using the finite element method. Supports importing mesh data, solving for pore pressures, and integrating seepage results with slope stability analysis. To reuse a mesh, upload a zip file that holds the input file and its mesh. The notebook gives you the results as a zip file you can upload the next time.
 
 <a href="https://colab.research.google.com/github/njones61/xslope/blob/main/notebooks/xslope_seep.ipynb" target="_parent"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"/></a>
 

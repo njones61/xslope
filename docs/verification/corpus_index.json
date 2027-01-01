@@ -4701,7 +4701,7 @@
       "model": "docs/seep/files/xslope_johnson_res.xlsx",
       "references": [
         {
-          "anchor": "worked-example",
+          "anchor": "strength-reduction",
           "checks": [
             "circular_search",
             "fem_ssrm"
@@ -4710,8 +4710,8 @@
           "page": "seep/seep_slope/",
           "resolution": "input-link",
           "source_md": "docs/seep/seep_slope.md",
-          "title": "Worked example",
-          "url": "https://xslope.org/en/latest/seep/seep_slope/#worked-example"
+          "title": "Strength reduction",
+          "url": "https://xslope.org/en/latest/seep/seep_slope/#strength-reduction"
         },
         {
           "anchor": "verification-seep2d-johnson",
@@ -4916,16 +4916,16 @@
       "model": "docs/seep/files/xslope_rface_PIEZO_KEY.xlsx",
       "references": [
         {
-          "anchor": "part-a-piezometric-line",
+          "anchor": "worked-example",
           "checks": [
             "single_circle"
           ],
-          "level": 3,
+          "level": 2,
           "page": "seep/seep_slope/",
-          "resolution": "input-link",
+          "resolution": "nearest-heading",
           "source_md": "docs/seep/seep_slope.md",
-          "title": "Part a — piezometric line",
-          "url": "https://xslope.org/en/latest/seep/seep_slope/#part-a-piezometric-line"
+          "title": "Limit equilibrium",
+          "url": "https://xslope.org/en/latest/seep/seep_slope/#worked-example"
         }
       ],
       "topics": [
@@ -4983,16 +4983,16 @@
       "model": "docs/seep/files/xslope_rface_SEEP_KEY.xlsx",
       "references": [
         {
-          "anchor": "part-b-seepage-derived-pore-pressures",
+          "anchor": "worked-example",
           "checks": [
             "single_circle"
           ],
-          "level": 3,
+          "level": 2,
           "page": "seep/seep_slope/",
-          "resolution": "input-link",
+          "resolution": "nearest-heading",
           "source_md": "docs/seep/seep_slope.md",
-          "title": "Part b — seepage-derived pore pressures",
-          "url": "https://xslope.org/en/latest/seep/seep_slope/#part-b-seepage-derived-pore-pressures"
+          "title": "Limit equilibrium",
+          "url": "https://xslope.org/en/latest/seep/seep_slope/#worked-example"
         }
       ],
       "topics": [

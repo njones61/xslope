@@ -323,8 +323,12 @@ def capture_only(name):
     refused."""
     t0 = time.time()
     tag = None
+    extra = {}
     if name in TAGGED:
         path, tag, _mesh, fem_data, options, max_iterations = _tagged_model(name)
+    elif name in COMMITTED_MESH:
+        path, tag, fem_data, options, extra = _committed_mesh_model(name)
+        max_iterations = extra.pop("max_iterations")
     elif name in UNTAGGED:
         path, _mesh, fem_data, options, max_iterations = _untagged_model(name)
     else:
@@ -340,7 +344,7 @@ def capture_only(name):
     with RT._force_fast_kernel(_fem, False):
         result = _quiet(capture_failure_from_record, fem_data, record,
                         debug_level=0, capture_failure_state=True,
-                        max_iterations=max_iterations, **options)
+                        max_iterations=max_iterations, **options, **extra)
     failure = result.get("failure_solution")
     if failure is not None:
         _quiet(export_fem_failure_solution, fem_data, failure, stem)
@@ -402,19 +406,27 @@ def build_untagged(name):
           f"{time.time() - t0:.0f}s")
 
 
+def _committed_mesh_model(name):
+    """(path, tag, fem_data, options, solver keywords) for a COMMITTED_MESH model."""
+    md, path = COMMITTED_MESH[name]
+    tag = _tag(md, lambda t: t["file"] == path)
+    fem_data, kwargs, f_min, f_max, tolerance = RT.build_fem_ssrm_case(tag)
+    kwargs = {k: v for k, v in kwargs.items() if k != "capture_failure_state"}
+    return (path, tag, fem_data,
+            {"F_min": f_min, "F_max": f_max, "tolerance": tolerance}, kwargs)
+
+
 def build_committed_mesh(name):
     """A tagged model solved on its own committed mesh (see ``COMMITTED_MESH``).
 
-    Writes the converged field and the run record only — no mesh (the mesh is an
-    input here, not an output) and no at-failure snapshot, which is the file set
-    these models ship."""
-    md, path = COMMITTED_MESH[name]
-    tag = _tag(md, lambda t: t["file"] == path)
+    Writes the converged field, the run record and the at-failure field, but no
+    mesh: the mesh is an input here, not an output."""
     t0 = time.time()
-    fem_data, kwargs, f_min, f_max, tolerance = RT.build_fem_ssrm_case(tag)
-    options = {"F_min": f_min, "F_max": f_max, "tolerance": tolerance}
+    path, tag, fem_data, options, kwargs = _committed_mesh_model(name)
+    tolerance = options["tolerance"]
     with RT._force_fast_kernel(_fem, False):
-        result = _quiet(solve_ssrm, fem_data, debug_level=0, **options, **kwargs)
+        result = _quiet(solve_ssrm, fem_data, debug_level=0,
+                        capture_failure_state=True, **options, **kwargs)
     if not result.get("converged"):
         raise RuntimeError(f"{name}: SSRM did not converge")
     fs = result["FS"]
@@ -428,7 +440,8 @@ def build_committed_mesh(name):
     meta.update({"FS": fs, "analysis": "ssrm", "F": field.get("F"),
                  "expected_fs": expected})
     stem = os.path.splitext(path)[0]
-    _quiet(export_fem_solution, fem_data, field, stem, meta=meta)
+    _quiet(export_fem_solution, fem_data, field, stem, meta=meta,
+           failure_solution=result.get("failure_solution"))
     print(f"{name}: FS = {fs:.4f} (tag {expected:.3f}), "
           f"{len(fem_data['nodes'])} nodes, {len(result['trials'])} trials, "
           f"{time.time() - t0:.0f}s")

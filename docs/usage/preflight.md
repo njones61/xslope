@@ -31,8 +31,11 @@ it needs every value.
 
 ## What Is Checked {#what-is-checked}
 
-| Input | Common problems |
-|-------|-----------------|
+XSLOPE makes more than 200 checks. This table gives examples for each kind of input. When a
+check finds a problem, its message in the Run dialog explains it.
+
+| Input | Examples |
+|-------|----------|
 | **Geometry** | No profile lines or polygons; zones that overlap; a profile line that doubles back |
 | **Materials** | No unit weight or strength; a saturated unit weight below the moist one; `u = ru` with no ratio |
 | **Units** | Unit weights of soil or water that don't fit the model's units |
@@ -54,8 +57,9 @@ it needs every value.
 
 ## Fixes Studio Can Make {#remedies}
 
-Some findings have a button that fixes the problem. Studio shows you the change and asks
-before making it, and you can undo it.
+Studio can fix four kinds of problem for you. The finding shows a button, and Studio shows you
+the change and asks before making it. You can undo it. For anything else, the message says
+where to make the change.
 
 | Button | Description |
 |--------|-------------|
